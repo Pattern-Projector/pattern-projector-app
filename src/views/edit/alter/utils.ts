@@ -68,6 +68,18 @@ export function isGrainPart(item: paper.Item): boolean {
   return false;
 }
 
+/** What's in a piece, item by item: groups are opened up, except notches, grainlines and stamps. */
+export function piecesOf(item: paper.Item, out: paper.Item[]) {
+  const d = item.data || {};
+  if (d.isHelper || item.name === "fabricBoundary") return;
+  const whole = d.isNotch || d.isGrainline || d.isArrowGroup || d.isStamp;
+  if ((item.className === "Group" || item.className === "Layer") && !whole) {
+    for (const child of [...(item.children ?? [])]) piecesOf(child, out);
+  } else {
+    out.push(item);
+  }
+}
+
 export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
   const scope = Engine.paperScope;
   if (!scope || !layer) return null;

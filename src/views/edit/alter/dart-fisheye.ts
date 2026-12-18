@@ -65,7 +65,7 @@ function dartAcross(layer: paper.Layer, outline: paper.Path, shape: paper.Point[
   const cap = capPoint(tip, legs, press, away);
   const across = new scope.Path({ segments: [legs[0], cap, legs[1]], insert: false });
   if (!replaceSeam(layer, outline, legs[0], through, legs[1], across)) return false;
-  new scope.Path({ segments: [legs[0], tip, legs[1]], strokeColor: outline.strokeColor, strokeWidth: outline.strokeWidth, parent: layer, data: { isDartLegs: true } });
+  new scope.Path({ segments: [legs[0], tip, legs[1]], strokeColor: outline.strokeColor, strokeWidth: outline.strokeWidth, strokeScaling: outline.strokeScaling, parent: layer, data: { isDartLegs: true } });
   return true;
 }
 
@@ -82,7 +82,7 @@ function refresh() {
       // Both ends inside: a diamond, if it's all on the piece.
       if (outline.getIntersections(new Engine.paperScope!.Path({ segments: shape, closed: true, insert: false })).length) problem = "runsOff";
       else {
-        new Engine.paperScope!.Path({ segments: shape, closed: true, strokeColor: outline.strokeColor, strokeWidth: outline.strokeWidth, parent: alteredLayer, data: { isDartLegs: true } });
+        new Engine.paperScope!.Path({ segments: shape, closed: true, strokeColor: outline.strokeColor, strokeWidth: outline.strokeWidth, strokeScaling: outline.strokeScaling, parent: alteredLayer, data: { isDartLegs: true } });
         made = true;
       }
     } else made = dartAcross(alteredLayer, outline, shape, inside[0] ? 0 : 1);

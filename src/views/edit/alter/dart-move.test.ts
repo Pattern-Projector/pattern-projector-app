@@ -128,6 +128,57 @@ describe("Moving a dart", () => {
     expect(working().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isDartLegs && !i.data?.isHelper })).toHaveLength(0);
   });
 
+  it("takes away the old dart's legs where they're in a group, as on an imported SVG", () => {
+    const piece = bodice();
+    new scope.Path({ segments: [[450, 450], [330, 470]], strokeColor: "black", parent: piece });
+    new scope.Path({ segments: [[450, 530], [330, 470]], strokeColor: "black", parent: piece });
+    new scope.Group({ children: piece.removeChildren(), parent: piece });
+    AlterEngine.startAlteration("dart", "move");
+    def().moveHandle!("apex", P(330, 470));
+    def().moveHandle!("target", P(330, 810));
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(working().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isDartLegs && !i.data?.isHelper })).toHaveLength(0);
+  });
+
+  it("draws the new dart's legs as wide as the cutting line at any zoom", () => {
+    bodice();
+    scope.project.activeLayer.children[0].strokeScaling = false;
+    AlterEngine.startAlteration("dart", "move");
+    def().moveHandle!("apex", apex);
+    def().moveHandle!("source", P(375, 220));
+    def().moveHandle!("target", P(460, 500));
+    alter.spreadAmount = 0.5;
+    AlterEngine.refreshAlteration();
+    const [dart] = working().getItems({ match: (i: paper.Item) => !!i.data?.isDartLegs });
+    expect(dart.strokeScaling).toBe(false);
+    expect(dart.strokeWidth).toBe(outline().strokeWidth);
+  });
+
+  it("evens out the side seam where a dart with legs 3/8\" different in length closed", () => {
+    const piece = bodice();
+    const tip = P(250, 470);
+    new scope.Path({ segments: [[450, 450], tip], strokeColor: "black", parent: piece });
+    new scope.Path({ segments: [[450, 597], tip], strokeColor: "black", parent: piece });
+    expect(P(450, 597).getDistance(tip) - P(450, 450).getDistance(tip)).toBeCloseTo(36, 0);
+    AlterEngine.startAlteration("dart", "move");
+    expect(AlterEngine.moveSourceIsDart()).toBe(true);
+    def().moveHandle!("apex", tip);
+    def().moveHandle!("target", P(250, 810));
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+
+    // The sharpest turn from one short step to the next, within 1 1/4" of where it closed (the underarm corner is 1 1/2" up).
+    const line = outline();
+    const closed = line.getNearestLocation(P(450, 450)).offset;
+    let sharpest = 0;
+    for (let o = closed - 120; o < closed + 120; o += 2) {
+      const at = (d: number) => line.getTangentAt((d + line.length) % line.length);
+      sharpest = Math.max(sharpest, Math.abs(at(o).getDirectedAngle(at(o + 2))));
+    }
+    expect(sharpest).toBeLessThan(10);
+    // The underarm is still a corner.
+    expect(corners().some((pt) => Math.abs(pt.getDistance(tip) - P(450, 300).getDistance(tip)) < 0.5)).toBe(true);
+  });
+
   it("can't put the new dart where the source is, or pivot about a point off the piece", () => {
     armholeWedge();
     def().moveHandle!("target", P(375, 215));

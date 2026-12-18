@@ -31,6 +31,7 @@ function joinedLines(layer: paper.Layer) {
     const { source } = joined.ring[0];
     joined.outline.strokeColor = source.strokeColor;
     joined.outline.strokeWidth = source.strokeWidth;
+    joined.outline.strokeScaling = source.strokeScaling;
   }
   return joined;
 }

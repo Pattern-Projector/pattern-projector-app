@@ -6,14 +6,15 @@
  * The source is a dart drawn on the piece, or, where there isn't one, a wedge of the amount at the
  * seam (gaping to take out, p. 118). The part of the piece between the source and the target turns:
  * the smaller part, or the other one with Swap side. The new dart's point is set back from the
- * apex (by cup size, p. 41), and the seam across it gets a cap, as when a dart is added.
+ * apex (by cup size, p. 41), and the seam across it gets a cap, as when a dart is added. Where the
+ * source closed, the seam is trued into one smooth curve.
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import type { MoveDartSettings } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { renderOriginalGhost, resetAlteredLayer } from "./utils";
-import { pointAt } from "./true-up";
+import { piecesOf, renderOriginalGhost, resetAlteredLayer } from "./utils";
+import { pointAt, smoothAcross } from "./true-up";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN } from "./draw";
 import { capPoint, dartsOn, joinOutline, layerNamed, onLeg, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 
@@ -23,6 +24,10 @@ const PICK_REACH = 1.5 * PX_PER_IN;
 const MERGE = 0.25 * PX_PER_IN;
 /** How near the target can be to the source, or the new dart's point to the seam. */
 const CLEAR = 0.25 * PX_PER_IN;
+/** How far either side of where the source closed the seam is smoothed. */
+const SMOOTH_REACH = PX_PER_IN;
+/** A turn in the cutting line sharper than this is a corner of the piece, not smoothed over. */
+const CORNER_TURN = 30;
 
 /** How far the new dart's point is set back from the apex for each cup size, in inches (p. 41). */
 export const CUP_SET_BACK: Record<string, number> = { A: 0.75, B: 1, C: 1.25, D: 1.5, E: 1.75, "E+": 2 };
@@ -60,6 +65,26 @@ function sourceDart(): FoundDart | null {
   const mid = (d: FoundDart) => toPoint(d.legs[0]).add(toPoint(d.legs[1])).divide(2);
   const near = found.filter((d) => mid(d).getDistance(source!) < PICK_REACH);
   return near.sort((a, b) => mid(a).getDistance(source!) - mid(b).getDistance(source!))[0] ?? null;
+}
+
+/**
+ * Trues the seam where the source closed, between `ends` (one point, or the two sides of a step).
+ * It stops short of the piece's corners and of `keep`, the new dart's legs.
+ */
+function smoothClosed(outline: paper.Path, ends: paper.Segment[], keep: paper.Segment[]) {
+  const [a, b] = [ends[0].point, ends[ends.length - 1].point];
+  const at = outline.getNearestLocation(a.add(b).divide(2)).offset;
+  const len = outline.length;
+  // Half the step is part of the stretch too.
+  let reach = SMOOTH_REACH + a.getDistance(b) / 2;
+  for (const seg of outline.segments) {
+    if (ends.includes(seg)) continue;
+    const before = seg.previous.curve.getTangentAtTime(1);
+    if (!keep.includes(seg) && Math.abs(before.getDirectedAngle(seg.curve.getTangentAtTime(0))) < CORNER_TURN) continue;
+    const d = Math.abs(seg.location.offset - at);
+    reach = Math.min(reach, Math.min(d, len - d) - 1);
+  }
+  if (reach > a.getDistance(b) / 2) smoothAcross(outline, outline.getPointAt(at), reach);
 }
 
 /**
@@ -156,14 +181,22 @@ function moveDart(outline: paper.Path): MovePlan | null {
   const first = P[0];
   const lastQ = Q[Q.length - 1];
   const segments = [...P, new Engine.paperScope!.Segment(cap), ...Q];
-  if (first.point.getDistance(lastQ.point) < MERGE) {
+  const merged = first.point.getDistance(lastQ.point) < MERGE;
+  if (merged) {
     first.point = first.point.add(lastQ.point).divide(2);
     first.handleIn = lastQ.handleIn.clone();
     segments.pop();
+  } else {
+    // Straight across the step.
+    first.handleIn = origin.clone();
+    lastQ.handleOut = origin.clone();
   }
   outline.removeSegments();
-  outline.addSegments(segments);
-  return { angle, legs: [tP.point.clone(), tQ.point.clone()], tip, turned, source: dart };
+  const added = outline.addSegments(segments);
+  const newLegs: [paper.Point, paper.Point] = [tP.point.clone(), tQ.point.clone()];
+  const kept = [added[P.length - 1], added[P.length + 1]];
+  smoothClosed(outline, merged ? [added[0]] : [added[0], added[added.length - 1]], kept);
+  return { angle, legs: newLegs, tip, turned, source: dart };
 }
 
 /** Works the move out again from the piece as it was. */
@@ -177,11 +210,13 @@ export function refreshMove() {
   const outline = alteredLayer ? joinOutline(alteredLayer) : null;
   if (alteredLayer && outline) {
     // What's on the part that turns, before the cutting line changes.
-    const others = alteredLayer.children.filter((c) => c !== outline && !outline.isDescendant(c) && !c.data?.isHelper);
+    const others: paper.Item[] = [];
+    for (const child of alteredLayer.children) piecesOf(child, others);
     last = moveDart(outline);
     if (last && apex) {
       const was = last.source;
       for (const item of others) {
+        if (item === outline) continue;
         const tip = was ? toPoint(was.point) : null;
         // The source's legs go: it's closed.
         if (was && tip && item instanceof Engine.paperScope!.Path && !item.closed && item.segments.every((s) => onLeg(s.point, tip, toPoint(was.legs[0])) || onLeg(s.point, tip, toPoint(was.legs[1])))) item.remove();
@@ -191,6 +226,7 @@ export function refreshMove() {
         segments: [last.legs[0], last.tip, last.legs[1]],
         strokeColor: outline.strokeColor,
         strokeWidth: outline.strokeWidth,
+        strokeScaling: outline.strokeScaling,
         parent: alteredLayer,
         data: { isDartLegs: true },
       });

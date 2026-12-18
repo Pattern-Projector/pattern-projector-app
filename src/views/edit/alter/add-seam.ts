@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n";
 import { offsetPath } from "@/lib/math/geometry";
 import type { SeamPoint } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { cuttingLine, isClosedShape, joinedOutline, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
+import { cuttingLine, isClosedShape, joinedOutline, piecesOf, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
 import type { AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { defaultSlashLine } from "./slash-spread";
@@ -166,18 +166,6 @@ function seamAreas(seam: paper.Path, piece: paper.Rectangle, allowance: number):
     if (oneSA && twoSA) withAllowance = { 1: oneSA, 2: twoSA };
   }
   return { plain, withAllowance, long: reachEdges(seam, box), sideAt: (pt) => (one.contains(pt) ? 1 : 2) };
-}
-
-/** What's in a piece, item by item: groups are opened up, except notches, grainlines and stamps. */
-function piecesOf(item: paper.Item, out: paper.Item[]) {
-  const d = item.data || {};
-  if (d.isHelper || item.name === "fabricBoundary") return;
-  const whole = d.isNotch || d.isGrainline || d.isArrowGroup || d.isStamp;
-  if ((item.className === "Group" || item.className === "Layer") && !whole) {
-    for (const child of [...(item.children ?? [])]) piecesOf(child, out);
-  } else {
-    out.push(item);
-  }
 }
 
 function markSide(item: paper.Item, side: Side) {

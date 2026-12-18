@@ -124,6 +124,7 @@ function makeDart(altered: paper.Layer, outline: paper.Path, plan: DartPlan) {
     segments: [plan.legs[0], plan.tip, plan.legs[1]],
     strokeColor: outline.strokeColor,
     strokeWidth: outline.strokeWidth,
+    strokeScaling: outline.strokeScaling,
     parent: altered,
     data: { isDartLegs: true },
   });

@@ -361,6 +361,7 @@ function drawBlend() {
   const outline = new scope.Path({ segments: result.outline.map((p) => new scope.Point(p.x, p.y)), closed: true, insert: false });
   outline.strokeColor = styleItem?.strokeColor ?? new scope.Color("black");
   outline.strokeWidth = styleItem?.strokeWidth ?? 1;
+  outline.strokeScaling = styleItem?.strokeScaling ?? false;
   if (styleItem?.dashArray?.length) outline.dashArray = styleItem.dashArray;
   outline.fillColor = null;
   working.addChild(outline);

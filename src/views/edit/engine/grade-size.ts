@@ -281,6 +281,7 @@ function gradeOne(piece: BlendablePiece, into: paper.Layer, value: number, layer
   const outline = new scope.Path({ segments: result.outline.map((p) => new scope.Point(p.x, p.y)), closed: true, insert: false });
   outline.strokeColor = like?.strokeColor ?? new scope.Color("black");
   outline.strokeWidth = like?.strokeWidth ?? 1;
+  outline.strokeScaling = like?.strokeScaling ?? false;
   if (like?.dashArray?.length) outline.dashArray = like.dashArray;
   outline.fillColor = null;
   outline.data = { layer };

@@ -13,6 +13,8 @@ describe("grading a new size in the edit view", () => {
   const square = (side: number, data: Record<string, unknown> = {}, width = 1) => {
     const path = new scope.Path.Rectangle({ point: [400 - side / 2, 400 - side / 2], size: [side, side], strokeColor: "black", strokeWidth: width });
     path.data = data;
+    // As an imported line: the same width at any zoom.
+    path.strokeScaling = false;
     return path;
   };
   const onLayer = (id: string) => layer.getItems({ match: (i: paper.Item) => i.data?.layer === id && i.className === "Path" }) as paper.Path[];
@@ -40,6 +42,7 @@ describe("grading a new size in the edit view", () => {
     const [outline] = onLayer(settings.patternLayers[3].id);
     expect(outline.bounds.width).toBeCloseTo(400);
     expect(outline.bounds.center.x).toBeCloseTo(400);
+    expect(outline.strokeScaling).toBe(false);
   });
 
   it("puts the new size's layer on the far side of the end size, in layers listed largest first", () => {
