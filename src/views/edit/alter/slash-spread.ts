@@ -6,7 +6,9 @@ import { confirmedGrainline } from "./steps";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, isGrainPart, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
-import { dropHiddenFill } from "./parts";
+import { dropHiddenFill, moveParts } from "./parts";
+import { outlineOf } from "./dart-geometry";
+import { planSeveral } from "./slash-several";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, insetHinge, LABEL_INK } from "./draw";
 import { cutEdges as edgesOfCut, distanceToCut, extendedCut, hingeFor, sideOf } from "./cut-path";
 
@@ -89,7 +91,8 @@ export function drawSlashHelpers(points: paper.Point[], labelled = false) {
       const vec = points[i].subtract(points[i - 1]);
       const middle = points[i - 1].add(points[i]).divide(2);
       let side = new scope.Point(-vec.y, vec.x).normalize(12 / zoom);
-      if (moves && (i === 1 || moves(middle.add(side)) < 0)) side = side.multiply(-1);
+      // A straight cut's is on the side that stays, clear of the spread's own label.
+      if (moves ? i === 1 || moves(middle.add(side)) < 0 : alterState.slashSwapped) side = side.multiply(-1);
       const text = last === 1 ? `${lengthText(vec.length)} • ${slashAngleText()}` : lengthText(vec.length);
       addHaloText(hGroup, middle.add(side), text, 9);
     }
@@ -179,12 +182,12 @@ function levelToGrain(line: { start: paper.Point; end: paper.Point }): { start: 
   return { start: middle.subtract(half), end: middle.add(half) };
 }
 
-/** Where an end of the cut goes: dragged near square or level to the grainline, it settles there. */
+/** Where an end of the cut goes: dragged near square, level or at 45° (the bias) to the grainline, it settles there. */
 export function snapToGrain(fixed: paper.Point, at: paper.Point, tolerance = 3): paper.Point {
   const grain = spreadGrain();
   const vec = at.subtract(fixed);
   if (grain === null || vec.length < 1e-4) return at;
-  for (const turn of [0, 90, 180, 270]) {
+  for (const turn of [0, 45, 90, 135, 180, 225, 270, 315]) {
     const off = ((((vec.angle - (grain + turn)) % 360) + 540) % 360) - 180;
     if (Math.abs(off) <= tolerance) return fixed.add(new paper.Point({ angle: grain + turn, length: vec.length }));
   }
@@ -227,6 +230,7 @@ export function setRelief(on: boolean) {
     alterState.reliefStart = null;
     alterState.reliefEnd = null;
   } else if (!hasRelief()) {
+    alterState.slashSeveral = null;
     const edges = cutEdges(points);
     const from = points.length === 2 ? edges.near : points[points.length - 2];
     alterState.reliefEnd = edges.far.add(from.subtract(edges.far).divide(3));
@@ -286,6 +290,7 @@ export function setCutShape(shape: CutShape) {
   }
   const along = end.subtract(start);
   const corner = start.add(along.divide(2));
+  alterState.slashSeveral = null;
   // Out into the side that moves, which then moves as the inside of the L.
   const out = new paper.Point(along.y, -along.x).normalize(((alterState.slashSwapped ? -1 : 1) * along.length) / 2);
   alterState.slashSwapped = false;
@@ -483,6 +488,11 @@ export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Po
   // Every leg needs some length.
   if (points.some((pt, i) => i > 0 && pt.subtract(points[i - 1]).length < 1e-4)) return;
   const straight = points.length === 2;
+  // Several cuts are worked out from the piece as it was each time, with nothing to set up.
+  if (alterState.slashSeveral && straight) {
+    applySpread();
+    return;
+  }
   // A relief cut ends on the main cut, wherever that's moved to.
   if (alterState.reliefEnd) alterState.reliefEnd = extendedCut(points).getNearestPoint(alterState.reliefEnd);
 
@@ -690,11 +700,93 @@ export function applySpread(
 
   const points = cutPoints();
   const amountPx = unit === "cm" ? (amount / 2.54) * 96 : amount * 96;
+  if (alterState.slashSeveral && points.length === 2) {
+    spreadSeveral([points[0], points[1]], amountPx);
+    return;
+  }
   // The piece turns about the seam line where the cut starts, not its cut edge.
   const edges = cutEdges(points);
   const hinge = hingeFor(points, edges);
   moveSideB(points[0], evenMove(points, amountPx, direction), amountPx, direction, type, edges, hinge, spreadTurn(points, edges.far, hinge));
   drawSpreadHelpers(edges, hinge);
+}
+
+/** Square to a straight cut, into the side that moves. */
+function outFrom(points: paper.Point[]): paper.Point {
+  const along = points[1].subtract(points[0]);
+  return new paper.Point(along.y, -along.x).normalize(alterState.slashSwapped ? -1 : 1);
+}
+
+/** How far it is from the cut to the far edge of the side that moves. */
+function reachPastCut(points: paper.Point[]): number {
+  const out = outFrom(points);
+  const pts = originalOutlines().flatMap((o) => o.segments.map((s) => s.point));
+  const layer = layerNamed(alterState.originalLayerName);
+  const box = layer && !pts.length ? Engine.getLayerContentBounds(layer) : null;
+  if (box) pts.push(box.topLeft, box.topRight, box.bottomLeft, box.bottomRight);
+  return Math.max(0, ...pts.map((p) => p.subtract(points[0]).dot(out)));
+}
+
+/**
+ * Repeats the cut, or goes back to one. New ones are spaced evenly over the side that moves (to the
+ * nearest quarter inch). Only a straight cut with no relief cut can be repeated.
+ */
+export function setSeveralCuts(on: boolean) {
+  const start = alterState.slashStart;
+  if (!start || !alterState.slashEnd) return;
+  if (on) {
+    setCutShape("straight");
+    alterState.reliefStart = null;
+    alterState.reliefEnd = null;
+  }
+  const cuts = 3;
+  const quarter = 24;
+  alterState.slashSeveral = on ? { cuts, apart: Math.max(2, Math.round(reachPastCut(cutPoints()) / cuts / quarter)) * quarter } : null;
+  performSlash(start, alterState.slashEnd, alterState.slashCorners);
+}
+
+/** Cuts the piece as it was at each of several cuts and moves the parts, sharing the amount. */
+function spreadSeveral(points: [paper.Point, paper.Point], amountPx: number) {
+  const { origLayer, alteredLayer } = resetAlteredLayer();
+  const several = alterState.slashSeveral;
+  if (!origLayer || !alteredLayer || !several) return;
+  const remove = alterState.spreadDirection === "remove";
+  const pivot = alterState.spreadType === "pivot";
+  const plan = planSeveral(points, several, outFrom(points), outlineOf(origLayer), cutEdges, hingeFor, (cut, far, hinge, sharedBy) => {
+    const share = amountPx / sharedBy;
+    if (!pivot) return new paper.Matrix().translate(evenMove(cut, share, alterState.spreadDirection));
+    const arm = far.getDistance(hinge);
+    if (arm < 1) return new paper.Matrix();
+    const turn = (share / arm) * (180 / Math.PI) * spreadTurn(cut, far, hinge);
+    return new paper.Matrix().rotate(remove ? turn : -turn, hinge);
+  });
+  plan.overlaps = remove;
+  if (amountPx > 0) moveParts(alteredLayer, plan);
+  drawSeveralHelpers(points, plan.each, pivot, remove);
+}
+
+/** The first cut with its handles, the others dashed, and the gap (or overlap) at each. */
+function drawSeveralHelpers(points: paper.Point[], each: ReturnType<typeof planSeveral>["each"], pivot: boolean, remove: boolean) {
+  const scope = Engine.paperScope!;
+  drawSlashHelpers(points, true);
+  const group = getHelperGroup();
+  const opened = alterState.spreadAmount > 0;
+  for (const { near, far, hinge, before, after } of each) {
+    const at = (pt: paper.Point) => before.transform(pt);
+    if (opened) {
+      const from = pivot ? hinge : near;
+      addSpreadWedge(group, [at(from), at(far), after.transform(far), after.transform(from)], remove, false);
+    } else {
+      const line = new scope.Path.Line({ from: near, to: far, strokeColor: GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [4, 4] });
+      line.data = { isHelper: true };
+      group.addChild(line);
+    }
+    if (pivot) addHingeMarker(group, at(hinge), at(near), at(far));
+  }
+  for (const item of [...group.children]) {
+    if (item.data?.isSlashHandle || item instanceof paper.PointText) item.bringToFront();
+  }
+  group.bringToFront();
 }
 
 /**
@@ -893,6 +985,7 @@ function slashSettings(): SlashSettings {
     slashEnd: toXY(alterState.slashEnd),
     ...(alterState.slashCorners.length ? { slashCorners: alterState.slashCorners.map((c) => ({ x: c.x, y: c.y })) } : {}),
     ...(alterState.slashSwapped ? { swapSide: true } : {}),
+    ...(alterState.slashSeveral ? { several: { ...alterState.slashSeveral } } : {}),
     ...(alterState.reliefStart && alterState.reliefEnd ? { relief: { start: toXY(alterState.reliefStart)!, end: toXY(alterState.reliefEnd)! } } : {}),
     seamAllowanceStr: alterState.seamAllowanceStr,
     seamAllowanceUnit: alterState.seamAllowanceUnit,
@@ -922,6 +1015,7 @@ function startSlash(saved?: SlashSettings, preset?: string) {
     alterState.reliefStart = null;
     alterState.reliefEnd = null;
     alterState.slashSwapped = false;
+    alterState.slashSeveral = null;
     useGrain(working, true);
     const line = defaultSlashLine(Engine.getLayerContentBounds(working));
     // A lengthen starts square to the grainline.
@@ -950,6 +1044,7 @@ function startSlash(saved?: SlashSettings, preset?: string) {
   if (saved.slashStart && saved.slashEnd) {
     const corners = (saved.slashCorners ?? []).map((c) => new scope.Point(c.x, c.y));
     alterState.slashSwapped = !!saved.swapSide;
+    alterState.slashSeveral = saved.several ? { ...saved.several } : null;
     alterState.reliefStart = saved.relief ? new scope.Point(saved.relief.start.x, saved.relief.start.y) : null;
     alterState.reliefEnd = saved.relief ? new scope.Point(saved.relief.end.x, saved.relief.end.y) : null;
     performSlash(new scope.Point(saved.slashStart.x, saved.slashStart.y), new scope.Point(saved.slashEnd.x, saved.slashEnd.y), corners);

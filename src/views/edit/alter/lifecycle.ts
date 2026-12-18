@@ -5,6 +5,8 @@ import { t } from "@/lib/i18n";
 import type { AlterationId, AlterMode, SavedAlteration } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { alterationDef, isRegistered, openDefinition, savedAlteration, savedRecord, settingsOf, type AlterationDef } from "./registry";
+import { layerNamed } from "./dart-geometry";
+import { placeOf, setAsOn } from "./repeat";
 import { alteredName, withoutAltered } from "./utils";
 import { alterationSteps, clearStepState, finishStep, isStepAlteration, originalOf, removeStep, replayStep } from "./steps";
 
@@ -73,7 +75,7 @@ export function startAlteration(mode: AlterMode, preset?: string) {
   // done again on the blended one.
   if (mode === "blend_sizes") {
     const made = alterationSteps(activeLayer);
-    const firstDart = made.findIndex((s) => s.type === "dart");
+    const firstDart = made.findIndex((s) => s.type === "dart" || s.type === "tummy_adjustment");
     if (firstDart >= 0) {
       if (openStep(activeLayer, mode, made.slice(0, firstDart), made.slice(firstDart))) alterationDef(mode).start(undefined, preset);
       return;
@@ -225,6 +227,7 @@ function forgetOpenAlteration() {
   alterState.reliefEnd = null;
   alterState.reliefNodes = [];
   alterState.slashSwapped = false;
+  alterState.slashSeveral = null;
   alterState.originalLayerName = null;
   alterState.alteredLayerName = null;
   alterState.hiddenPieceNames = [];
@@ -385,6 +388,42 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
   if (saved) alterationDef(saved.id).start(saved.settings);
 }
 
+/** A piece with steps done again on it: a hidden piece of its own, or with none, the piece itself. */
+function withSteps(original: paper.Layer, steps: SavedAlteration[]): paper.Layer {
+  let base = original;
+  for (const step of steps) {
+    const next = replayStep(base.name, step);
+    if (!next) continue;
+    if (base !== original) base.remove();
+    base = next;
+  }
+  return base;
+}
+
+/**
+ * Repeats one of a piece's steps on another piece: starts the same alteration there, set the same
+ * (repeat.ts), to place and apply.
+ */
+export function repeatStep(piece: paper.Layer, index: number, onto: paper.Layer) {
+  cancelAlteration();
+  const steps = alterationSteps(piece);
+  const step = steps[index];
+  const original = layerNamed(originalOf(piece));
+  if (!step) return;
+  if (!original) {
+    showToast(t("Edit.alterationOriginalMissing"));
+    return;
+  }
+  // The piece as it was before the step, looked at before the new one starts.
+  const before = withSteps(original, steps.slice(0, index));
+  const from = placeOf(before);
+  if (before !== original) before.remove();
+  onto.activate();
+  Engine.settings.activeLayerName = onto.name;
+  startAlteration(step.type);
+  if (alterState.mode === step.type) setAsOn(step, from);
+}
+
 /**
  * Opens a working copy for a step of a piece that goes after the steps `before` and has `after`
  * done again on its result: the original with the steps before it done again. The step itself is
@@ -398,13 +437,7 @@ function openStep(piece: paper.Layer, id: AlterationId, before: SavedAlteration[
   }
   Engine.pushHistory();
 
-  let base = original;
-  for (const earlier of before) {
-    const next = replayStep(base.name, earlier);
-    if (!next) continue;
-    if (base !== original) base.remove();
-    base = next;
-  }
+  const base = withSteps(original, before);
   if (base !== original) base.data = { ...(base.data || {}), isStepBase: true };
 
   clearStepState();

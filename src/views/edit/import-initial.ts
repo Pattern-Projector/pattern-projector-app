@@ -75,7 +75,8 @@ export async function importInitialSvg(
           }
         }
         Engine.settings.hiddenPieceNames = hiddenPieces;
-        Engine.unpackImportedSvgLayers(item, name);
+        const pieces = Engine.unpackImportedSvgLayers(item, name);
+        Engine.moveAlterationsWithImport(pieces, vb, scale, fabricCorner ? { x: -fabricCorner.x, y: -fabricCorner.y } : undefined);
         // The copies on the fabrics, where the file has them.
         Engine.takeImportedPlacements();
         Engine.getPatternLayers().forEach((l) => (l.visible = Engine.isLayerVisible(l)));

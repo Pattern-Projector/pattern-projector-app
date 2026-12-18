@@ -1,4 +1,4 @@
-/** What adding a dart and moving one share: finding darts on a piece, its cutting line, and a dart's cap. */
+/** What the dart tools and the tummy adjustment share: finding darts on a piece, its cutting line, and a dart's cap. */
 import * as Engine from "@/views/edit/engine";
 import { findDarts } from "@/lib/pattern-geometry/darts";
 import { CORNER_REACH, cuttingLine, isGrainPart, joinedOutline } from "./utils";
@@ -83,6 +83,15 @@ export function moveCorner(layer: paper.Layer, from: paper.Point, to: paper.Poin
 /** How sharply a line turns at a point on it to be a corner, not a curve, in degrees. */
 const CORNER_TURN = 25;
 
+/** Whether a closed line turns at one of its points sharply enough to be a corner of the piece. */
+export function isCorner(outline: paper.Path, seg: paper.Segment): boolean {
+  const len = outline.length;
+  const at = seg.location.offset;
+  const before = outline.getTangentAt((at - 0.5 + len) % len);
+  const after = outline.getTangentAt((at + 0.5) % len);
+  return !!before && !!after && Math.abs(before.getDirectedAngle(after)) > CORNER_TURN;
+}
+
 /**
  * The end of the seam that runs from `from` (an offset along the closed `outline`) one way along
  * it: its first point where it turns at a corner. Null if there's none.
@@ -92,13 +101,7 @@ export function seamEnd(outline: paper.Path, from: number, way: 1 | -1): paper.S
   const wrap = (o: number) => ((o % len) + len) % len;
   const ahead = (o: number) => wrap(way * (o - from));
   const sorted = outline.segments.filter((s) => ahead(s.location.offset) > 0.5).sort((a, b) => ahead(a.location.offset) - ahead(b.location.offset));
-  for (const seg of sorted) {
-    const at = seg.location.offset;
-    const before = outline.getTangentAt(wrap(at - 0.5));
-    const after = outline.getTangentAt(wrap(at + 0.5));
-    if (before && after && Math.abs(before.getDirectedAngle(after)) > CORNER_TURN) return seg;
-  }
-  return null;
+  return sorted.find((seg) => isCorner(outline, seg)) ?? null;
 }
 
 /** Every dart drawn on a piece. */
@@ -141,3 +144,9 @@ export function onLeg(pt: paper.Point, a: paper.Point, b: paper.Point): boolean 
   return leg.getNearestPoint(pt).getDistance(pt) < 2;
 }
 
+/** Where a line from `from` going `dir` first meets `outline`. */
+export function rayHit(outline: paper.Path, from: paper.Point, dir: paper.Point): paper.Point | null {
+  const ray = new Engine.paperScope!.Path.Line({ from, to: from.add(dir.normalize(100000)), insert: false });
+  const hits = outline.getIntersections(ray).map((h) => h.point);
+  return hits.sort((a, b) => a.getDistance(from) - b.getDistance(from))[0] ?? null;
+}

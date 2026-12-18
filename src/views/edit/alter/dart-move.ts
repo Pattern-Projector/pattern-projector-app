@@ -19,7 +19,7 @@ import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { piecesOf, renderOriginalGhost, resetAlteredLayer } from "./utils";
 import { pointAt, smoothAcross } from "./true-up";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN } from "./draw";
-import { capPoint, dartsOn, joinOutline, layerNamed, onLeg, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { capPoint, dartsOn, joinOutline, layerNamed, onLeg, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
 
 /** How far from a dart's legs the source can be picked to pick that dart. */
 const PICK_REACH = 1.5 * PX_PER_IN;
@@ -305,13 +305,6 @@ export function drawMoveGuides() {
   addMark(group, apex, "apex", t("Dart.apex"), problem === "apexOutside" ? GUIDE_WARN : GUIDE_BLUE, new scope.Point(0, 18));
   if (problem) addHaloText(group, apex.add(new scope.Point(0, 36 / zoom)), t(`Dart.${problem}`), 10, GUIDE_WARN);
   group.bringToFront();
-}
-
-/** Where a line from `from` going `dir` first meets `outline`. */
-function rayHit(outline: paper.Path, from: paper.Point, dir: paper.Point): paper.Point | null {
-  const ray = new Engine.paperScope!.Path.Line({ from, to: from.add(dir.normalize(100000)), insert: false });
-  const hits = outline.getIntersections(ray).map((h) => h.point);
-  return hits.sort((a, b) => a.getDistance(from) - b.getDistance(from))[0] ?? null;
 }
 
 /** Starts it: from saved settings, or on the dart drawn on the piece (else a wedge at the top), with the target square to it from the apex. */

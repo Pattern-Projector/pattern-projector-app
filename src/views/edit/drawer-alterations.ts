@@ -59,7 +59,7 @@ export function showOpenStepAmount() {
   if (amount && step) amount.textContent = stepAmount(step);
 }
 
-/** One line of the list: a name and an amount, to select; and an × to delete it, if it can be. */
+/** One line of the list: a name and an amount, to select; a button to repeat it on another piece, and an × to delete it, if it can be. */
 function alterationRow(o: {
   name: string;
   amount: string;
@@ -67,6 +67,7 @@ function alterationRow(o: {
   disabled: boolean;
   onSelect: () => void;
   onDelete: (() => void) | null;
+  onRepeat?: ((button: HTMLElement) => void) | null;
 }): HTMLElement {
   const select = () => {
     if (!o.disabled) o.onSelect();
@@ -89,6 +90,21 @@ function alterationRow(o: {
       el("span", { class: "edit-alter-step-name" }, [o.name]),
       el("span", { class: "edit-alter-step-amount" }, [o.amount]),
     ]),
+    ...(o.onRepeat
+      ? [renderButton({
+          variant: "ghost",
+          iconOnly: true,
+          className: "edit-alter-step-repeat",
+          icon: "content_copy",
+          title: t("Edit.repeatStep"),
+          label: "",
+          ariaLabel: t("Edit.repeatStep"),
+          onclick: (e: Event) => {
+            e.stopPropagation();
+            o.onRepeat?.(e.currentTarget as HTMLElement);
+          },
+        })]
+      : []),
     ...(o.onDelete
       ? [renderButton({
           variant: "ghost",
@@ -116,12 +132,14 @@ function otherAlteration(layer: paper.Layer): { name: string; amount: string } |
 /**
  * A piece's alterations, under it in the drawer: its slash and spread steps (each to change, the
  * last to delete), or its bust adjustment or added seam; then Add alteration, and a hint. While a
- * slash and spread is made on the piece, the step being made is in the list.
+ * slash and spread is made on the piece, the step being made is in the list. `repeatMenu` opens the
+ * list of pieces a step can be repeated on.
  */
 export function renderAlterations(
   layer: paper.Layer,
   actions: { refresh: () => void; refreshCanvas: () => void },
   addMenu: (button: HTMLElement) => void,
+  repeatMenu: (button: HTMLElement, index: number) => void,
 ): HTMLElement | null {
   const alter = AlterEngine.alterState;
   const altering = alter.mode !== "none" && layer.name === alter.alteredLayerName;
@@ -147,6 +165,7 @@ export function renderAlterations(
     redraw();
   };
 
+  const canRepeatHere = !altering && AlterEngine.repeatPieces(layer).length > 0;
   const rows = steps.map((step, index) => alterationRow({
     name: stepName(step),
     amount: stepAmount(step),
@@ -161,6 +180,7 @@ export function renderAlterations(
           redraw();
         }
       : null,
+    onRepeat: canRepeatHere && AlterEngine.canRepeat(step) ? (button) => repeatMenu(button, index) : null,
   }));
 
   const other = !altering && steps.length === 0 ? otherAlteration(layer) : null;

@@ -268,6 +268,22 @@ function alterationStartItems(layer: paper.Layer, redraw: () => void): MenuItem[
   );
 }
 
+/** The pieces one of a piece's steps can be repeated on. */
+function repeatItems(layer: paper.Layer, index: number, actions: DrawerActions): MenuItem[] {
+  return AlterEngine.repeatPieces(layer).map((onto) => ({
+    icon: "piece",
+    label: t("Edit.repeatOn").replace("{piece}", onto.name),
+    className: "edit-repeat-on",
+    run: () => {
+      setOpenCuttingPiece(onto.name);
+      AlterEngine.repeatStep(layer, index, onto);
+      Engine.setPendingHistoryLabel(t("Edit.repeatedAlteration"));
+      actions.refresh();
+      actions.refreshCanvas();
+    },
+  }));
+}
+
 function isAltered(layer: paper.Layer): boolean {
   return !!(layer.data?.isAlteredLayer || layer.data?.alterationRecord);
 }
@@ -489,7 +505,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       openMenuPopover(drawerMenu, button, t("Edit.alter"), "edit-piece-menu", alterationStartItems(layer, () => {
         actions.refresh();
         actions.refreshCanvas();
-      })));
+      })), (button, index) => openMenuPopover(drawerMenu, button, t("Edit.repeatStep"), "edit-piece-menu", repeatItems(layer, index, actions)));
     // Its cutting waits, greyed, while an alteration is made: the copy being altered has its own lines.
     const cutting = isOpen && cuts ? renderCuttingEditor(owner, actions) : null;
     if (cutting && altering) {
@@ -1173,7 +1189,7 @@ async function importSvgAsPiece(file: File): Promise<void> {
         if (!item) return resolve();
 
         await Engine.waitForImportedRasters(item);
-        Engine.scaleImportedSvg(item, scope, { wPx, hPx, viewBoxStr });
+        const { scale, vb } = Engine.scaleImportedSvg(item, scope, { wPx, hPx, viewBoxStr });
         // No clipping masks; outlines only.
         item.getItems({ match: (i: paper.Item) => !!i.clipMask }).forEach((c: paper.Item) => {
           c.clipMask = false;
@@ -1188,6 +1204,7 @@ async function importSvgAsPiece(file: File): Promise<void> {
         Engine.normalizeImportedStrokes(item, scope);
         Engine.restoreHiddenDrawnLines(item);
         const createdLayers = Engine.unpackImportedSvgLayers(item, file.name);
+        Engine.moveAlterationsWithImport(createdLayers, vb, scale);
         Engine.applyBlendModeToLayers(createdLayers, "multiply");
         Engine.showPatternLayers();
         Engine.saveSettings();

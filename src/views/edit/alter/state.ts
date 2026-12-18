@@ -20,6 +20,7 @@ export const alterState: AlterState = {
   reliefNodes: [],
   reliefOnMoving: true,
   slashSwapped: false,
+  slashSeveral: null,
   splitSideA: [],
   splitSideB: [],
   movedNodes: [],

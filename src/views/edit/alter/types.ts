@@ -1,6 +1,6 @@
 
 /** The alterations made from the registry (registry.ts), by the name saved with them. */
-export type AlterationId = "slash_spread" | "add_seam" | "bust_adjustment" | "bicep_adjustment" | "blend_sizes" | "dart";
+export type AlterationId = "slash_spread" | "add_seam" | "bust_adjustment" | "bicep_adjustment" | "tummy_adjustment" | "cap_fit" | "blend_sizes" | "dart";
 export type AlterMode = "none" | AlterationId;
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
@@ -105,6 +105,12 @@ export interface FishEyeDartSettings {
   other?: { originalLayerName: string; at: { x: number; y: number } };
 }
 
+/** A straight cut repeated: how many cuts there are, and how far apart, in pattern units. */
+export interface SeveralCuts {
+  cuts: number;
+  apart: number;
+}
+
 /** A slash and spread (or a lengthen or shorten), as saved. */
 export interface SlashSettings {
   spreadAmount: number;
@@ -120,6 +126,8 @@ export interface SlashSettings {
   relief?: { start: { x: number; y: number }; end: { x: number; y: number } };
   /** The other side of the cut moves: its right as drawn, or the outside of an L. */
   swapSide?: boolean;
+  /** The cut repeated, sharing the amount. Unset for one cut. */
+  several?: SeveralCuts;
   seamAllowanceStr?: string;
   seamAllowanceUnit?: SpreadUnit;
   /** An even spread moved along this line (the piece's grainline, in degrees), not straight out from the cut. */
@@ -169,6 +177,8 @@ export interface AlterState {
   reliefOnMoving: boolean;
   /** The other side of the cut moves from the one it would by how it's drawn. */
   slashSwapped: boolean;
+  /** The cut repeated, sharing the amount (slash-several.ts), or null for one cut. */
+  slashSeveral: SeveralCuts | null;
   splitSideA: paper.Item[];
   splitSideB: paper.Item[];
   movedNodes: AlterNodeBackup[];

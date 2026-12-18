@@ -1,4 +1,5 @@
-/** Toolbar controls the alterations share: how much, and the seam allowance. */
+/** Toolbar controls the alterations share: how much, the seam allowance, and which size a dart goes on. */
+import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderStepper } from "@/components/stepper";
@@ -16,8 +17,8 @@ export function toggleAmountUnit(onChange: () => void, redraw: () => void) {
   redraw();
 }
 
-/** How much to spread (or overlap), in its unit. */
-export function alterAmount(onChange: () => void, redraw: () => void): HTMLElement {
+/** How much to spread (or overlap), in its unit, to the nearest `parts` of an inch. */
+export function alterAmount(onChange: () => void, redraw: () => void, parts?: number): HTMLElement {
   const alter = AlterEngine.alterState;
   const unit = alter.spreadUnit === "cm" ? "cm" : "in";
   // A princess seam's small bust: this much comes off each panel seam's curve.
@@ -30,7 +31,7 @@ export function alterAmount(onChange: () => void, redraw: () => void): HTMLEleme
     const apply = document.querySelector<HTMLButtonElement>(".edit-alter-apply");
     if (apply) apply.disabled = !AlterEngine.isAlterationReady();
     showOpenStepAmount();
-  }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit), {
+  }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit, parts), {
     unit,
     ...(shave ? { prefix: t("Bust.takeIn") } : {}),
     onToggleUnit: () => toggleAmountUnit(onChange, redraw),
@@ -78,4 +79,9 @@ export function alterDirection(add: { text: string; label: string }, remove: { t
     ariaLabel: t("Edit.direction"),
     className: "edit-alter-direction",
   });
+}
+
+/** On a piece with several sizes: that the dart's on the largest, and how to have it in another. */
+export function sizesNote(): HTMLElement[] {
+  return AlterEngine.onLargestSize() ? [el("span", { class: "edit-blend-problem edit-dart-sizes-note" }, [t("Dart.largestSize")])] : [];
 }

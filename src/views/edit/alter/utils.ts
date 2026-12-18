@@ -401,7 +401,7 @@ export function isClosedShape(item: paper.Item): item is paper.PathItem {
 /** A piece's cutting line: its biggest closed outline. */
 export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
   const shapes = layer.getItems({
-    match: (i: paper.Item) => isClosedShape(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath",
+    match: (i: paper.Item) => isClosedShape(i) && !i.data?.isHelper && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath",
   }) as paper.PathItem[];
   return shapes.sort((a, b) => b.bounds.area - a.bounds.area)[0] ?? null;
 }

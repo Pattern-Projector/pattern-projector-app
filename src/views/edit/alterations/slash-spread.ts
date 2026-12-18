@@ -4,6 +4,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { SlashSettings } from "@/views/edit/alter/types";
 import { renderSegmentedControl } from "@/components/segmented-control";
+import { renderStepper } from "@/components/stepper";
 import { grainDirectionText, renderLineChip } from "@/views/edit/line-chip";
 import { setAlterGrainHovered } from "@/views/edit/cutting";
 import { textButton } from "@/views/edit/toolbar-buttons";
@@ -109,9 +110,34 @@ function controls(actions: EditActions): HTMLElement[] {
   }
   // Only a pivot turns about the seam line; a parallel spread moves the whole side.
   if (alter.spreadType !== "parallel") content.push(sa);
+  content.push(...severalSteppers(actions));
   // A lengthen or shorten is always straight across, with nothing more to choose.
   if (!alter.lengthen) content.push(moreButton(actions));
   return content;
+}
+
+/** With several cuts: how many, and how far apart (in the amount's unit). */
+function severalSteppers(actions: EditActions): HTMLElement[] {
+  const alter = AlterEngine.alterState;
+  const several = alter.slashSeveral;
+  if (!several) return [];
+  const cm = alter.spreadUnit === "cm";
+  const perUnit = cm ? 96 / 2.54 : 96;
+  const apply = () => {
+    AlterEngine.applySpread();
+    actions.refreshCanvas();
+  };
+  const cuts = renderStepper(several.cuts, 2, 12, (val) => {
+    several.cuts = Math.round(val);
+    apply();
+  }, 1, false, (v) => String(Math.round(v)), { unit: "", prefix: t("Edit.cuts"), title: t("Edit.cutsTitle") });
+  const apart = renderStepper(several.apart / perUnit, cm ? 0.5 : 0.25, 50, (val) => {
+    several.apart = val * perUnit;
+    apply();
+  }, cm ? 0.5 : 0.25, false, (v) => AlterEngine.formatFractionOrDecimal(v, alter.spreadUnit), { unit: `\u00a0${alter.spreadUnit}`, prefix: t("Edit.cutsApart"), title: t("Edit.cutsApartTitle") });
+  cuts.querySelector("input")?.setAttribute("aria-label", t("Edit.cutsTitle"));
+  apart.querySelector("input")?.setAttribute("aria-label", t("Edit.cutsApartTitle"));
+  return [cuts, apart];
 }
 
 const moreMenu = anchoredPopover();
@@ -139,11 +165,18 @@ function moreButton(actions: EditActions): HTMLElement {
     icon: "more_horiz",
     text: t("Common.more"),
     // Lit when something in the menu has been changed, so it isn't forgotten there.
-    active: shape === "l" || alter.slashSwapped || (canRelieve && AlterEngine.hasRelief()),
+    active: shape === "l" || !!alter.slashSeveral || alter.slashSwapped || (canRelieve && AlterEngine.hasRelief()),
     className: "edit-alter-more",
     onclick: () => openMenuPopover(moreMenu, button, t("Common.more"), "edit-piece-menu", [
       shapeItem("straight", t("Edit.cutStraight"), t("Edit.cutStraightLabel")),
       shapeItem("l", t("Edit.cutL"), t("Edit.cutLLabel")),
+      {
+        label: t("Edit.severalCuts"),
+        title: t("Edit.severalCutsTitle"),
+        className: "edit-alter-several",
+        checked: !!alter.slashSeveral,
+        run: choose(() => AlterEngine.setSeveralCuts(!alter.slashSeveral)),
+      },
       "divider",
       {
         label: t("Edit.swapSide"),

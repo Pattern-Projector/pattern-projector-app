@@ -1,3 +1,4 @@
+import { withPoints } from "@/views/edit/alter/saved-points";
 import { offsetPath, type EditLine } from "@/lib/math/geometry";
 import { repairFillRules } from "./fill-rule";
 import { withStyleCache } from "./style-cache";
@@ -491,9 +492,10 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
 
   liftUniformBlendModeToLayers(createdLayers);
 
-  // Remove any empty layers left behind (such as Paper.js initial default layer)
+  // Remove any empty layers left behind (such as Paper.js initial default layer). One with only its
+  // fabric outline or guides is empty too: the piece brought in may have taken its name.
   const emptyLayers = project.layers.filter(
-    l => !createdLayers.includes(l) && l.name !== "Background" && l.children.length === 0
+    l => !createdLayers.includes(l) && l.name !== "Background" && l.children.every(c => c.name === "fabricBoundary" || c.data?.isHelper)
   );
   emptyLayers.forEach(l => l.remove());
 
@@ -1594,6 +1596,24 @@ export function scaleImportedSvg(
     item.scale(scale, new scope.Point(0, 0));
   }
   return { scale, vb };
+}
+
+/**
+ * Keeps saved alterations' points on their pieces when a file is opened. A file starts at its
+ * drawing's top left corner, which comes in at 0, 0: a piece altered past that corner moves
+ * everything over. `vb` is the file's viewBox, `scale` what it was scaled by and `by` how far it was
+ * moved after that.
+ */
+export function moveAlterationsWithImport(layers: paper.Layer[], vb: number[] | null, scale: number, by = { x: 0, y: 0 }) {
+  const [x, y] = vb && vb.length >= 4 ? vb : [0, 0];
+  const sc = isFinite(scale) && scale > 0 ? scale : 1;
+  if (!x && !y && !by.x && !by.y && Math.abs(sc - 1) <= 0.001) return;
+  const to = (p: { x: number; y: number }) => ({ x: (p.x - x) * sc + by.x, y: (p.y - y) * sc + by.y });
+  for (const layer of layers) {
+    for (const key of ["alterationSteps", "alterationRecord"]) {
+      if (layer.data?.[key]) layer.data = { ...layer.data, [key]: withPoints(layer.data[key], to) };
+    }
+  }
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * Every alteration: slash and spread (and lengthen or shorten), adding a seam, the bust
- * adjustment, the bicep adjustment, blending between sizes and darts. Each is made on a copy of a piece, worked out again from
+ * adjustment, the bicep adjustment, the tummy or seat adjustment, fitting the sleeve cap, blending between sizes and darts. Each is made on a copy of a piece, worked out again from
  * the piece as it was whenever something changes, and saved with what it was made from (its
  * settings), so it can be opened and changed later. lifecycle.ts starts, applies, cancels and
  * reopens them all the same way.
@@ -25,6 +25,8 @@ import { addSeam } from "./add-seam";
 import { bicepAdjustment } from "./bicep";
 import { slashSpread } from "./slash-spread";
 import { bustAdjustment } from "./bust/definition";
+import { tummyAdjustment } from "./tummy";
+import { capFit } from "./cap-fit";
 import { blendSizes } from "./blend-sizes";
 import { dart } from "./dart";
 
@@ -52,6 +54,8 @@ export interface AlterationDef<Settings = unknown> {
   step?: false;
   /** Whether it's a step as made with these settings, when that depends on them (a princess seam's bust adjustment, or a fish-eye across a seam, alters two pieces). */
   stepFor?(settings: Settings): boolean;
+  /** False: a step that isn't offered to repeat on another piece (repeat.ts). */
+  repeats?: false;
   /**
    * Starts on the copy of the piece (alterState.alteredLayerName). With settings, it's opened
    * as it was saved, to change. `preset` is how it was offered (slash and spread as Lengthen).
@@ -89,7 +93,7 @@ export interface AlterationDef<Settings = unknown> {
 
 /** In the order they're offered. Read when needed, so the files can import each other. */
 function definitions(): Record<AlterationId, AlterationDef> {
-  return { slash_spread: slashSpread, add_seam: addSeam, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, blend_sizes: blendSizes, dart };
+  return { slash_spread: slashSpread, add_seam: addSeam, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, tummy_adjustment: tummyAdjustment, cap_fit: capFit, blend_sizes: blendSizes, dart };
 }
 
 export function alterationIds(): AlterationId[] {

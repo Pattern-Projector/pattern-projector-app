@@ -10,11 +10,11 @@
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
-import { blendablePieceOf } from "@/views/edit/engine/size-outlines";
 import type { AddDartSettings, DartSettings } from "./types";
 import { fishEye } from "./dart-fisheye";
 import { drawMoveGuides, moveHandles, moveMade, moveMoveHandle, movePress, moveSettings, pressMoveOtherWay, refreshMove, resetMove, startMove } from "./dart-move";
 import type { AlterationDef } from "./registry";
+import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, renderOriginalGhost, resetAlteredLayer } from "./utils";
 import { capPoint, dartsOn, layerNamed, linesOf, moveCorner, onLeg, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
@@ -390,25 +390,6 @@ let kind: DartKind = "add";
 /** Which dart tool is open. */
 export const dartKind = (): DartKind => kind;
 
-/** Whether the piece has several sizes, once it's been asked: finding them takes a moment. */
-let severalSizes: boolean | null = null;
-
-/**
- * Whether the piece has several sizes. A dart is made on the largest one's cutting line only;
- * blending the sizes goes before it, and it's done again on the blended line (startAlteration).
- */
-export function dartOnLargestSize(): boolean {
-  if (severalSizes !== null) return severalSizes;
-  const original = layerNamed(alterState.originalLayerName);
-  if (!original) return false;
-  // The piece as it was is hidden under its copy, and a hidden piece's lines aren't looked at.
-  const { visible } = original;
-  original.visible = true;
-  severalSizes = blendablePieceOf(original) !== null;
-  original.visible = visible;
-  return severalSizes;
-}
-
 /** What each dart tool does, the same way round. */
 interface KindOps {
   refresh(): void;
@@ -432,7 +413,7 @@ export const dart: AlterationDef<DartSettings> = {
   // A fish-eye carried across a seam alters the piece there too.
   stepFor: (s) => !(s.kind === "fishEye" && s.other),
   start(saved, preset) {
-    severalSizes = null;
+    forgetSizes();
     kind = saved ? (saved.kind ?? "add") : preset === "move" || preset === "fishEye" ? preset : "add";
     if (kind === "move") startMove(saved?.kind === "move" ? saved : undefined);
     else if (kind === "fishEye") fishEye.start(saved?.kind === "fishEye" ? saved : undefined);
@@ -455,7 +436,7 @@ export const dart: AlterationDef<DartSettings> = {
     addDart.reset();
     resetMove();
     fishEye.reset();
-    severalSizes = null;
+    forgetSizes();
     kind = "add";
   },
   drawGuides: () => ops().guides(),

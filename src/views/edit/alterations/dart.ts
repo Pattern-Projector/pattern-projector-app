@@ -4,7 +4,6 @@
  * how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
  * how wide, the piece across the seam to carry it onto, and which way it's pressed there.
  */
-import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { DartSettings } from "@/views/edit/alter-engine";
@@ -13,7 +12,7 @@ import { renderStepper } from "@/components/stepper";
 import { textButton } from "@/views/edit/toolbar-buttons";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection } from "./controls";
+import { alterAmount, alterDirection, sizesNote } from "./controls";
 
 function pressButton(actions: EditActions) {
   return textButton({
@@ -85,11 +84,6 @@ function otherPieceChoice(redraw: () => void): HTMLElement[] {
   choice.classList.add("edit-dart-other-piece");
   choice.setAttribute("title", t("Dart.otherPieceTitle"));
   return [choice];
-}
-
-/** On a piece with several sizes: that the dart's on the largest, and how to have it in another. */
-function sizesNote(): HTMLElement[] {
-  return AlterEngine.dartOnLargestSize() ? [el("span", { class: "edit-blend-problem edit-dart-sizes-note" }, [t("Dart.largestSize")])] : [];
 }
 
 export const dartUi: AlterationUi = {

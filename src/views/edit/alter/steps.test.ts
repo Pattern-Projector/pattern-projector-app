@@ -250,7 +250,7 @@ describe("A piece's slash and spread steps", () => {
     expect(AlterEngine.alterationSteps(layerNamed("Skirt (Altered)")).map(stepKind)).toEqual(["lengthen", "slashSpread"]);
   });
 
-  const panel = (layer: paper.Layer) => renderAlterations(layer, { refresh: () => {}, refreshCanvas: () => {} }, () => {})!;
+  const panel = (layer: paper.Layer) => renderAlterations(layer, { refresh: () => {}, refreshCanvas: () => {} }, () => {}, () => {})!;
 
   it("selecting another step in the panel applies the one that's open first", () => {
     twoSteps();
@@ -349,7 +349,7 @@ describe("A piece's slash and spread steps", () => {
       expect(apply.disabled).toBe(true);
       const amount = toolbar.querySelector<HTMLInputElement>('input[aria-label="How much"]')!;
       // The step in the drawer shows the amount as it's typed too.
-      const panelEl = renderAlterations(layerNamed(alter.alteredLayerName!), { refresh: () => {}, refreshCanvas: () => {} }, () => {})!;
+      const panelEl = renderAlterations(layerNamed(alter.alteredLayerName!), { refresh: () => {}, refreshCanvas: () => {} }, () => {}, () => {})!;
       document.body.append(panelEl);
       // Ready as it's typed, not only once it's entered.
       amount.value = "1";

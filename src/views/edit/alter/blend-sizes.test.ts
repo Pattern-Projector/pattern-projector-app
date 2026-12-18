@@ -342,11 +342,11 @@ describe("Blending between sizes", () => {
     it("says a dart is on the largest size, only on a piece with several", () => {
       open("Front");
       AlterEngine.startAlteration("dart");
-      expect(AlterEngine.dartOnLargestSize()).toBe(true);
+      expect(AlterEngine.onLargestSize()).toBe(true);
       AlterEngine.cancelAlteration();
       Engine.settings.patternLayers = [{ id: "layer-8", name: "Size 8", visible: true }];
       AlterEngine.startAlteration("dart");
-      expect(AlterEngine.dartOnLargestSize()).toBe(false);
+      expect(AlterEngine.onLargestSize()).toBe(false);
     });
   });
 });
