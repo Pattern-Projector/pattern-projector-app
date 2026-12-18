@@ -68,6 +68,25 @@ describe("An L-shaped slash and spread", () => {
     });
   }
 
+  it("keeps the look of lines it cuts: compound shapes' pieces keep their style, and no line turns solid", () => {
+    const piece = scope.project.activeLayer;
+    const marks = new scope.CompoundPath({ pathData: "M 110 120 L 110 390 M 130 120 L 130 390", strokeColor: "#000000", parent: piece });
+    marks.data.layer = "size-8";
+    // As read from an SVG <line> with no fill of its own.
+    new scope.Path.Line({ from: [120, 120], to: [120, 390], strokeColor: "#000000", fillColor: "#000000", parent: piece });
+    cutL();
+    AlterEngine.applySpread(1);
+    const layer = scope.project.layers.find((l) => l.name === alter.alteredLayerName)!;
+    const lines = (layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper && !(i as paper.Path).closed }) as paper.Path[])
+      .filter((p) => p.bounds.height > 200);
+    expect(lines).toHaveLength(3);
+    for (const line of lines) {
+      expect(line.strokeColor?.toCSS(true)).toBe("#000000");
+      expect(line.fillColor).toBeNull();
+    }
+    expect(lines.filter((l) => l.data.layer === "size-8")).toHaveLength(2);
+  });
+
   it("an overlap turns the corner part the other way, into the piece", () => {
     cutL();
     AlterEngine.applySpread(0.5, "in", "remove");

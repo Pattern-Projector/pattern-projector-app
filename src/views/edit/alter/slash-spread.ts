@@ -6,6 +6,7 @@ import { confirmedGrainline } from "./steps";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, isGrainPart, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
+import { dropHiddenFill } from "./parts";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, insetHinge, LABEL_INK } from "./draw";
 import { cutEdges as edgesOfCut, distanceToCut, extendedCut, hingeFor, sideOf } from "./cut-path";
 
@@ -524,6 +525,9 @@ export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Po
       for (const ch of children) {
         if (ch.className === "Path") {
           layer.addChild(ch);
+          // It was drawn with the compound shape's look (only once out of it does it keep one), and belongs where it did.
+          ch.style = item.style;
+          ch.data = { ...item.data, ...ch.data };
           pathsToProcess.push(ch as paper.Path);
         }
       }
@@ -531,6 +535,8 @@ export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Po
       pathsToProcess.push(item as paper.Path);
     }
   }
+
+  pathsToProcess.forEach(dropHiddenFill);
 
   const sideA: paper.Item[] = [];
   const sideB: paper.Item[] = [];

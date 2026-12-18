@@ -23,6 +23,7 @@ when that matters.
 
 ### Fixed
 - Undo after cancelling an alteration goes back to before it was started, instead of bringing back its half-made copy.
+- Slash and spread keeps the look of the lines it cuts: notches, arrows and other marks drawn as one shape no longer turn solid black, and neither does a plain line.
 - On a narrow screen, an alteration's toolbar goes onto a second line instead of running off the side. Slash and spread's cut shape, Swap side and Relief cut are now under More.
 
 ## 2026-12-14
