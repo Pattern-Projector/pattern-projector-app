@@ -29,6 +29,7 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { alterationUi } from "@/views/edit/alterations";
+import { openAlterationPanel } from "@/views/edit/alteration-panel";
 import { buildPieceAlterationMenuItems } from "@/views/edit/drawer";
 import { openMenuPopover } from "@/views/edit/menu-popover";
 
@@ -575,16 +576,14 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
           title: t("Edit.alter"),
           className: "edit-select-alter",
           onclick: () => {
-            openMenuPopover(
-              selectAlterPopover,
-              alterBtn,
-              t("Edit.alter"),
-              "edit-piece-menu edit-select-alter-menu",
-              buildPieceAlterationMenuItems(layer, () => {
-                actions.refresh();
-                actions.refreshCanvas();
-              }),
-            );
+            const redraw = () => {
+              actions.refresh();
+              actions.refreshCanvas();
+            };
+            const items = buildPieceAlterationMenuItems(layer, redraw);
+            // Nothing to change yet: straight to the alterations.
+            if (items.length === 1) openAlterationPanel(layer, redraw);
+            else openMenuPopover(selectAlterPopover, alterBtn, t("Edit.alter"), "edit-piece-menu edit-select-alter-menu", items);
           },
         });
         alterBtn.setAttribute("aria-haspopup", "menu");

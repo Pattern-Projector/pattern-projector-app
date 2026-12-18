@@ -89,8 +89,8 @@ function otherPieceChoice(redraw: () => void): HTMLElement[] {
 export const dartUi: AlterationUi = {
   label: () => t("Edit.dart"),
   menu: () => [
-    { group: "darts", icon: "dart", label: t("Dart.addOrDeepen"), className: "edit-start-dart" },
-    { group: "darts", icon: "dart", label: t("Dart.move"), className: "edit-start-move-dart", preset: "move" },
+    { group: "darts", icon: "add_dart", label: t("Dart.addOrDeepen"), className: "edit-start-dart" },
+    { group: "darts", icon: "move_dart", label: t("Dart.move"), className: "edit-start-move-dart", preset: "move" },
     { group: "darts", icon: "fish_eye_dart", label: t("Dart.fishEye"), className: "edit-start-fish-eye", preset: "fishEye" },
   ],
   stepName: (settings) => {

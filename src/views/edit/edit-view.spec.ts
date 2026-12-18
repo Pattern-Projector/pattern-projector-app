@@ -287,7 +287,8 @@ test.describe("Edit view", () => {
     const piece = page.locator(".edit-drawer .edit-piece").first();
     await piece.hover();
     await piece.locator(".edit-piece-more").click();
-    await page.locator(".edit-piece-menu .edit-start-slash").click();
+    await page.locator(".edit-piece-menu .edit-add-alteration").click();
+    await page.locator(".edit-alteration-panel .edit-start-slash").click();
 
     // No steps: the cut is already on the piece, and its options are in the toolbar.
     await expect(page.locator('.edit-toolbar[data-alter="slash_spread"]')).toBeVisible();
@@ -351,7 +352,8 @@ test.describe("Edit view", () => {
     const piece = page.locator(".edit-drawer .edit-piece").first();
     await piece.hover();
     await piece.locator(".edit-piece-more").click();
-    await page.locator(".edit-piece-menu .edit-start-bust").click();
+    await page.locator(".edit-piece-menu .edit-add-alteration").click();
+    await page.locator(".edit-alteration-panel .edit-start-bust").click();
     const bar = page.locator('.edit-toolbar[data-alter="bust_adjustment"]');
     await expect(bar).toBeVisible();
 
@@ -373,7 +375,8 @@ test.describe("Edit view", () => {
     const piece = page.locator(".edit-drawer .edit-piece").first();
     await piece.hover();
     await piece.locator(".edit-piece-more").click();
-    await page.locator(".edit-piece-menu .edit-start-bicep").click();
+    await page.locator(".edit-piece-menu .edit-add-alteration").click();
+    await page.locator(".edit-alteration-panel .edit-start-bicep").click();
     const bar = page.locator('.edit-toolbar[data-alter="bicep_adjustment"]');
     await expect(bar).toBeVisible();
     await bar.locator(".edit-bicep-keep-cap").click();

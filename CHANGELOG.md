@@ -11,6 +11,7 @@ when that matters.
 ## [Unreleased]
 
 ### Added
+- Add alteration now opens a panel with every alteration on screen at once, grouped into Fit, Darts, and Cuts and seams, so a piece's menu is short again. Each has a new icon showing what it does to the piece.
 - Grade between sizes: put a line across a piece for each size, and the piece is that size at the line and passes smoothly from one to the next, with its notches following. Add more lines for more sizes, turn them for a piece cut on the bias, or keep one line to take that size whole.
 - Measure shows the length of each line between corners.
 - Slash and spread can cut in an L: drag its corner to where the cut turns, and only the part of the piece inside the L turns or slides, as in a broad back or high round back adjustment. The corner settles square when it's close, and the cut turns red if the corner is off the piece.

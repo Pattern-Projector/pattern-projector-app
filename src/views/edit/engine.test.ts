@@ -2045,14 +2045,21 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(row.querySelector('[data-icon="delete"]')).toBeNull();
 
       more.click();
-      const menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;
+      let menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;
       expect(menu).not.toBeNull();
       expect(more.getAttribute("aria-expanded")).toBe("true");
-      expect(menu.querySelector(".edit-start-slash")).not.toBeNull();
-      expect(menu.querySelector(".edit-start-bust")).not.toBeNull();
+      // The alterations are in a panel of their own.
+      expect(menu.querySelector(".edit-start-slash")).toBeNull();
+      menu.querySelector<HTMLElement>(".edit-add-alteration")!.click();
+      const panel = document.querySelector<HTMLElement>(".edit-alteration-panel")!;
       // In groups, about in the order they're done when fitting.
-      const order = [...menu.children].map((item) => (item.matches(".dropdown-divider") ? "|" : /edit-start-([\w-]+)/.exec(item.className)?.[1] ?? "other"));
-      expect(order.join(" ")).toMatch(/^blend-sizes lengthen bust bicep cap-fit tummy \| dart move-dart fish-eye \| slash seam dart-seam \| other/);
+      const order = [...panel.querySelectorAll(".edit-alteration-group")].map((group) =>
+        [...group.querySelectorAll(".edit-alteration-choice")].map((item) => /edit-start-([\w-]+)/.exec(item.className)?.[1]).join(" "));
+      expect(order).toEqual(["blend-sizes lengthen bust bicep cap-fit tummy", "dart move-dart fish-eye", "slash seam dart-seam"]);
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(document.querySelector(".edit-alteration-panel")).toBeNull();
+      more.click();
+      menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;
       expect(menu.querySelector(".edit-piece-rename-item")).not.toBeNull();
       expect(menu.querySelector(".edit-piece-delete")).not.toBeNull();
       // Not altered yet: nothing to change or take back.
@@ -2070,8 +2077,9 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(document.querySelector(".edit-piece-menu")).not.toBeNull();
 
       // Slash and spread starts straight away, on this piece.
-      document.querySelector<HTMLElement>(".edit-piece-menu .edit-start-slash")!.click();
-      expect(document.querySelector(".edit-piece-menu")).toBeNull();
+      document.querySelector<HTMLElement>(".edit-piece-menu .edit-add-alteration")!.click();
+      document.querySelector<HTMLElement>(".edit-alteration-panel .edit-start-slash")!.click();
+      expect(document.querySelector(".edit-alteration-panel")).toBeNull();
       expect(AlterEngine.alterState.mode).toBe("slash_spread");
       expect(Engine.settings.activeTool).toBe("alter");
       AlterEngine.cancelAlteration();
@@ -3425,8 +3433,9 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const alterBtn = tb2.querySelector<HTMLButtonElement>(".edit-select-alter")!;
       expect(alterBtn).not.toBeNull();
       alterBtn.click();
-      expect(document.querySelector(".edit-select-alter-menu .edit-start-slash")).not.toBeNull();
-      document.body.click();
+      // Not altered yet, so it goes straight to the panel of alterations.
+      expect(document.querySelector(".edit-alteration-panel .edit-start-slash")).not.toBeNull();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
 
     it("E4: piece ⋮ menu has Show only this piece when multiple pieces exist", async () => {

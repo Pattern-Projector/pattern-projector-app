@@ -13,7 +13,7 @@ import { sizeText } from "@/views/edit/fabric-pages";
 import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renameOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { attachNameRenameTriggers, fabricRenameInput, renameInput, startRename } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { alterationUi, MENU_GROUPS } from "@/views/edit/alterations";
+import { openAlterationPanel } from "@/views/edit/alteration-panel";
 import {
   closeFindPiecesWizard,
   findPiecesState,
@@ -247,31 +247,6 @@ function menuButton(
   return btn;
 }
 
-/** The alterations a piece can start, with a line between groups. */
-function alterationStartItems(layer: paper.Layer, redraw: () => void): (MenuItem | "divider")[] {
-  const pick = () => {
-    if (layer === Engine.getActiveLayer()) return;
-    layer.activate();
-    Engine.settings.activeLayerName = layer.name;
-  };
-  const start = (mode: AlterEngine.AlterMode, label: string, preset?: string) => () => {
-    pick();
-    // A step's panel opens, so the steps are there to see once it's applied.
-    if (AlterEngine.isStepAlteration(mode)) setOpenCuttingPiece(layer.name);
-    AlterEngine.startAlteration(mode, preset);
-    // One step in the history, named for it, when it's applied.
-    Engine.setPendingHistoryLabel(label);
-    redraw();
-  };
-  const offered = AlterEngine.alterationIds().flatMap((id) => alterationUi(id).menu().map((item) => ({ id, ...item })));
-  return MENU_GROUPS.flatMap((group, i) => [
-    ...(i > 0 ? ["divider" as const] : []),
-    ...offered
-      .filter((item) => item.group === group)
-      .map((item) => ({ icon: item.icon, label: item.label, className: item.className, run: start(item.id, item.label, item.preset) })),
-  ]);
-}
-
 /** The pieces one of a piece's steps can be repeated on. */
 function repeatItems(layer: paper.Layer, index: number, actions: DrawerActions): MenuItem[] {
   return AlterEngine.repeatPieces(layer).map((onto) => ({
@@ -292,18 +267,13 @@ function isAltered(layer: paper.Layer): boolean {
   return !!(layer.data?.isAlteredLayer || layer.data?.alterationRecord);
 }
 
-/** Alteration menu items for a piece (shared by the piece row's ⋮ menu and the Select toolbar's Alter button). */
-export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => void): (MenuItem | "divider")[] {
+/** A piece's alteration items (in its ⋮ menu and the Select toolbar's Alter button): the panel of them all, and changing the ones it has. */
+export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => void): MenuItem[] {
   // An altered piece's alterations are changed and taken off in its panel, which this opens.
   return [
-    ...alterationStartItems(layer, redraw),
+    { icon: "add", label: t("Edit.addAlteration"), className: "edit-add-alteration", run: () => openAlterationPanel(layer, redraw) },
     ...(isAltered(layer)
-      ? ["divider" as const, {
-          icon: "edit",
-          label: t("Edit.reopenTitle"),
-          className: "edit-alteration-reopen",
-          run: () => openCuttingAt(layer.name),
-        } satisfies MenuItem]
+      ? [{ icon: "edit" as const, label: t("Edit.reopenTitle"), className: "edit-alteration-reopen", run: () => openCuttingAt(layer.name) }]
       : []),
   ];
 }
@@ -505,11 +475,11 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     ]);
     // Opened under the row, in one panel: its cutting, then its alterations.
     if (!isOpen) return row;
-    const steps = renderAlterations(layer, actions, (button) =>
-      openMenuPopover(drawerMenu, button, t("Edit.alter"), "edit-piece-menu", alterationStartItems(layer, () => {
+    const steps = renderAlterations(layer, actions, () =>
+      openAlterationPanel(layer, () => {
         actions.refresh();
         actions.refreshCanvas();
-      })), (button, index) => openMenuPopover(drawerMenu, button, t("Edit.repeatStep"), "edit-piece-menu", repeatItems(layer, index, actions)));
+      }), (button, index) => openMenuPopover(drawerMenu, button, t("Edit.repeatStep"), "edit-piece-menu", repeatItems(layer, index, actions)));
     // Its cutting waits, greyed, while an alteration is made: the copy being altered has its own lines.
     const cutting = isOpen && cuts ? renderCuttingEditor(owner, actions) : null;
     if (cutting && altering) {
