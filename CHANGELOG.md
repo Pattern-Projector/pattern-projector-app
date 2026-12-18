@@ -21,6 +21,9 @@ when that matters.
 - Fish-eye dart, in a piece's alteration menu: drag its two ends and set how wide it is in the middle, for draglines at the back waist of a dress. Inside the piece it's a diamond; dragged across a seam, such as the waist, it's a dart from that seam on this piece, with the seam shaped to match.
 - New size, in the Layers tab: grade the next size down or up from the pattern's sizes, named on from them (36 to 38, XL to XXL, Size 28/30 to Size 32/34). It goes in every piece on a layer of its own, with notches and markings following, and the next size after it can be graded from it. A pattern that tells sizes apart by line style shows its sizes in the Layers tab too, to show and hide, and they get a layer each when one is hidden or a size is added.
 
+### Fixed
+- Undo after cancelling an alteration goes back to before it was started, instead of bringing back its half-made copy.
+
 ## 2026-12-14
 
 ### Fixed

@@ -121,6 +121,7 @@ function withoutOpenAlteration<T>(fn: () => T): T {
   }
 }
 Engine.setIOHooks({ aroundExport: withoutOpenAlteration });
+Engine.setHistoryHooks({ isAlterationOpen: () => alterState.mode !== "none" });
 
 export function cancelAlteration() {
   if (alterState.mode === "none") return;

@@ -34,6 +34,9 @@ interface HistoryHooks {
   saveSettings?: (alreadySnapshotted?: boolean) => void;
   isLayerVisible?: (layer: paper.Layer | null | undefined) => boolean;
   onChange?: () => void;
+  /** Whether an alteration is open: its working copy isn't part of the pattern yet, so a redraw
+   * mustn't record it as a step (Undo after Cancel would bring it back). */
+  isAlterationOpen?: () => boolean;
 }
 
 let historyStack: HistoryEntry[] = [];
@@ -311,7 +314,7 @@ export function pushHistory(actionLabel?: string) {
  * back or forward.
  */
 export function commitHistory(): boolean {
-  if (historyIndex < 0) return false;
+  if (historyIndex < 0 || hooks.isAlterationOpen?.()) return false;
   const added = append(pendingLabel || getDefaultActionLabel(settings.activeTool));
   // Either way the gesture's over: a label kept for a change that never came is dropped.
   pendingLabel = null;

@@ -51,6 +51,24 @@ describe("A piece's slash and spread steps", () => {
     scope.project.clear();
   });
 
+  it("Undo after Cancel goes back to before the alteration, not to its working copy", () => {
+    Engine.resetHistory("Initial");
+    Engine.pushHistory("Added");
+    const before = names();
+    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.applySpread(0.5);
+    // The toolbar and drawer being drawn again records what changed.
+    Engine.snapshotProject();
+    Engine.commitHistory();
+    AlterEngine.cancelAlteration();
+    Engine.snapshotProject();
+    Engine.commitHistory();
+    expect(names()).toEqual(before);
+    Engine.undo();
+    expect(names().filter((n) => n.includes("(Altered)"))).toEqual([]);
+    expect(names()).toEqual(before);
+  });
+
   it("a new step starts at 0", () => {
     AlterEngine.startAlteration("slash_spread");
     expect(alter.spreadAmount).toBe(0);
