@@ -16,7 +16,7 @@ import { drawMoveGuides, moveHandles, moveMade, moveMoveHandle, movePress, moveS
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, renderOriginalGhost, resetAlteredLayer } from "./utils";
-import { capPoint, dartsOn, layerNamed, linesOf, moveCorner, onLeg, outlineOf, replaceSeam, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { capPoint, dartsOn, layerNamed, linesOf, moveCorner, onLeg, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN } from "./draw";
 
 /** How far from a dart's legs the seam can be picked to pick that dart. */
@@ -129,27 +129,6 @@ function makeDart(altered: paper.Layer, outline: paper.Path, plan: DartPlan) {
     data: { isDartLegs: true },
   });
   return true;
-}
-
-/** How sharply a line turns at a point on it to be a corner, not a curve, in degrees. */
-const CORNER_TURN = 25;
-
-/**
- * The end of the seam that runs from `from` (an offset along the closed `outline`) one way along
- * it: its first point where it turns at a corner. Null if there's none.
- */
-function seamEnd(outline: paper.Path, from: number, way: 1 | -1): paper.Segment | null {
-  const len = outline.length;
-  const wrap = (o: number) => ((o % len) + len) % len;
-  const ahead = (o: number) => wrap(way * (o - from));
-  const sorted = outline.segments.filter((s) => ahead(s.location.offset) > 0.5).sort((a, b) => ahead(a.location.offset) - ahead(b.location.offset));
-  for (const seg of sorted) {
-    const at = seg.location.offset;
-    const before = outline.getTangentAt(wrap(at - 0.5));
-    const after = outline.getTangentAt(wrap(at + 0.5));
-    if (before && after && Math.abs(before.getDirectedAngle(after)) > CORNER_TURN) return seg;
-  }
-  return null;
 }
 
 /**
@@ -430,6 +409,8 @@ const ops = (): KindOps =>
 /** Adding or deepening a dart; or, offered as "move" or "fishEye" (or saved that way), moving one or a fish-eye. */
 export const dart: AlterationDef<DartSettings> = {
   version: 1,
+  // A fish-eye carried across a seam alters the piece there too.
+  stepFor: (s) => !(s.kind === "fishEye" && s.other),
   start(saved, preset) {
     kind = saved ? (saved.kind ?? "add") : preset === "move" || preset === "fishEye" ? preset : "add";
     if (kind === "move") startMove(saved?.kind === "move" ? saved : undefined);
@@ -442,9 +423,12 @@ export const dart: AlterationDef<DartSettings> = {
   finish() {
     if (kind === "add") return addDart.finish();
     ops().refresh();
-    const piece = layerNamed(alterState.alteredLayerName);
+    const pieces = [alterState.alteredLayerName, kind === "fishEye" ? alterState.cfAlteredLayerName : null].map(layerNamed).filter((l) => l !== null);
     const saved = ops().settings();
-    return piece && saved && ops().ready() ? { pieces: [piece], settings: saved } : null;
+    return pieces.length > 0 && saved && ops().ready() ? { pieces, settings: saved } : null;
+  },
+  finished(piece) {
+    if (kind === "fishEye") fishEye.finished(piece);
   },
   reset() {
     addDart.reset();

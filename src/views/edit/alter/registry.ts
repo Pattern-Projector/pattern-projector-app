@@ -14,7 +14,7 @@
  * alteration that changes one piece is a step: it can follow other steps on the piece, and be
  * changed later with the ones after it done again (steps.ts). One that splits a piece into new
  * pieces, or alters more than one, says `step: false` (or, when that depends on how it's set,
- * `stepFor` says for its settings).
+ * `stepFor` says for its settings). A second piece altered with the first is in other-piece.ts.
  *
  * When an alteration's settings change shape, its version goes up and `upgrade` reads the older
  * ones, so patterns saved before still open.
@@ -50,7 +50,7 @@ export interface AlterationDef<Settings = unknown> {
   version: number;
   /** False: it isn't a step, as it splits the piece into new pieces, or alters more than one. */
   step?: false;
-  /** Whether it's a step as made with these settings, when that depends on them (a princess seam's bust adjustment alters two pieces). */
+  /** Whether it's a step as made with these settings, when that depends on them (a princess seam's bust adjustment, or a fish-eye across a seam, alters two pieces). */
   stepFor?(settings: Settings): boolean;
   /**
    * Starts on the copy of the piece (alterState.alteredLayerName). With settings, it's opened

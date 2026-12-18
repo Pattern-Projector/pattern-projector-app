@@ -196,6 +196,24 @@ describe("Adding a seam", () => {
     expect(layerNamed("Skirt")?.visible).toBe(true);
   });
 
+  it("stays as it was when it's opened again and cancelled, with nothing new to undo", () => {
+    AlterEngine.startAlteration("add_seam");
+    AlterEngine.moveSeamPoint(1, new scope.Point(720, 250));
+    AlterEngine.commitAlteration();
+    const state = () => scope.project.layers.map((l) => [l.name, l.visible, l.bounds.toString()]);
+    const before = state();
+    AlterEngine.reopenAlteration(layerNamed("Skirt part 2"));
+    AlterEngine.moveSeamPoint(1, new scope.Point(720, 300));
+    AlterEngine.cancelAlteration();
+    expect(state()).toEqual(before);
+    Engine.snapshotProject();
+    expect(Engine.commitHistory()).toBe(false);
+    // Undone as before.
+    AlterEngine.revertAlteration(layerNamed("Skirt part 1"));
+    expect(layerNamed("Skirt part 2")).toBeUndefined();
+    expect(layerNamed("Skirt")?.visible).toBe(true);
+  });
+
   it("splits a piece drawn as separate lines with small gaps at its corners", () => {
     const piece = new scope.Layer({ name: "Leg" });
     piece.activate();

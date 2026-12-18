@@ -103,4 +103,197 @@ describe("A fish-eye dart", () => {
     expect(AlterEngine.dartKind()).toBe("fishEye");
     expect(marked()[0].closed).toBe(true);
   });
+
+  describe("across a seam on both pieces", () => {
+    const named = (name: string | null) => scope.project.layers.find((l) => l.name === name)!;
+    const legsOn = (layer: paper.Layer) =>
+      (layer.getItems({ match: (i: paper.Item) => !!i.data?.isDartLegs }) as paper.Path[])[0].segments.map((s) => s.point);
+    const edge = (layer: paper.Layer) =>
+      layer.getItems({ match: (i: paper.Item) => i.className === "Path" && (i as paper.Path).closed && !i.data?.isDartLegs })[0] as paper.Path;
+
+    /** A bodice back, its waist along the bottom at y = 1000 from x = 100 to 1060, and a skirt whose waist is at the top. */
+    function pieces(skirtWaist: number[][] = [[2000, 300], [2960, 300]], dartAt = 340) {
+      const bodice = new scope.Layer({ name: "Bodice", data: { cutInfo: { quantity: 2 } } });
+      new scope.Path({ segments: [[100, 100], [1060, 100], [1060, 1000], [100, 1000]], closed: true, strokeColor: "black", parent: bodice });
+      const skirt = new scope.Layer({ name: "Skirt", data: { cutInfo: { quantity: 1 } } });
+      new scope.Path({ segments: [...skirtWaist, [2960, 1800], [2000, 1800]], closed: true, strokeColor: "black", parent: skirt });
+      bodice.activate();
+      Engine.settings.activeLayerName = "Bodice";
+      AlterEngine.startAlteration("dart", "fishEye");
+      // Widest at the waist: 400 up into the bodice, 400 down into the skirt.
+      def().moveHandle!("end0", P(dartAt, 600));
+      def().moveHandle!("end1", P(dartAt, 1400));
+      alter.spreadAmount = 1;
+      AlterEngine.refreshAlteration();
+      return { bodice, skirt };
+    }
+
+    it("makes a dart on each, as wide at the seam and as far along it, each with its own point and cap", () => {
+      const { skirt } = pieces();
+      expect(AlterEngine.fishEyeOtherPieces().map((l) => l.name)).toEqual(["Skirt"]);
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const upper = legsOn(working());
+      const lower = legsOn(named(alter.cfAlteredLayerName));
+      expect(upper[0].getDistance(upper[2])).toBeCloseTo(96);
+      expect(lower[0].getDistance(lower[2])).toBeCloseTo(96);
+      // 240 along the waist from its left end on both.
+      expect(lower[0].add(lower[2]).divide(2).round()).toEqual(P(2240, 300));
+      expect(lower[1].round()).toEqual(P(2240, 700));
+      // Each cutting line stands out between the legs, and no farther off the seam than the dart's shape needs.
+      expect(edge(working()).bounds.bottom).toBeGreaterThan(1000);
+      expect(edge(named(alter.cfAlteredLayerName)).bounds.top).toBeLessThan(300);
+    });
+
+    it("presses both darts the same way, and slants the same way", () => {
+      const { skirt } = pieces();
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      // Slanted: the skirt's end is 80 to the right of the bodice's.
+      def().moveHandle!("end0", P(300, 600));
+      def().moveHandle!("end1", P(380, 1400));
+      const [l, tip, r] = legsOn(named(alter.cfAlteredLayerName));
+      expect(tip.x - (l.x + r.x) / 2).toBeCloseTo(40, 0);
+      // How far the cap's point is from the dart's: it depends on the leg it's pressed toward.
+      const reach = (layer: paper.Layer) => {
+        const [a, t, b] = legsOn(layer);
+        const cap = edge(layer).segments.map((s) => s.point).find((p) => Math.abs(p.x - (a.x + b.x) / 2) < 20 && p.getDistance(a) > 1 && p.getDistance(b) > 1)!;
+        return cap.getDistance(t);
+      };
+      const before = [reach(working()), reach(named(alter.cfAlteredLayerName))];
+      // Turned half round, a slanted diamond is the same, so the skirt's dart pressed left is the bodice's
+      // pressed right. Pressed to opposite sides, the two would be the same instead.
+      expect(Math.abs(before[0] - before[1])).toBeGreaterThan(1);
+      AlterEngine.pressDartOtherWay();
+      const after = [reach(working()), reach(named(alter.cfAlteredLayerName))];
+      expect(after[0]).toBeCloseTo(before[1], 1);
+      expect(after[1]).toBeCloseTo(before[0], 1);
+    });
+
+    it("keeps the legs as far apart on a curved, turned waist, where it's dragged to", () => {
+      const { skirt } = pieces();
+      const outline = edge(skirt);
+      outline.segments[0].handleOut = P(300, 80);
+      outline.segments[1].handleIn = P(-300, 80);
+      outline.rotate(20);
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      const to = outline.curves[0].getPointAtTime(0.6);
+      def().moveHandle!("other", to);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const [a, tip, b] = legsOn(named(alter.cfAlteredLayerName));
+      expect(a.getDistance(b)).toBeCloseTo(96, 1);
+      expect(outline.getNearestPoint(a).getDistance(a)).toBeLessThan(0.1);
+      expect(outline.getNearestPoint(b).getDistance(b)).toBeLessThan(0.1);
+      expect(tip.getDistance(a.add(b).divide(2))).toBeCloseTo(400, 0);
+      expect(outline.contains(tip)).toBe(true);
+    });
+
+    it("isn't made when it doesn't cross the seam, or doesn't fit on the other piece", () => {
+      const { skirt } = pieces();
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      def().moveHandle!("other", P(2010, 300));
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      def().moveHandle!("other", P(2400, 300));
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      def().moveHandle!("end1", P(340, 900));
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+    });
+
+    it("is changed from either piece, undone on both, and cancelled on both", () => {
+      const { bodice, skirt } = pieces();
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      def().moveHandle!("other", P(2400, 300));
+      AlterEngine.commitAlteration();
+      const [upper, lower] = [named("Bodice (Altered)"), named("Skirt (Altered)")];
+      expect([bodice.visible, skirt.visible, upper.visible, lower.visible]).toEqual([false, false, true, true]);
+      const { other } = upper.data.alterationRecord.settings;
+      expect(other.originalLayerName).toBe("Skirt");
+      expect(other.at.x).toBeCloseTo(2400);
+      expect(other.at.y).toBeCloseTo(300);
+      expect(lower.data.alterationRecord.partOf).toBe("Bodice (Altered)");
+      expect([upper.data.cutInfo.quantity, lower.data.cutInfo.quantity]).toEqual([2, 1]);
+
+      AlterEngine.reopenAlteration(lower);
+      expect(AlterEngine.dartKind()).toBe("fishEye");
+      expect(AlterEngine.fishEyeOtherPiece()).toBe("Skirt");
+      expect(legsOn(named(alter.cfAlteredLayerName))[1].round()).toEqual(P(2400, 700));
+      AlterEngine.commitAlteration();
+      AlterEngine.revertAlteration(named("Skirt (Altered)"));
+      expect(scope.project.layers.map((l) => l.name).sort()).toEqual(["Bodice", "Skirt"]);
+      expect(bodice.visible && skirt.visible).toBe(true);
+
+      Engine.settings.activeLayerName = "Bodice";
+      AlterEngine.startAlteration("dart", "fishEye");
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      AlterEngine.cancelAlteration();
+      expect(scope.project.layers.map((l) => l.name).sort()).toEqual(["Bodice", "Skirt"]);
+      expect(bodice.visible && skirt.visible).toBe(true);
+    });
+
+    it("stays on both pieces when it's opened again and cancelled, or saved while it's open", () => {
+      const { skirt } = pieces();
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      AlterEngine.commitAlteration();
+      // As in a pattern saved and opened again, where the pieces put away are listed as hidden.
+      Engine.settings.hiddenPieceNames = ["Bodice", "Skirt"];
+      const state = () => scope.project.layers.map((l) => [l.name, l.visible, l.bounds.toString()]);
+      const before = state();
+      const saved = Engine.exportSVG();
+
+      AlterEngine.reopenAlteration(named("Skirt (Altered)"));
+      alter.spreadAmount = 2;
+      AlterEngine.refreshAlteration();
+      const open = state();
+      expect(Engine.exportSVG()).toBe(saved);
+      // The save leaves it open as it was.
+      expect(state()).toEqual(open);
+      AlterEngine.setFishEyeOtherPiece(null);
+      AlterEngine.cancelAlteration();
+
+      expect(state()).toEqual(before);
+      expect(Engine.settings.hiddenPieceNames).toEqual(["Bodice", "Skirt"]);
+      expect(Engine.settings.activeLayerName).toBe("Bodice (Altered)");
+      expect(legsOn(named("Skirt (Altered)"))).toHaveLength(3);
+    });
+
+    it("can be carried onto the other piece later, and taken off it again", () => {
+      const { skirt } = pieces();
+      AlterEngine.commitAlteration();
+      AlterEngine.changeStep(named("Bodice (Altered)"), 0);
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      AlterEngine.commitAlteration();
+      expect(scope.project.layers.filter((l) => l.visible).map((l) => l.name).sort()).toEqual(["Bodice (Altered)", "Skirt (Altered)"]);
+      expect(scope.project.layers).toHaveLength(4);
+
+      // As in a pattern saved and opened again, where the pieces put away are listed as hidden.
+      Engine.settings.hiddenPieceNames = ["Bodice", "Skirt"];
+      AlterEngine.reopenAlteration(named("Bodice (Altered)"));
+      AlterEngine.setFishEyeOtherPiece(null);
+      AlterEngine.commitAlteration();
+      expect(Engine.isLayerVisible(skirt)).toBe(true);
+      expect(scope.project.layers.filter((l) => l.visible).map((l) => l.name).sort()).toEqual(["Bodice (Altered)", "Skirt"]);
+      expect(AlterEngine.alterationSteps(named("Bodice (Altered)"))).toHaveLength(1);
+    });
+
+    it("goes on a skirt that's been altered, which comes back as it was when it's undone", () => {
+      const { skirt } = pieces();
+      AlterEngine.cancelAlteration();
+      Engine.settings.activeLayerName = "Skirt";
+      AlterEngine.startAlteration("dart", "fishEye");
+      alter.spreadAmount = 0.5;
+      AlterEngine.refreshAlteration();
+      AlterEngine.commitAlteration();
+      Engine.settings.activeLayerName = "Bodice";
+      AlterEngine.startAlteration("dart", "fishEye");
+      def().moveHandle!("end0", P(340, 600));
+      def().moveHandle!("end1", P(340, 1400));
+      alter.spreadAmount = 1;
+      AlterEngine.setFishEyeOtherPiece(named("Skirt (Altered)"));
+      AlterEngine.commitAlteration();
+      expect(Engine.getLayoutPieces().map((l) => l.name).sort()).toEqual(["Bodice (Altered)", "Skirt (Altered 2)"]);
+      AlterEngine.revertAlteration(named("Bodice (Altered)"));
+      expect(Engine.getLayoutPieces().map((l) => l.name).sort()).toEqual(["Bodice", "Skirt (Altered)"]);
+      expect(AlterEngine.alterationSteps(named("Skirt (Altered)"))).toHaveLength(1);
+      expect(skirt.visible).toBe(false);
+    });
+  });
 });

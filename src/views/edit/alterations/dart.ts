@@ -2,11 +2,12 @@
  * A dart. Adding or deepening: deeper or shallower, how much, keeping the seam's length, and which
  * way it's pressed. Moving: how much of the dart (or the wedge's depth, where there's none), which part turns,
  * how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
- * how wide, and which way it's pressed where it crosses a seam.
+ * how wide, the piece across the seam to carry it onto, and which way it's pressed there.
  */
 import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { DartSettings } from "@/views/edit/alter-engine";
+import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { textButton } from "@/views/edit/toolbar-buttons";
 import type { EditActions } from "@/views/edit/toolbar";
@@ -66,6 +67,25 @@ function setBackStepper(actions: EditActions) {
   return stepper;
 }
 
+/** The piece across the seam from a fish-eye, to carry it onto. Not there when there's no piece it could be. */
+function otherPieceChoice(redraw: () => void): HTMLElement[] {
+  const pieces = AlterEngine.fishEyeOtherPieces();
+  const chosen = AlterEngine.fishEyeOtherPiece();
+  if (pieces.length === 0 && !chosen) return [];
+  const names = [...new Set([...(chosen ? [chosen] : []), ...pieces.map((l) => l.name)])];
+  const choice = renderDropdown(
+    [{ value: "", label: t("Dart.onePiece") }, ...names.map((name) => ({ value: name, label: name }))],
+    chosen ?? "",
+    (name) => {
+      AlterEngine.setFishEyeOtherPiece(AlterEngine.layerNamed(name));
+      redraw();
+    },
+  );
+  choice.classList.add("edit-dart-other-piece");
+  choice.setAttribute("title", t("Dart.otherPieceTitle"));
+  return [choice];
+}
+
 export const dartUi: AlterationUi = {
   label: () => t("Edit.dart"),
   menu: () => [
@@ -86,7 +106,7 @@ export const dartUi: AlterationUi = {
       AlterEngine.refreshAlteration();
       actions.refreshCanvas();
     };
-    if (AlterEngine.dartKind() === "fishEye") return [alterAmount(apply, redraw), pressButton(actions)];
+    if (AlterEngine.dartKind() === "fishEye") return [alterAmount(apply, redraw), ...otherPieceChoice(redraw), pressButton(actions)];
     if (AlterEngine.dartKind() === "move") {
       return [
         // How much of the dart to move, or, where there's none, the wedge to fold out.

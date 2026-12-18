@@ -54,6 +54,7 @@ export const alterState: AlterState = {
   seamAllowancePx: (5 / 8) * 96,
   seamAllowanceUnit: "in",
   bustTemplateMoved: false,
+  reopenedPieces: [],
   cfOriginalLayerName: null,
   cfAlteredLayerName: null,
   cfSeamWaist: null,

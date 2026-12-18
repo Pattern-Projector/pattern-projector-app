@@ -101,6 +101,8 @@ export interface FishEyeDartSettings {
   unit: SpreadUnit;
   /** Where it crosses the cutting line, which leg it's pressed toward. */
   press: 0 | 1;
+  /** The piece across the seam, which gets the rest of it: the piece as it was, and where the dart is on its cutting line. */
+  other?: { originalLayerName: string; at: { x: number; y: number } };
 }
 
 /** A slash and spread (or a lengthen or shorten), as saved. */
@@ -220,8 +222,14 @@ export interface AlterState {
   /** A point of the bust template has been moved (so changing style keeps where it is). */
   bustTemplateMoved: boolean;
   /**
-   * A princess seam's centre front, altered with the side front: the piece, its copy being
-   * altered, and its panel seam's ends.
+   * The pieces an alteration made, taken out while it's opened again (first the piece it's kept
+   * on), and where they were among the layers: cancelled, they go back. None for a new one, or a step.
+   */
+  reopenedPieces: { layer: paper.Layer; index: number }[];
+  /**
+   * The other piece, when two are altered together (other-piece.ts): the piece and its copy being
+   * altered. A princess seam's centre front, with its panel seam's ends, or the piece across the
+   * seam from a fish-eye dart.
    */
   cfOriginalLayerName: string | null;
   cfAlteredLayerName: string | null;

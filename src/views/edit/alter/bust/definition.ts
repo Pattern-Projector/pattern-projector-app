@@ -9,6 +9,7 @@ import type { BustTemplate } from "../types";
 import { alterState, clearHelpers } from "../state";
 import { formatFractionOrDecimal } from "../utils";
 import { choosePrincessCentreFront } from "../centre-front";
+import { finishOtherPiece } from "../other-piece";
 import { bustFrame, cloneBustTemplate, ensureBustExtras, getBustVariant, isPrincess, trueDart, trueWaistDart } from "./variants";
 import { outlineHasWaistDart } from "./cut";
 import { flipBustTemplate, initBustTemplate, rememberBustTemplateSize, rotateBustTemplate, translateBustTemplate } from "./init";
@@ -485,16 +486,8 @@ export const bustAdjustment: AlterationDef<BustSettings> = {
     const pieces = finishBust();
     return pieces ? { pieces, settings } : null;
   },
-  finished(piece) {
-    // The centre front is changed or taken back with the side front, and was made from its own piece.
-    const layers = Engine.paperScope?.project.layers ?? [];
-    const centreFront = layers.find((l) => l.name === alterState.cfAlteredLayerName);
-    if (centreFront) {
-      centreFront.data = { ...centreFront.data, alterationRecord: { ...centreFront.data.alterationRecord, originalLayerName: alterState.cfOriginalLayerName, partOf: piece.name } };
-    }
-    const cfOriginal = layers.find((l) => l.name === alterState.cfOriginalLayerName);
-    if (cfOriginal) cfOriginal.visible = false;
-  },
+  // The centre front is changed or taken back with the side front.
+  finished: finishOtherPiece,
   reset: resetBust,
   template: {
     area: bustTemplateArea,

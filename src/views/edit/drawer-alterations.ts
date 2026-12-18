@@ -12,12 +12,12 @@ import { alterationUi } from "@/views/edit/alterations";
 
 /**
  * The pieces the drawer lists: the pieces that can be laid out (not those put away, see
- * putAwayPieceNames), and while an alteration is made, not the piece being altered, which its
- * copy stands in for.
+ * putAwayPieceNames), and while an alteration is made, not the piece being altered (or the other
+ * piece altered with it), which its copy stands in for.
  */
 export function listedPieces(): paper.Layer[] {
   const alter = AlterEngine.alterState;
-  const altering = alter.mode === "none" ? [] : [alter.originalLayerName, alter.stepPieceName];
+  const altering = alter.mode === "none" ? [] : [alter.originalLayerName, alter.stepPieceName, alter.cfOriginalLayerName];
   return Engine.getLayoutPieces().filter((layer) => !altering.includes(layer.name));
 }
 
@@ -110,7 +110,7 @@ function alterationRow(o: {
 /** An alteration that isn't a step (adding a seam, or a bust adjustment): changed or taken off as a whole. Its name and how much. */
 function otherAlteration(layer: paper.Layer): { name: string; amount: string } | null {
   const record = layer.data?.alterationRecord;
-  return AlterEngine.isRegistered(record?.type) ? { name: alterationUi(record.type).label(), amount: stepAmount(record) } : null;
+  return AlterEngine.isRegistered(record?.type) ? { name: stepName(record), amount: stepAmount(record) } : null;
 }
 
 /**

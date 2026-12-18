@@ -80,6 +80,27 @@ export function moveCorner(layer: paper.Layer, from: paper.Point, to: paper.Poin
   }
 }
 
+/** How sharply a line turns at a point on it to be a corner, not a curve, in degrees. */
+const CORNER_TURN = 25;
+
+/**
+ * The end of the seam that runs from `from` (an offset along the closed `outline`) one way along
+ * it: its first point where it turns at a corner. Null if there's none.
+ */
+export function seamEnd(outline: paper.Path, from: number, way: 1 | -1): paper.Segment | null {
+  const len = outline.length;
+  const wrap = (o: number) => ((o % len) + len) % len;
+  const ahead = (o: number) => wrap(way * (o - from));
+  const sorted = outline.segments.filter((s) => ahead(s.location.offset) > 0.5).sort((a, b) => ahead(a.location.offset) - ahead(b.location.offset));
+  for (const seg of sorted) {
+    const at = seg.location.offset;
+    const before = outline.getTangentAt(wrap(at - 0.5));
+    const after = outline.getTangentAt(wrap(at + 0.5));
+    if (before && after && Math.abs(before.getDirectedAngle(after)) > CORNER_TURN) return seg;
+  }
+  return null;
+}
+
 /** Every dart drawn on a piece. */
 export function dartsOn(layer: paper.Layer): FoundDart[] {
   const lines = linesOf(layer).map((path) => {
