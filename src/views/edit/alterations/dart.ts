@@ -1,6 +1,6 @@
 /**
  * A dart. Adding or deepening: deeper or shallower, how much, keeping the seam's length, and which
- * way it's pressed. Moving: the wedge's depth (where there's no dart to move), which part turns,
+ * way it's pressed. Moving: how much of the dart (or the wedge's depth, where there's none), which part turns,
  * how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
  * how wide, and which way it's pressed where it crosses a seam.
  */
@@ -23,6 +23,25 @@ function pressButton(actions: EditActions) {
       actions.refreshCanvas();
     },
   });
+}
+
+/** How much of the dart moves, in percent: less than all of it splits it in two. */
+function partStepper(actions: EditActions) {
+  const stepper = renderStepper(
+    Math.round(AlterEngine.movePart() * 100),
+    5,
+    100,
+    (val) => {
+      AlterEngine.setMovePart(val / 100);
+      actions.refreshCanvas();
+    },
+    5,
+    false,
+    (v) => String(Math.round(v)),
+    { unit: "%", prefix: t("Dart.part"), title: t("Dart.partTitle") },
+  );
+  stepper.querySelector("input")?.setAttribute("aria-label", t("Dart.partTitle"));
+  return stepper;
 }
 
 /** How far the new dart's point is from the apex, with the book's set-back for each cup size in its title. */
@@ -70,8 +89,8 @@ export const dartUi: AlterationUi = {
     if (AlterEngine.dartKind() === "fishEye") return [alterAmount(apply, redraw), pressButton(actions)];
     if (AlterEngine.dartKind() === "move") {
       return [
-        // A wedge to fold out where there's no dart to move.
-        ...(AlterEngine.moveSourceIsDart() ? [] : [alterAmount(apply, redraw)]),
+        // How much of the dart to move, or, where there's none, the wedge to fold out.
+        AlterEngine.moveSourceIsDart() ? partStepper(actions) : alterAmount(apply, redraw),
         textButton({
           text: t("Edit.swapSide"),
           title: t("Dart.swapSideTitle"),

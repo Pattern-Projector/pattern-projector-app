@@ -8,6 +8,9 @@
  * the smaller part, or the other one with Swap side. The new dart's point is set back from the
  * apex (by cup size, p. 41), and the seam across it gets a cap, as when a dart is added. Where the
  * source closed, the seam is trued into one smooth curve.
+ *
+ * Only part of a drawn dart can be moved, as when one is split in two: the piece turns by that part
+ * of its angle, and the rest stays where it was as a smaller dart, with its cap drawn again.
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
@@ -40,6 +43,8 @@ let swapped = false;
 /** How far the new dart's point is from the apex, in inches. */
 let setBack = CUP_SET_BACK.B;
 let press: 0 | 1 = 0;
+/** How much of the source dart's angle moves: 1 for the whole dart. */
+let part = 1;
 let found: FoundDart[] = [];
 let made = false;
 let last: MovePlan | null = null;
@@ -52,6 +57,15 @@ interface MovePlan {
   tip: paper.Point;
   turned: paper.Path;
   source: FoundDart | null;
+  /** The smaller dart left at the source when only part of it moved. */
+  left: LeftDart | null;
+}
+
+/** What stays of the source dart: its legs (in the order the cutting line runs), its point, and its cap (none for a V). */
+interface LeftDart {
+  legs: [paper.Point, paper.Point];
+  tip: paper.Point;
+  cap: paper.Point | null;
 }
 
 /** The wedge's depth at the seam, in pattern units, when the source isn't a dart. */
@@ -85,6 +99,31 @@ function smoothClosed(outline: paper.Path, ends: paper.Segment[], keep: paper.Se
     reach = Math.min(reach, Math.min(d, len - d) - 1);
   }
   if (reach > a.getDistance(b) / 2) smoothAcross(outline, outline.getPointAt(at), reach);
+}
+
+/**
+ * The smaller dart left where `dart` was, once one of its `legs` (in the order the cutting line
+ * runs, on `outline` as it was) has turned by `angle` about the apex toward the other. Its point
+ * turns half as far, so it stays in the middle (and stays put when it's the apex).
+ */
+function leftDart(outline: paper.Path, dart: FoundDart, legs: [paper.Point, paper.Point], turns: 0 | 1, angle: number): LeftDart {
+  const origin = new Engine.paperScope!.Point(0, 0);
+  const was = toPoint(dart.point);
+  const tip = was.rotate(angle / 2, apex!);
+  const now: [paper.Point, paper.Point] = [legs[0], legs[1]];
+  now[turns] = legs[turns].rotate(angle, apex!);
+  if (dart.drawn === "outline") return { legs: now, tip, cap: null };
+  // The way the seam goes on past each leg.
+  const len = outline.length;
+  const beyond = (leg: paper.Point, by: number) => outline.getPointAt((outline.getNearestLocation(leg).offset + by + len) % len).subtract(leg);
+  const away = [beyond(legs[0], -10), beyond(legs[1], 10)];
+  // Pressed the way its cap was drawn for.
+  const off = ([0, 1] as const).map((way) => {
+    const cap = capPoint(was, legs, way, away[way]);
+    return outline.getNearestPoint(cap).getDistance(cap);
+  });
+  const way = off[1] < off[0] - 0.01 ? 1 : 0;
+  return { legs: now, tip, cap: capPoint(tip, now, way, way === turns ? away[way].rotate(angle, origin) : away[way]) };
 }
 
 /**
@@ -132,7 +171,9 @@ function moveDart(outline: paper.Path): MovePlan | null {
 
   // The two parts either side of the target: P from the source's second leg to it, Q from it to the first.
   const turnsP = ahead(o1, ot) < rest - ahead(o1, ot) !== swapped;
-  const angle = turnsP ? legs[1].subtract(apex).getDirectedAngle(legs[0].subtract(apex)) : legs[0].subtract(apex).getDirectedAngle(legs[1].subtract(apex));
+  const whole = turnsP ? legs[1].subtract(apex).getDirectedAngle(legs[0].subtract(apex)) : legs[0].subtract(apex).getDirectedAngle(legs[1].subtract(apex));
+  const angle = dart ? whole * part : whole;
+  const left = dart && part < 1 ? leftDart(outline, dart, legs, turnsP ? 1 : 0, angle) : null;
   // The part that turns, as it was: the apex and its stretch of the cutting line.
   const from = turnsP ? o1 : ot;
   const span = turnsP ? ahead(o1, ot) : ahead(ot, o0);
@@ -181,8 +222,13 @@ function moveDart(outline: paper.Path): MovePlan | null {
   const first = P[0];
   const lastQ = Q[Q.length - 1];
   const segments = [...P, new Engine.paperScope!.Segment(cap), ...Q];
-  const merged = first.point.getDistance(lastQ.point) < MERGE;
-  if (merged) {
+  const merged = !left && first.point.getDistance(lastQ.point) < MERGE;
+  if (left) {
+    // Not closed: the smaller dart's cap goes between them, or its point where it's a V.
+    first.handleIn = origin.clone();
+    lastQ.handleOut = origin.clone();
+    segments.push(new Engine.paperScope!.Segment(left.cap ?? left.tip));
+  } else if (merged) {
     first.point = first.point.add(lastQ.point).divide(2);
     first.handleIn = lastQ.handleIn.clone();
     segments.pop();
@@ -195,8 +241,8 @@ function moveDart(outline: paper.Path): MovePlan | null {
   const added = outline.addSegments(segments);
   const newLegs: [paper.Point, paper.Point] = [tP.point.clone(), tQ.point.clone()];
   const kept = [added[P.length - 1], added[P.length + 1]];
-  smoothClosed(outline, merged ? [added[0]] : [added[0], added[added.length - 1]], kept);
-  return { angle, legs: newLegs, tip, turned, source: dart };
+  if (!left) smoothClosed(outline, merged ? [added[0]] : [added[0], added[added.length - 1]], kept);
+  return { angle, legs: newLegs, tip, turned, source: dart, left };
 }
 
 /** Works the move out again from the piece as it was. */
@@ -218,18 +264,22 @@ export function refreshMove() {
       for (const item of others) {
         if (item === outline) continue;
         const tip = was ? toPoint(was.point) : null;
-        // The source's legs go: it's closed.
+        // The source's legs go: it's closed, or drawn again smaller.
         if (was && tip && item instanceof Engine.paperScope!.Path && !item.closed && item.segments.every((s) => onLeg(s.point, tip, toPoint(was.legs[0])) || onLeg(s.point, tip, toPoint(was.legs[1])))) item.remove();
         else if (last.turned.contains(item.bounds.center)) item.rotate(last.angle, apex);
       }
-      new Engine.paperScope!.Path({
-        segments: [last.legs[0], last.tip, last.legs[1]],
-        strokeColor: outline.strokeColor,
-        strokeWidth: outline.strokeWidth,
-        strokeScaling: outline.strokeScaling,
-        parent: alteredLayer,
-        data: { isDartLegs: true },
-      });
+      // The new dart's legs, and those of what's left of the source (a V's are in the cutting line).
+      for (const dart of [last, last.left?.cap ? last.left : null]) {
+        if (!dart) continue;
+        new Engine.paperScope!.Path({
+          segments: [dart.legs[0], dart.tip, dart.legs[1]],
+          strokeColor: outline.strokeColor,
+          strokeWidth: outline.strokeWidth,
+          strokeScaling: outline.strokeScaling,
+          parent: alteredLayer,
+          data: { isDartLegs: true },
+        });
+      }
       made = true;
     }
   }
@@ -276,12 +326,14 @@ export function startMove(saved?: MoveDartSettings) {
     swapped = !!saved.swapSide;
     setBack = saved.setBack;
     press = saved.press;
+    part = saved.part ?? 1;
     alterState.spreadAmount = saved.wedge;
     alterState.spreadUnit = saved.unit;
   } else {
     swapped = false;
     setBack = CUP_SET_BACK.B;
     press = 0;
+    part = 1;
     alterState.spreadAmount = 0;
     alterState.spreadDirection = "add";
     source = apex = target = null;
@@ -307,6 +359,7 @@ export function moveSettings(): MoveDartSettings | null {
     unit: alterState.spreadUnit,
     setBack,
     press,
+    ...(part < 1 ? { part } : {}),
     ...(swapped ? { swapSide: true } : {}),
   };
 }
@@ -318,6 +371,7 @@ export function resetMove() {
   swapped = false;
   setBack = CUP_SET_BACK.B;
   press = 0;
+  part = 1;
   found = [];
   made = false;
   last = null;
@@ -357,6 +411,12 @@ export function pressMoveOtherWay() {
 export const moveSwapped = () => swapped;
 export function swapMoveSide() {
   swapped = !swapped;
+  refreshMove();
+}
+/** How much of the source dart moves, from 0 to 1 (the whole dart). */
+export const movePart = () => part;
+export function setMovePart(fraction: number) {
+  part = fraction;
   refreshMove();
 }
 export const moveSetBack = () => setBack;

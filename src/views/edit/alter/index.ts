@@ -6,7 +6,7 @@ export * from "./add-seam";
 export * from "./bicep";
 export * from "./blend-sizes";
 export { dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartKeepsSeamLength } from "./dart";
-export { CUP_SET_BACK, moveSetBack, moveSourceIsDart, moveSwapped, setMoveSetBack, swapMoveSide } from "./dart-move";
+export { CUP_SET_BACK, movePart, moveSetBack, moveSourceIsDart, moveSwapped, setMovePart, setMoveSetBack, swapMoveSide } from "./dart-move";
 export * from "./centre-front";
 export * from "./bust";
 export * from "./seam-allowance";

@@ -455,5 +455,5 @@ export const dart: AlterationDef<DartSettings> = {
   drawGuides: () => ops().guides(),
   handles: () => ops().handles(),
   moveHandle: (key, pt) => ops().moveHandle(key, pt),
-  summary: (s) => (s.kind === "move" ? "" : s.kind === "fishEye" ? `${formatFractionOrDecimal(s.width, s.unit, 16)} ${s.unit}` : addDart.summary!(s)),
+  summary: (s) => (s.kind === "move" ? (s.part ? `${Math.round(s.part * 100)}%` : "") : s.kind === "fishEye" ? `${formatFractionOrDecimal(s.width, s.unit, 16)} ${s.unit}` : addDart.summary!(s)),
 };

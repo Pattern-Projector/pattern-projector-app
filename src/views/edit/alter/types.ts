@@ -86,6 +86,8 @@ export interface MoveDartSettings {
   /** How far the new dart's point is set back from the apex, in inches. */
   setBack: number;
   press: 0 | 1;
+  /** How much of a drawn dart's angle moves, between 0 and 1; unset, the whole dart. */
+  part?: number;
   /** The bigger part turns, not the smaller. */
   swapSide?: boolean;
 }

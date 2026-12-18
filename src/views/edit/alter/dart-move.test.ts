@@ -179,6 +179,108 @@ describe("Moving a dart", () => {
     expect(corners().some((pt) => Math.abs(pt.getDistance(tip) - P(450, 300).getDistance(tip)) < 0.5)).toBe(true);
   });
 
+  describe("moving part of a dart", () => {
+    const tip = P(330, 470);
+    const opening = (line: paper.Point[], at = line[1]) => line[0].subtract(at).getAngle(line[2].subtract(at));
+    const was = P(450, 450).subtract(tip).getAngle(P(450, 530).subtract(tip));
+    /** The dart left at the side, and the new one at the waist. */
+    const both = () => {
+      const all = legs();
+      expect(all).toHaveLength(2);
+      const left = all.find((l) => l[1].getDistance(tip) < 0.01)!;
+      return { left, moved: all.find((l) => l !== left)! };
+    };
+
+    /** A side dart drawn as two lines, moved to the waist from its own point. */
+    function sideDart(part: number) {
+      const piece = bodice();
+      new scope.Path({ segments: [[450, 450], tip], strokeColor: "black", parent: piece });
+      new scope.Path({ segments: [[450, 530], tip], strokeColor: "black", parent: piece });
+      AlterEngine.startAlteration("dart", "move");
+      def().moveHandle!("apex", tip);
+      def().moveHandle!("target", P(330, 810));
+      AlterEngine.setMovePart(part);
+    }
+
+    it.each([0.25, 0.5, 0.8])("splits its angle between the old dart and the new one (%d of it)", (part) => {
+      sideDart(part);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const { left, moved } = both();
+      expect(opening(moved, tip)).toBeCloseTo(was * part, 6);
+      expect(opening(left) + opening(moved, tip)).toBeCloseTo(was, 6);
+      // Both darts' legs end on the cutting line, at its corners.
+      for (const p of [left[0], left[2], moved[0], moved[2]]) expect(has(p.x, p.y)).toBe(true);
+      // The old dart's own lines are gone.
+      expect(working().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isDartLegs && !i.data?.isHelper })).toHaveLength(0);
+    });
+
+    it("splits it the same with Swap side", () => {
+      sideDart(0.5);
+      AlterEngine.swapMoveSide();
+      const { left, moved } = both();
+      expect(opening(left)).toBeCloseTo(was / 2, 6);
+      expect(opening(moved, tip)).toBeCloseTo(was / 2, 6);
+    });
+
+    it("draws the smaller dart's cap so it lies along the seam once it's folded and pressed", () => {
+      sideDart(0.5);
+      const { left } = both();
+      const line = outline();
+      const at = (p: paper.Point) => line.segments.findIndex((s) => s.point.getDistance(p) < 0.01);
+      const [a, b] = [at(left[0]), at(left[2])];
+      const n = line.segments.length;
+      // One point between the legs: the cap, in the middle of the dart.
+      expect((b - a + n) % n).toBe(2);
+      const cap = line.segments[(a + 1) % n].point;
+      expect(cap.subtract(tip).getAngle(left[0].subtract(tip))).toBeCloseTo(opening(left) / 2, 6);
+      // Folded over its first leg, the cap lies back along the side seam.
+      const turn = left[0].subtract(tip).getDirectedAngle(cap.subtract(tip));
+      const folded = cap.rotate(-2 * turn, tip);
+      const before = line.segments[(a - 1 + n) % n].point;
+      expect(Math.abs(folded.subtract(left[0]).getDirectedAngle(before.subtract(left[0])))).toBeLessThan(0.01);
+    });
+
+    it("leaves a smaller V where the dart was a V in the cutting line", () => {
+      bodice([[100, 100], [300, 140], [450, 300], [450, 450], [330, 470], [450, 530], [450, 800], [100, 800]]);
+      AlterEngine.startAlteration("dart", "move");
+      def().moveHandle!("apex", tip.add(P(-1, 0)));
+      def().moveHandle!("target", P(330, 810));
+      AlterEngine.setMovePart(0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      // Only the new dart has legs drawn; the V is still in the cutting line, half as wide.
+      expect(legs()).toHaveLength(1);
+      const line = outline();
+      const v = line.segments.find((s) => s.point.getDistance(tip) < 1)!;
+      expect(v).toBeDefined();
+      const left = v.previous.point.subtract(v.point).getAngle(v.next.point.subtract(v.point));
+      expect(left / was).toBeCloseTo(0.5, 1);
+    });
+
+    it("keeps the old dart's point in the middle where the apex is past it", () => {
+      sideDart(0.5);
+      def().moveHandle!("apex", P(250, 480));
+      const left = legs().find((l) => l[1].getDistance(tip) < 10)!;
+      expect(left).toBeDefined();
+      expect(left[1].getDistance(P(250, 480))).toBeCloseTo(tip.getDistance(P(250, 480)), 6);
+      expect(opening(left)).toBeLessThan(was);
+    });
+
+    it("is saved with how much moved, and opens again with it; a whole move doesn't say", () => {
+      sideDart(0.5);
+      const before = both();
+      AlterEngine.commitAlteration();
+      const piece = scope.project.layers.find((l) => l.name === "Front bodice (Altered)")!;
+      const step = AlterEngine.alterationSteps(piece)[0];
+      expect(AlterEngine.settingsOf(step)).toMatchObject({ kind: "move", part: 0.5 });
+      AlterEngine.changeStep(piece, 0);
+      expect(AlterEngine.movePart()).toBe(0.5);
+      expect(both().left[0].getDistance(before.left[0])).toBeLessThan(0.01);
+      AlterEngine.setMovePart(1);
+      expect(legs()).toHaveLength(1);
+      expect(def().current()).not.toHaveProperty("part");
+    });
+  });
+
   it("can't put the new dart where the source is, or pivot about a point off the piece", () => {
     armholeWedge();
     def().moveHandle!("target", P(375, 215));
