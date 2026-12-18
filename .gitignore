@@ -48,3 +48,7 @@ Claude outputs/
 
 # Edit view performance runs (npm run perf:edit)
 perf/results/
+
+# Plans and Claude Code files stay local
+plans/
+.claude/

@@ -31,6 +31,7 @@ import { icon, spinner, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { withShortcut } from "@/lib/shortcuts";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
+import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
 
 type DrawerTabId = "pieces" | "fabrics" | "layers";
 
@@ -231,61 +232,13 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
 /** The menus that open from the drawer's buttons (a piece's ⋮, Download): one open at a time. */
 const drawerMenu = anchoredPopover();
 
-type DrawerMenuItem = { icon: IconName; label: string; title?: string; className: string; danger?: boolean; run: () => void | Promise<void> };
-
-/** Opens a menu of `items` anchored to `btn` using the given popover controller. */
-export function openMenuPopover(
-  popover: ReturnType<typeof anchoredPopover>,
-  btn: HTMLElement,
-  menuLabel: string,
-  menuClass: string,
-  items: (DrawerMenuItem | "divider")[],
-): void {
-  if (popover.isOpen() && btn.getAttribute("aria-expanded") === "true") {
-    popover.close();
-    return;
-  }
-  popover.close();
-  const rows = items.map((item) => {
-    if (item === "divider") return el("div", { class: "dropdown-divider", role: "separator" });
-    const choose = () => {
-      popover.close();
-      void item.run();
-    };
-    return el("div", {
-      class: `dropdown-item ${item.className} ${item.danger ? "danger" : ""}`.trim(),
-      role: "menuitem",
-      tabindex: "0",
-      ...(item.title ? { title: item.title } : {}),
-      onclick: (e: Event) => {
-        e.stopPropagation();
-        choose();
-      },
-      onkeydown: (e: KeyboardEvent) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          choose();
-        }
-      },
-    }, [icon(item.icon), item.label]);
-  });
-  const menu = el("div", { class: `dropdown-menu ${menuClass}`, role: "menu", "aria-label": menuLabel }, rows);
-  btn.setAttribute("aria-expanded", "true");
-  btn.classList.add("is-open");
-  popover.show(menu, btn, () => {
-    btn.setAttribute("aria-expanded", "false");
-    btn.classList.remove("is-open");
-  });
-  rows.find((r) => r.getAttribute("role") === "menuitem")?.focus();
-}
-
 /** A button that opens a menu of `items` under it. */
 function menuButton(
   iconName: IconName,
   title: string,
   menuLabel: string,
   menuClass: string,
-  items: (DrawerMenuItem | "divider")[],
+  items: (MenuItem | "divider")[],
   opts: { label?: string; className?: string; plain?: boolean; row?: boolean },
 ): HTMLElement {
   const btn = smallButton(iconName, title, () => openMenuPopover(drawerMenu, btn, menuLabel, menuClass, items), opts);
@@ -295,7 +248,7 @@ function menuButton(
 }
 
 /** The alterations a piece can start. */
-function alterationStartItems(layer: paper.Layer, redraw: () => void): DrawerMenuItem[] {
+function alterationStartItems(layer: paper.Layer, redraw: () => void): MenuItem[] {
   const pick = () => {
     if (layer === Engine.getActiveLayer()) return;
     layer.activate();
@@ -320,7 +273,7 @@ function isAltered(layer: paper.Layer): boolean {
 }
 
 /** Alteration menu items for a piece (shared by the piece row's ⋮ menu and the Select toolbar's Alter button). */
-export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => void): DrawerMenuItem[] {
+export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => void): MenuItem[] {
   // An altered piece's alterations are changed and taken off in its panel, which this opens.
   return [
     ...alterationStartItems(layer, redraw),
@@ -330,7 +283,7 @@ export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => 
           label: t("Edit.reopenTitle"),
           className: "edit-alteration-reopen",
           run: () => openCuttingAt(layer.name),
-        } satisfies DrawerMenuItem]
+        } satisfies MenuItem]
       : []),
   ];
 }
@@ -346,7 +299,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
     redraw();
   };
 
-  const items: (DrawerMenuItem | "divider")[] = [
+  const items: (MenuItem | "divider")[] = [
     ...buildPieceAlterationMenuItems(layer, redraw),
     "divider",
     ...(pieceLayers().length > 1

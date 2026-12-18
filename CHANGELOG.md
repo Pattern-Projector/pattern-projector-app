@@ -23,6 +23,7 @@ when that matters.
 
 ### Fixed
 - Undo after cancelling an alteration goes back to before it was started, instead of bringing back its half-made copy.
+- On a narrow screen, an alteration's toolbar goes onto a second line instead of running off the side. Slash and spread's cut shape, Swap side and Relief cut are now under More.
 
 ## 2026-12-14
 

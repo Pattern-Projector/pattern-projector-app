@@ -40,6 +40,12 @@ export async function renderEditView(): Promise<ViewResult> {
   let drawerOpen = loadPatternDrawerOpen(fileName);
 
   const strip = renderToolbarStrip([], { className: "edit-panel-strip" });
+  // The toolbar's height, for the drawer and its buttons to sit below it: an alteration's
+  // takes a second line on a narrow screen.
+  const stripSize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+    container.style.setProperty("--edit-toolbar-height", `${strip.offsetHeight}px`);
+  });
+  stripSize?.observe(strip);
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
   const unplaceDrawer = placeEditDrawer(drawerSlot);
   const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
@@ -456,6 +462,7 @@ export async function renderEditView(): Promise<ViewResult> {
     destroy: () => {
       destroyed = true;
       unplaceDrawer();
+      stripSize?.disconnect();
       Engine.setHistoryHooks({ onChange: undefined });
       Engine.setSizesFoundHook(null);
       saver.destroy();

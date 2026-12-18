@@ -29,7 +29,8 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { alterationUi } from "@/views/edit/alterations";
-import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
+import { buildPieceAlterationMenuItems } from "@/views/edit/drawer";
+import { openMenuPopover } from "@/views/edit/menu-popover";
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "rect" | "lasso" | "style";
