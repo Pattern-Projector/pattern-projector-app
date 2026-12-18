@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import paper from "paper";
 import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
+import { renderAlterations } from "../drawer-alterations";
 import type { FishEyeDartSettings } from "./types";
 
 /** A dress back 10" wide (96 to the inch), its waist seam along the top at y = 100, from x = 100 to 1060. */
@@ -272,6 +273,29 @@ describe("A fish-eye dart", () => {
       expect(Engine.isLayerVisible(skirt)).toBe(true);
       expect(scope.project.layers.filter((l) => l.visible).map((l) => l.name).sort()).toEqual(["Bodice (Altered)", "Skirt"]);
       expect(AlterEngine.alterationSteps(named("Bodice (Altered)"))).toHaveLength(1);
+    });
+
+    it("keeps the earlier alterations in the piece's list", () => {
+      const { skirt } = pieces();
+      AlterEngine.cancelAlteration();
+      Engine.settings.activeLayerName = "Bodice";
+      AlterEngine.startAlteration("dart", "fishEye");
+      alter.spreadAmount = 0.5;
+      AlterEngine.refreshAlteration();
+      AlterEngine.commitAlteration();
+      AlterEngine.startAlteration("dart", "fishEye");
+      def().moveHandle!("end0", P(340, 600));
+      def().moveHandle!("end1", P(340, 1400));
+      alter.spreadAmount = 1;
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      const rows = () => {
+        const layer = named(alter.mode === "none" ? "Bodice (Altered 2)" : alter.alteredLayerName);
+        const panel = renderAlterations(layer, { refresh: () => {}, refreshCanvas: () => {} }, () => {}, () => {})!;
+        return [...panel.querySelectorAll(".edit-alter-step")].map((r) => [r.querySelector(".edit-alter-step-amount")!.textContent, r.getAttribute("aria-disabled")]);
+      };
+      expect(rows().map(([amount]) => amount)).toEqual(["1/2 in", "1 in"]);
+      AlterEngine.commitAlteration();
+      expect(rows()).toEqual([["1/2 in", "true"], ["1 in", null]]);
     });
 
     it("goes on a skirt that's been altered, which comes back as it was when it's undone", () => {

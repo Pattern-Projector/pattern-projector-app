@@ -412,6 +412,7 @@
     "pickGrainTitle": "Select the grainline",
     "showOriginal": "Show original",
     "lastStepHint": "Only the last alteration can be deleted.",
+    "earlierStepsHint": "To change a greyed alteration, delete the ones after it.",
     "findPiecesTitle": "Auto-detect & split pieces",
     "historyFindPieces": "Split into pieces",
     "leftovers": "Leftovers",

@@ -130,8 +130,25 @@ function otherAlteration(layer: paper.Layer): { name: string; amount: string } |
 }
 
 /**
+ * The alterations a piece has been through, first to last, including those of the pieces it was
+ * made from: one that alters two pieces, or splits one, starts a list of its own.
+ */
+function history(layer: paper.Layer | null | undefined): SavedAlteration[] {
+  if (!layer) return [];
+  const record = layer.data?.alterationRecord;
+  const steps = AlterEngine.alterationSteps(layer);
+  const own = steps.length > 0 ? steps : AlterEngine.isRegistered(record?.type) ? [record as SavedAlteration] : [];
+  return [...history(layerNamed(Engine.alterationOriginalName(layer))), ...own];
+}
+
+function layerNamed(name: string | null): paper.Layer | undefined {
+  return Engine.paperScope?.project.layers.find((l) => l.name === name);
+}
+
+/**
  * A piece's alterations, under it in the drawer: its slash and spread steps (each to change, the
- * last to delete), or its bust adjustment or added seam; then Add alteration, and a hint. While a
+ * last to delete), or its bust adjustment or added seam, after any made before it (listed, but
+ * not to be changed from here); then Add alteration, and a hint. While a
  * slash and spread is made on the piece, the step being made is in the list. `repeatMenu` opens the
  * list of pieces a step can be repeated on.
  */
@@ -205,12 +222,22 @@ export function renderAlterations(
     }));
   }
 
-  // Why only the last step has an ×.
-  const hint = !stepOpen && steps.length > 1 ? t("Edit.lastStepHint") : null;
-
   // The piece as it was before all of these, to compare with.
   const original = altering ? (alter.stepOriginalName ?? alter.originalLayerName) : Engine.alterationOriginalName(layer);
-  const hasOriginal = !!original && !!Engine.paperScope?.project.layers.some((l) => l.name === original);
+  const hasOriginal = !!original && !!layerNamed(original);
+
+  const earlier = history(layerNamed(original));
+  rows.unshift(...earlier.map((step) => alterationRow({
+    name: stepName(step),
+    amount: stepAmount(step),
+    editing: false,
+    disabled: true,
+    onSelect: () => {},
+    onDelete: null,
+  })));
+
+  // Why some can't be changed, or only the last step has an ×.
+  const hint = stepOpen ? null : earlier.length > 0 ? t("Edit.earlierStepsHint") : steps.length > 1 ? t("Edit.lastStepHint") : null;
   const showing = hasOriginal && AlterEngine.isOriginalShown(original!);
   const compare = rows.length > 0 && hasOriginal
     ? renderButton({
