@@ -560,13 +560,6 @@ function partBeyondRelief(outline: paper.Path, points: paper.Point[]): ((pt: pap
   return partOfPiece(outline, reliefStart, far, [reliefEnd], along(far) < along(near));
 }
 
-/** Moves the other side of the cut instead. */
-export function swapSide() {
-  alterState.slashSwapped = !alterState.slashSwapped;
-  const points = cutPoints();
-  if (points.length) performSlash(points[0], points[points.length - 1], points.slice(1, -1));
-}
-
 /** The points the cut runs through: its start (the pivot end), where it bends, and its end. */
 export function cutPoints(): paper.Point[] {
   const { slashStart, slashEnd, slashCorners } = alterState;

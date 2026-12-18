@@ -1,7 +1,6 @@
 /**
  * A dart. Adding or deepening: deeper or shallower, how much, keeping the seam's length, and which
- * way it's pressed. Moving: how much of the dart (or the wedge's depth, where there's none), which part turns,
- * how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
+ * way it's pressed. Moving: how much of the dart (or the wedge's depth, where there's none), how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
  * how wide, the piece across the seam to carry it onto, and which way it's pressed there.
  */
 import { t } from "@/lib/i18n";
@@ -12,7 +11,7 @@ import { renderStepper } from "@/components/stepper";
 import { textButton } from "@/views/edit/toolbar-buttons";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, sizesNote } from "./controls";
+import { alterAmount, alterDirection, sizesNote, toggleAmountUnit } from "./controls";
 
 function pressButton(actions: EditActions) {
   return textButton({
@@ -46,24 +45,31 @@ function partStepper(actions: EditActions) {
 }
 
 /** How far the new dart's point is from the apex, with the book's set-back for each cup size in its title. */
-function setBackStepper(actions: EditActions) {
+function setBackStepper(actions: EditActions, apply: () => void, redraw: () => void) {
+  // In the amount's unit, so one toggle covers both. The set-back itself is kept in inches.
+  const unit = AlterEngine.alterState.spreadUnit === "cm" ? "cm" : "in";
+  const perInch = unit === "cm" ? 2.54 : 1;
+  const format = (v: number) => AlterEngine.formatFractionOrDecimal(v, unit, 16);
   const cups = Object.entries(AlterEngine.CUP_SET_BACK)
-    .map(([cup, inches]) => `${cup} ${AlterEngine.formatFractionOrDecimal(inches, "in", 16)}`)
+    .map(([cup, inches]) => `${cup} ${format(Number((inches * perInch).toFixed(1 + (unit === "in" ? 2 : 0))))}`)
     .join(", ");
+  const title = t("Dart.setBackTitle").replace("{cups}", cups);
   const stepper = renderStepper(
-    AlterEngine.moveSetBack(),
+    Number((AlterEngine.moveSetBack() * perInch).toFixed(2)),
     0,
-    6,
+    6 * perInch,
     (val) => {
-      AlterEngine.setMoveSetBack(val);
+      AlterEngine.setMoveSetBack(val / perInch);
       actions.refreshCanvas();
     },
-    0.25,
+    unit === "cm" ? 0.5 : 0.25,
     false,
-    (v) => AlterEngine.formatFractionOrDecimal(v, "in", 16),
-    { unit: "in", prefix: t("Dart.setBack"), title: t("Dart.setBackTitle").replace("{cups}", cups) },
+    format,
+    { unit, prefix: t("Dart.setBack"), onToggleUnit: () => toggleAmountUnit(apply, redraw) },
   );
-  stepper.querySelector("input")?.setAttribute("aria-label", t("Dart.setBackTitle").replace("{cups}", cups));
+  stepper.querySelector("input")?.setAttribute("aria-label", title);
+  stepper.querySelector(".stepper-prefix")?.setAttribute("title", title);
+  stepper.querySelector("input")?.setAttribute("title", title);
   return stepper;
 }
 
@@ -111,17 +117,7 @@ export const dartUi: AlterationUi = {
       return [
         // How much of the dart to move, or, where there's none, the wedge to fold out.
         AlterEngine.moveSourceIsDart() ? partStepper(actions) : alterAmount(apply, redraw),
-        textButton({
-          text: t("Edit.swapSide"),
-          title: t("Dart.swapSideTitle"),
-          active: AlterEngine.moveSwapped(),
-          className: "edit-dart-swap-side",
-          onclick: () => {
-            AlterEngine.swapMoveSide();
-            redraw();
-          },
-        }),
-        setBackStepper(actions),
+        setBackStepper(actions, apply, redraw),
         pressButton(actions),
         ...sizesNote(),
       ];

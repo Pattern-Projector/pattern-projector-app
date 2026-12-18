@@ -10,6 +10,13 @@ import type { SlashSettings } from "./types";
  * cut runs from the armhole (its pivot, at y = 190) up to the shoulder (at x = 210). The relief cut
  * runs from the shoulder tip (300, 100) to a third of the way down the main cut.
  */
+/** Has the other side of the cut move, as a step saved that way does. */
+function swapSide() {
+  AlterEngine.alterState.slashSwapped = true;
+  const points = AlterEngine.cutPoints();
+  if (points.length) AlterEngine.performSlash(points[0], points[points.length - 1], points.slice(1, -1));
+}
+
 describe("A slash and spread with a relief cut", () => {
   let scope: paper.PaperScope;
   const alter = AlterEngine.alterState;
@@ -87,9 +94,9 @@ describe("A slash and spread with a relief cut", () => {
     for (const move of beyond) expect(move.getDistance(by)).toBeLessThan(1e-6);
   });
 
-  it("swapped, the shoulder tip's part moves and the rest of the piece stays put", () => {
+  it("on the other side, the shoulder tip's part moves and the rest of the piece stays put", () => {
     shoulderCut();
-    AlterEngine.swapSide();
+    swapSide();
     AlterEngine.applySpread(0.375, "in", "remove");
     expect(alter.reliefOnMoving).toBe(true);
     for (const [x, y] of [[100, 100], [100, 400], [300, 400]]) expect(has(P(x, y))).toBe(true);

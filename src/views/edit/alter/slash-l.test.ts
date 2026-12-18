@@ -9,6 +9,13 @@ import type { SlashSettings } from "./types";
  * the top edge at x = 150 (the pivot), turning at (150, 250), out through the left side. Only the
  * top left corner, inside the L, moves; the gap opens at the left side.
  */
+/** Has the other side of the cut move, as a step saved that way does. */
+function swapSide() {
+  AlterEngine.alterState.slashSwapped = true;
+  const points = AlterEngine.cutPoints();
+  if (points.length) AlterEngine.performSlash(points[0], points[points.length - 1], points.slice(1, -1));
+}
+
 describe("An L-shaped slash and spread", () => {
   let scope: paper.PaperScope;
   const alter = AlterEngine.alterState;
@@ -155,11 +162,11 @@ describe("An L-shaped slash and spread", () => {
     expect([s1.x, s1.y, e1.x, e1.y]).toEqual([50, 300, 350, 300]);
   });
 
-  it("swapped, a straight cut moves the side on its right instead", () => {
+  it("on the other side, a straight cut moves the side on its right instead", () => {
     AlterEngine.startAlteration("slash_spread");
     AlterEngine.useSeamAllowance("0");
     AlterEngine.performSlash(P(50, 250), P(350, 250), []);
-    AlterEngine.swapSide();
+    swapSide();
     AlterEngine.applySpread(1);
     const pts = outlinePoints();
     // The top stays; the bottom turns down about the pivot on the left, opening at the right.
@@ -175,9 +182,9 @@ describe("An L-shaped slash and spread", () => {
     expect(alter.currentSpreadTranslation!.y).toBeCloseTo(96);
   });
 
-  it("swapped, an L moves the part outside it, and is kept with the step", () => {
+  it("on the other side, an L moves the part outside it, and is kept with the step", () => {
     cutL();
-    AlterEngine.swapSide();
+    swapSide();
     AlterEngine.applySpread(0.5);
     const pts = outlinePoints();
     expect(has(pts, 100, 100)).toBe(true);

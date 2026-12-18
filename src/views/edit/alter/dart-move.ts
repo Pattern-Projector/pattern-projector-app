@@ -5,7 +5,7 @@
  *
  * The source is a dart drawn on the piece, or, where there isn't one, a wedge of the amount at the
  * seam (gaping to take out, p. 118). The part of the piece between the source and the target turns:
- * the smaller part, or the other one with Swap side. The new dart's point is set back from the
+ * the smaller part. The new dart's point is set back from the
  * apex (by cup size, p. 41), and the seam across it gets a cap, as when a dart is added. Where the
  * source closed, the seam is trued into one smooth curve.
  *
@@ -38,7 +38,7 @@ export const CUP_SET_BACK: Record<string, number> = { A: 0.75, B: 1, C: 1.25, D:
 let source: paper.Point | null = null;
 let apex: paper.Point | null = null;
 let target: paper.Point | null = null;
-/** The other part of the piece turns, not the smaller one. */
+/** The other part of the piece turns, not the smaller one: only from a step saved that way. */
 let swapped = false;
 /** How far the new dart's point is from the apex, in inches. */
 let setBack = CUP_SET_BACK.B;
@@ -399,11 +399,6 @@ export const moveSourceIsDart = () => !!sourceDart();
 export const movePress = () => press;
 export function pressMoveOtherWay() {
   press = press === 0 ? 1 : 0;
-  refreshMove();
-}
-export const moveSwapped = () => swapped;
-export function swapMoveSide() {
-  swapped = !swapped;
   refreshMove();
 }
 /** How much of the source dart moves, from 0 to 1 (the whole dart). */

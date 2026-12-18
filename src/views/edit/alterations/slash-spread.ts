@@ -147,7 +147,7 @@ function severalSteppers(actions: EditActions): HTMLElement[] {
 
 const moreMenu = anchoredPopover();
 
-/** The settings changed less often: the cut's shape, which side of it moves and a relief cut. */
+/** The settings changed less often: the cut's shape, several cuts and a relief cut. */
 function moreButton(actions: EditActions): HTMLElement {
   const alter = AlterEngine.alterState;
   const shape = AlterEngine.cutShape();
@@ -170,7 +170,7 @@ function moreButton(actions: EditActions): HTMLElement {
     icon: "more_horiz",
     text: t("Common.more"),
     // Lit when something in the menu has been changed, so it isn't forgotten there.
-    active: shape === "l" || !!alter.slashSeveral || alter.slashSwapped || (canRelieve && AlterEngine.hasRelief()),
+    active: shape === "l" || !!alter.slashSeveral || (canRelieve && AlterEngine.hasRelief()),
     className: "edit-alter-more",
     onclick: () => openMenuPopover(moreMenu, button, t("Common.more"), "edit-piece-menu", [
       shapeItem("straight", t("Edit.cutStraight"), t("Edit.cutStraightLabel")),
@@ -183,13 +183,6 @@ function moreButton(actions: EditActions): HTMLElement {
         run: choose(() => AlterEngine.setSeveralCuts(!alter.slashSeveral)),
       },
       "divider",
-      {
-        label: t("Edit.swapSide"),
-        title: t("Edit.swapSideTitle"),
-        className: "edit-alter-swap-side",
-        checked: alter.slashSwapped,
-        run: choose(() => AlterEngine.swapSide()),
-      },
       ...(canRelieve
         ? [{
             label: t("Edit.reliefCut"),

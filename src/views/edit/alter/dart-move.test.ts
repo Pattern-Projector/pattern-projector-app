@@ -97,9 +97,12 @@ describe("Moving a dart", () => {
     expect(opened).toBeCloseTo(closed, 6);
   });
 
-  it("turns the other part instead with Swap side: then the underarm stays and the shoulder and neck turn", () => {
+  it("turns the other part for a step saved that way: the underarm stays and the shoulder and neck turn", () => {
     armholeWedge();
-    AlterEngine.swapMoveSide();
+    AlterEngine.commitAlteration();
+    const piece = scope.project.layers.find((l) => l.name.endsWith("(Altered)"))!;
+    (AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0]) as { swapSide?: boolean }).swapSide = true;
+    AlterEngine.changeStep(piece, 0);
     expect(has(450, 300)).toBe(true);
     expect(has(300, 140)).toBe(false);
     expect(has(100, 100)).toBe(false);
@@ -212,14 +215,6 @@ describe("Moving a dart", () => {
       for (const p of [left[0], left[2], moved[0], moved[2]]) expect(has(p.x, p.y)).toBe(true);
       // The old dart's own lines are gone.
       expect(working().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isDartLegs && !i.data?.isHelper })).toHaveLength(0);
-    });
-
-    it("splits it the same with Swap side", () => {
-      sideDart(0.5);
-      AlterEngine.swapMoveSide();
-      const { left, moved } = both();
-      expect(opening(left)).toBeCloseTo(was / 2, 6);
-      expect(opening(moved, tip)).toBeCloseTo(was / 2, 6);
     });
 
     it("draws the smaller dart's cap so it lies along the seam once it's folded and pressed", () => {

@@ -7,6 +7,13 @@ import * as AlterEngine from "../alter-engine";
  * A cut from the armhole to the shoulder of a bodice. Run on past the armhole, its line would cross
  * a dart, the side seam and the waist, none of which the cut goes through.
  */
+/** Has the other side of the cut move, as a step saved that way does. */
+function swapSide() {
+  AlterEngine.alterState.slashSwapped = true;
+  const points = AlterEngine.cutPoints();
+  if (points.length) AlterEngine.performSlash(points[0], points[points.length - 1], points.slice(1, -1));
+}
+
 describe("A slash and spread cut across a corner of the piece", () => {
   let scope: paper.PaperScope;
   const alter = AlterEngine.alterState;
@@ -52,8 +59,8 @@ describe("A slash and spread cut across a corner of the piece", () => {
     }
   });
 
-  it("swapped, moves only the corner it cuts off", () => {
-    AlterEngine.swapSide();
+  it("on the other side, moves only the corner it cuts off", () => {
+    swapSide();
     AlterEngine.applySpread(0.25, "in", "remove");
     for (const [x, y] of [[100, 100], [360, 300], [400, 700], [100, 700], ...dart]) expect(has(P(x, y))).toBe(true);
     expect(has(P(300, 140))).toBe(false);
