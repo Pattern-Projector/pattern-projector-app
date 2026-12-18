@@ -15,7 +15,7 @@ import type { Drag, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import { frameDrag } from "@/views/edit/gestures/tools/frame-drag";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, seamAllowanceStepper } from "./controls";
+import { alterAmount, alterDirection, seamAllowanceStepper, toggleAmountUnit } from "./controls";
 
 function controls(actions: EditActions): HTMLElement[] {
   const alter = AlterEngine.alterState;
@@ -116,7 +116,7 @@ function controls(actions: EditActions): HTMLElement[] {
   return content;
 }
 
-/** With several cuts: how many, and how far apart (in the amount's unit). */
+/** With several cuts: how many, and how far apart (in the amount's unit, which its button changes too). */
 function severalSteppers(actions: EditActions): HTMLElement[] {
   const alter = AlterEngine.alterState;
   const several = alter.slashSeveral;
@@ -134,9 +134,14 @@ function severalSteppers(actions: EditActions): HTMLElement[] {
   const apart = renderStepper(several.apart / perUnit, cm ? 0.5 : 0.25, 50, (val) => {
     several.apart = val * perUnit;
     apply();
-  }, cm ? 0.5 : 0.25, false, (v) => AlterEngine.formatFractionOrDecimal(v, alter.spreadUnit), { unit: `\u00a0${alter.spreadUnit}`, prefix: t("Edit.cutsApart"), title: t("Edit.cutsApartTitle") });
+  }, cm ? 0.5 : 0.25, false, (v) => AlterEngine.formatFractionOrDecimal(v, alter.spreadUnit), {
+    unit: cm ? "cm" : "in",
+    prefix: t("Edit.cutsApart"),
+    onToggleUnit: () => toggleAmountUnit(apply, actions.refresh),
+  });
   cuts.querySelector("input")?.setAttribute("aria-label", t("Edit.cutsTitle"));
   apart.querySelector("input")?.setAttribute("aria-label", t("Edit.cutsApartTitle"));
+  apart.title = t("Edit.cutsApartTitle");
   return [cuts, apart];
 }
 

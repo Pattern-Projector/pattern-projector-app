@@ -260,6 +260,24 @@ describe("A dart", () => {
     });
   });
 
+  it("keeping the waist's length, takes a dart on the side seam along with the side seam", () => {
+    const piece = skirt();
+    drawnDart(piece);
+    new scope.Path({ segments: [[1060, 600], [760, 648]], strokeColor: "black", parent: piece });
+    new scope.Path({ segments: [[1060, 696], [760, 648]], strokeColor: "black", parent: piece });
+    AlterEngine.startAlteration("dart");
+    deepen(1);
+    AlterEngine.setDartKeepsSeamLength(true);
+    AlterEngine.openDefinition()!.moveHandle!("end", P(1060, 100));
+    // The waist's end went out 1"; the side seam swings from the hem, and the dart goes with it.
+    const at = (y: number) => 1060 + 96 * (1 - (y - 100) / 1920);
+    expect(has(corners(), 1156, 100)).toBe(true);
+    const side = openLines().filter((l) => l.bounds.center.y > 500).flatMap((l) => l.segments.map((s) => s.point));
+    expect(has(side, at(600), 600)).toBe(true);
+    expect(has(side, at(696), 696)).toBe(true);
+    expect(has(side, 760 + at(648) - 1060, 648)).toBe(true);
+  });
+
   describe("keeping the seam's length (back neck gaping, p. 84)", () => {
     /**
      * A back bodice: its neckline curving up from centre back to the neck (200, 100), its shoulder from there to the shoulder point (500, 160), then

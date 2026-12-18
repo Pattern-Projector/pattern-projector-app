@@ -32,6 +32,9 @@ when that matters.
 - A piece's alteration menu is in groups, about in the order you'd do them: fitting the piece, its darts, then cuts and seams.
 
 ### Fixed
+
+- Add a seam and Darts into a seam now add seam allowance to every size on a piece, and sizes turned off in the Layers tab stay off. Before, only the largest size got it, even when it was turned off.
+- With Keep seam length on, a dart on the neighbouring seam (such as a side seam dart) now moves with that seam.
 - A slash and spread with a relief cut now shades what the relief cut spreads or overlaps.
 - An L-shaped slash and spread that pivots now shades the gap or overlap from the pivot to the corner, too.
 - A slash and spread now leaves sizes that are turned off in the Layers tab as they were, and pivots on the edge of the sizes shown.

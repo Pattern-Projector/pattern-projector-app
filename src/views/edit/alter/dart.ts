@@ -17,7 +17,7 @@ import type { AlterationDef } from "./registry";
 import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, renderOriginalGhost, resetAlteredLayer } from "./utils";
-import { capPoint, dartsOn, layerNamed, linesOf, moveCorner, onLeg, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { capPoint, dartsOn, isCorner, layerNamed, linesOf, moveCorner, onLeg, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN } from "./draw";
 
 /** How far from a dart's legs the seam can be picked to pick that dart. */
@@ -157,6 +157,51 @@ function lengthenSeam(outline: paper.Path, legs: [paper.Point, paper.Point], whi
   return { from: before, to: corner.point.clone() };
 }
 
+/**
+ * Takes the darts on the seam beyond a lengthened end along with it (a side seam's dart, when the
+ * waist is lengthened). The seam swings about its other end, where \`from\` went to \`to\` at this
+ * one, going on along the cutting line \`which\` way (as lengthenSeam).
+ */
+function carryDarts(layer: paper.Layer, outline: paper.Path, which: 0 | 1, { from, to }: { from: paper.Point; to: paper.Point }, darts: FoundDart[]) {
+  const len = outline.length;
+  const wrap = (o: number) => ((o % len) + len) % len;
+  const way = which === 1 ? 1 : -1;
+  const offsetOf = (p: paper.Point) => outline.getNearestLocation(p).offset;
+  const start = offsetOf(to);
+  const ahead = (p: paper.Point) => wrap(way * (offsetOf(p) - start));
+  const spans = darts.map((dart) => {
+    const [a, b] = dart.legs.map(toPoint);
+    const [near, far] = [ahead(a), ahead(b)].sort((x, y) => x - y);
+    return { a, b, tip: toPoint(dart.point), near, far };
+  });
+  const inDart = (o: number) => spans.some((d) => o > d.near - 1 && o < d.far + 1);
+  const others = outline.segments.map((seg) => ({ seg, at: ahead(seg.point) })).filter(({ at }) => at > 0.5 && at < len - 0.5);
+  others.sort((a, b) => a.at - b.at);
+  const farEnd = others.find(({ seg, at }) => !inDart(at) && isCorner(outline, seg));
+  if (!farEnd) return;
+  const onSeam = spans.filter((d) => d.far < farEnd.at);
+  if (!onSeam.length) return;
+  const chord = farEnd.seg.point.subtract(from);
+  /** How far the seam moves beside \`p\`: all the way at the lengthened end, not at all at the other. */
+  const shift = (p: paper.Point) => to.subtract(from).multiply(Math.min(Math.max(1 - p.subtract(from).dot(chord) / chord.dot(chord), 0), 1));
+  // A dart's point moves with the middle of its mouth, so it keeps its shape.
+  const moveOf = (p: paper.Point) => {
+    const dart = onSeam.find((d) => p.getDistance(d.tip) < 1 || onLeg(p, d.tip, d.a.add(d.b).divide(2)));
+    return dart ? shift(dart.a.add(dart.b).divide(2)) : shift(p);
+  };
+  // Lines drawn inside the dart: its legs, and its middle.
+  for (const line of linesOf(layer)) {
+    if (line === outline || line.closed) continue;
+    const drawn = onSeam.some(({ a, b, tip }) => line.segments.every((seg) => [a, b, a.add(b).divide(2)].some((end) => onLeg(seg.point, tip, end))));
+    if (drawn) line.segments.forEach((seg) => (seg.point = seg.point.add(moveOf(seg.point))));
+  }
+  const moves = others.filter(({ at }) => at < farEnd.at).map(({ seg }) => ({ seg, from: seg.point.clone(), to: seg.point.add(moveOf(seg.point)) }));
+  for (const move of moves) {
+    if (outline.parent) move.seg.point = move.to;
+    else moveCorner(layer, move.from, move.to);
+  }
+}
+
 /** Which end of the seam to lengthen: the one asked for, or the one farther from the dart. */
 function endToLengthen(outline: paper.Path, plan: DartPlan): 0 | 1 {
   if (end !== null) return end;
@@ -187,9 +232,11 @@ function refresh() {
     if (made && keepLength && lastPlan) {
       // Joined again from open lines, now they have the dart.
       const now = outlineOf(alteredLayer);
-      const moved = now && lengthenSeam(now, lastPlan.legs, endToLengthen(now, lastPlan), depth);
+      const which = now && endToLengthen(now, lastPlan);
+      const moved = now && lengthenSeam(now, lastPlan.legs, which!, depth);
       if (moved) {
         if (!now.parent) moveCorner(alteredLayer, moved.from, moved.to);
+        carryDarts(alteredLayer, now, which!, moved, found.filter((d) => d !== lastPlan!.was));
         lengthenedTo = moved.to;
       }
     }

@@ -13,7 +13,7 @@ import { t } from "@/lib/i18n";
 import { offsetPath } from "@/lib/math/geometry";
 import type { SeamPoint } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { cuttingLine, isClosedShape, joinedOutline, piecesOf, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
+import { cuttingLine, isClosedShape, isHiddenSize, joinedOutline, piecesOf, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
 import type { AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { defaultSlashLine } from "./slash-spread";
@@ -235,7 +235,9 @@ function clipTo(shape: paper.PathItem, area: paper.Path, side: Side): paper.Path
   part.dashArray = shape.dashArray;
   part.strokeScaling = false;
   part.fillColor = null;
-  part.data = { seamSide: side };
+  // Still the same size's line, and still hidden if that size is.
+  part.data = { ...(shape.data || {}), seamSide: side };
+  part.visible = shape.visible;
   part.insertAbove(shape);
   return part;
 }
@@ -266,6 +268,26 @@ function closeDrawnOutline(items: paper.Item[]): paper.Path | null {
   return outline;
 }
 
+/** The size (pattern layer) a line is in, if it's in one. */
+function sizeOf(item: paper.Item): string {
+  for (let at: paper.Item | null = item; at; at = at.parent) if (at.data?.layer) return at.data.layer;
+  return "";
+}
+
+/**
+ * The cutting lines among closed shapes: the biggest of each size, leaving out shapes far smaller
+ * than the piece (a pocket box). The first is the biggest of the sizes shown.
+ */
+function cuttingLines(shapes: paper.PathItem[]): paper.PathItem[] {
+  const area = (i: paper.Item) => i.bounds.width * i.bounds.height;
+  const bySize = new Map<string, paper.PathItem>();
+  for (const shape of [...shapes].sort((a, b) => area(b) - area(a))) {
+    if (!bySize.has(sizeOf(shape))) bySize.set(sizeOf(shape), shape);
+  }
+  const all = [...bySize.values()];
+  return all.filter((s) => area(s) >= area(all[0]) / 2).sort((a, b) => Number(isHiddenSize(a)) - Number(isHiddenSize(b)));
+}
+
 /**
  * Splits what's in `layer` along the seam: the outline (with seam allowance added along the seam)
  * and lines inside it are cut, and everything else goes to the side it's on. Each item is marked
@@ -292,16 +314,14 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, seams: Record<Side, pa
   for (const child of [...layer.children]) piecesOf(child, items);
   const crossing = (item: paper.Item) =>
     (item.className === "Path" || item.className === "CompoundPath") && (item as paper.PathItem).getIntersections(areas.long).length > 0;
-  // The outermost outline crossed is the cutting line: it gets the seam allowance.
-  const outermost = () =>
-    items
-      .filter((i) => isClosedShape(i) && crossing(i))
-      .sort((a, b) => b.bounds.width * b.bounds.height - a.bounds.width * a.bounds.height)[0] as paper.PathItem | undefined;
-  let outline = outermost();
-  if (!outline) {
+  // The outermost outlines crossed are the cutting lines: they get the seam allowance.
+  const outermost = () => cuttingLines(items.filter((i): i is paper.PathItem => isClosedShape(i) && crossing(i)));
+  let outlines = outermost();
+  if (!outlines.length) {
     closeDrawnOutline(items);
-    outline = outermost();
+    outlines = outermost();
   }
+  const [outline] = outlines;
   if (!outline) {
     for (const item of items) markSide(item, areas.sideAt(item.bounds.center));
     return false;
@@ -310,14 +330,16 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, seams: Record<Side, pa
   // A dart cut into the outline as a V is filled in: there's seam allowance along its legs now.
   for (const dart of darts) {
     const tip = toPoint(dart.point);
-    if (!(outline instanceof scope.Path) || outline.getNearestPoint(tip).getDistance(tip) > 1) continue;
     const [a, b] = dart.legs.map(toPoint);
-    replaceStretch(outline, a, tip, b, new scope.Path.Line({ from: a, to: b, insert: false }));
+    for (const line of outlines) {
+      if (!(line instanceof scope.Path) || line.getNearestPoint(tip).getDistance(tip) > 1) continue;
+      replaceStretch(line, a, tip, b, new scope.Path.Line({ from: a, to: b, insert: false }));
+    }
   }
 
   // The seam line inside the piece, for stitching along and putting the notches on.
   const inPiece = (long: paper.Path) => {
-    const inside = long.intersect(outline!, { trace: false, insert: false });
+    const inside = long.intersect(outline, { trace: false, insert: false });
     return (inside.className === "CompoundPath" ? [...inside.children] : [inside]) as paper.Path[];
   };
   const longest = (lines: paper.Path[]) => lines.filter((p) => p.length > 0).sort((a, b) => b.length - a.length)[0];
@@ -327,7 +349,7 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, seams: Record<Side, pa
   for (const item of items) {
     if (isClosedShape(item) && crossing(item)) {
       for (const side of [1, 2] as Side[]) {
-        const part = clipTo(item, (item === outline ? areasOf[side].withAllowance : areasOf[side].plain)[side], side);
+        const part = clipTo(item, (outlines.includes(item) ? areasOf[side].withAllowance : areasOf[side].plain)[side], side);
         if (part && tint && item === outline) {
           part.fillColor = guideTint(0.12, PIECE_TINTS[side - 1]);
           part.data.seamTint = true;

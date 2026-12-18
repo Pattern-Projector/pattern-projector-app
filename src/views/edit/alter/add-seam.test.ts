@@ -214,6 +214,31 @@ describe("Adding a seam", () => {
     expect(layerNamed("Skirt")?.visible).toBe(true);
   });
 
+  it("adds seam allowance to every size's outline, each staying in its size", () => {
+    const piece = layerNamed("Skirt")!;
+    Engine.settings.patternLayers = [
+      { id: "small", name: "8", visible: true },
+      { id: "large", name: "10", visible: false },
+    ];
+    outlineOf(piece).data = { layer: "small" };
+    const large = new scope.Path.Rectangle({ point: [80, 80], size: [240, 340], strokeColor: "black", parent: piece });
+    large.data = { layer: "large" };
+    large.visible = false;
+    AlterEngine.startAlteration("add_seam");
+    const sa = alter.seamAllowancePx;
+    AlterEngine.commitAlteration();
+    for (const name of ["Skirt part 1", "Skirt part 2"]) {
+      const part = layerNamed(name)!;
+      const [small, big] = ["small", "large"].map((id) => part.getItems({ match: (i: paper.Item) => i.className === "Path" && i.data?.layer === id })[0] as paper.Path);
+      expect(small.visible).toBe(true);
+      expect(big.visible).toBe(false);
+      // Each is its own part of the outline (above or below y = 300), and the allowance past it.
+      const above = small.bounds.top < 200;
+      expect(small.bounds.height).toBeCloseTo((above ? 200 : 100) + sa, 0);
+      expect(big.bounds.height).toBeCloseTo((above ? 220 : 120) + sa, 0);
+    }
+  });
+
   it("splits a piece drawn as separate lines with small gaps at its corners", () => {
     const piece = new scope.Layer({ name: "Leg" });
     piece.activate();
