@@ -32,6 +32,7 @@ when that matters.
 
 ### Fixed
 
+- The slash and spread toolbar stays on one row, including with several cuts. If it's wider than the screen, drag it or scroll over it to reach the rest.
 - A piece's list of alterations keeps the earlier ones, such as a moved dart, after a fish-eye dart is carried onto a second piece or a seam is added. They're greyed until the later ones are deleted.
 - A bust adjustment no longer loses a waist dart on a pattern with several sizes. Before, it could be joined to the next size's dart and hidden with it.
 - A bust adjustment with a side dart now moves the side seam out (or in) at the bust. The waist sews up the same width as before.
