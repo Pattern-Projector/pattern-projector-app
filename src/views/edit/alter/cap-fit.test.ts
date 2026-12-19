@@ -214,10 +214,53 @@ describe("Fit the sleeve cap", () => {
     expect(seamChange(front, layer(AlterEngine.originalOf(front)!), null)!.change).toBeCloseTo(0, 0);
   });
 
-  it("says so when the two can't be compared, with a corner more than before", () => {
+  it("counts a bend left in the armhole as part of it", () => {
     const original = bodice();
     const piece = original.clone({ insert: true }) as paper.Layer;
-    outlineOf(piece)!.insert(5, P(2200, 1700));
+    const on = outlineOf(piece)!;
+    const before = on.length;
+    // A nick out of the armhole, as a bust adjustment's hinge leaves: two sharp bends more.
+    const curve = on.getLocationAt(on.getNearestLocation(P(2330, 500)).offset);
+    const at = on.divideAt(curve).index;
+    on.insert(at + 1, curve.point.add(curve.normal.multiply(8)));
+    const found = seamChange(piece, original, null)!;
+    expect(found.change).toBeCloseTo(on.length - before, 1);
+    expect(found.middle.getDistance(P(2330, 450))).toBeLessThan(150);
+  });
+
+  it("compares a bodice after a bust adjustment and a dart in its armhole", () => {
+    const at = (x: number, y: number) => P(60 + x * 96, 60 + y * 96);
+    Engine.settings.zoom = 1;
+    Engine.resetHistory("Opened");
+    const piece = new scope.Layer({ name: "Bodice" });
+    const outline = new scope.Path({ closed: true, strokeColor: "black", parent: piece });
+    outline.add(at(0, 3.5), at(2.1, 2.5), at(5.35, 0.9));
+    outline.add(new scope.Segment(at(7.3, 3.8), P(0, 0), P(0, 288)));
+    outline.add(new scope.Segment(at(10, 8.5), P(-192, 0), P(0, 0)));
+    outline.add(at(10, 17.5), at(4.3, 17.5), at(3.75, 11.5), at(3.2, 17.5), at(0, 17.5));
+    pick("Bodice");
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("waist_dart");
+    AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 960, (17.5 * 96) / 0.85));
+    AlterEngine.applyBustAdjust(0.75, "in", "add");
+    AlterEngine.commitAlteration();
+    const altered = () => scope.project.layers.find((l) => AlterEngine.alterationSteps(l).length > 0)!;
+    const change = () => seamChange(altered(), layer(AlterEngine.originalOf(altered())!), null)!.change;
+    const before = change();
+    expect(before).toBeCloseTo(0, 0);
+    pick(altered().name);
+    AlterEngine.startAlteration("dart");
+    def().moveHandle!("seam", outlineOf(altered())!.getNearestPoint(at(7.45, 5.2)));
+    alter.spreadAmount = 0.5;
+    AlterEngine.refreshAlteration();
+    AlterEngine.commitAlteration();
+    expect(change() - before).toBeCloseTo(-48, 0);
+  });
+
+  it("says so when the piece is only part of what it was", () => {
+    const original = bodice();
+    const piece = new scope.Layer({ name: "Part" });
+    new scope.Path({ segments: [P(2000, 100), P(2150, 120), P(2150, 700), P(2000, 700)], closed: true, strokeColor: "black", parent: piece });
     expect(seamChange(piece, original, null)).toBeNull();
   });
 });

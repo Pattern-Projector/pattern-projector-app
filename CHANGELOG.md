@@ -32,6 +32,7 @@ when that matters.
 - A piece's alteration menu is in groups, about in the order you'd do them: fitting the piece, its darts, then cuts and seams.
 
 ### Fixed
+- Fit the sleeve cap can now measure the armhole of a bodice after a bust adjustment, instead of saying it can't compare the piece. A dart drawn into the waist or side is no longer mistaken for the armhole.
 - The logo menu button now lifts and shows an outline on hover, like the other buttons.
 - Show original leaves out lines you've hidden, such as other sizes.
 
