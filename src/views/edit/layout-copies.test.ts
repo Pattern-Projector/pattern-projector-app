@@ -43,6 +43,16 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     return b;
   };
 
+  it("fits a saved piece whose grainline is only kept as points", () => {
+    const layer = addPiece("Front", 100, 100, 400, 800);
+    const grain = layer.getItems({ match: (i: paper.Item) => !!i.data?.isGrainline })[0];
+    // As a saved pattern opens: the points as lists, and no line directly in the group.
+    grain.data = { isGrainline: true, startPt: ["Point", 300, 120], endPt: ["Point", 300, 880] };
+    grain.firstChild.remove();
+    new scope.Group({ parent: grain, children: [new scope.Path.Line({ from: [300, 120], to: [300, 880], strokeColor: "#000" })] });
+    expect(Engine.autofitPieces().placedCount).toBeGreaterThan(0);
+  });
+
   it("guesses a side with no seam allowance as the fold", () => {
     // Taller than wide, no grainline: the longest side would be the guess. The top has no allowance.
     const layer = new scope.Layer({ name: "Front", data: { cutInfo: { count: 1, onFold: true, raw: "Cut 1 on fold" } } });

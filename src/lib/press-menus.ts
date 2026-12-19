@@ -61,21 +61,16 @@ export function installPressMenus(): void {
     true,
   );
 
-  // The click that comes after a press was already handled on pointer down or up.
+  // The click that comes after a press was already handled on pointer down or up. It isn't always
+  // on what was pressed: on touch it goes to whatever is under the finger by then, such as the
+  // panel a menu item just opened, and would close it or choose something in it.
   document.addEventListener(
     "click",
     (e) => {
-      const target = handled;
-      if (!target || e.detail === 0) return;
+      if (!handled || e.detail === 0) return;
       handled = null;
-      // A menu that's drawn again when an item is chosen (a switch in the Display panel) has a
-      // new item under the finger by the time the click comes. On touch the click goes to that
-      // new item, and would choose it a second time.
-      const redrawn = !target.isConnected && e.target instanceof Element && !!e.target.closest(CHOICE);
-      if ((e.target instanceof Node && target.contains(e.target)) || redrawn) {
-        e.stopPropagation();
-        e.preventDefault();
-      }
+      e.stopPropagation();
+      e.preventDefault();
     },
     true,
   );

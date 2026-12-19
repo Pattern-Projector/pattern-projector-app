@@ -8,6 +8,13 @@ The iOS and Android apps include their own copy of the web app, so a change
 reaches them only when a new app version is released. Add a note under an entry
 when that matters.
 
+## [Unreleased]
+
+### Fixed
+
+- Fit on fabric no longer stops with an error on some saved patterns with a grainline.
+- On touch screens, Add alteration stays open instead of flashing and closing.
+
 ## 2016-12-19
 
 ### Added

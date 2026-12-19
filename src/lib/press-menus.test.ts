@@ -85,4 +85,28 @@ describe("press menus", () => {
     menu.firstElementChild!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
     expect(chosen).toBe(1);
   });
+
+  it("doesn't pass the click on to what a choice opens under a touch", () => {
+    let closed = 0;
+    const menu = document.createElement("div");
+    menu.className = "dropdown-menu";
+    const item = document.createElement("div");
+    item.className = "dropdown-item";
+    const backdrop = document.createElement("div");
+    backdrop.onclick = () => closed++;
+    item.onclick = () => {
+      menu.remove();
+      document.body.append(backdrop);
+    };
+    menu.append(item);
+    document.body.append(menu);
+    pointer("pointerdown", item, { pointerType: "touch" });
+    pointer("pointerup", item, { pointerType: "touch" });
+    backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(closed).toBe(0);
+    // The next tap on it is a real one.
+    pointer("pointerdown", backdrop, { pointerType: "touch" });
+    backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(closed).toBe(1);
+  });
 });
