@@ -11,6 +11,7 @@ when that matters.
 ## [Unreleased]
 
 ### Added
+- When projecting from an extended display, the calibration grid's width and height show in large type, so they're easy to read in a photo of the mat.
 - Add alteration now opens a panel with every alteration on screen at once, grouped into Fit, Darts, and Cuts and seams, so a piece's menu is short again. Each has a new icon showing what it does to the piece.
 - Grade between sizes: put a line across a piece for each size, and the piece is that size at the line and passes smoothly from one to the next, with its notches following. Add more lines for more sizes, turn them for a piece cut on the bias, or keep one line to take that size whole. Sizes turned off in the Layers tab aren't offered.
 - Measure shows the length of each line between corners.
@@ -32,6 +33,9 @@ when that matters.
 
 ### Fixed
 
+- The calibration grid's unit (in or cm) is now chosen from a dropdown in the toolbar, not a button beside the width and height that was easy to tap by accident. Changing it converts the size, so your calibration stays the same.
+- Every other in or cm button (measuring lines, rectangles, the nudge pad and the Edit toolbars) is now a dropdown too, so a missed tap doesn't switch units. Where two boxes share a unit, such as width and height, X and Y, or how much to spread and how far apart, there is one dropdown after them.
+- The × beside a size in Grade between sizes is now shaped like the app's other buttons, and stays in light colours when you point at it in dark mode.
 - The slash and spread toolbar stays on one row, including with several cuts. If it's wider than the screen, drag it or scroll over it to reach the rest.
 - A piece's list of alterations keeps the earlier ones, such as a moved dart, after a fish-eye dart is carried onto a second piece or a seam is added. They're greyed until the later ones are deleted.
 - A bust adjustment no longer loses a waist dart on a pattern with several sizes. Before, it could be joined to the next size's dart and hidden with it.

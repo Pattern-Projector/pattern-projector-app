@@ -143,7 +143,7 @@ describe("rail rotate button", () => {
   beforeEach(() => {
     Object.assign(Engine.settings, { rotation: 0, isCalibrating: false, showRotateMenu: false, patternScale: 100, lines: [] });
     actions = {
-      updateTransform: vi.fn(), refreshView: vi.fn(), resetSession: vi.fn(), recenter: vi.fn(), fitToScreen: vi.fn(),
+      updateTransform: vi.fn(), refreshView: vi.fn(), resetSession: vi.fn(), setCalibrationUnit: vi.fn(), recenter: vi.fn(), fitToScreen: vi.fn(),
       rotate: vi.fn(), setRotation: vi.fn(), flipH: vi.fn(), flipV: vi.fn(), toggleGuideline: vi.fn(),
       toggleDraftingToolbar: vi.fn(), toggleMagnify: vi.fn(), toggleZoomOut: vi.fn(), toggleScaleMenu: vi.fn(),
       toggleRotateMenu: vi.fn(), toggleLineWeightMenu: vi.fn(), toggleLayers: vi.fn(), startProjecting: vi.fn(), recalibrate: vi.fn(), deleteLine: vi.fn(),

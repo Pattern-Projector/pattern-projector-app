@@ -18,13 +18,6 @@ export function createSizeSteppers(s: CalibrateSettings, o: {
   let isUpdatingWidth = false;
   let isUpdatingHeight = false;
 
-  const toggleCalibrateUnit = () => {
-    s.unit = s.unit === "cm" ? "in" : "cm";
-    o.refresh();
-    o.onUpdate?.();
-    o.onSave?.();
-  };
-
   const widthStepper = renderStepper(s.width, 1, 1000, (val) => {
     s.width = val;
     isUpdatingWidth = true;
@@ -34,7 +27,6 @@ export function createSizeSteppers(s: CalibrateSettings, o: {
     o.onSave?.();
   }, 1, false, undefined, {
     unit: s.unit,
-    onToggleUnit: toggleCalibrateUnit,
   });
   const heightStepper = renderStepper(s.height, 1, 1000, (val) => {
     s.height = val;
@@ -45,12 +37,17 @@ export function createSizeSteppers(s: CalibrateSettings, o: {
     o.onSave?.();
   }, 1, true, undefined, {
     unit: s.unit,
-    onToggleUnit: toggleCalibrateUnit,
   });
 
 
-  const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
-  const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper]);
+  // The sizes in large type, shown instead of the steppers on the projector's display, so they
+  // can be read in a photo of the mat.
+  const sizeLabel = () => ({ box: el("div", { class: "calibrate-size-label" }), value: el("span"), unit: el("span") });
+  const widthLabel = sizeLabel();
+  const heightLabel = sizeLabel();
+  for (const label of [widthLabel, heightLabel]) label.box.append(label.value, label.unit);
+  const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper, widthLabel.box]);
+  const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper, heightLabel.box]);
   // Where the steppers sit. They follow the grid, except while a corner is dragged (then they stay
   // put, so they don't slide under the finger), and they're hidden rather than ever covering a corner.
   type StepperSpot = { x: number; y: number };
@@ -120,14 +117,25 @@ export function createSizeSteppers(s: CalibrateSettings, o: {
     placeBox(hOverlay, heightSpot, true);
   };
 
+  /** Makes the width box's field as wide as its number, so it sits centred with its unit. */
+  const fitInput = () => {
+    const input = wOverlay.querySelector("input");
+    if (input) input.style.width = `${input.value.length + 1}ch`;
+  };
+  wOverlay.addEventListener("input", fitInput);
+
   /** Shows the unit and size, unless a box is being typed in. */
   const showValues = () => {
     (widthStepper as any).setUnit?.(s.unit);
     (heightStepper as any).setUnit?.(s.unit);
+    widthLabel.value.textContent = s.width.toString();
+    heightLabel.value.textContent = s.height.toString();
+    widthLabel.unit.textContent = heightLabel.unit.textContent = s.unit;
     const wInput = wOverlay.querySelector("input") as HTMLInputElement;
     const hInput = hOverlay.querySelector("input") as HTMLInputElement;
     if (wInput && !isUpdatingWidth && document.activeElement !== wInput) wInput.value = s.width.toString();
     if (hInput && !isUpdatingHeight && document.activeElement !== hInput) hInput.value = s.height.toString();
+    fitInput();
   };
 
   return {

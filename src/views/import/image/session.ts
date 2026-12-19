@@ -194,6 +194,7 @@ export function getSession(): Session {
       if (session !== created) return;
       created.fingerprint = fp;
       const stored = (await loadImportSettings(fp)) as StoredImageImport | undefined;
+      process.stderr.write(`DBG load ${fp} stored=${!!stored}\n`);
       if (!stored || session !== created) return;
       const storedCalibration = stored.calibration?.points?.length === 4 ? stored.calibration : null;
       if (storedCalibration) {

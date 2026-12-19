@@ -3,6 +3,7 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderStepper } from "@/components/stepper";
+import { renderUnitDropdown } from "@/components/dropdown/unit";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { showOpenStepAmount } from "@/views/edit/drawer-alterations";
 import type { EditActions } from "@/views/edit/toolbar";
@@ -17,8 +18,22 @@ export function toggleAmountUnit(onChange: () => void, redraw: () => void) {
   redraw();
 }
 
-/** How much to spread (or overlap), in its unit, to the nearest `parts` of an inch. */
-export function alterAmount(onChange: () => void, redraw: () => void, parts?: number): HTMLElement {
+/** The amount's unit on its own, after the boxes when more than one is measured in it. */
+export function amountUnit(onChange: () => void, redraw: () => void): HTMLElement {
+  const unit = AlterEngine.alterState.spreadUnit === "cm" ? "cm" : "in";
+  const dropdown = renderUnitDropdown(["in", "cm"], unit, () => toggleAmountUnit(onChange, redraw), {
+    label: t("Common.unit"),
+    title: t("Common.unit"),
+  });
+  dropdown.classList.add("edit-pair-unit");
+  return dropdown;
+}
+
+/**
+ * How much to spread (or overlap), in its unit, to the nearest `parts` of an inch. With
+ * `sharedUnit`, it has no unit of its own: `amountUnit` follows the boxes.
+ */
+export function alterAmount(onChange: () => void, redraw: () => void, parts?: number, sharedUnit = false): HTMLElement {
   const alter = AlterEngine.alterState;
   const unit = alter.spreadUnit === "cm" ? "cm" : "in";
   // A princess seam's small bust: this much comes off each panel seam's curve.
@@ -32,9 +47,8 @@ export function alterAmount(onChange: () => void, redraw: () => void, parts?: nu
     if (apply) apply.disabled = !AlterEngine.isAlterationReady();
     showOpenStepAmount();
   }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit, parts), {
-    unit,
     ...(shave ? { prefix: t("Bust.takeIn") } : {}),
-    onToggleUnit: () => toggleAmountUnit(onChange, redraw),
+    ...(sharedUnit ? {} : { unit, onToggleUnit: () => toggleAmountUnit(onChange, redraw) }),
   });
   stepper.querySelector("input")?.setAttribute("aria-label", shave ? t("Bust.takeInTitle") : t("Edit.amount"));
   if (shave) stepper.title = t("Bust.takeInTitle");

@@ -3,6 +3,7 @@
  * (filled while on), the tool's options along the top, the unique-to-edit panel in a drawer from
  * the right (src/views/edit/drawer.ts).
  */
+import { renderUnitDropdown } from "@/components/dropdown/unit";
 import { state } from "@/state";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
@@ -471,6 +472,13 @@ function renderPieceAssignmentControls(picked: paper.Item[], actions: EditAction
   }
 }
 
+/** One unit for a pair of boxes (X and Y, or width and height), after them. */
+function pairUnit(unit: "in" | "cm", toggle: () => void): HTMLElement {
+  const dropdown = renderUnitDropdown(["in", "cm"], unit, toggle, { label: t("Common.unit"), title: t("Common.unit") });
+  dropdown.classList.add("edit-pair-unit");
+  return dropdown;
+}
+
 function renderNodePositionControls(actions: EditActions, content: HTMLElement[]): void {
   const selectedNodes = Engine.selectedNodePositions();
   if (selectedNodes.length === 0) return;
@@ -504,12 +512,12 @@ function renderNodePositionControls(actions: EditActions, content: HTMLElement[]
       step,
       false,
       undefined,
-      { unit, onToggleUnit: toggleUnit, prefix: axis === "x" ? "X" : "Y", relativeEntry: true },
+      { prefix: axis === "x" ? "X" : "Y", relativeEntry: true },
     );
     stepper.querySelector("input")?.setAttribute("aria-label", axis === "x" ? "X" : "Y");
     return stepper;
   };
-  content.push(position("x"), position("y"));
+  content.push(position("x"), position("y"), pairUnit(unit, toggleUnit));
 }
 
 export function renderEditToolbar(actions: EditActions): HTMLElement {
@@ -705,11 +713,11 @@ function renderRectangleControls(actions: EditActions, content: HTMLElement[]): 
         s.rectangleHeight = val.toFixed(2);
       }
       Engine.saveSettings();
-    }, step, false, undefined, { unit, onToggleUnit: toggleUnit, prefix: which === "w" ? "W" : "H" });
+    }, step, false, undefined, { prefix: which === "w" ? "W" : "H" });
     stepper.querySelector("input")?.setAttribute("aria-label", which === "w" ? t("Edit.rectWidth") : t("Edit.rectHeight"));
     return stepper;
   };
-  content.push(side("w"), side("h"));
+  content.push(side("w"), side("h"), pairUnit(unit, toggleUnit));
 }
 
 // ---- Pattern: seam allowance, stamps ----

@@ -12,7 +12,7 @@ import type { EditActions } from "@/views/edit/toolbar";
 import type { Drag, Press, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, seamAllowanceStepper, toggleAmountUnit } from "./controls";
+import { alterAmount, alterDirection, amountUnit, seamAllowanceStepper } from "./controls";
 
 /** A princess seam's centre front, chosen from the pieces to alter with the side front. */
 function centreFrontControls(redraw: () => void): HTMLElement[] {
@@ -40,7 +40,7 @@ function centreFrontControls(redraw: () => void): HTMLElement[] {
  * A princess seam's small bust: how much shorter each stitched panel seam is made, by overlapping
  * (worked out from the panel seams' lengths, shown on them).
  */
-function princessOverlap(onChange: () => void, redraw: () => void): HTMLElement {
+function princessOverlap(onChange: () => void): HTMLElement {
   const alter = AlterEngine.alterState;
   const unit = alter.spreadUnit === "cm" ? "cm" : "in";
   const perUnit = unit === "cm" ? 96 / 2.54 : 96;
@@ -48,9 +48,7 @@ function princessOverlap(onChange: () => void, redraw: () => void): HTMLElement 
     alter.princessOverlapPx = val * perUnit;
     onChange();
   }, unit === "cm" ? 0.1 : 0.0625, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit, 16), {
-    unit,
     prefix: t("Bust.shorten"),
-    onToggleUnit: () => toggleAmountUnit(onChange, redraw),
   });
   stepper.title = t("Bust.shortenTitle");
   stepper.querySelector("input")?.setAttribute("aria-label", t("Bust.shortenTitle"));
@@ -114,8 +112,10 @@ function controls(actions: EditActions): HTMLElement[] {
         actions.refresh();
       },
     ),
-    alterAmount(applyBust, redraw),
-    ...(princess && alter.spreadDirection === "remove" ? [princessOverlap(applyBust, redraw)] : []),
+    // A princess seam's small bust has two boxes in the one unit, which follows them.
+    ...(princess && alter.spreadDirection === "remove"
+      ? [alterAmount(applyBust, redraw, undefined, true), princessOverlap(applyBust), amountUnit(applyBust, redraw)]
+      : [alterAmount(applyBust, redraw)]),
     sa,
   );
   return content;

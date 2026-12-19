@@ -2,6 +2,7 @@ import { el, makeDraggable } from "@/lib/dom";
 import { GRIP_REACH_PX, clampToReach, safeArea } from "@/lib/reach";
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
+import { renderUnitDropdown } from "@/components/dropdown/unit";
 import type { Point } from "@/lib/canvas-utils";
 import { getInsetPoint, getHandlePoint, moveInsetPoint, INSET_INDEX } from "@/components/calibrate-grid/inset-point";
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
@@ -41,6 +42,20 @@ export function evaluateMoveAmount(raw: string | number | undefined, defaultUnit
   } catch {}
   const parsed = parseFloat(raw);
   return (!isNaN(parsed) && parsed > 0) ? parsed : (defaultUnit === "in" ? 1 / 8 : 0.5);
+}
+
+/** The nudge amounts a fresh pad offers, in each unit. */
+const DEFAULT_MOVE = { in: "1/8", cm: "0.5" };
+
+/**
+ * A nudge amount in the unit just picked: a default becomes the other unit's default, and a
+ * typed amount is converted, so a nudge stays about as far.
+ */
+export function convertMoveAmount(raw: string, to: "in" | "cm"): string {
+  const from = to === "cm" ? "in" : "cm";
+  if (raw === DEFAULT_MOVE[from]) return DEFAULT_MOVE[to];
+  const amount = evaluateMoveAmount(raw, from) * (to === "cm" ? 2.54 : 1 / 2.54);
+  return String(Number(amount.toFixed(to === "cm" ? 2 : 3)));
 }
 
 /**
@@ -241,25 +256,17 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
 
   attachFractionAccessory(amountInput);
 
-  const unitIndicator = renderButton({
-    variant: "ghost",
-    className: "move-btn move-unit",
-    text: state.unit || "in",
-    title: t("Common.unit"),
-    onclick: (e: MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const isProj = options.isProjecting ? options.isProjecting() : false;
-      if (isProj) {
-        state.unit = state.unit === "cm" ? "in" : "cm";
-      } else {
-        s.unit = s.unit === "cm" ? "in" : "cm";
-      }
-      updatePadState();
-      options.onUpdate();
-      options.onSave?.();
-    },
-  });
+  // A dropdown, not a tap-to-switch button, so it isn't changed by a missed arrow. It's only
+  // shown while projecting, for how far a nudge moves the pattern.
+  const unitDropdown = renderUnitDropdown(["in", "cm"], state.unit || "in", (value) => {
+    const unit = value as "in" | "cm";
+    if (s.moveAmount) s.moveAmount = convertMoveAmount(s.moveAmount, unit);
+    state.unit = unit;
+    updatePadState();
+    options.onUpdate();
+    options.onSave?.();
+  }, { label: t("Common.unit"), title: t("Common.unit") });
+  unitDropdown.classList.add("move-unit");
 
   // Top left. Tap it (or drag the pad off the right or bottom edge) to put the pad away in the
   // bottom right corner: this stays on screen, and a tap brings the whole pad back.
@@ -297,26 +304,24 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     amountInput,
     createMoveBtn("right", "keyboard_arrow_right", t("MovementPad.right"), "move-right"),
     createMoveBtn("down", "keyboard_arrow_down", t("MovementPad.down"), "move-down"),
-    unitIndicator,
+    unitDropdown,
   ]);
 
   const updatePadState = () => {
     const isProj = options.isProjecting ? options.isProjecting() : false;
     const moveUnit = isProj ? (state.unit || "in") : s.unit;
-    unitIndicator.textContent = moveUnit;
-    unitIndicator.title = moveUnit === "cm" ? t("Core.switchToInches") : t("Core.switchToCm");
-    unitIndicator.setAttribute("aria-label", unitIndicator.title);
+    unitDropdown.setUnit(moveUnit);
     if (isProj) {
       cycleBtn.style.display = "none";
       amountInput.style.display = "inline-flex";
-      unitIndicator.style.display = "inline-flex";
+      unitDropdown.style.display = "inline-flex";
       if (document.activeElement !== amountInput) {
         amountInput.value = s.moveAmount || (moveUnit === "in" ? "1/8" : "0.5");
       }
     } else {
       cycleBtn.style.display = "inline-flex";
       amountInput.style.display = "none";
-      unitIndicator.style.display = "none";
+      unitDropdown.style.display = "none";
     }
   };
 
@@ -334,7 +339,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
   // It can go off the right and bottom edges as far as the drag handle.
   makeDraggable(pad, pad, {
     threshold: 5,
-    ignore: (target) => !!target.closest("button, input, .segmented"),
+    ignore: (target) => !!target.closest("button, input, .unit-dropdown, .segmented"),
     grips: () => [handleBox()],
     // A tap brings a pad that's put away back; a tap on the handle of one in view puts it away.
     onTap: () => {

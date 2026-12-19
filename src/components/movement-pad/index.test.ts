@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderMovementPad, evaluateMoveAmount, nudgeCalibrationPoints, PIXEL_LIST } from "./index";
+import { renderMovementPad, evaluateMoveAmount, nudgeCalibrationPoints, PIXEL_LIST, convertMoveAmount } from "./index";
 import { isTouchScreenDevice, type CalibrateSettings } from "@/views/project/engine";
 import { state } from "@/state";
 
@@ -59,12 +59,12 @@ describe("movement-pad", () => {
     expect(pad.classList.contains("movement-pad")).toBe(true);
     expect(pad.querySelector(".movement-pad-handle")).toBeNull();
     const buttons = pad.querySelectorAll("button");
-    expect(buttons.length).toBe(6); // 4 directional + cycle corner + unit toggle button
+    expect(buttons.length).toBe(5); // 4 directional + cycle corner (the unit is a dropdown)
   });
 
   it("displays unit indicator matching state.unit and adjusts default amounts", () => {
     const pad = createPad();
-    const unitIndicator = pad.querySelector(".move-unit") as HTMLButtonElement;
+    const unitIndicator = pad.querySelector(".move-unit") as HTMLElement;
     expect(unitIndicator).not.toBeNull();
     expect(unitIndicator.style.display).toBe("none"); // Hidden in calibrate mode
 
@@ -73,7 +73,10 @@ describe("movement-pad", () => {
     expect(unitIndicator.style.display).toBe("inline-flex"); // Visible in projecting mode
     expect(unitIndicator.textContent).toBe("in");
 
-    unitIndicator.click();
+    const other = unitIndicator.textContent === "in" ? "cm" : "in";
+    document.body.appendChild(pad); // the menu only opens for a dropdown on the page
+    unitIndicator.querySelector<HTMLElement>(".dropdown-trigger")!.click();
+    [...document.querySelectorAll<HTMLElement>(".unit-menu .dropdown-item")].find((item) => item.textContent === other)!.click();
     expect(state.unit).toBe("cm");
     expect(updateCalled).toBe(true);
     expect(unitIndicator.textContent).toBe("cm");
@@ -345,5 +348,14 @@ describe("movement-pad", () => {
     pad.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 4, clientX: 150, clientY: 150 }));
     expect(parseFloat(pad.style.left)).toBe(100);
     pad.remove();
+  });
+});
+
+describe("convertMoveAmount", () => {
+  it("swaps the default amounts and converts typed ones", () => {
+    expect(convertMoveAmount("1/8", "cm")).toBe("0.5");
+    expect(convertMoveAmount("0.5", "in")).toBe("1/8");
+    expect(convertMoveAmount("1", "cm")).toBe("2.54");
+    expect(convertMoveAmount("2.54", "in")).toBe("1");
   });
 });

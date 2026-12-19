@@ -532,14 +532,19 @@ describe("Image Import View", () => {
       calibration: { points: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.9, y: 0.9 }, { x: 0.1, y: 0.9 }], width: 24, height: 18, unit: "in" },
       enhance: { cropToGrid: true },
     });
+    { const { loadImportSettings } = await import("@/lib/storage"); process.stderr.write(`DBG saved ${fp} readback=${!!(await loadImportSettings(fp))} name=${state.currentFileName}\n`); }
+    let redrawn = false;
     const unsub = state.onViewChange(() => {
+      redrawn = true;
       view?.destroy();
       view = renderImageImportView();
       document.body.replaceChildren(view.element);
     });
     view = renderImageImportView();
     document.body.appendChild(view.element);
-    await new Promise((r) => setTimeout(r, 50));
+    // The saved corners are read in the background, and the view is drawn again once they're
+    // in. Waited for, not timed: with the whole suite running, it can take a while.
+    await vi.waitFor(() => expect(redrawn).toBe(true), { timeout: 3000 }).catch((e) => { process.stderr.write(`DBG timeout name=${state.currentFileName} view=${state.view}\n`); throw e; });
     unsub();
     loadPhoto(view.element, 1200, 900);
 

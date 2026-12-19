@@ -9,6 +9,7 @@ import { createMagnifierCallout } from "@/lib/magnifier";
 import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
+import { setCalibrationUnit } from "@/components/calibrate-grid/unit";
 import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project/toolbar";
 import { createValueToolbars } from "./value-toolbars";
@@ -428,6 +429,13 @@ export function renderProjectView(): ViewResult {
       ctx.refreshView();
     },
     resetSession: () => { Engine.resetSession(); ctx.refreshView(); }, 
+    setCalibrationUnit: (unit: "in" | "cm") => {
+      setCalibrationUnit(Engine.settings, unit);
+      Engine.saveSettings();
+      ctx.refreshView();
+      calibrateGridNode.updateUI();
+      updateTransform(ctx);
+    },
     recalibrate: () => warningActions.recalibrate(),
     fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(ctx); ctx.refreshView(); },
     startProjecting: () => {
@@ -538,7 +546,7 @@ export function renderProjectView(): ViewResult {
     const s = Engine.settings;
     if (!s.showGuideline || s.selectedLineIndex < 0) return;
     const target = e.target as Element | null;
-    if (!target?.closest || target.closest(".project-workspace, .guideline-toolbar, .btn-guideline")) return;
+    if (!target?.closest || target.closest(".project-workspace, .guideline-toolbar, .btn-guideline, .unit-menu")) return;
     s.selectedLineIndex = -1;
     ctx.refreshView();
   };

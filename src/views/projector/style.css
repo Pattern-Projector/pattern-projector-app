@@ -16,7 +16,7 @@ html.projector-window body {
 }
 
 /* Nothing here is for clicking: no steppers, buttons, handles or mirror arrows. */
-.view-projector .calibrate-stepper,
+.view-projector .calibrate-stepper .stepper,
 .view-projector .guidelines-overlay .mirror-side-btn,
 .view-projector .guidelines-overlay .mirror-side-hit,
 .view-projector .drafting-overlay .rect-handle {
@@ -147,4 +147,44 @@ html.projector-window body {
   bottom: 1rem;
   z-index: 40;
   cursor: pointer;
+}
+
+/* The calibration grid's width and height, large, just inside the top and left edges. */
+.view-projector .calibrate-size-label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2em;
+  color: var(--color-white);
+  /* An outline round the letters, so they read over the grid's lines. */
+  -webkit-text-stroke: 0.16em var(--color-black);
+  paint-order: stroke fill;
+  font-size: clamp(3rem, 8vmin, 6rem);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.view-projector[data-projection-colour="light"] .calibrate-size-label {
+  color: var(--color-black);
+  -webkit-text-stroke-color: var(--color-white);
+}
+
+.view-projector[data-projection-colour="green"] .calibrate-size-label {
+  color: #00ff00;
+}
+
+/* The boxes are placed by their middle, a little inside an edge: these start just inside it. */
+.view-projector .width-stepper {
+  transform: translate(-50%, -13px);
+}
+
+.view-projector .height-stepper {
+  transform: translate(-13px, -50%);
+}
+
+/* The height reads level, its unit under the number. */
+.view-projector .height-stepper .calibrate-size-label {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
 }

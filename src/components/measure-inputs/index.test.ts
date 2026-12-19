@@ -83,7 +83,8 @@ describe("getMeasureGroups", () => {
     expect(w.vertical).toBe(false);
     expect(h.vertical).toBe(true);
 
-    w.fields[0].onToggleUnit?.();
+    expect(w.fields[0].onToggleUnit).toBeUndefined();
+    h.fields[0].onToggleUnit?.();
     expect(a.updateRectangleUnit).toHaveBeenCalledWith("cm");
 
     h.fields[0].onCommit(3, null);

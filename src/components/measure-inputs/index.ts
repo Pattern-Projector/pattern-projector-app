@@ -180,7 +180,8 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
           actions.updateRectangleDimensions(which === "w" ? String(num) : "", which === "h" ? String(num) : "");
           actions.onRectangleEdited?.();
         },
-        onToggleUnit: () => actions.updateRectangleUnit(r.unit === "cm" ? "in" : "cm"),
+        // One dropdown for both, on the height box at the right.
+        onToggleUnit: which === "h" ? () => actions.updateRectangleUnit(r.unit === "cm" ? "in" : "cm") : undefined,
       });
       groups.push({
         key: `rect:${ri}:w`,

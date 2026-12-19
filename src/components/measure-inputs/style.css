@@ -123,13 +123,13 @@
   border-right: none;
   border-top: 1px solid var(--primary-contrast);
   border-bottom: none;
-  width: 48px;
+  width: 56px;
   height: 44px;
   padding: 0;
 }
 
 @media (pointer: coarse) {
   .measure-group.is-vertical .stepper-unit {
-    width: 52px;
+    width: 60px;
   }
 }

@@ -280,7 +280,7 @@ describe("updateSvgGrid SVG styles", () => {
   });
 });
 
-describe("renderCalibrateControls & stepper unit toggle", () => {
+describe("renderCalibrateControls & stepper unit", () => {
   it("shows Reset in calibrate controls, and no nudge button", async () => {
     const { renderCalibrateControls } = await import("./index");
     const onUpdate = vi.fn();
@@ -317,7 +317,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     expect(onSaveAndProject).toHaveBeenCalled();
   });
 
-  it("toggles unit when clicking unit toggle on width/height steppers", async () => {
+  it("shows the unit on the width and height steppers, with nothing to press", async () => {
     const onUpdate = vi.fn();
     const onSave = vi.fn();
     const settings: any = {
@@ -339,24 +339,11 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     const container = renderCalibrateGrid(settings, { onUpdate, onSave });
     document.body.appendChild(container);
 
-    const widthUnitBtn = container.querySelector(".width-stepper .stepper-unit") as HTMLButtonElement;
-    const heightUnitBtn = container.querySelector(".height-stepper .stepper-unit") as HTMLButtonElement;
-    expect(widthUnitBtn).not.toBeNull();
-    expect(heightUnitBtn).not.toBeNull();
-    expect(widthUnitBtn.textContent).toBe("in");
-    expect(heightUnitBtn.textContent).toBe("in");
-
-    widthUnitBtn.click();
-    expect(settings.unit).toBe("cm");
-    expect(onUpdate).toHaveBeenCalled();
-    expect(onSave).toHaveBeenCalled();
-    expect(widthUnitBtn.textContent).toBe("cm");
-    expect(heightUnitBtn.textContent).toBe("cm");
-
-    heightUnitBtn.click();
-    expect(settings.unit).toBe("in");
-    expect(widthUnitBtn.textContent).toBe("in");
-    expect(heightUnitBtn.textContent).toBe("in");
+    for (const box of [".width-stepper", ".height-stepper"]) {
+      const unit = container.querySelector(`${box} .stepper-unit`) as HTMLElement;
+      expect(unit.textContent).toBe("in");
+      expect(unit.tagName).toBe("SPAN");
+    }
 
     container.remove();
   });

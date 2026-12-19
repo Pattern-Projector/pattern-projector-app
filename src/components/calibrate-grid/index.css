@@ -45,22 +45,78 @@
   transform: rotate(90deg);
 }
 
-.height-stepper .stepper-unit {
+/* Width and height are the same size, with the number and unit together in the middle. */
+.calibrate-stepper .stepper.has-inside-unit {
+  width: 220px;
+  max-width: none;
+}
+
+.calibrate-stepper .stepper > :first-child {
+  margin-right: auto;
+}
+
+.calibrate-stepper .stepper > :last-child {
+  margin-left: auto;
+}
+
+/* As wide as what's in it (see steppers.ts). */
+.calibrate-stepper .stepper.has-inside-unit .stepper-input {
+  flex: none;
+  min-width: 0;
+  max-width: 100px;
+  padding: 0;
+  text-align: center;
+}
+
+/* The unit a little apart from its number. */
+.calibrate-stepper .stepper.has-inside-unit .stepper-unit {
+  padding-left: 6px;
+}
+
+/* Typing: room for a sum, such as 24+1/2, or a long number. Over the width set for what's in it. */
+.width-stepper .stepper.has-inside-unit .stepper-input:focus {
+  width: 100px !important;
+}
+
+/*
+ * The height box is the width one turned a quarter turn, its number and unit turned back to read
+ * level: + on top, then the number, the unit under it, and − at the bottom.
+ */
+.height-stepper .stepper > :first-child {
+  order: -2;
+}
+
+.height-stepper .stepper.has-inside-unit .stepper-unit {
   order: -1;
   transform: rotate(90deg);
-  border-left: none;
-  border-right: none;
-  border-top: 1px solid var(--primary-contrast);
-  border-bottom: none;
-  width: 48px;
-  height: 44px;
   padding: 0;
 }
 
-@media (pointer: coarse) {
-  .height-stepper .stepper-unit {
-    width: 52px;
-  }
+/* Turned, the number is only a line of text tall: it gives up the rest of its width. */
+.height-stepper .stepper.has-inside-unit .stepper-input {
+  width: 60px !important; /* over the width set for the number, which is for the level box */
+  margin: 0 -18px;
+}
+
+/* The height box is narrow: while typing, its field opens out over both sides of it. */
+.height-stepper .stepper {
+  overflow: visible;
+}
+
+.height-stepper .stepper.has-inside-unit .stepper-input:focus {
+  position: relative;
+  z-index: 1;
+  width: 140px !important;
+  height: 24px;
+  max-width: none;
+  margin: 0 -58px;
+  background: var(--bg-header) !important;
+  border: 1px solid var(--primary-contrast) !important;
+  border-radius: 6px;
+}
+
+.calibrate-size-label {
+  display: none;
 }
 
 /* One floating panel, solid like the rail and the toolbars. Drag the background to move it, or its
@@ -175,16 +231,20 @@
   grid-column: 3;
   grid-row: 3;
   display: inline-flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  font-family: inherit;
+}
+
+.movement-pad .move-unit .dropdown-trigger {
+  height: 100%;
+  min-width: 34px;
+  padding: 0;
+  gap: 0.2rem;
+  border: none;
+  background: none;
+  box-shadow: none;
+  transform: none;
   font-weight: 700;
-  font-size: 0.85rem;
-  text-transform: lowercase;
-  color: var(--primary-contrast);
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: pointer;
 }
 
 /* The in / cm control: src/components/segmented-control/units.ts. */

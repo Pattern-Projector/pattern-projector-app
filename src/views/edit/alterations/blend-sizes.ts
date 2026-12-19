@@ -40,7 +40,7 @@ function changed() {
 }
 
 /** The light theme's colours, for controls over the pattern's white page whatever theme the app is in. */
-const LIGHT_THEME = "--bg-header:#f5efe4;--text-main:#2c2520;--btn-text:#fffdf8;--text-muted:#6b5d50;--border-main:#cbbba0;--primary:#7341a8;--primary-contrast:#7341a8;--shadow-color:rgba(0,0,0,0.15);--disabled-fg:#9a8c7a;";
+const LIGHT_THEME = "--bg-header:#f5efe4;--card-bg:#f5efe4;--text-main:#2c2520;--btn-text:#fffdf8;--text-muted:#6b5d50;--border-main:#cbbba0;--primary:#7341a8;--primary-contrast:#7341a8;--shadow-color:rgba(0,0,0,0.15);--disabled-fg:#9a8c7a;";
 
 /** The controls on the piece, and what they were made from (so a drag only moves them). */
 let pickerLayer: HTMLElement | null = null;

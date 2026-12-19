@@ -11,7 +11,7 @@ import { renderStepper } from "@/components/stepper";
 import { textButton } from "@/views/edit/toolbar-buttons";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, sizesNote, toggleAmountUnit } from "./controls";
+import { alterAmount, alterDirection, sizesNote, toggleAmountUnit, amountUnit } from "./controls";
 
 function pressButton(actions: EditActions) {
   return textButton({
@@ -45,8 +45,8 @@ function partStepper(actions: EditActions) {
 }
 
 /** How far the new dart's point is from the apex, with the book's set-back for each cup size in its title. */
-function setBackStepper(actions: EditActions, apply: () => void, redraw: () => void) {
-  // In the amount's unit, so one toggle covers both. The set-back itself is kept in inches.
+function setBackStepper(actions: EditActions, apply: () => void, redraw: () => void, sharedUnit: boolean) {
+  // In the amount's unit, so one dropdown covers both. The set-back itself is kept in inches.
   const unit = AlterEngine.alterState.spreadUnit === "cm" ? "cm" : "in";
   const perInch = unit === "cm" ? 2.54 : 1;
   const format = (v: number) => AlterEngine.formatFractionOrDecimal(v, unit, 16);
@@ -65,7 +65,7 @@ function setBackStepper(actions: EditActions, apply: () => void, redraw: () => v
     unit === "cm" ? 0.5 : 0.25,
     false,
     format,
-    { unit, prefix: t("Dart.setBack"), onToggleUnit: () => toggleAmountUnit(apply, redraw) },
+    { prefix: t("Dart.setBack"), ...(sharedUnit ? {} : { unit, onToggleUnit: () => toggleAmountUnit(apply, redraw) }) },
   );
   stepper.querySelector("input")?.setAttribute("aria-label", title);
   stepper.querySelector(".stepper-prefix")?.setAttribute("title", title);
@@ -114,10 +114,14 @@ export const dartUi: AlterationUi = {
     };
     if (AlterEngine.dartKind() === "fishEye") return [alterAmount(apply, redraw), ...otherPieceChoice(redraw), pressButton(actions), ...sizesNote()];
     if (AlterEngine.dartKind() === "move") {
+      // The wedge and the set-back are in the one unit, which follows them. Moving a dart,
+      // the set-back is the only length, and has the unit itself.
+      const wedge = !AlterEngine.moveSourceIsDart();
       return [
         // How much of the dart to move, or, where there's none, the wedge to fold out.
-        AlterEngine.moveSourceIsDart() ? partStepper(actions) : alterAmount(apply, redraw),
-        setBackStepper(actions, apply, redraw),
+        wedge ? alterAmount(apply, redraw, undefined, true) : partStepper(actions),
+        setBackStepper(actions, apply, redraw, wedge),
+        ...(wedge ? [amountUnit(apply, redraw)] : []),
         pressButton(actions),
         ...sizesNote(),
       ];

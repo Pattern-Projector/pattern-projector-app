@@ -19,7 +19,16 @@ export function renderDropdown(
   triggerPrefix?: HTMLElement,
   menuStyle?: string,
   triggerIcon: IconName = "expand_more",
+  /** Another class for the menu, which is put on the page's body. */
+  menuClass = "",
 ) {
+  /** Enter or Space presses it, as for a button. */
+  const pressOnKey = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).click();
+  };
   const currentOption = options.find((o) => o.value === currentValue);
   const currentLabelNode = currentOption 
     ? (typeof currentOption.label === "function" ? currentOption.label() : currentOption.label)
@@ -29,7 +38,7 @@ export function renderDropdown(
 
   const triggerNode = el(
     "div",
-    { class: "dropdown-trigger", "aria-haspopup": "listbox" },
+    { class: "dropdown-trigger", "aria-haspopup": "listbox", role: "button", tabindex: "0", onkeydown: pressOnKey },
     [
       ...(triggerPrefix ? [triggerPrefix] : []),
       el("span", { class: "dropdown-label", style: "display: flex; align-items: center; gap: 0.5rem;" }, [currentLabelNode]),
@@ -39,7 +48,7 @@ export function renderDropdown(
 
   const menuNode = el(
     "div",
-    { class: "dropdown-menu", style: menuStyle || "" },
+    { class: `dropdown-menu ${menuClass}`.trim(), style: menuStyle || "" },
     options.map((o) => {
       const isActive = o.value === currentValue;
       const labelNode = typeof o.label === "function" ? o.label() : o.label;
@@ -49,6 +58,8 @@ export function renderDropdown(
           class: `dropdown-item ${isActive ? "active" : ""} ${o.disabled ? "disabled" : ""}`,
           style: "display: flex; align-items: center; gap: 0.5rem;",
           title: o.title || "",
+          tabindex: "0",
+          onkeydown: pressOnKey,
           onclick: (e: Event) => {
             e.stopPropagation();
             if (o.disabled) return;

@@ -85,6 +85,8 @@ export function anchoredPopover() {
     }
 
     const outsideClick = (e: MouseEvent | PointerEvent) => {
+      // A unit menu opened from inside it is on the page's body, but is still part of it.
+      if ((e.target as Element).closest?.(".unit-menu")) return;
       if (!popover.contains(e.target as Node) && !anchorEl?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {

@@ -90,10 +90,10 @@ test.describe("Project Guidelines & Navigation", () => {
     await distanceInput.press("Enter");
     await expect(distanceInput).toHaveValue("10");
 
-    // Stepper unit toggle should be visible
-    const unitBtn = page.locator(".measure-group.tone-guide .stepper-unit").first();
-    await expect(unitBtn).toBeVisible();
-    await expect(unitBtn).toHaveText("in");
+    // The unit is picked from a dropdown
+    const unit = page.locator(".measure-group.tone-guide .stepper-unit .dropdown-trigger").first();
+    await expect(unit).toBeVisible();
+    await expect(unit).toHaveText("in");
   });
 
   test("should pan pattern using arrow keys", async ({ page }) => {

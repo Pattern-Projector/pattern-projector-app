@@ -15,7 +15,7 @@ import type { Drag, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import { frameDrag } from "@/views/edit/gestures/tools/frame-drag";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, seamAllowanceStepper, toggleAmountUnit } from "./controls";
+import { alterAmount, alterDirection, amountUnit, seamAllowanceStepper } from "./controls";
 
 function controls(actions: EditActions): HTMLElement[] {
   const alter = AlterEngine.alterState;
@@ -31,7 +31,7 @@ function controls(actions: EditActions): HTMLElement[] {
   // A pivot hinges inside the seam allowance.
   const sa = seamAllowanceStepper(t("Edit.bustSeamAllowance"), actions);
   content.push(
-    alterAmount(applySlash, redraw),
+    alterAmount(applySlash, redraw, undefined, !!alter.slashSeveral),
     alterDirection(
       { text: t("Edit.spread"), label: t("Edit.spread") },
       { text: t("Common.overlap"), label: t("Common.overlap") },
@@ -111,12 +111,14 @@ function controls(actions: EditActions): HTMLElement[] {
   // Only a pivot turns about the seam line; a parallel spread moves the whole side.
   if (alter.spreadType !== "parallel") content.push(sa);
   content.push(...severalSteppers(actions));
+  // With several cuts, how much and how far apart are in the one unit, which follows them.
+  if (alter.slashSeveral) content.push(amountUnit(applySlash, redraw));
   // A lengthen or shorten is always straight across, with nothing more to choose.
   if (!alter.lengthen) content.push(moreButton(actions));
   return content;
 }
 
-/** With several cuts: how many, and how far apart (in the amount's unit, which its button changes too). */
+/** With several cuts: how many, and how far apart (in the amount's unit). */
 function severalSteppers(actions: EditActions): HTMLElement[] {
   const alter = AlterEngine.alterState;
   const several = alter.slashSeveral;
@@ -135,9 +137,7 @@ function severalSteppers(actions: EditActions): HTMLElement[] {
     several.apart = val * perUnit;
     apply();
   }, cm ? 0.5 : 0.25, false, (v) => AlterEngine.formatFractionOrDecimal(v, alter.spreadUnit), {
-    unit: cm ? "cm" : "in",
     prefix: t("Edit.cutsApart"),
-    onToggleUnit: () => toggleAmountUnit(apply, actions.refresh),
   });
   cuts.querySelector("input")?.setAttribute("aria-label", t("Edit.cutsTitle"));
   apart.querySelector("input")?.setAttribute("aria-label", t("Edit.cutsApartTitle"));
