@@ -355,29 +355,12 @@
 }
 
 .app-rail .ui-btn--menu {
-  background: transparent;
-  border: none;
-  border-radius: 9px;
-  color: var(--text-main);
-  padding: 2px;
   margin-top: 6px;
-  transition: background 0.15s ease, transform 0.1s ease;
 }
 
 .app-rail.rail-horizontal .ui-btn--menu {
   margin-top: 0;
   margin-left: 6px;
-}
-
-@media (hover: hover) {
-  .app-rail .ui-btn--menu:hover {
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-main);
-  }
-}
-
-.app-rail .ui-btn--menu:active {
-  transform: scale(0.95);
 }
 
 .dropdown-trigger .icon {

@@ -191,8 +191,6 @@ html[data-theme="dark"] .ui-btn--danger {
   height: auto;
   min-height: 44px;
   padding: 2px;
-  border: none;
-  border-radius: 9px;
   background: transparent;
   color: var(--text-main);
 }
@@ -217,17 +215,17 @@ html[data-theme="dark"] .ui-btn--danger {
   display: none;
 }
 
+/* Lifts and outlines on hover like the other buttons. */
 @media (hover: hover) {
   .ui-btn--menu:not(:disabled):hover {
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-main);
-    transform: none;
-    box-shadow: none;
+    transform: translate(-3px, -3px);
+    border-color: var(--primary-contrast);
+    box-shadow: 3px 3px 0 var(--primary-contrast);
   }
 }
 
 .ui-btn--menu:not(:disabled):active {
-  transform: scale(0.95);
+  transform: translate(0, 0);
   box-shadow: none;
 }
 

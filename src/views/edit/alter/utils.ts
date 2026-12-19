@@ -273,9 +273,10 @@ export function renderOriginalGhost() {
   const ghostGroup = new scope.Group();
   ghostGroup.data = { isHelper: true, isOriginalGhost: true };
   for (const layer of origLayers) {
-    for (const outline of outlinesOf(layer)) {
+    for (const outline of outlinesOf(layer, true)) {
       const ghost = outline.clone({ insert: false });
       ghost.data = { isHelper: true, isOriginalGhost: true };
+      Engine.keepLayer(outline, ghost);
       ghost.strokeColor = new scope.Color(PATH_COLOR);
       ghost.dashArray = [5, 4];
       ghost.strokeWidth = 1.5;
@@ -291,11 +292,17 @@ export function renderOriginalGhost() {
 /**
  * A piece's outlines: its biggest closed shapes, and its lines joined round it (a cutting line
  * drawn as open lines, as from a PDF), the biggest of them. A logo or a letter can be closed, so
- * size decides, not being closed. With neither, its longest lines.
+ * size decides, not being closed. With neither, its longest lines. `shownOnly` leaves out lines
+ * that are hidden (another size, say).
  */
-export function outlinesOf(layer: paper.Layer): paper.PathItem[] {
+export function outlinesOf(layer: paper.Layer, shownOnly = false): paper.PathItem[] {
+  // The layer itself doesn't count: an original is kept hidden.
+  const isShown = (item: paper.Item) => {
+    for (let i: paper.Item = item; i && i !== layer; i = i.parent) if (!i.visible) return false;
+    return true;
+  };
   const paths = layer.getItems({
-    match: (i: paper.Item) => (i.className === "Path" || i.className === "CompoundPath") && !i.data?.isHelper && i.name !== "fabricBoundary" && i.parent?.className !== "CompoundPath",
+    match: (i: paper.Item) => (i.className === "Path" || i.className === "CompoundPath") && !i.data?.isHelper && i.name !== "fabricBoundary" && i.parent?.className !== "CompoundPath" && (!shownOnly || isShown(i)),
   }) as paper.PathItem[];
   const closed = paths.filter((p) => p.className === "CompoundPath" || (p as paper.Path).closed);
   const joined = joinedOutline(paths.filter((p): p is paper.Path => p.className === "Path"))?.outline;

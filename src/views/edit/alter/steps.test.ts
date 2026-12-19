@@ -291,6 +291,26 @@ describe("A piece's slash and spread steps", () => {
     expect(ghosts()).toHaveLength(0);
   });
 
+  it("Show original leaves out lines that are hidden", () => {
+    // Another size, around the one shown.
+    const other = new scope.Path.Rectangle({ point: [50, 50], size: [300, 400], strokeColor: "black", parent: layerNamed("Skirt") });
+    other.data = { layer: "xl" };
+    const piece = twoSteps();
+    other.visible = false;
+    new scope.Layer({ name: "Background" });
+    AlterEngine.setOriginalShown("Skirt");
+    try {
+      AlterEngine.syncShownOriginal();
+      const ghost = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isShownOriginal })[0];
+      expect(ghost.children).toHaveLength(1);
+      expect(ghost.bounds.width).toBeLessThan(other.bounds.width);
+      expect(piece.visible).toBe(true);
+    } finally {
+      AlterEngine.setOriginalShown(null);
+      AlterEngine.syncShownOriginal();
+    }
+  });
+
   it("the original stays with the part that wasn't altered when the piece is moved", () => {
     AlterEngine.startAlteration("slash_spread");
     AlterEngine.applySpread(1.5);

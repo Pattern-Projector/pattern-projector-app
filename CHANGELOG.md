@@ -32,6 +32,8 @@ when that matters.
 - A piece's alteration menu is in groups, about in the order you'd do them: fitting the piece, its darts, then cuts and seams.
 
 ### Fixed
+- The logo menu button now lifts and shows an outline on hover, like the other buttons.
+- Show original leaves out lines you've hidden, such as other sizes.
 
 - The calibration grid's unit (in or cm) is now chosen from a dropdown in the toolbar, not a button beside the width and height that was easy to tap by accident. Changing it converts the size, so your calibration stays the same.
 - Every other in or cm button (measuring lines, rectangles, the nudge pad and the Edit toolbars) is now a dropdown too, so a missed tap doesn't switch units. Where two boxes share a unit, such as width and height, X and Y, or how much to spread and how far apart, there is one dropdown after them.

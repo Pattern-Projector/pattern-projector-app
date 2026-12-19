@@ -106,16 +106,16 @@ export function syncShownOriginal() {
     return;
   }
   const b = piece.bounds;
-  const key = [shown, piece.id, Engine.historyStamp(), b.x, b.y, b.width, b.height].join("|");
+  const key = [shown, piece.id, Engine.historyStamp(), b.x, b.y, b.width, b.height, ...(Engine.settings.patternLayers ?? []).map((l) => l.visible)].join("|");
   if (drawn?.key === key && drawn.group.parent === background) {
     if (drawn.group.index !== background.children.length - 1) background.addChild(drawn.group);
     return;
   }
   drawn?.group.remove();
   const scope = Engine.paperScope!;
-  const outlines = outlinesOf(original);
+  const outlines = outlinesOf(original, true);
   // While it's being altered, the piece is where the original is.
-  const move = alterState.mode !== "none" ? new scope.Matrix() : alignTo(pathsOf(outlines), pathsOf(outlinesOf(piece)));
+  const move = alterState.mode !== "none" ? new scope.Matrix() : alignTo(pathsOf(outlines), pathsOf(outlinesOf(piece, true)));
   const group = new scope.Group({ insert: false });
   group.data = { isHelper: true, isShownOriginal: true };
   for (const outline of outlines) {
