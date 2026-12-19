@@ -158,7 +158,7 @@ html.projector-window body {
   /* An outline round the letters, so they read over the grid's lines. */
   -webkit-text-stroke: 0.16em var(--color-black);
   paint-order: stroke fill;
-  font-size: clamp(3rem, 8vmin, 6rem);
+  font-size: clamp(2.25rem, 6vmin, 4.5rem);
   font-weight: 700;
   line-height: 1.1;
   white-space: nowrap;
