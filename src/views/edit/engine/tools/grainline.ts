@@ -1,6 +1,7 @@
 import { t } from "@/lib/i18n";
 import { paperScope, settings, EDIT_ANNOTATION_COLOR, type GrainlineArrowMode } from "../state";
 import { pushHistory } from "../history";
+import { savedPoint } from "../layout";
 import { selectedPathForHandles, updatePathHandles, setHandlesHooks } from "./handles";
 
 interface GrainlineHooks {
@@ -151,8 +152,8 @@ function updateSelectedGrainlineArrows(arrows: GrainlineArrowMode) {
 
   if (target) {
     pushHistory();
-    const startPt = target.data.startPt || (target.children[0] as paper.Path)?.firstSegment?.point;
-    const endPt = target.data.endPt || (target.children[0] as paper.Path)?.lastSegment?.point;
+    const startPt = savedPoint(target.data.startPt) || (target.children[0] as paper.Path)?.firstSegment?.point;
+    const endPt = savedPoint(target.data.endPt) || (target.children[0] as paper.Path)?.lastSegment?.point;
     if (startPt && endPt) {
       renderGrainlineContent(target, startPt, endPt, arrows, target.data.grainlineLabel ?? t("Core.grainline"));
     }
@@ -206,8 +207,8 @@ export function toggleGrainlineEndArrow(): GrainlineArrowMode {
 export function setGrainlineArrowMode(glGroup: paper.Group, arrows: GrainlineArrowMode) {
   if (!paperScope) return;
   pushHistory();
-  const startPt = (glGroup.data.startPt as paper.Point) || (glGroup.children[0] as paper.Path)?.firstSegment?.point;
-  const endPt = (glGroup.data.endPt as paper.Point) || (glGroup.children[0] as paper.Path)?.lastSegment?.point;
+  const startPt = savedPoint(glGroup.data.startPt) || (glGroup.children[0] as paper.Path)?.firstSegment?.point;
+  const endPt = savedPoint(glGroup.data.endPt) || (glGroup.children[0] as paper.Path)?.lastSegment?.point;
   if (startPt && endPt) {
     renderGrainlineContent(glGroup, startPt, endPt, arrows, glGroup.data.grainlineLabel ?? t("Core.grainline"));
     const mainLine = (glGroup.children.find((c) => c.className === "Path" && !c.data?.isArrowHead && !c.data?.isHelper) as paper.Path) || null;
@@ -445,8 +446,8 @@ export function setPathAsGrainline(item: paper.Item, isGl: boolean): paper.Item 
     }
     if (!glGroup) return null;
 
-    const startPt = (glGroup.data.startPt as paper.Point) || (glGroup.children[0] as paper.Path)?.firstSegment?.point;
-    const endPt = (glGroup.data.endPt as paper.Point) || (glGroup.children[0] as paper.Path)?.lastSegment?.point;
+    const startPt = savedPoint(glGroup.data.startPt) || (glGroup.children[0] as paper.Path)?.firstSegment?.point;
+    const endPt = savedPoint(glGroup.data.endPt) || (glGroup.children[0] as paper.Path)?.lastSegment?.point;
     const parent = glGroup.parent;
     const arrows: GrainlineArrowMode = glGroup.data?.grainlineArrows || "none";
 

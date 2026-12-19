@@ -62,27 +62,39 @@ describe("press menus", () => {
     expect(chosen).toBe(0);
   });
 
-  it("doesn't choose again when the menu is drawn again under a touch", () => {
+  it("leaves a tap on an item to its own click", () => {
     let chosen = 0;
     const menu = document.createElement("div");
     menu.className = "dropdown-menu";
-    const makeItem = () => {
-      const item = document.createElement("button");
-      item.className = "dropdown-item";
-      item.onclick = () => {
-        chosen++;
-        menu.replaceChildren(makeItem());
-      };
-      return item;
-    };
-    const first = makeItem();
-    menu.append(first);
+    const item = document.createElement("div");
+    item.className = "dropdown-item";
+    item.onclick = () => chosen++;
+    menu.append(item);
     document.body.append(menu);
-    pointer("pointerdown", first, { pointerType: "touch" });
-    pointer("pointerup", first, { pointerType: "touch" });
+    pointer("pointerdown", item, { pointerType: "touch" });
+    pointer("pointerup", item, { pointerType: "touch" });
+    // Nothing yet: what the item opens mustn't be under the finger when the click comes.
+    expect(chosen).toBe(0);
+    item.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
     expect(chosen).toBe(1);
-    // On touch, the click lands on the new item now under the finger.
-    menu.firstElementChild!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
-    expect(chosen).toBe(1);
+  });
+
+  it("doesn't pass the click on to what a dragged-to choice opens", () => {
+    let closed = 0;
+    const menu = document.createElement("div");
+    menu.className = "dropdown-menu";
+    const item = document.createElement("div");
+    item.className = "dropdown-item";
+    const backdrop = document.createElement("div");
+    backdrop.onclick = () => closed++;
+    item.onclick = () => {
+      menu.remove();
+      document.body.append(backdrop);
+    };
+    menu.append(item);
+    document.body.append(menu);
+    pointer("pointerup", item, { pointerType: "touch" });
+    backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(closed).toBe(0);
   });
 });

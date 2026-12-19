@@ -594,8 +594,12 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
             else openMenuPopover(selectAlterPopover, alterBtn, t("Edit.alter"), "edit-piece-menu edit-select-alter-menu", items);
           },
         });
-        alterBtn.setAttribute("aria-haspopup", "menu");
-        alterBtn.setAttribute("aria-expanded", "false");
+        // Only when it opens a menu: a menu's button opens on press, and the panel opened that way
+        // would be under the finger as it lifts.
+        if (buildPieceAlterationMenuItems(layer, () => {}).length > 1) {
+          alterBtn.setAttribute("aria-haspopup", "menu");
+          alterBtn.setAttribute("aria-expanded", "false");
+        }
         content.push(alterBtn);
       }
     }

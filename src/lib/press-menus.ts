@@ -1,12 +1,13 @@
 /**
  * Menus open when the button is pressed, and a choice is made when the pointer is let go over it,
- * so one press-drag-release picks an item. A keyboard press still clicks as usual.
+ * so one press-drag-release picks an item. A tap on an item, or a keyboard press, clicks as usual:
+ * choosing on pointer up would leave the tap's own click to land on whatever the item opened.
  *
  * A button on a bar that can be dragged (the rail) opens on a tap instead: a press there may be
  * the start of a drag, and it mustn't open the menu.
  *
  * It works for every menu at once: a button that says `aria-haspopup` opens on pointer down, and
- * an item in a menu or popover chooses on pointer up. Each one runs its own click handler.
+ * an item the press is dragged to chooses on pointer up. Each one runs its own click handler.
  */
 
 /** What opens a menu. */
@@ -22,6 +23,8 @@ const CHOICE = [
 let installed = false;
 /** The element whose real click (after the press) has already been handled. */
 let handled: Element | null = null;
+/** The menu item the press began on, if it began on one. */
+let pressed: Element | null = null;
 
 function isPrimaryPress(e: PointerEvent): boolean {
   return e.isPrimary && (e.pointerType === "touch" || e.button === 0);
@@ -41,7 +44,9 @@ export function installPressMenus(): void {
     "pointerdown",
     (e) => {
       handled = null;
+      pressed = null;
       if (!isPrimaryPress(e) || !(e.target instanceof Element)) return;
+      pressed = e.target.closest(CHOICE);
       // A touch stays with the element it started on; let it go so the menu's items get the release.
       if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
       const opener = e.target.closest(OPENER);
@@ -55,27 +60,22 @@ export function installPressMenus(): void {
     (e) => {
       if (!isPrimaryPress(e) || !(e.target instanceof Element)) return;
       const choice = e.target.closest(CHOICE);
-      if (!choice || choice.matches(".disabled, :disabled, [aria-disabled='true']")) return;
+      if (!choice || choice === pressed || choice.matches(".disabled, :disabled, [aria-disabled='true']")) return;
       clickNow(choice);
     },
     true,
   );
 
-  // The click that comes after a press was already handled on pointer down or up.
+  // The click that comes after a press was already handled on pointer down or up. It isn't always
+  // on what was pressed: on touch it goes to whatever is under the finger by then, such as the
+  // panel a menu item just opened, and would close it or choose something in it.
   document.addEventListener(
     "click",
     (e) => {
-      const target = handled;
-      if (!target || e.detail === 0) return;
+      if (!handled || e.detail === 0) return;
       handled = null;
-      // A menu that's drawn again when an item is chosen (a switch in the Display panel) has a
-      // new item under the finger by the time the click comes. On touch the click goes to that
-      // new item, and would choose it a second time.
-      const redrawn = !target.isConnected && e.target instanceof Element && !!e.target.closest(CHOICE);
-      if ((e.target instanceof Node && target.contains(e.target)) || redrawn) {
-        e.stopPropagation();
-        e.preventDefault();
-      }
+      e.stopPropagation();
+      e.preventDefault();
     },
     true,
   );

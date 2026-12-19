@@ -27,6 +27,15 @@ interface LayerGrainInfo {
   axisAngle: number | null;
 }
 
+/**
+ * A point kept in an item's data, as a paper.Point: a saved pattern opens with it as a list
+ * (`["Point", x, y]`), not a point.
+ */
+export function savedPoint(value: paper.Point | [string, number, number] | undefined): paper.Point | undefined {
+  if (!value) return undefined;
+  return Array.isArray(value) ? new paperScope!.Point(value[1], value[2]) : value;
+}
+
 export function getLayerGrainInfo(layer: paper.Group): LayerGrainInfo {
   if (!paperScope) return { glGroup: null, arrows: "both", oneWayVector: null, axisAngle: null };
 
@@ -44,8 +53,8 @@ export function getLayerGrainInfo(layer: paper.Group): LayerGrainInfo {
 
   const primaryGl = gls.find(g => g.data?.grainlineArrows === "start" || g.data?.grainlineArrows === "end") || gls[0] || singleArrowItems[0];
   const line = primaryGl.children.find(c => c.className === 'Path') as paper.Path;
-  const startPt: paper.Point | undefined = (line && line.segments.length >= 2) ? line.firstSegment.point : primaryGl.data?.startPt;
-  const endPt: paper.Point | undefined = (line && line.segments.length >= 2) ? line.lastSegment.point : primaryGl.data?.endPt;
+  const startPt: paper.Point | undefined = (line && line.segments.length >= 2) ? line.firstSegment.point : savedPoint(primaryGl.data?.startPt);
+  const endPt: paper.Point | undefined = (line && line.segments.length >= 2) ? line.lastSegment.point : savedPoint(primaryGl.data?.endPt);
 
   if (!startPt || !endPt) {
     return { glGroup: primaryGl, arrows: "both", oneWayVector: null, axisAngle: null };
@@ -61,8 +70,8 @@ export function getLayerGrainInfo(layer: paper.Group): LayerGrainInfo {
   const oneWayItem = singleArrowItems[0] || ((arrows === "start" || arrows === "end") ? primaryGl : null);
   if (oneWayItem) {
     const owLine = oneWayItem.children.find(c => c.className === 'Path') as paper.Path;
-    const sPt: paper.Point | undefined = (owLine && owLine.segments.length >= 2) ? owLine.firstSegment.point : oneWayItem.data?.startPt;
-    const ePt: paper.Point | undefined = (owLine && owLine.segments.length >= 2) ? owLine.lastSegment.point : oneWayItem.data?.endPt;
+    const sPt: paper.Point | undefined = (owLine && owLine.segments.length >= 2) ? owLine.firstSegment.point : savedPoint(oneWayItem.data?.startPt);
+    const ePt: paper.Point | undefined = (owLine && owLine.segments.length >= 2) ? owLine.lastSegment.point : savedPoint(oneWayItem.data?.endPt);
     if (sPt && ePt) {
       oneWayVector = oneWayItem.data?.grainlineArrows === "start" ? sPt.subtract(ePt) : ePt.subtract(sPt);
     }
