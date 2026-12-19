@@ -91,6 +91,10 @@ export default defineConfig({
     },
   },
   plugins: [pdfjsAssetsPlugin(), swPrecachePlugin()],
+  define: {
+    // Tells one build from another: what the edit view kept from opening a pattern is for this one only.
+    __BUILD_ID__: JSON.stringify(Date.now().toString(36)),
+  },
   worker: {
     format: "es",
   },

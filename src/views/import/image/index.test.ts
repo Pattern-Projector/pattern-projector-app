@@ -459,6 +459,8 @@ describe("Image Import View", () => {
 
     await vi.waitFor(() => expect(gl.clean).toHaveBeenCalled());
     expect(gl.straighten).toHaveBeenCalled();
+    // The import finishes by opening the pattern. Left running, it would change the file under a later test.
+    await vi.waitFor(() => expect(state.view).toBe("edit"), { timeout: 5000 });
   });
 
   const loadPhoto = (element: HTMLElement, width: number, height: number) => {
@@ -532,14 +534,18 @@ describe("Image Import View", () => {
       calibration: { points: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.9, y: 0.9 }, { x: 0.1, y: 0.9 }], width: 24, height: 18, unit: "in" },
       enhance: { cropToGrid: true },
     });
+    let redrawn = false;
     const unsub = state.onViewChange(() => {
+      redrawn = true;
       view?.destroy();
       view = renderImageImportView();
       document.body.replaceChildren(view.element);
     });
     view = renderImageImportView();
     document.body.appendChild(view.element);
-    await new Promise((r) => setTimeout(r, 50));
+    // The saved corners are read in the background, and the view is drawn again once they're
+    // in. Waited for, not timed: with the whole suite running, it can take a while.
+    await vi.waitFor(() => expect(redrawn).toBe(true), { timeout: 5000 });
     unsub();
     loadPhoto(view.element, 1200, 900);
 

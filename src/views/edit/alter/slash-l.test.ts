@@ -1,0 +1,206 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import paper from "paper";
+import * as Engine from "../engine";
+import * as AlterEngine from "../alter-engine";
+import type { SlashSettings } from "./types";
+
+/**
+ * An L-shaped cut on a piece 200 wide and 300 tall (100 to 300 across, 100 to 400 down): down from
+ * the top edge at x = 150 (the pivot), turning at (150, 250), out through the left side. Only the
+ * top left corner, inside the L, moves; the gap opens at the left side.
+ */
+/** Has the other side of the cut move, as a step saved that way does. */
+function swapSide() {
+  AlterEngine.alterState.slashSwapped = true;
+  const points = AlterEngine.cutPoints();
+  if (points.length) AlterEngine.performSlash(points[0], points[points.length - 1], points.slice(1, -1));
+}
+
+describe("An L-shaped slash and spread", () => {
+  let scope: paper.PaperScope;
+  const alter = AlterEngine.alterState;
+  const P = (x: number, y: number) => new paper.Point(x, y);
+  const start = P(150, 80);
+  const corner = P(150, 250);
+  const end = P(50, 250);
+
+  const outlinePoints = () => {
+    const layer = scope.project.layers.find((l) => l.name === alter.alteredLayerName)!;
+    const paths = layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper }) as paper.Path[];
+    return paths.flatMap((p) => p.segments.map((sg) => sg.point));
+  };
+  const has = (pts: paper.Point[], x: number, y: number) => pts.some((pt) => pt.getDistance(P(x, y)) < 1e-6);
+
+  function cutL(method: "move_nodes" | "cut" = "move_nodes") {
+    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.useSeamAllowance("0");
+    alter.slashMethod = method;
+    AlterEngine.performSlash(start, end, [corner]);
+  }
+
+  beforeEach(() => {
+    Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const piece = new scope.Layer({ name: "Bodice back" });
+    piece.activate();
+    Engine.settings.activeLayerName = "Bodice back";
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black", parent: piece });
+  });
+
+  afterEach(() => {
+    AlterEngine.cancelAlteration();
+    scope.project.clear();
+  });
+
+  for (const method of ["move_nodes", "cut"] as const) {
+    it(`a pivot turns only the corner inside the L, opening it at the side (${method})`, () => {
+      cutL(method);
+      AlterEngine.applySpread(1);
+      const pts = outlinePoints();
+      // Outside the L nothing moves.
+      for (const [x, y] of [[300, 100], [300, 400], [100, 400], [100, 250], [150, 100]]) expect(has(pts, x, y)).toBe(true);
+      // The top left corner has turned away.
+      expect(has(pts, 100, 100)).toBe(false);
+      // Where the cut crossed the left side, the corner part's point has swung up, opening a gap
+      // of about the amount (the chord of the turn, a little under 96).
+      const hinge = alter.currentSpreadPivot!;
+      const swung = P(100, 250).rotate(alter.currentSpreadAngle, hinge);
+      expect(pts.some((pt) => pt.getDistance(swung) < 1e-3)).toBe(true);
+      expect(swung.y).toBeLessThan(250);
+      expect(swung.getDistance(P(100, 250))).toBeGreaterThan(90);
+      expect(swung.getDistance(P(100, 250))).toBeLessThan(96.01);
+      expect(alter.currentSpreadPivot!.getDistance(P(150, 100))).toBeLessThan(1e-6);
+    });
+  }
+
+  it("keeps the look of lines it cuts: compound shapes' pieces keep their style, and no line turns solid", () => {
+    const piece = scope.project.activeLayer;
+    const marks = new scope.CompoundPath({ pathData: "M 110 120 L 110 390 M 130 120 L 130 390", strokeColor: "#000000", parent: piece });
+    marks.data.layer = "size-8";
+    // As read from an SVG <line> with no fill of its own.
+    new scope.Path.Line({ from: [120, 120], to: [120, 390], strokeColor: "#000000", fillColor: "#000000", parent: piece });
+    cutL();
+    AlterEngine.applySpread(1);
+    const layer = scope.project.layers.find((l) => l.name === alter.alteredLayerName)!;
+    const lines = (layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper && !(i as paper.Path).closed }) as paper.Path[])
+      .filter((p) => p.bounds.height > 200);
+    expect(lines).toHaveLength(3);
+    for (const line of lines) {
+      expect(line.strokeColor?.toCSS(true)).toBe("#000000");
+      expect(line.fillColor).toBeNull();
+    }
+    expect(lines.filter((l) => l.data.layer === "size-8")).toHaveLength(2);
+  });
+
+  it("shades what a pivot opens along both legs, the first from the pivot to the corner", () => {
+    cutL();
+    AlterEngine.applySpread(1);
+    const wedges = scope.project.getItems({
+      match: (i: paper.Item) => i.className === "Path" && !!i.data?.isHelper && (i as paper.Path).closed && (i as paper.Path).dashArray.length > 0,
+    }) as paper.Path[];
+    const turned = corner.rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!);
+    const firstLeg = wedges.find((w) => w.segments.length === 3);
+    expect(firstLeg?.segments.some((s) => s.point.getDistance(corner) < 1e-3)).toBe(true);
+    expect(firstLeg?.segments.some((s) => s.point.getDistance(turned) < 1e-3)).toBe(true);
+  });
+
+  it("an overlap turns the corner part the other way, into the piece", () => {
+    cutL();
+    AlterEngine.applySpread(0.5, "in", "remove");
+    const pts = outlinePoints();
+    // The corner part's point at the left side has gone down past the cut, overlapping the side below.
+    const swung = P(100, 250).rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!);
+    expect(pts.some((pt) => pt.getDistance(swung) < 1e-3)).toBe(true);
+    expect(swung.y).toBeGreaterThan(250);
+    expect(has(pts, 100, 400)).toBe(true);
+  });
+
+  it("an even spread slides the corner part back along the first leg", () => {
+    cutL();
+    alter.spreadType = "parallel";
+    AlterEngine.applySpread(1);
+    expect(alter.currentSpreadTranslation!.x).toBeCloseTo(0);
+    expect(alter.currentSpreadTranslation!.y).toBeCloseTo(-96);
+    const pts = outlinePoints();
+    expect(has(pts, 100, 4)).toBe(true);
+    expect(has(pts, 300, 100)).toBe(true);
+  });
+
+  it("keeps its corner when it's applied and opened again", () => {
+    cutL();
+    AlterEngine.applySpread(0.5);
+    AlterEngine.commitAlteration();
+    const piece = scope.project.layers.find((l) => l.name === "Bodice back (Altered)")!;
+    const saved = AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0]) as SlashSettings;
+    expect(saved.slashCorners).toEqual([{ x: 150, y: 250 }]);
+    AlterEngine.changeStep(piece, 0);
+    expect(alter.slashCorners.map((c) => [c.x, c.y])).toEqual([[150, 250]]);
+    expect(alter.spreadAmount).toBe(0.5);
+  });
+
+  it("can't be applied with its corner off the piece", () => {
+    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.performSlash(start, end, [P(50, 50)]);
+    AlterEngine.applySpread(0.5);
+    expect(AlterEngine.cornersInside()).toBe(false);
+    expect(AlterEngine.openDefinition()!.isReady()).toBe(false);
+    AlterEngine.performSlash(start, end, [corner]);
+    expect(AlterEngine.openDefinition()!.isReady()).toBe(true);
+  });
+
+  it("turns from straight to L and back to the same straight cut", () => {
+    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.performSlash(P(50, 300), P(350, 300), []);
+    AlterEngine.setCutShape("l");
+    expect(AlterEngine.cutShape()).toBe("l");
+    const [s0, c, e] = AlterEngine.cutPoints();
+    expect([s0.x, s0.y, c.x, c.y, e.x, e.y]).toEqual([50, 300, 200, 300, 200, 150]);
+    AlterEngine.setCutShape("straight");
+    const [s1, e1] = AlterEngine.cutPoints();
+    expect([s1.x, s1.y, e1.x, e1.y]).toEqual([50, 300, 350, 300]);
+  });
+
+  it("on the other side, a straight cut moves the side on its right instead", () => {
+    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.useSeamAllowance("0");
+    AlterEngine.performSlash(P(50, 250), P(350, 250), []);
+    swapSide();
+    AlterEngine.applySpread(1);
+    const pts = outlinePoints();
+    // The top stays; the bottom turns down about the pivot on the left, opening at the right.
+    expect(has(pts, 100, 100) && has(pts, 300, 100)).toBe(true);
+    expect(has(pts, 300, 400)).toBe(false);
+    const swung = P(300, 250).rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!);
+    expect(swung.y).toBeGreaterThan(250);
+    expect(pts.some((pt) => pt.getDistance(swung) < 1e-3)).toBe(true);
+    // An even spread pushes it down, away from the cut.
+    alter.spreadType = "parallel";
+    alter.alongGrain = false;
+    AlterEngine.applySpread(1);
+    expect(alter.currentSpreadTranslation!.y).toBeCloseTo(96);
+  });
+
+  it("on the other side, an L moves the part outside it, and is kept with the step", () => {
+    cutL();
+    swapSide();
+    AlterEngine.applySpread(0.5);
+    const pts = outlinePoints();
+    expect(has(pts, 100, 100)).toBe(true);
+    expect(has(pts, 300, 400)).toBe(false);
+    AlterEngine.commitAlteration();
+    const piece = scope.project.layers.find((l) => l.name === "Bodice back (Altered)")!;
+    expect((AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0]) as SlashSettings).swapSide).toBe(true);
+    AlterEngine.changeStep(piece, 0);
+    expect(alter.slashSwapped).toBe(true);
+  });
+
+  it("a straight cut saves no corners", () => {
+    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.applySpread(0.5);
+    AlterEngine.commitAlteration();
+    const piece = scope.project.layers.find((l) => l.name === "Bodice back (Altered)")!;
+    expect((AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0]) as SlashSettings).slashCorners).toBeUndefined();
+  });
+});

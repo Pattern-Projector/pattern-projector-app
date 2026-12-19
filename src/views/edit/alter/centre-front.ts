@@ -5,7 +5,8 @@
  */
 import * as Engine from "@/views/edit/engine";
 import { alterState } from "./state";
-import { alteredName, joinBoundaryPaths, resetAlteredLayer } from "./utils";
+import { chooseOtherPiece, clearOtherPiece } from "./other-piece";
+import { joinBoundaryPaths, resetAlteredLayer } from "./utils";
 import { halfPlane, isOrHolds, polygon, smoothAt, unite } from "./bust/princess";
 
 /** How far down a point is. */
@@ -30,48 +31,23 @@ export function princessDown(): paper.Point {
   return down.dot(t.waistCenter.subtract(t.apex)) < 0 ? down.multiply(-1) : down;
 }
 
-/** Takes away the centre front's copy, if there is one (its template stays where it is). */
-function removeCentreFrontCopy() {
-  const layers = Engine.paperScope?.project.layers ?? [];
-  layers.find((l) => l.name === alterState.cfAlteredLayerName)?.remove();
-  alterState.cfOriginalLayerName = null;
-  alterState.cfAlteredLayerName = null;
-}
-
 /**
  * The centre front chosen: a copy of it shown, to alter with the side front. Its panel seam is
  * marked by its template (or where it was before, when reopened).
  */
 export function choosePrincessCentreFront(layer: paper.Layer, marks?: { waist: paper.Point; top: paper.Point }) {
-  const scope = Engine.paperScope;
-  if (!scope?.project) return;
-  removeCentreFrontCopy();
-  const copy = new scope.Layer();
-  copy.name = alteredName(layer.name);
-  for (const item of layer.children) {
-    if (item.data?.isHelper || item.data?.isBustPointMark || item.name === "fabricBoundary") continue;
-    const cloned = item.clone({ insert: false, deep: true });
-    cloned.selected = false;
-    copy.addChild(cloned);
-  }
-  copy.insertAbove(layer);
-  layer.visible = false;
-  // Shown again if the alteration's cancelled.
-  if (!alterState.hiddenPieceNames.includes(layer.name)) alterState.hiddenPieceNames.push(layer.name);
-  alterState.cfOriginalLayerName = layer.name;
-  alterState.cfAlteredLayerName = copy.name;
+  if (!Engine.paperScope?.project) return;
+  chooseOtherPiece(layer);
   if (marks) {
     alterState.cfSeamWaist = marks.waist;
     alterState.cfSeamTop = marks.top;
   }
-  // The side front's layer stays the one being worked on.
-  if (alterState.alteredLayerName) Engine.settings.activeLayerName = alterState.alteredLayerName;
 }
 
 /** No centre front any more: its copy and template go, and the piece shows as it was. */
 export function clearPrincessCentreFront() {
   const name = alterState.cfOriginalLayerName;
-  removeCentreFrontCopy();
+  clearOtherPiece();
   alterState.cfSeamWaist = null;
   alterState.cfSeamTop = null;
   const layer = Engine.paperScope?.project.layers.find((l) => l.name === name);

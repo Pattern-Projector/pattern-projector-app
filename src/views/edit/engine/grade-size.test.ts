@@ -1,0 +1,256 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import paper from "paper";
+import { defaultSettings, setPaperScope, settings } from "./state";
+import { addGradedSize, giveStyleSizesLayers, newSizeChoices, setSizesFoundHook, styleSizeNames } from "./grade-size";
+import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
+import { sizeStyleKeyOf } from "./size-outlines";
+
+describe("grading a new size in the edit view", () => {
+  let scope: paper.PaperScope;
+  let layer: paper.Layer;
+
+  /** A square outline, 96 to the inch, centred on (400, 400). */
+  const square = (side: number, data: Record<string, unknown> = {}, width = 1) => {
+    const path = new scope.Path.Rectangle({ point: [400 - side / 2, 400 - side / 2], size: [side, side], strokeColor: "black", strokeWidth: width });
+    path.data = data;
+    // As an imported line: the same width at any zoom.
+    path.strokeScaling = false;
+    return path;
+  };
+  const onLayer = (id: string) => layer.getItems({ match: (i: paper.Item) => i.data?.layer === id && i.className === "Path" }) as paper.Path[];
+
+  beforeEach(() => {
+    Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1000, 1000));
+    setPaperScope(scope);
+    layer = new scope.Layer({ name: "Front" });
+  });
+
+  it("offers the size below the smallest and above the largest, and draws one on a layer of its own", () => {
+    settings.patternLayers = [
+      { id: "layer-a", name: "8", visible: true },
+      { id: "layer-b", name: "Info", visible: true },
+      { id: "layer-c", name: "10", visible: true },
+    ];
+    square(320, { layer: "layer-a" });
+    square(360, { layer: "layer-c" });
+    expect(newSizeChoices()).toEqual([{ dir: -1, name: "6" }, { dir: 1, name: "12" }]);
+
+    expect(addGradedSize({ dir: 1, name: "12" })).toEqual({ graded: 1, failed: [] });
+    expect(settings.patternLayers.map((l) => l.name)).toEqual(["8", "Info", "10", "12"]);
+    const [outline] = onLayer(settings.patternLayers[3].id);
+    expect(outline.bounds.width).toBeCloseTo(400);
+    expect(outline.bounds.center.x).toBeCloseTo(400);
+    expect(outline.strokeScaling).toBe(false);
+  });
+
+  it("grades a dart from the dart in each size, its legs kept on the outline", () => {
+    settings.patternLayers = [
+      { id: "layer-a", name: "8", visible: true },
+      { id: "layer-c", name: "10", visible: true },
+    ];
+    // A dart up from the bottom of each square, growing faster than the outline near it does.
+    const dart = (side: number, apex: number, id: string) => {
+      const bottom = 400 + side / 2;
+      const path = new scope.Path({ segments: [[380, bottom], [apex, 420], [420, bottom]], strokeColor: "black", strokeWidth: 1 });
+      path.data = { layer: id };
+      path.strokeScaling = false;
+    };
+    square(320, { layer: "layer-a" });
+    square(360, { layer: "layer-c" });
+    dart(320, 400, "layer-a");
+    dart(360, 412, "layer-c");
+
+    addGradedSize({ dir: 1, name: "12" });
+    const graded = onLayer(settings.patternLayers[2].id).find((p) => !p.closed)!;
+    const points = graded.segments.map((s) => [s.point.x, s.point.y]);
+    [[380, 600], [424, 420], [420, 600]].forEach(([x, y], i) => {
+      expect(points[i][0]).toBeCloseTo(x);
+      expect(points[i][1]).toBeCloseTo(y);
+    });
+  });
+
+  it("puts the new size's layer on the far side of the end size, in layers listed largest first", () => {
+    settings.patternLayers = [
+      { id: "layer-c", name: "10", visible: true },
+      { id: "layer-a", name: "8", visible: true },
+    ];
+    square(320, { layer: "layer-a" });
+    square(360, { layer: "layer-c" });
+    addGradedSize({ dir: 1, name: "12" });
+    addGradedSize({ dir: -1, name: "6" });
+    expect(settings.patternLayers.map((l) => l.name)).toEqual(["12", "10", "8", "6"]);
+    expect(onLayer(settings.patternLayers[3].id)[0].bounds.width).toBeCloseTo(280);
+  });
+
+  it("grades the next size from one graded before, the same as from the sizes drawn", () => {
+    settings.patternLayers = [
+      { id: "layer-a", name: "8", visible: true },
+      { id: "layer-c", name: "10", visible: true },
+    ];
+    square(320, { layer: "layer-a" });
+    square(360, { layer: "layer-c" });
+    addGradedSize({ dir: 1, name: "12" });
+    expect(newSizeChoices().map((c) => c.name)).toEqual(["6", "14"]);
+    addGradedSize({ dir: 1, name: "14" });
+    const fourteen = settings.patternLayers.find((l) => l.name === "14")!;
+    expect(onLayer(fourteen.id)[0].bounds.width).toBeCloseTo(440);
+  });
+
+  it("gives sizes told apart by line style a layer each first", () => {
+    settings.patternLayers = [];
+    square(320, {}, 2);
+    square(360, {}, 3);
+    square(400, {}, 4);
+    expect(newSizeChoices().map((s) => s.name)).toEqual(["Size 0", "Size 4"]);
+
+    addGradedSize({ dir: -1, name: "Size 0" });
+    expect(settings.patternLayers.map((l) => l.name)).toEqual(["Size 0", "Size 1", "Size 2", "Size 3"]);
+    const [smallest, , , largest] = settings.patternLayers;
+    expect(onLayer(smallest.id)[0].bounds.width).toBeCloseTo(280);
+    expect(onLayer(largest.id)[0].strokeWidth).toBe(4);
+  });
+
+  it("doesn't take two line styles for sizes: one round the other is as often a cut line and another line", () => {
+    settings.patternLayers = [];
+    square(320, {}, 2);
+    square(360, {}, 3);
+    expect(styleSizeNames()).toEqual([]);
+    expect(newSizeChoices()).toEqual([]);
+  });
+
+  it("takes two line styles picked as sizes for sizes", () => {
+    settings.patternLayers = [];
+    const small = square(320, {}, 2);
+    const large = square(360, {}, 3);
+    settings.styleSizes = [small, large].map((p) => sizeStyleKeyOf(p)!);
+    expect(styleSizeNames()).toEqual(["Size 1", "Size 2"]);
+  });
+
+  it("names a size there's no telling the name of by the size it's past", () => {
+    settings.patternLayers = [
+      { id: "layer-a", name: "00", visible: true },
+      { id: "layer-b", name: "0", visible: true },
+      { id: "layer-c", name: "2", visible: true },
+    ];
+    square(300, { layer: "layer-a" });
+    square(320, { layer: "layer-b" });
+    square(340, { layer: "layer-c" });
+    expect(newSizeChoices().map((s) => s.name)).toEqual(["Smaller than 00", "4"]);
+    addGradedSize({ dir: 1, name: "4" });
+    expect(onLayer(settings.patternLayers[3].id)[0].bounds.width).toBeCloseTo(360);
+  });
+
+  it("offers nothing for a pattern still loading, with no lines yet, and offers sizes once they're in", () => {
+    settings.patternLayers = [];
+    expect(newSizeChoices()).toEqual([]);
+    square(320, {}, 2);
+    square(360, {}, 3);
+    square(400, {}, 4);
+    expect(newSizeChoices().map((s) => s.name)).toEqual(["Size 0", "Size 4"]);
+  });
+
+  it("names the sizes told apart by line style, to show with the layers, and gives them layers when asked", () => {
+    settings.patternLayers = [{ id: "layer-x", name: "Info", visible: true }];
+    const drawn = [320, 360, 400].map((side, i) => square(side, {}, i + 2));
+    expect(styleSizeNames()).toEqual(["Size 1", "Size 2", "Size 3"]);
+
+    const added = giveStyleSizesLayers();
+    expect(added.map((l) => l.name)).toEqual(["Size 1", "Size 2", "Size 3"]);
+    expect(settings.patternLayers.map((l) => l.name)).toEqual(["Info", "Size 1", "Size 2", "Size 3"]);
+    expect(drawn.map((p) => p.data.layer)).toEqual(added.map((l) => l.id));
+    // Once they have layers they're layers, and aren't given them again.
+    expect(styleSizeNames()).toEqual([]);
+    expect(giveStyleSizesLayers()).toEqual([]);
+  });
+
+  it("names no sizes by line style for a pattern with size layers, or with one line style", () => {
+    settings.patternLayers = [
+      { id: "layer-a", name: "8", visible: true },
+      { id: "layer-c", name: "10", visible: true },
+    ];
+    square(320, { layer: "layer-a" }, 2);
+    square(360, { layer: "layer-c" }, 3);
+    expect(styleSizeNames()).toEqual([]);
+    settings.patternLayers = [];
+    layer.removeChildren();
+    square(320);
+    expect(styleSizeNames()).toEqual([]);
+  });
+
+  it("adds nothing when no piece has two sizes", () => {
+    settings.patternLayers = [
+      { id: "layer-a", name: "8", visible: true },
+      { id: "layer-c", name: "10", visible: true },
+    ];
+    square(320, { layer: "layer-a" });
+    expect(addGradedSize({ dir: 1, name: "12" }).graded).toBe(0);
+    expect(settings.patternLayers.map((l) => l.name)).toEqual(["8", "10"]);
+  });
+});
+
+describe("sizes told apart by line style, found in the background", () => {
+  let scope: paper.PaperScope;
+  const posted: unknown[] = [];
+
+  /** Stands in for the size worker: does the same, a moment later. */
+  class FakeWorker {
+    onmessage: ((e: { data: unknown }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    terminated = false;
+    postMessage(req: SizeOrderRequest) {
+      posted.push(req);
+      setTimeout(() => !this.terminated && this.onmessage?.({ data: styleSizeOrder(req) }), 5);
+    }
+    terminate() {
+      this.terminated = true;
+    }
+  }
+
+  const square = (side: number, width: number) =>
+    new scope.Path.Rectangle({ point: [400 - side / 2, 400 - side / 2], size: [side, side], strokeColor: "black", strokeWidth: width });
+  const settle = () => new Promise((r) => setTimeout(r, 400));
+
+  beforeEach(() => {
+    Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
+    settings.patternLayers = [];
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1000, 1000));
+    setPaperScope(scope);
+    new scope.Layer({ name: "Front" });
+    posted.length = 0;
+    vi.stubGlobal("Worker", FakeWorker);
+  });
+  afterEach(() => {
+    setSizesFoundHook(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("gives what was known until they're found, then says so", async () => {
+    const found = vi.fn();
+    setSizesFoundHook(found);
+    const drawn = [320, 360, 400].map((side, i) => square(side, i + 2));
+    // Nothing known yet: none, while they're found.
+    expect(styleSizeNames()).toEqual([]);
+    await settle();
+    expect(found).toHaveBeenCalledTimes(1);
+    expect(styleSizeNames()).toEqual(["Size 1", "Size 2", "Size 3"]);
+
+    // A size taken away: the three known are given until it's found there are too few to be sizes.
+    drawn[2].remove();
+    expect(styleSizeNames()).toEqual(["Size 1", "Size 2", "Size 3"]);
+    await settle();
+    expect(found).toHaveBeenCalledTimes(2);
+    expect(styleSizeNames()).toEqual([]);
+  });
+
+  it("looks once a run of changes stops, not after each", async () => {
+    [320, 360, 400].forEach((side, i) => {
+      square(side, i + 2);
+      styleSizeNames();
+    });
+    await settle();
+    expect(posted.length).toBe(1);
+  });
+});

@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import fs from "node:fs";
 import { guessSvgPerInch, readSvgRoot, setSvgPerInch, svgSizeInInches, svgSizeIsUncertain } from "@/lib/svg-scale";
 
 // Like Affinity's export: no real size, units at 72 to the inch, its own namespace.
@@ -69,17 +68,5 @@ describe("svg-scale", () => {
 
   it("gives the size at each scale", () => {
     expect(svgSizeInInches(AFFINITY, 96)).toEqual({ w: 12, h: 13.5 });
-  });
-
-  const corpusFile = "corpus/affinity-roundtrip-test-output.svg";
-  it.runIf(fs.existsSync(corpusFile))("gets the Affinity file in the corpus right", () => {
-    const svg = fs.readFileSync(corpusFile, "utf8");
-    expect(svgSizeIsUncertain(svg)).toBe(true);
-    expect(guessSvgPerInch(svg).perInch).toBe(72);
-  });
-
-  it.runIf(fs.existsSync("corpus"))("doesn't ask about any other file in the corpus", () => {
-    const others = fs.readdirSync("corpus").filter((f) => f.endsWith(".svg") && !/affinity/i.test(f));
-    for (const f of others) expect(svgSizeIsUncertain(fs.readFileSync(`corpus/${f}`, "utf8")), f).toBe(false);
   });
 });

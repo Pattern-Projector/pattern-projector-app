@@ -1,3 +1,4 @@
+import { renderUnitDropdown, type UnitDropdown } from "@/components/dropdown/unit";
 import { el } from "@/lib/dom";
 import { attachFractionAccessory } from "@/components/fraction-accessory-bar";
 import { t } from "@/lib/i18n";
@@ -136,8 +137,12 @@ export function evaluateMath(raw: string, allowTrailingDot = false): number | nu
 
 interface StepperUnitOptions {
   unit?: string;
+  /**
+   * Switches between inches and centimetres. Offered as a dropdown, not a button: a tap-to-switch
+   * was too easy to hit by accident.
+   */
   onToggleUnit?: () => void;
-  /** Units to pick from, in a dropdown in place of the toggle (with `onUnitChange`). */
+  /** Other units to pick from, in the dropdown (with `onUnitChange`). */
   unitChoices?: string[];
   onUnitChange?: (unit: string) => void;
   /** The dropdown's name, for a screen reader. */
@@ -289,8 +294,11 @@ export function renderStepper(
 
   let currentUnit = unitOptions?.unit;
   let unitEl: HTMLElement | null = null;
-  const choices = unitOptions?.unitChoices;
-  const isClickable = !!unitOptions?.onToggleUnit || !!choices;
+  const toggle = unitOptions?.onToggleUnit;
+  const choices = unitOptions?.unitChoices ?? (toggle ? ["in", "cm"] : undefined);
+  // With two units, picking the other one is a toggle.
+  const onUnitChange = unitOptions?.onUnitChange ?? (toggle ? () => toggle() : undefined);
+  const isClickable = !!choices;
 
   let prefixEl: HTMLElement | null = null;
   if (unitOptions?.prefix) {
@@ -304,40 +312,15 @@ export function renderStepper(
     );
   }
 
-  if (currentUnit && choices && unitOptions?.onUnitChange) {
-    const onUnitChange = unitOptions.onUnitChange;
-    const select = el(
-      "select",
-      {
-        class: "stepper-unit is-clickable stepper-unit-select",
-        "aria-label": unitOptions.unitLabel,
-        onpointerdown: (e: PointerEvent) => e.stopPropagation(),
-        onchange: () => onUnitChange(select.value),
-      },
-      choices.map((choice) => el("option", { value: choice }, [choice])),
-    ) as HTMLSelectElement;
-    select.value = currentUnit;
-    unitEl = select;
+  if (currentUnit && choices && onUnitChange) {
+    const dropdown = renderUnitDropdown(choices, currentUnit, onUnitChange, {
+      label: unitOptions?.unitLabel ?? t("Common.unit"),
+      title: unitOptions?.title,
+    });
+    dropdown.classList.add("stepper-unit", "is-clickable");
+    unitEl = dropdown;
   } else if (currentUnit) {
-    unitEl = el(
-      isClickable ? "button" : "span",
-      {
-        ...(isClickable ? { type: "button" } : {}),
-        class: `stepper-unit ${isClickable ? "is-clickable" : "stepper-unit-inside"}`,
-        title: unitOptions?.title ?? (currentUnit === "in" ? t("Core.switchToCm") : currentUnit === "cm" ? t("Core.switchToInches") : undefined),
-        onpointerdown: (e: PointerEvent) => {
-          e.stopPropagation();
-        },
-        onclick: (e: MouseEvent) => {
-          if (unitOptions?.onToggleUnit) {
-            e.preventDefault();
-            e.stopPropagation();
-            unitOptions.onToggleUnit();
-          }
-        },
-      },
-      [currentUnit]
-    );
+    unitEl = el("span", { class: "stepper-unit stepper-unit-inside" }, [currentUnit]);
   }
 
   const container = el(
@@ -375,13 +358,10 @@ export function renderStepper(
 
   (container as any).setUnit = (newUnit: string) => {
     currentUnit = newUnit;
-    if (unitEl instanceof HTMLSelectElement) {
-      unitEl.value = newUnit;
+    if (unitEl && isClickable) {
+      (unitEl as UnitDropdown).setUnit(newUnit);
     } else if (unitEl) {
       unitEl.textContent = newUnit;
-      if (unitOptions?.onToggleUnit) {
-        unitEl.title = newUnit === "in" ? t("Core.switchToCm") : newUnit === "cm" ? t("Core.switchToInches") : "";
-      }
     }
   };
 

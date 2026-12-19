@@ -15,6 +15,7 @@ import { createNotchCount, type NotchCount } from "./notch-count";
 import { styleSelectedImage, styleSelectedText, styleSelectionOutline } from "./engine/ink";
 import { createPanSnapshot } from "./pan-snapshot";
 import { syncSeamSideLabels } from "./seam-labels";
+import { installSelectionBookkeeping } from "./selection-bookkeeping";
 
 interface EditCanvasContext {
   workspace: HTMLElement;
@@ -49,6 +50,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
 
   workspace.appendChild(canvas);
 
+  installSelectionBookkeeping();
   const scope = new paper.PaperScope();
   scope.setup(canvas);
   (canvas as any).__paperView = scope.view;
@@ -134,6 +136,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     Engine.restyleDrawnLines(zoom);
     // The open alteration's marks and guides stay the same size on screen.
     if (zoomChanged) AlterEngine.openDefinition()?.drawGuides?.();
+    AlterEngine.openDefinition()?.placeControls?.();
 
     // Update fabric boundary in Paper.js
     drawFabricBoundary();
@@ -277,6 +280,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   let notchCount: NotchCount | null = null;
   const renderDrawings = () => {
     drawFabricBoundary();
+    AlterEngine.syncShownOriginal();
     // On top of the open piece: its sides and lines to choose from.
     renderCuttingChoices();
     // Picking pieces to join: the ones picked, on top.

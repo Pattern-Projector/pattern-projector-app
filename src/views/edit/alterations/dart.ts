@@ -1,0 +1,153 @@
+/**
+ * A dart. Adding or deepening: deeper or shallower, how much, keeping the seam's length, and which
+ * way it's pressed. Moving: how much of the dart (or the wedge's depth, where there's none), how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
+ * how wide, the piece across the seam to carry it onto, and which way it's pressed there.
+ */
+import { t } from "@/lib/i18n";
+import * as AlterEngine from "@/views/edit/alter-engine";
+import type { DartSettings } from "@/views/edit/alter-engine";
+import { renderDropdown } from "@/components/dropdown";
+import { renderStepper } from "@/components/stepper";
+import { textButton } from "@/views/edit/toolbar-buttons";
+import type { EditActions } from "@/views/edit/toolbar";
+import type { AlterationUi } from "./index";
+import { alterAmount, alterDirection, sizesNote, toggleAmountUnit, amountUnit } from "./controls";
+
+function pressButton(actions: EditActions) {
+  return textButton({
+    text: t("Dart.pressOtherWay"),
+    title: t("Dart.pressOtherWayTitle"),
+    className: "edit-dart-press",
+    onclick: () => {
+      AlterEngine.pressDartOtherWay();
+      actions.refreshCanvas();
+    },
+  });
+}
+
+/** How much of the dart moves, in percent: less than all of it splits it in two. */
+function partStepper(actions: EditActions) {
+  const stepper = renderStepper(
+    Math.round(AlterEngine.movePart() * 100),
+    5,
+    100,
+    (val) => {
+      AlterEngine.setMovePart(val / 100);
+      actions.refreshCanvas();
+    },
+    5,
+    false,
+    (v) => String(Math.round(v)),
+    { unit: "%", prefix: t("Dart.part"), title: t("Dart.partTitle") },
+  );
+  stepper.querySelector("input")?.setAttribute("aria-label", t("Dart.partTitle"));
+  return stepper;
+}
+
+/** How far the new dart's point is from the apex, with the book's set-back for each cup size in its title. */
+function setBackStepper(actions: EditActions, apply: () => void, redraw: () => void, sharedUnit: boolean) {
+  // In the amount's unit, so one dropdown covers both. The set-back itself is kept in inches.
+  const unit = AlterEngine.alterState.spreadUnit === "cm" ? "cm" : "in";
+  const perInch = unit === "cm" ? 2.54 : 1;
+  const format = (v: number) => AlterEngine.formatFractionOrDecimal(v, unit, 16);
+  const cups = Object.entries(AlterEngine.CUP_SET_BACK)
+    .map(([cup, inches]) => `${cup} ${format(Number((inches * perInch).toFixed(1 + (unit === "in" ? 2 : 0))))}`)
+    .join(", ");
+  const title = t("Dart.setBackTitle").replace("{cups}", cups);
+  const stepper = renderStepper(
+    Number((AlterEngine.moveSetBack() * perInch).toFixed(2)),
+    0,
+    6 * perInch,
+    (val) => {
+      AlterEngine.setMoveSetBack(val / perInch);
+      actions.refreshCanvas();
+    },
+    unit === "cm" ? 0.5 : 0.25,
+    false,
+    format,
+    { prefix: t("Dart.setBack"), ...(sharedUnit ? {} : { unit, onToggleUnit: () => toggleAmountUnit(apply, redraw) }) },
+  );
+  stepper.querySelector("input")?.setAttribute("aria-label", title);
+  stepper.querySelector(".stepper-prefix")?.setAttribute("title", title);
+  stepper.querySelector("input")?.setAttribute("title", title);
+  return stepper;
+}
+
+/** The piece across the seam from a fish-eye, to carry it onto. Not there when there's no piece it could be. */
+function otherPieceChoice(redraw: () => void): HTMLElement[] {
+  const pieces = AlterEngine.fishEyeOtherPieces();
+  const chosen = AlterEngine.fishEyeOtherPiece();
+  if (pieces.length === 0 && !chosen) return [];
+  const names = [...new Set([...(chosen ? [chosen] : []), ...pieces.map((l) => l.name)])];
+  const choice = renderDropdown(
+    [{ value: "", label: t("Dart.onePiece") }, ...names.map((name) => ({ value: name, label: name }))],
+    chosen ?? "",
+    (name) => {
+      AlterEngine.setFishEyeOtherPiece(AlterEngine.layerNamed(name));
+      redraw();
+    },
+  );
+  choice.classList.add("edit-dart-other-piece");
+  choice.setAttribute("title", t("Dart.otherPieceTitle"));
+  return [choice];
+}
+
+export const dartUi: AlterationUi = {
+  label: () => t("Edit.dart"),
+  menu: () => [
+    { group: "darts", icon: "add_dart", label: t("Dart.addOrDeepen"), className: "edit-start-dart" },
+    { group: "darts", icon: "move_dart", label: t("Dart.move"), className: "edit-start-move-dart", preset: "move" },
+    { group: "darts", icon: "fish_eye_dart", label: t("Dart.fishEye"), className: "edit-start-fish-eye", preset: "fishEye" },
+  ],
+  stepName: (settings) => {
+    const kind = (settings as DartSettings).kind;
+    return kind === "move" ? t("Dart.moved") : kind === "fishEye" ? t("Dart.fishEye") : t("Edit.dart");
+  },
+  controls: (actions) => {
+    const redraw = () => {
+      actions.refresh();
+      actions.refreshCanvas();
+    };
+    const apply = () => {
+      AlterEngine.refreshAlteration();
+      actions.refreshCanvas();
+    };
+    if (AlterEngine.dartKind() === "fishEye") return [alterAmount(apply, redraw), ...otherPieceChoice(redraw), pressButton(actions), ...sizesNote()];
+    if (AlterEngine.dartKind() === "move") {
+      // The wedge and the set-back are in the one unit, which follows them. Moving a dart,
+      // the set-back is the only length, and has the unit itself.
+      const wedge = !AlterEngine.moveSourceIsDart();
+      return [
+        // How much of the dart to move, or, where there's none, the wedge to fold out.
+        wedge ? alterAmount(apply, redraw, undefined, true) : partStepper(actions),
+        setBackStepper(actions, apply, redraw, wedge),
+        ...(wedge ? [amountUnit(apply, redraw)] : []),
+        pressButton(actions),
+        ...sizesNote(),
+      ];
+    }
+    return [
+      alterDirection(
+        { text: t("Dart.deeperShort"), label: t("Dart.deeper") },
+        { text: t("Dart.shallowerShort"), label: t("Dart.shallower") },
+        () => {
+          apply();
+          actions.refresh();
+        },
+      ),
+      alterAmount(apply, redraw),
+      textButton({
+        text: t("Dart.keepLength"),
+        title: t("Dart.keepLengthTitle"),
+        active: AlterEngine.dartKeepsSeamLength(),
+        className: "edit-dart-keep-length",
+        onclick: () => {
+          AlterEngine.setDartKeepsSeamLength(!AlterEngine.dartKeepsSeamLength());
+          redraw();
+        },
+      }),
+      pressButton(actions),
+      ...sizesNote(),
+    ];
+  },
+};

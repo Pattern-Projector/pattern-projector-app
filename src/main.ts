@@ -198,7 +198,8 @@ async function bootstrap() {
   let routeToken = 0;
   let inFlightAsyncRoute: Promise<void> | null = null;
 
-  /** Covers the view while the app goes between editing and projecting, which can take a while on a phone. */
+  /** Covers the view while the app goes between editing and projecting, or opens a pattern for
+   * editing, which can take a while on a phone. */
   let switchLoader: HTMLElement | null = null;
   const showSwitchLoader = () => {
     switchLoader = el("div", { class: "full-page-loader", role: "status", "aria-live": "polite" }, [
@@ -219,9 +220,11 @@ async function bootstrap() {
       if (token !== routeToken) return;
     }
     const enteringProject = state.view === "project" && currentActiveView !== "project";
+    // Opening a pattern for editing too: bringing a big one in holds the page up a while, and
+    // without the loader the last view just sits there.
     const switchingModes =
       (state.view === "project" && currentActiveView === "edit") ||
-      (state.view === "edit" && currentActiveView === "project");
+      (state.view === "edit" && currentActiveView !== "edit");
     currentActiveView = state.view;
 
     // The loader is drawn before the old view is taken down and the new one built, so it turns

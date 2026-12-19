@@ -12,12 +12,12 @@ import { alterationUi } from "@/views/edit/alterations";
 
 /**
  * The pieces the drawer lists: the pieces that can be laid out (not those put away, see
- * putAwayPieceNames), and while an alteration is made, not the piece being altered, which its
- * copy stands in for.
+ * putAwayPieceNames), and while an alteration is made, not the piece being altered (or the other
+ * piece altered with it), which its copy stands in for.
  */
 export function listedPieces(): paper.Layer[] {
   const alter = AlterEngine.alterState;
-  const altering = alter.mode === "none" ? [] : [alter.originalLayerName, alter.stepPieceName];
+  const altering = alter.mode === "none" ? [] : [alter.originalLayerName, alter.stepPieceName, alter.cfOriginalLayerName];
   return Engine.getLayoutPieces().filter((layer) => !altering.includes(layer.name));
 }
 
@@ -59,7 +59,7 @@ export function showOpenStepAmount() {
   if (amount && step) amount.textContent = stepAmount(step);
 }
 
-/** One line of the list: a name and an amount, to select; and an × to delete it, if it can be. */
+/** One line of the list: a name and an amount, to select; a button to repeat it on another piece, and an × to delete it, if it can be. */
 function alterationRow(o: {
   name: string;
   amount: string;
@@ -67,6 +67,7 @@ function alterationRow(o: {
   disabled: boolean;
   onSelect: () => void;
   onDelete: (() => void) | null;
+  onRepeat?: ((button: HTMLElement) => void) | null;
 }): HTMLElement {
   const select = () => {
     if (!o.disabled) o.onSelect();
@@ -89,6 +90,21 @@ function alterationRow(o: {
       el("span", { class: "edit-alter-step-name" }, [o.name]),
       el("span", { class: "edit-alter-step-amount" }, [o.amount]),
     ]),
+    ...(o.onRepeat
+      ? [renderButton({
+          variant: "ghost",
+          iconOnly: true,
+          className: "edit-alter-step-repeat",
+          icon: "repeat_piece",
+          title: t("Edit.repeatStep"),
+          label: "",
+          ariaLabel: t("Edit.repeatStep"),
+          onclick: (e: Event) => {
+            e.stopPropagation();
+            o.onRepeat?.(e.currentTarget as HTMLElement);
+          },
+        })]
+      : []),
     ...(o.onDelete
       ? [renderButton({
           variant: "ghost",
@@ -110,18 +126,37 @@ function alterationRow(o: {
 /** An alteration that isn't a step (adding a seam, or a bust adjustment): changed or taken off as a whole. Its name and how much. */
 function otherAlteration(layer: paper.Layer): { name: string; amount: string } | null {
   const record = layer.data?.alterationRecord;
-  return AlterEngine.isRegistered(record?.type) ? { name: alterationUi(record.type).label(), amount: stepAmount(record) } : null;
+  return AlterEngine.isRegistered(record?.type) ? { name: stepName(record), amount: stepAmount(record) } : null;
+}
+
+/**
+ * The alterations a piece has been through, first to last, including those of the pieces it was
+ * made from: one that alters two pieces, or splits one, starts a list of its own.
+ */
+function history(layer: paper.Layer | null | undefined): SavedAlteration[] {
+  if (!layer) return [];
+  const record = layer.data?.alterationRecord;
+  const steps = AlterEngine.alterationSteps(layer);
+  const own = steps.length > 0 ? steps : AlterEngine.isRegistered(record?.type) ? [record as SavedAlteration] : [];
+  return [...history(layerNamed(Engine.alterationOriginalName(layer))), ...own];
+}
+
+function layerNamed(name: string | null): paper.Layer | undefined {
+  return Engine.paperScope?.project.layers.find((l) => l.name === name);
 }
 
 /**
  * A piece's alterations, under it in the drawer: its slash and spread steps (each to change, the
- * last to delete), or its bust adjustment or added seam; then Add alteration, and a hint. While a
- * slash and spread is made on the piece, the step being made is in the list.
+ * last to delete), or its bust adjustment or added seam, after any made before it (listed, but
+ * not to be changed from here); then Add alteration, and a hint. While a
+ * slash and spread is made on the piece, the step being made is in the list. `repeatMenu` opens the
+ * list of pieces a step can be repeated on.
  */
 export function renderAlterations(
   layer: paper.Layer,
   actions: { refresh: () => void; refreshCanvas: () => void },
   addMenu: (button: HTMLElement) => void,
+  repeatMenu: (button: HTMLElement, index: number) => void,
 ): HTMLElement | null {
   const alter = AlterEngine.alterState;
   const altering = alter.mode !== "none" && layer.name === alter.alteredLayerName;
@@ -147,6 +182,7 @@ export function renderAlterations(
     redraw();
   };
 
+  const canRepeatHere = !altering && AlterEngine.repeatPieces(layer).length > 0;
   const rows = steps.map((step, index) => alterationRow({
     name: stepName(step),
     amount: stepAmount(step),
@@ -161,6 +197,7 @@ export function renderAlterations(
           redraw();
         }
       : null,
+    onRepeat: canRepeatHere && AlterEngine.canRepeat(step) ? (button) => repeatMenu(button, index) : null,
   }));
 
   const other = !altering && steps.length === 0 ? otherAlteration(layer) : null;
@@ -185,8 +222,37 @@ export function renderAlterations(
     }));
   }
 
-  // Why only the last step has an ×.
-  const hint = !stepOpen && steps.length > 1 ? t("Edit.lastStepHint") : null;
+  // The piece as it was before all of these, to compare with.
+  const original = altering ? (alter.stepOriginalName ?? alter.originalLayerName) : Engine.alterationOriginalName(layer);
+  const hasOriginal = !!original && !!layerNamed(original);
+
+  const earlier = history(layerNamed(original));
+  rows.unshift(...earlier.map((step) => alterationRow({
+    name: stepName(step),
+    amount: stepAmount(step),
+    editing: false,
+    disabled: true,
+    onSelect: () => {},
+    onDelete: null,
+  })));
+
+  // Why some can't be changed, or only the last step has an ×.
+  const hint = stepOpen ? null : earlier.length > 0 ? t("Edit.earlierStepsHint") : steps.length > 1 ? t("Edit.lastStepHint") : null;
+  const showing = hasOriginal && AlterEngine.isOriginalShown(original!);
+  const compare = rows.length > 0 && hasOriginal
+    ? renderButton({
+        variant: "ghost",
+        icon: showing ? "visibility" : "visibility_off",
+        text: t("Edit.showOriginal"),
+        active: showing,
+        className: "edit-alter-show-original",
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          AlterEngine.setOriginalShown(showing ? null : original);
+          redraw();
+        },
+      })
+    : null;
 
   const add = renderButton({
     variant: "ghost",
@@ -200,6 +266,7 @@ export function renderAlterations(
     },
   });
   return el("div", { class: "edit-alter-steps" }, [
+    ...(compare ? [compare] : []),
     ...rows,
     el("div", { class: "edit-alter-step-actions" }, [add]),
     ...(hint ? [el("p", { class: "edit-drawer-note edit-alter-hint" }, [hint])] : []),

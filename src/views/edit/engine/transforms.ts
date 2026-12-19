@@ -41,11 +41,8 @@ function getItemsAndCenterToTransform(): { items: paper.Item[]; center: paper.Po
     (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
   );
 
-  const selectedInActive = allSelectedItems.filter((item) => targetLayers.includes(item.layer));
-  const effectiveSelected = selectedInActive.length > 0 ? selectedInActive : allSelectedItems;
-
-  if (effectiveSelected.length > 0) {
-    const items = getTopLevelItems(effectiveSelected);
+  if (allSelectedItems.length > 0) {
+    const items = getTopLevelItems(allSelectedItems);
     let bounds: paper.Rectangle | null = null;
     for (const item of items) {
       bounds = bounds ? bounds.unite(item.bounds) : item.bounds.clone();

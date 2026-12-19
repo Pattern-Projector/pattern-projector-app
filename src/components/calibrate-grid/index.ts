@@ -386,7 +386,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     if (
       !container.contains(e.target as Node) &&
       !(e.target as HTMLElement)?.closest?.(
-        ".movement-pad, .modal-overlay, .sidebar-overlay, .rail-toolbar, .app-rail, .import-rail-actions, .loupe-container, .loupe-nudge-btn, .loupe-nudge-open, .magnifier"
+        ".movement-pad, .dropdown-menu, .modal-overlay, .sidebar-overlay, .rail-toolbar, .app-rail, .import-rail-actions, .loupe-container, .loupe-nudge-btn, .loupe-nudge-open, .magnifier"
       )
     ) {
       if (focusIndices.length > 0) {

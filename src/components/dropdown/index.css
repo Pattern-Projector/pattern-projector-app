@@ -105,3 +105,35 @@
   color: var(--btn-text) !important;
   font-weight: 700;
 }
+
+/* A unit's dropdown (unit.ts): a solid down arrow in place of the chevron. */
+.unit-dropdown .dropdown-trigger > .icon {
+  display: none;
+}
+
+.unit-dropdown .dropdown-trigger::after {
+  content: "";
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+}
+
+.unit-dropdown .dropdown-trigger {
+  /* One size wherever a unit is picked, over the smaller text of toolbar buttons. */
+  font-size: 1rem !important;
+  /* The arrow beside the unit, including in toolbars that stack their triggers. */
+  flex-direction: row !important;
+  justify-content: center;
+  gap: 0.35rem !important;
+}
+
+.unit-menu .dropdown-item {
+  justify-content: center;
+  font-size: 1rem;
+}
+
+/* On its own in a toolbar, after the boxes it's the unit of. */
+.edit-pair-unit .dropdown-trigger {
+  min-width: 60px;
+  height: 44px;
+}

@@ -28,7 +28,7 @@ describe("renderProjectToolbar when isCalibrating", () => {
       toggleRotateMenu: vi.fn(),
       toggleLineWeightMenu: vi.fn(),
       toggleLayers: vi.fn(),
-      startProjecting: vi.fn(), recalibrate: vi.fn(),
+      startProjecting: vi.fn(), recalibrate: vi.fn(), setCalibrationUnit: vi.fn(),
       deleteLine: vi.fn(),
       alignToCenter: vi.fn(),
       export: vi.fn(),

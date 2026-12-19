@@ -9,6 +9,7 @@ import { createMagnifierCallout } from "@/lib/magnifier";
 import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
+import { setCalibrationUnit } from "@/components/calibrate-grid/unit";
 import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project/toolbar";
 import { createValueToolbars } from "./value-toolbars";
@@ -23,7 +24,7 @@ import { getDraftingViewMatrix } from "@/components/drafting/overlay";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
 import { showAutoFullScreenModal } from "./modals";
 import { findPatternLineAt, getSnapToLines } from "./line-snap";
-import { updateTransform, getStitchedDimensions } from "./rendering";
+import { updateTransform, getStitchedDimensions, patternPages, showFabricsFirstTime } from "./rendering";
 import { initPattern } from "./init";
 import { WebGLPatternRenderer } from "./webgl-renderer";
 import * as Extend from "@/lib/extend/controller";
@@ -418,6 +419,7 @@ export function renderProjectView(): ViewResult {
     toggleRotateMenu: interactions.toggleRotateMenu,
     toggleLineWeightMenu: interactions.toggleLineWeightMenu,
     hasLayers: hasShowList,
+    hasFabrics: () => patternPages(patternLayer).length > 1,
     toggleLayers: () => {
       Engine.settings.showLayers = !Engine.settings.showLayers;
       if (Engine.settings.showLayers) {
@@ -427,6 +429,13 @@ export function renderProjectView(): ViewResult {
       ctx.refreshView();
     },
     resetSession: () => { Engine.resetSession(); ctx.refreshView(); }, 
+    setCalibrationUnit: (unit: "in" | "cm") => {
+      setCalibrationUnit(Engine.settings, unit);
+      Engine.saveSettings();
+      ctx.refreshView();
+      calibrateGridNode.updateUI();
+      updateTransform(ctx);
+    },
     recalibrate: () => warningActions.recalibrate(),
     fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(ctx); ctx.refreshView(); },
     startProjecting: () => {
@@ -478,7 +487,19 @@ export function renderProjectView(): ViewResult {
 
   const layersToolbarCallbacks = show.callbacks;
 
-  initPattern(ctx, updateCachedPages, toolbarCallbacks);
+  // The pattern's drawn while its saved view loads: the first visit's fabric is picked once both are in.
+  let patternShown = false;
+  let viewLoaded = false;
+  const fabricsFirstTime = () => {
+    if (patternShown && viewLoaded && showFabricsFirstTime(patternLayer)) {
+      updateTransform(ctx);
+      ctx.refreshView();
+    }
+  };
+  initPattern(ctx, updateCachedPages, toolbarCallbacks, () => {
+    patternShown = true;
+    fabricsFirstTime();
+  });
 
   // Initial render of toolbars
   ctx.refreshView();
@@ -525,7 +546,7 @@ export function renderProjectView(): ViewResult {
     const s = Engine.settings;
     if (!s.showGuideline || s.selectedLineIndex < 0) return;
     const target = e.target as Element | null;
-    if (!target?.closest || target.closest(".project-workspace, .guideline-toolbar, .btn-guideline")) return;
+    if (!target?.closest || target.closest(".project-workspace, .guideline-toolbar, .btn-guideline, .unit-menu")) return;
     s.selectedLineIndex = -1;
     ctx.refreshView();
   };
@@ -581,6 +602,8 @@ export function renderProjectView(): ViewResult {
         updateTransform(ctx);
         calibrateGridNode.updateHandlesVisibility();
         ctx.refreshView();
+        viewLoaded = true;
+        fabricsFirstTime();
       });
     }
   });

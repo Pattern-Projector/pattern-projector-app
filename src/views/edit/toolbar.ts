@@ -3,6 +3,7 @@
  * (filled while on), the tool's options along the top, the unique-to-edit panel in a drawer from
  * the right (src/views/edit/drawer.ts).
  */
+import { renderUnitDropdown } from "@/components/dropdown/unit";
 import { state } from "@/state";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
@@ -29,12 +30,14 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { alterationUi } from "@/views/edit/alterations";
-import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
+import { openAlterationPanel } from "@/views/edit/alteration-panel";
+import { buildPieceAlterationMenuItems } from "@/views/edit/drawer";
+import { openMenuPopover } from "@/views/edit/menu-popover";
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "rect" | "lasso" | "style";
-/** The pattern tools with options along the top: seam allowance and stamps. (Text and measure
- * have none: they're used right on the pattern.) */
+/** The pattern tools with options along the top: seam allowance and stamps. (Text has none:
+ * it's used right on the pattern.) */
 type PatternTool = "seam_allowance" | "stamp";
 function currentPatternTool(): PatternTool | null {
   const tool = Engine.settings.activeTool;
@@ -138,7 +141,7 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
       toolOption("rectangle", "crop_square", t("Core.rectangle"), t("Core.rectangle"), "rectangle", "btn-edit-rectangle"),
       toolOption("text", "title", t("Core.text"), t("Core.text"), "text", "btn-edit-text"),
       toolOption("stamp", "approval", t("Edit.stamps"), t("Edit.stampsShort"), "editStamps", "btn-edit-stamp"),
-      toolOption("guideline", "straighten", t("Core.measure"), t("Core.measure"), "editMeasure", "btn-edit-measure btn-edit-guideline"),
+      toolOption("guideline", "straighten", t("Edit.measureTitle"), t("Core.measure"), "editMeasure", "btn-edit-measure btn-edit-guideline"),
     ],
     value: current,
     onChange: (tool) => actions.setTool(tool === "paths" ? "trace" : tool),
@@ -426,6 +429,25 @@ function selectMoreButton(actions: EditActions): HTMLElement {
   });
 }
 
+/** Measure: shows the length of each line between corners, on the pattern. */
+function lineLengthsButton(actions: EditActions): HTMLElement {
+  const active = Engine.settings.lineLengths;
+  return textButton({
+    icon: "straighten",
+    text: t("Edit.lineLengths"),
+    title: t("Edit.lineLengthsTitle"),
+    active,
+    className: "edit-line-lengths",
+    onclick: () => {
+      Engine.settings.lineLengths = !active;
+      // Redrawing the pattern leaves the measure overlay as it was: it's drawn again here.
+      Engine.updateGuidelinesOverlay();
+      actions.refresh();
+      actions.refreshCanvas();
+    },
+  });
+}
+
 function snapAngleButton(actions: EditActions): HTMLElement {
   const active = Engine.isSnapAngle();
   return textButton({
@@ -448,6 +470,13 @@ function renderPieceAssignmentControls(picked: paper.Item[], actions: EditAction
     newPieceName = null;
     if (picked.length > 0) content.push(pieceChoice(picked, actions));
   }
+}
+
+/** One unit for a pair of boxes (X and Y, or width and height), after them. */
+function pairUnit(unit: "in" | "cm", toggle: () => void): HTMLElement {
+  const dropdown = renderUnitDropdown(["in", "cm"], unit, toggle, { label: t("Common.unit"), title: t("Common.unit") });
+  dropdown.classList.add("edit-pair-unit");
+  return dropdown;
 }
 
 function renderNodePositionControls(actions: EditActions, content: HTMLElement[]): void {
@@ -483,12 +512,12 @@ function renderNodePositionControls(actions: EditActions, content: HTMLElement[]
       step,
       false,
       undefined,
-      { unit, onToggleUnit: toggleUnit, prefix: axis === "x" ? "X" : "Y", relativeEntry: true },
+      { prefix: axis === "x" ? "X" : "Y", relativeEntry: true },
     );
     stepper.querySelector("input")?.setAttribute("aria-label", axis === "x" ? "X" : "Y");
     return stepper;
   };
-  content.push(position("x"), position("y"));
+  content.push(position("x"), position("y"), pairUnit(unit, toggleUnit));
 }
 
 export function renderEditToolbar(actions: EditActions): HTMLElement {
@@ -555,16 +584,14 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
           title: t("Edit.alter"),
           className: "edit-select-alter",
           onclick: () => {
-            openMenuPopover(
-              selectAlterPopover,
-              alterBtn,
-              t("Edit.alter"),
-              "edit-piece-menu edit-select-alter-menu",
-              buildPieceAlterationMenuItems(layer, () => {
-                actions.refresh();
-                actions.refreshCanvas();
-              }),
-            );
+            const redraw = () => {
+              actions.refresh();
+              actions.refreshCanvas();
+            };
+            const items = buildPieceAlterationMenuItems(layer, redraw);
+            // Nothing to change yet: straight to the alterations.
+            if (items.length === 1) openAlterationPanel(layer, redraw);
+            else openMenuPopover(selectAlterPopover, alterBtn, t("Edit.alter"), "edit-piece-menu edit-select-alter-menu", items);
           },
         });
         alterBtn.setAttribute("aria-haspopup", "menu");
@@ -610,6 +637,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       renderPieceAssignmentControls(selectedItems(), actions, content);
       renderNodePositionControls(actions, content);
     }
+  } else if (s.activeTool === "guideline" || s.activeTool === "measure") {
+    content.push(lineLengthsButton(actions));
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);
   } else if (currentPatternTool()) {
@@ -621,7 +650,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
 
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
 
-  // Nothing to show (the text and measure tools): the strip is hidden.
+  // Nothing to show (the text tool): the strip is hidden.
   // During an alteration the toolbar takes the guides' purple, so it reads as a change in progress.
   const altering = s.activeTool === "alter" && AlterEngine.alterState.mode !== "none";
   return el("div", {
@@ -684,11 +713,11 @@ function renderRectangleControls(actions: EditActions, content: HTMLElement[]): 
         s.rectangleHeight = val.toFixed(2);
       }
       Engine.saveSettings();
-    }, step, false, undefined, { unit, onToggleUnit: toggleUnit, prefix: which === "w" ? "W" : "H" });
+    }, step, false, undefined, { prefix: which === "w" ? "W" : "H" });
     stepper.querySelector("input")?.setAttribute("aria-label", which === "w" ? t("Edit.rectWidth") : t("Edit.rectHeight"));
     return stepper;
   };
-  content.push(side("w"), side("h"));
+  content.push(side("w"), side("h"), pairUnit(unit, toggleUnit));
 }
 
 // ---- Pattern: seam allowance, stamps ----

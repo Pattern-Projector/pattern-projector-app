@@ -91,8 +91,8 @@ export interface PieceDetectionPlan {
 const NO_GRAINLINE_CHOICES: GrainlineChoices = { chosen: [], removed: [] };
 
 /** Scale from 72pt defaults to 96 PPI CSS pixels used in the edit view. */
-const PX_SCALE = 96 / 72;
-const EDIT_PIECE_OPTIONS: PieceOptions = scalePieceOptions(DEFAULT_PIECE_OPTIONS, PX_SCALE);
+export const PX_SCALE = 96 / 72;
+export const EDIT_PIECE_OPTIONS: PieceOptions = scalePieceOptions(DEFAULT_PIECE_OPTIONS, PX_SCALE);
 const EDIT_SEAM_OPTIONS = scaleSeamAllowanceOptions(DEFAULT_SEAM_ALLOWANCE_OPTIONS, PX_SCALE);
 
 /** Of a piece's outlines, the stitching line inside its cut line, if one of them is. */

@@ -8,14 +8,37 @@ The iOS and Android apps include their own copy of the web app, so a change
 reaches them only when a new app version is released. Add a note under an entry
 when that matters.
 
-## [Unreleased]
+## 2016-12-19
+
+### Added
+- Grade between sizes on one piece, like a smaller waist and bigger hip.
+- Make a new size up or down from the sizes on your pattern.
+- Add, deepen and move darts, add fish-eye darts, or turn darts into a princess seam or yoke.
+- Tummy and seat adjustment.
+- Fit a sleeve cap to a changed armhole.
+- Slash and spread can do L-shaped cuts, relief cuts and several cuts at once.
+- Repeat a lengthen, shorten or size blend on another piece.
+- All alterations are in one panel, with icons.
+- Measure shows the length of each line between corners.
+- The calibration grid size shows in large type on a second screen, so you can read it in a photo.
+
+### Fixed
+- Inches and cm are now a dropdown, so you don't switch by accident.
+- Bust adjustments get the waist right and keep your darts.
+- Slash and spread no longer tears or distorts pieces.
+- Added seams get seam allowance on every size.
+- Cancel and Undo put a piece back how it was.
+- You can move, turn or flip several selected lines at once.
+- Toolbars and menus work better on small screens.
+
+## 2026-12-14
 
 ### Fixed
 - Split finds the pieces on patterns with a border round every page or a grid behind them, instead of taking the pages for pieces.
 - Split keeps pieces drawn overlapping each other apart, keeps a piece whole where a line inside it (a pocket or lengthen line) meets its edges, and finds a piece once where the pattern draws it more than once.
 - On a phone turned sideways, the menu on the left of the edit view shows its tools again, instead of a small empty box.
 
-## 2026-12-12
+## 2026-12-13
 
 ### Added
 - A Tutorials button on the patterns page, for how-to videos on YouTube.
@@ -45,3 +68,4 @@ when that matters.
 
 ### Fixed
 - Add seam works on open paths.
+- The dart tools now work on pieces whose cutting line is drawn as separate lines, as is common in pieces from PDFs.

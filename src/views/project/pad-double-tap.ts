@@ -23,7 +23,7 @@ export function setupPadDoubleTap(container: HTMLElement, movementPad: HTMLEleme
     press = null;
     const drawing = s.showGuideline || s.showDraftingToolbar || s.isMagnifying;
     const onControl = !!target?.closest?.(
-      "button, input, textarea, select, .movement-pad, .measure-inputs, .line-settings-toolbar, .mirror-chip, .calibrate-stepper"
+      "button, input, textarea, select, .unit-dropdown, .unit-menu, .movement-pad, .measure-inputs, .line-settings-toolbar, .mirror-chip, .calibrate-stepper"
     );
     if (!isTap || drawing || onControl) {
       lastTap = null;

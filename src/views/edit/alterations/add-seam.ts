@@ -1,4 +1,5 @@
 /** Adding a seam: its seam allowance and deleting a point in the toolbar, and shaping its line on the canvas. */
+import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import * as AlterEngine from "@/views/edit/alter-engine";
@@ -51,7 +52,10 @@ function seamLineDrag(ctx: ToolContext, curve: number, pressed: paper.Point): Dr
 
 export const addSeamUi: AlterationUi = {
   label: () => t("Edit.addSeam"),
-  menu: () => [{ icon: "add_seam", label: t("Edit.addSeam"), className: "edit-start-seam" }],
+  menu: () => [
+    { group: "cuts", icon: "add_seam", label: t("Edit.addSeam"), className: "edit-start-seam" },
+    { group: "cuts", icon: "dart_seam", label: t("Edit.dartsIntoSeam"), className: "edit-start-dart-seam", preset: "darts" },
+  ],
   controls: (actions) => [
     // Adding a seam adds this much on each side of it.
     seamAllowanceStepper(t("Edit.addSeamAllowance"), actions),
@@ -67,6 +71,7 @@ export const addSeamUi: AlterationUi = {
         actions.refreshCanvas();
       },
     }),
+    ...(AlterEngine.seamHasNoDarts() ? [el("span", { class: "edit-blend-problem" }, [t("Edit.noDartsForSeam")])] : []),
   ],
   press(ctx, e, pt, isSecondTap) {
     const hit = AlterEngine.seamHitAt(pt, handleTolerance(e));

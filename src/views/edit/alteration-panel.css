@@ -1,0 +1,109 @@
+/* The Add alteration panel: a button for each alteration. */
+.modal-content.edit-alteration-panel {
+  max-width: 560px;
+  max-height: calc(100% - 2rem);
+  overflow-y: auto;
+  padding: 1.5rem;
+  gap: 1.1rem;
+}
+
+.edit-alteration-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.edit-alteration-head h2 {
+  margin: 0;
+  color: var(--primary-contrast);
+}
+
+/* Each group's name, with a cutting line running on from it. */
+.edit-alteration-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.875rem;
+  color: var(--primary-contrast);
+}
+
+.edit-alteration-group h3::after {
+  content: "";
+  flex: 1;
+  border-top: 1.5px dashed var(--stitch);
+}
+
+.edit-alteration-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.ui-btn.edit-alteration-choice {
+  flex-direction: column;
+  justify-content: flex-start;
+  height: auto;
+  padding: 0.75rem 0.3rem;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.edit-alteration-choice .icon {
+  font-size: 2.5rem;
+}
+
+/* The part of each piece that changes is tinted in the key colour, at the usual duotone strength. */
+.edit-alteration-choice .icon [opacity="0.2"] {
+  fill: var(--primary-contrast);
+}
+
+/* On a phone it comes up from the bottom, the full width. */
+@media (max-width: 600px) {
+  .modal-overlay:has(> .edit-alteration-panel) {
+    align-items: flex-end;
+    padding-inline: 0;
+    padding-bottom: 0;
+  }
+
+  .modal-content.edit-alteration-panel {
+    width: 100%;
+    max-width: none;
+    border-radius: 12px 12px 0 0;
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* A phone on its side: Darts sits beside Cuts and seams, so it all fits. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .modal-content.edit-alteration-panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 760px;
+    padding: 0.9rem 1.1rem;
+    gap: 0.5rem 1rem;
+  }
+
+  .edit-alteration-head,
+  .edit-alteration-panel > .edit-alteration-group:first-of-type {
+    grid-column: 1 / -1;
+  }
+
+  .edit-alteration-group h3 {
+    margin-bottom: 0.25rem;
+  }
+
+  .edit-alteration-group:first-of-type .edit-alteration-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .ui-btn.edit-alteration-choice {
+    padding-block: 0.4rem;
+    gap: 0.25rem;
+    font-size: 0.8125rem;
+  }
+
+  .edit-alteration-choice .icon {
+    font-size: 1.75rem;
+  }
+}

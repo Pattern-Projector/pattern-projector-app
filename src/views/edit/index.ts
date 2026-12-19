@@ -26,7 +26,8 @@ import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persiste
 import { getProjectWithContent } from "@/lib/storage";
 import { createEditSaver } from "@/views/edit/saving";
 import { createFitToScreen } from "@/views/edit/fit-view";
-import { importInitialSvg, unclipPieces } from "@/views/edit/import-initial";
+import { importInitialSvg, openKeptPattern, unclipPieces } from "@/views/edit/import-initial";
+import { keepOpened, readOpened, settingsChanged, sourceKey } from "@/views/edit/open-cache";
 import { spinner } from "@/lib/icons";
 import { loadSymbolFont } from "@/lib/symbol-font";
 
@@ -39,6 +40,12 @@ export async function renderEditView(): Promise<ViewResult> {
   let drawerOpen = loadPatternDrawerOpen(fileName);
 
   const strip = renderToolbarStrip([], { className: "edit-panel-strip" });
+  // The toolbar's height, for the drawer and its buttons to sit below it: an alteration's
+  // takes a second line on a narrow screen.
+  const stripSize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+    container.style.setProperty("--edit-toolbar-height", `${strip.offsetHeight}px`);
+  });
+  stripSize?.observe(strip);
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
   const unplaceDrawer = placeEditDrawer(drawerSlot);
   const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
@@ -93,6 +100,9 @@ export async function renderEditView(): Promise<ViewResult> {
       requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
     },
   });
+
+  // The sizes told apart by line style are found in the background: the drawer's sizes, once they're in.
+  Engine.setSizesFoundHook(() => refreshUI());
 
   const fitToScreen = createFitToScreen({ canvas, strip, drawerSlot, isDrawerOpen: () => drawerOpen });
 
@@ -185,7 +195,7 @@ export async function renderEditView(): Promise<ViewResult> {
       state.currentSvg = svg;
       status.style.display = "flex";
       await afterPaint();
-      await importInitialSvg(svg, t("Edit.pattern"), {
+      const opening = {
         onRasterLoad: () => {
           if (freshlyImported) fitToScreen();
           else afterChange();
@@ -193,7 +203,23 @@ export async function renderEditView(): Promise<ViewResult> {
         onOpened: () => {
           historyFile = fileName;
         },
-      });
+      };
+      // The same file opened before: what bringing it in came to then, which is much quicker.
+      const projectId = state.currentProjectId;
+      const source = projectId ? await sourceKey(svg).catch(() => "") : "";
+      const kept = source ? await readOpened(projectId!, source).catch(() => null) : null;
+      if (!kept || !(await openKeptPattern(kept, opening))) {
+        const before = JSON.parse(JSON.stringify(Engine.settings)) as Record<string, unknown>;
+        await importInitialSvg(svg, t("Edit.pattern"), opening);
+        if (source && Engine.paperScope?.project) {
+          keepOpened(projectId!, {
+            source,
+            // Exactly: rounded, finding pieces may find others than in what's brought in.
+            paperJSON: Engine.exportPatternJSON(16),
+            settings: settingsChanged(before, Engine.settings as unknown as Record<string, unknown>),
+          });
+        }
+      }
       status.style.display = "none";
       freshlyImported = true;
     }
@@ -346,6 +372,8 @@ export async function renderEditView(): Promise<ViewResult> {
             redo: () => actions.redo(),
             save: () => actions.save(),
             isDirty: saver.isDirty(),
+            zoomIn: () => zoomBy(1.25),
+            zoomOut: () => zoomBy(1 / 1.25),
             selectPenTool: () => setTool("trace"),
             pickFabric: (id) => {
               if (Engine.getSelectedFabric()?.id === id && !Engine.getSelectedCopy()) {
@@ -434,7 +462,9 @@ export async function renderEditView(): Promise<ViewResult> {
     destroy: () => {
       destroyed = true;
       unplaceDrawer();
+      stripSize?.disconnect();
       Engine.setHistoryHooks({ onChange: undefined });
+      Engine.setSizesFoundHook(null);
       saver.destroy();
       closeFindPiecesWizard();
       cancelJoiningPieces();

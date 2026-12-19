@@ -8,12 +8,14 @@ import { withShortcut } from "@/lib/shortcuts";
 import { colourModeIcon, lineColourLabel, renderDisplayButton, renderProjectOnButton } from "./display-panel";
 import { bindHoldButton } from "./rail-button";
 import { icon } from "@/lib/icons";
+import { renderCalibrateUnitDropdown } from "@/components/calibrate-grid/unit";
 import { getLineColour, nextLineColour, setLineColour } from "@/lib/theme";
 
 export interface ProjectActions {
   updateTransform: () => void;
   refreshView: () => void;
   resetSession: () => void;
+  setCalibrationUnit: (unit: Engine.CalibrateSettings["unit"]) => void;
   recenter: () => void;
   fitToScreen: () => void;
   rotate: () => void;
@@ -30,6 +32,8 @@ export interface ProjectActions {
   toggleLayers: () => void;
   /** Whether the pattern has layers or pieces to show or hide (the Show button is hidden otherwise). */
   hasLayers?: () => boolean;
+  /** Whether fabrics are laid out beside the pattern (the Show button then says so). */
+  hasFabrics?: () => boolean;
   startProjecting: () => void;
   /** Back to calibrating, for when the setup's been bumped. */
   recalibrate: () => void;
@@ -69,13 +73,14 @@ function lineColourButton(actions: ProjectActions): HTMLElement {
 
 /**
  * The rail while calibrating: only what calibrating needs, in one group. Line colour (to see
- * the grid on the mat), where to project (when a second display is available), Reset, and Done
+ * the grid on the mat), the unit of its size, where to project (when a second display is available), Reset, and Done
  * to finish. The other tools come back with the pattern.
  */
 function renderCalibrateRail(s: Engine.ProjectSettings, actions: ProjectActions): HTMLElement {
   const extendButton = renderProjectOnButton();
   return renderToolbar([
     renderToolbarGroup([
+      renderCalibrateUnitDropdown(s.unit, (unit) => actions.setCalibrationUnit(unit)),
       lineColourButton(actions),
       ...(extendButton ? [extendButton] : []),
       renderButton({
@@ -158,10 +163,10 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     }),
   ]);
 
-  // 2. Layers & Pieces (when the pattern has layers or pieces): opens the show/hide toolbar.
+  // 2. Layers & Pieces, or Fabric & Pieces (when the pattern has layers or pieces): opens the show/hide toolbar.
   const showGroup = actions.hasLayers?.()
     ? renderToolbarGroup([
-      renderShowButton({ active: s.showLayers, label: t("Project.layersAndPieces"), onClick: () => actions.toggleLayers() }),
+      renderShowButton({ active: s.showLayers, label: t(actions.hasFabrics?.() ? "Project.fabricAndPieces" : "Project.layersAndPieces"), onClick: () => actions.toggleLayers() }),
     ])
     : null;
 

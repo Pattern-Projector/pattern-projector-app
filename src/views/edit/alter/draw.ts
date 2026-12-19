@@ -7,6 +7,8 @@ import { formatFractionOrDecimal } from "./utils";
 /** The alteration guides' colours: lines and handles, and the text on them. */
 export const GUIDE_BLUE = INK_KEY;
 export const LABEL_INK = "#1f3f60";
+/** A guide drawn where it can't be used, such as a cut that bends outside the piece. */
+export const GUIDE_WARN = "#dc2626";
 /** Two pieces made from one, told apart: the first in the key colour, the second in amber. */
 export const PIECE_TINTS = [INK_KEY, "#d97706"] as const;
 const FONT = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";

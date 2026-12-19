@@ -5,7 +5,7 @@
  */
 import { findGrainlineCandidates, pickGrainline } from "./annotations";
 import { DEFAULT_PIECE_OPTIONS, detectPieces, type DetectedPiece, type PieceOptions } from "./pieces";
-import { distanceToPolygon, pointInPolygon, pointToSegment, polygonCentroid, polylineLength } from "./polygon";
+import { bboxContainsPoint, bboxOfRuns, distanceToPolygon, pointInPolygon, pointToSegment, polygonCentroid, polylineLength } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 
 interface ExtrasToKeep {
@@ -104,7 +104,9 @@ export function findExtrasToKeep(
       if (sizeKeys.has(s.styleKey) || foldMarks.has(s.id)) continue;
       const ends = endsOf(s);
       if (!ends || ends.length > MAX_WANDER * dist(ends.a, ends.b)) continue;
-      const near = loose.filter((p) => passesNear(s, p));
+      // Only a loose end in the line's box (grown by how close it has to pass) can be near it.
+      const box = bboxOfRuns(s.polylines);
+      const near = loose.filter((p) => bboxContainsPoint(box, p, JOIN_TOLERANCE) && passesNear(s, p));
       let best: [Point2D, Point2D] | null = null;
       for (const p of near) {
         for (const q of near) {
@@ -140,7 +142,13 @@ export function findExtrasToKeep(
     const clearance = GRAINLINE_CLEARANCE * Math.hypot(bbox.maxX - bbox.minX, bbox.maxY - bbox.minY);
     const candidates = findGrainlineCandidates(piece, strokes, [], outlineIds).filter((c) => {
       const near = Math.min(distanceToPolygon(c.start, piece.boundary.points), distanceToPolygon(c.end, piece.boundary.points)) < clearance;
-      const crosses = sizeSegments.some(([p, q]) => segmentsCross(c.start, c.end, p, q));
+      // Segments can only cross where their boxes overlap.
+      const [x0, x1] = c.start.x < c.end.x ? [c.start.x, c.end.x] : [c.end.x, c.start.x];
+      const [y0, y1] = c.start.y < c.end.y ? [c.start.y, c.end.y] : [c.end.y, c.start.y];
+      const crosses = sizeSegments.some(
+        ([p, q]) =>
+          Math.max(p.x, q.x) >= x0 && Math.min(p.x, q.x) <= x1 && Math.max(p.y, q.y) >= y0 && Math.min(p.y, q.y) <= y1 && segmentsCross(c.start, c.end, p, q),
+      );
       grainlineReport.push(
         `${c.strokeId} score ${c.score.toFixed(2)} length ${Math.round(dist(c.start, c.end))} arrows ${c.arrows} piece ${pieces.indexOf(piece)}: ${near ? "too near the edge" : crosses ? "crosses the size" : "ok"}`,
       );

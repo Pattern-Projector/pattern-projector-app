@@ -5,14 +5,41 @@ import type { AlterationDef } from "./registry";
 import { confirmedGrainline } from "./steps";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { formatFractionOrDecimal, isGrainPart, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
-import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, insetHinge, LABEL_INK } from "./draw";
+import { closedOutlines, formatFractionOrDecimal, isGrainPart, isHiddenSize, joinedOutline, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
+import { dropHiddenFill, moveParts } from "./parts";
+import { outlineOf } from "./dart-geometry";
+import { planSeveral } from "./slash-several";
+import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, insetHinge, LABEL_INK } from "./draw";
+import { cutEdges as edgesOfCut, distanceToCut, extendedCut, hingeFor, partOfPiece, sideOf } from "./cut-path";
+
+/** Whether every corner of the cut is inside the piece as it was: a cut can only bend on the piece. */
+export function cornersInside(): boolean {
+  const layer = layerNamed(alterState.originalLayerName);
+  if (!alterState.slashCorners.length || !layer) return true;
+  const outlines = layer.getItems({
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && (i.className === "CompoundPath" || (i.className === "Path" && (i as paper.Path).closed)),
+  }) as paper.PathItem[];
+  return alterState.slashCorners.every((c) => outlines.some((o) => o.contains(c)));
+}
+
+/** A cut's length, in the unit the amount is in. */
+function lengthText(px: number): string {
+  return alterState.spreadUnit === "cm" ? `${((px / 96) * 2.54).toFixed(1)} cm` : `${(px / 96).toFixed(2)} in`;
+}
+
+/** The angle a bent cut turns through at a corner, inside it (90 for a square L). */
+function cornerAngle(before: paper.Point, at: paper.Point, after: paper.Point): number {
+  const turn = Math.abs(before.subtract(at).getDirectedAngle(after.subtract(at)));
+  return Math.round(turn * 10) / 10;
+}
 
 /**
- * The cut: a dashed line with a handle at each end to drag. With `labelled`, a pivot's ends are
- * named (the pivot, and the end that spreads or overlaps) and the line shows its length and angle.
+ * The cut: a dashed line through its points with a handle at each to drag. With `labelled`, a
+ * pivot's ends are named (the pivot, and the end that spreads or overlaps), and the line shows its
+ * length and angle; a bent one shows each leg's length and the angle at each corner. A corner
+ * outside the piece draws the line in the warning colour: the cut can't bend there.
  */
-export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = false) {
+export function drawSlashHelpers(points: paper.Point[], labelled = false) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
   const zoom = Engine.settings?.zoom || 1;
@@ -20,9 +47,10 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
   clearHelpers();
   const hGroup = getHelperGroup();
   if (labelled) renderOriginalGhost();
+  const colour = new scope.Color(cornersInside() ? GUIDE_BLUE : GUIDE_WARN);
 
-  const line = new scope.Path.Line(p1, p2);
-  line.strokeColor = new scope.Color(GUIDE_BLUE);
+  const line = new scope.Path(points);
+  line.strokeColor = colour;
   line.dashArray = [4, 4];
   line.strokeWidth = 1.5;
   line.strokeScaling = false;
@@ -30,31 +58,44 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
   hGroup.addChild(line);
 
   const handleRadius = 6.5;
-  const handles: Array<["start" | "end", paper.Point, paper.Point]> = [
-    ["start", p1, p2],
-    ["end", p2, p1],
-  ];
+  const last = points.length - 1;
   // A parallel spread moves the whole side, so neither end is special.
   const pivot = alterState.spreadType !== "parallel";
   const openLabel = alterState.spreadDirection === "remove" ? t("Common.overlap") : t("Edit.spread");
-  for (const [name, at, other] of handles) {
+  points.forEach((at, i) => {
+    const name = i === 0 ? "start" : i === last ? "end" : "corner";
     const handle = new scope.Path.Circle(at, handleRadius / zoom);
     // Clear, so the line under it shows; nearly invisible, not none, so it can still be picked up.
     handle.fillColor = new scope.Color(1, 1, 1, 0.01);
-    handle.strokeColor = new scope.Color(GUIDE_BLUE);
+    handle.strokeColor = colour;
     handle.strokeWidth = 2;
     handle.strokeScaling = false;
-    handle.data = { isHelper: true, isSlashHandle: name };
+    handle.data = { isHelper: true, isSlashHandle: name, cornerIndex: name === "corner" ? i - 1 : undefined };
     hGroup.addChild(handle);
-    if (labelled && pivot) labelBeyond(hGroup, at, other, name === "start" ? t("Edit.pivotShort") : openLabel, handleRadius);
-  }
+    if (!labelled) return;
+    if (name === "corner") {
+      // Outside the corner, clear of both legs.
+      const out = at.subtract(points[i - 1].subtract(at).normalize().add(points[i + 1].subtract(at).normalize()));
+      const dir = out.subtract(at).length > 1e-4 ? out.subtract(at).normalize() : new paper.Point(1, 0);
+      addHaloText(hGroup, at.add(dir.multiply((handleRadius + 12) / zoom)), `${cornerAngle(points[i - 1], at, points[i + 1])}°`, 9);
+    } else if (pivot) {
+      labelBeyond(hGroup, at, points[i === 0 ? 1 : last - 1], i === 0 ? t("Edit.pivotShort") : openLabel, handleRadius);
+    }
+  });
 
   if (labelled) {
-    const vec = p2.subtract(p1);
-    const unit = alterState.spreadUnit;
-    const length = unit === "cm" ? `${((vec.length / 96) * 2.54).toFixed(1)} cm` : `${(vec.length / 96).toFixed(2)} in`;
-    const side = new scope.Point(-vec.y, vec.x).normalize(12 / zoom);
-    addHaloText(hGroup, p1.add(p2).divide(2).add(side), `${length} • ${slashAngleText()}`, 9);
+    // On a bent cut, the first leg's length goes across from the hinge's SA mark (it's short, so
+    // they'd meet), and the others outside the corners, clear of the gap the spread opens.
+    const moves = last > 1 ? movingSide(points) : null;
+    for (let i = 1; i <= last; i++) {
+      const vec = points[i].subtract(points[i - 1]);
+      const middle = points[i - 1].add(points[i]).divide(2);
+      let side = new scope.Point(-vec.y, vec.x).normalize(12 / zoom);
+      // A straight cut's is on the side that stays, clear of the spread's own label.
+      if (moves ? i === 1 || moves(middle.add(side)) < 0 : alterState.slashSwapped) side = side.multiply(-1);
+      const text = last === 1 ? `${lengthText(vec.length)} • ${slashAngleText()}` : lengthText(vec.length);
+      addHaloText(hGroup, middle.add(side), text, 9);
+    }
   }
 
   hGroup.bringToFront();
@@ -141,41 +182,133 @@ function levelToGrain(line: { start: paper.Point; end: paper.Point }): { start: 
   return { start: middle.subtract(half), end: middle.add(half) };
 }
 
-/** Where an end of the cut goes: dragged near square or level to the grainline, it settles there. */
+/** Where an end of the cut goes: dragged near square, level or at 45° (the bias) to the grainline, it settles there. */
 export function snapToGrain(fixed: paper.Point, at: paper.Point, tolerance = 3): paper.Point {
   const grain = spreadGrain();
   const vec = at.subtract(fixed);
   if (grain === null || vec.length < 1e-4) return at;
-  for (const turn of [0, 90, 180, 270]) {
+  for (const turn of [0, 45, 90, 135, 180, 225, 270, 315]) {
     const off = ((((vec.angle - (grain + turn)) % 360) + 540) % 360) - 180;
     if (Math.abs(off) <= tolerance) return fixed.add(new paper.Point({ angle: grain + turn, length: vec.length }));
   }
   return at;
 }
 
+/** The piece's outlines as it was, before this step: where a relief cut starts. */
+function originalOutlines(): paper.Path[] {
+  const layer = layerNamed(alterState.originalLayerName);
+  if (!layer) return [];
+  return layer.getItems({
+    match: (i: paper.Item) => i.className === "Path" && (i as paper.Path).closed && !i.data?.isHelper && i.name !== "fabricBoundary" && !isHiddenSize(i),
+  }) as paper.Path[];
+}
+
+/** The nearest point on the piece's edge, where a relief cut's start settles. */
+function nearestOnEdge(pt: paper.Point): paper.Point {
+  let best: paper.Point | null = null;
+  for (const outline of originalOutlines()) {
+    const at = outline.getNearestPoint(pt);
+    if (at && (!best || at.getDistance(pt) < best.getDistance(pt))) best = at;
+  }
+  return best ?? pt;
+}
+
+/** Whether the cut has a relief cut. */
+export function hasRelief(): boolean {
+  return alterState.reliefStart !== null && alterState.reliefEnd !== null;
+}
+
+/**
+ * Adds a relief cut or takes it away. A new one starts at the corner of the piece nearest where the
+ * main cut spreads (the shoulder tip, for a shoulder cut from the armhole), and ends a third of the
+ * way from there along the main cut's last leg.
+ */
+export function setRelief(on: boolean) {
+  const points = cutPoints();
+  if (!points.length) return;
+  if (!on) {
+    alterState.reliefStart = null;
+    alterState.reliefEnd = null;
+  } else if (!hasRelief()) {
+    alterState.slashSeveral = null;
+    const edges = cutEdges(points);
+    const from = points.length === 2 ? edges.near : points[points.length - 2];
+    alterState.reliefEnd = edges.far.add(from.subtract(edges.far).divide(3));
+    let corner: paper.Point | null = null;
+    for (const outline of originalOutlines()) {
+      for (const seg of outline.segments) {
+        const d = seg.point.getDistance(edges.far);
+        if (d > 2 && (!corner || d < corner.getDistance(edges.far))) corner = seg.point.clone();
+      }
+    }
+    alterState.reliefStart = corner ?? edges.far.clone();
+  }
+  performSlash(points[0], points[points.length - 1], points.slice(1, -1));
+}
+
+/** Moves an end of the relief cut: its start onto the piece's edge, its end onto the main cut. */
+export function moveReliefEnd(which: "start" | "end", to: paper.Point) {
+  if (!hasRelief()) return;
+  if (which === "start") alterState.reliefStart = nearestOnEdge(to);
+  else alterState.reliefEnd = to.clone();
+  const points = cutPoints();
+  performSlash(points[0], points[points.length - 1], points.slice(1, -1));
+}
+
+/**
+ * Where a bent cut's corner goes: dragged near square (within `tolerance` degrees of 90), it
+ * settles square, on the circle through both ends that every square corner between them is on.
+ */
+export function snapCorner(before: paper.Point, after: paper.Point, at: paper.Point, tolerance = 3): paper.Point {
+  if (before.getDistance(at) < 1e-4 || after.getDistance(at) < 1e-4) return at;
+  if (Math.abs(cornerAngle(before, at, after) - 90) > tolerance) return at;
+  const centre = before.add(after).divide(2);
+  const out = at.subtract(centre);
+  return out.length < 1e-4 ? at : centre.add(out.normalize(before.getDistance(after) / 2));
+}
+
+export type CutShape = "straight" | "l";
+
+/** Whether the cut is straight or bends once, as an L. */
+export function cutShape(): CutShape {
+  return alterState.slashCorners.length ? "l" : "straight";
+}
+
+/**
+ * Makes the cut straight or an L, from the same start. An L bends square at the middle of the
+ * straight cut, its second leg half as long, towards the side that moved; straight again, it runs
+ * on through that corner as far again, back where it was.
+ */
+export function setCutShape(shape: CutShape) {
+  const start = alterState.slashStart;
+  const end = alterState.slashEnd;
+  if (!start || !end || shape === cutShape()) return;
+  if (shape === "straight") {
+    const corner = alterState.slashCorners[0];
+    performSlash(start, start.add(corner.subtract(start).multiply(2)), []);
+    return;
+  }
+  const along = end.subtract(start);
+  const corner = start.add(along.divide(2));
+  alterState.slashSeveral = null;
+  // Out into the side that moves, which then moves as the inside of the L.
+  const out = new paper.Point(along.y, -along.x).normalize(((alterState.slashSwapped ? -1 : 1) * along.length) / 2);
+  alterState.slashSwapped = false;
+  performSlash(start, corner.add(out), [corner]);
+}
+
 /**
  * Where the cut crosses the piece's outline nearest its start and its end (the cut's own ends
  * where it doesn't cross). Measured on the piece as it was, so spreading doesn't move them.
  */
-function cutEdges(p1: paper.Point, p2: paper.Point): { near: paper.Point; far: paper.Point } {
+function cutEdges(points: paper.Point[]): { near: paper.Point; far: paper.Point } {
   const scope = Engine.paperScope!;
   const layer = scope.project.layers.find((l) => l.name === alterState.originalLayerName);
-  const vec = p2.subtract(p1);
-  if (!layer || vec.length < 1e-4) return { near: p1.clone(), far: p2.clone() };
-  const dir = vec.normalize();
-  const probe = new scope.Path.Line({ from: p1.subtract(dir.multiply(10000)), to: p2.add(dir.multiply(10000)), insert: false });
+  if (!layer) return { near: points[0].clone(), far: points[points.length - 1].clone() };
   const paths = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && (i instanceof scope.Path || i instanceof scope.CompoundPath),
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && !isHiddenSize(i) && (i instanceof scope.Path || i instanceof scope.CompoundPath),
   }) as paper.PathItem[];
-  let near: paper.Point | null = null;
-  let far: paper.Point | null = null;
-  for (const path of paths) {
-    for (const hit of path.getIntersections(probe)) {
-      if (!near || hit.point.getDistance(p1) < near.getDistance(p1)) near = hit.point;
-      if (!far || hit.point.getDistance(p2) < far.getDistance(p2)) far = hit.point;
-    }
-  }
-  return { near: near ?? p1.clone(), far: far ?? p2.clone() };
+  return edgesOfCut(points, paths);
 }
 
 /**
@@ -183,21 +316,32 @@ function cutEdges(p1: paper.Point, p2: paper.Point): { near: paper.Point; far: p
  * opens (or the overlap it takes in) shaded with how much.
  */
 function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge: paper.Point) {
-  const p1 = alterState.slashStart;
-  const p2 = alterState.slashEnd;
-  if (!p1 || !p2) return;
-  drawSlashHelpers(p1, p2, true);
+  const points = cutPoints();
+  if (!points.length) return;
+  drawSlashHelpers(points, true);
   const hGroup = getHelperGroup();
   const remove = alterState.spreadDirection === "remove";
+  // A bent cut opens along its last leg, from its last corner; a straight one along the whole cut.
+  const straight = points.length === 2;
+  const opensFrom = straight ? edges.near : points[points.length - 2];
   if (alterState.spreadType === "pivot") {
-    addHingeMarker(hGroup, hinge, edges.near, edges.far);
-    if (alterState.currentSpreadAngle !== 0) {
-      addSpreadWedge(hGroup, [hinge, edges.far, edges.far.rotate(alterState.currentSpreadAngle, hinge)], remove);
+    addHingeMarker(hGroup, hinge, edges.near, straight ? edges.far : points[1]);
+    const angle = alterState.currentSpreadAngle;
+    if (angle !== 0) {
+      const turned = (pt: paper.Point) => pt.rotate(angle, hinge);
+      // With a relief cut, the two sides of a straight cut only swing apart as far as where it ends.
+      const relief = reliefMove();
+      const to = relief && straight ? alterState.reliefEnd! : edges.far;
+      addSpreadWedge(hGroup, straight ? [hinge, to, turned(to)] : [opensFrom, edges.far, turned(edges.far), turned(opensFrom)], remove);
+      // A bent cut's first leg turns about the hinge too, so it opens from there to the corner.
+      if (!straight) addSpreadWedge(hGroup, [hinge, opensFrom, turned(opensFrom)], remove, false);
+      if (relief) drawReliefSpread(hGroup, relief, turned, edges.far);
     }
   } else if (alterState.currentSpreadTranslation && alterState.currentSpreadTranslation.length > 0.5) {
     const move = alterState.currentSpreadTranslation;
-    addSpreadWedge(hGroup, [edges.near, edges.far, edges.far.add(move), edges.near.add(move)], remove);
+    addSpreadWedge(hGroup, [opensFrom, edges.far, edges.far.add(move), opensFrom.add(move)], remove);
   }
+  if (hasRelief()) drawReliefHelpers(hGroup);
   // The handles and their names stay on top of the shading.
   for (const item of [...hGroup.children]) {
     if (item.data?.isSlashHandle || item instanceof paper.PointText) item.bringToFront();
@@ -205,6 +349,59 @@ function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge
   hGroup.bringToFront();
 }
 
+
+/**
+ * What the relief cut opens or takes in: the wedge at its end on the main cut, and on past it, the
+ * strip left between the part beyond it and the other side of the main cut.
+ */
+function drawReliefSpread(
+  hGroup: paper.Group,
+  relief: (pt: paper.Point) => paper.Point,
+  turned: (pt: paper.Point) => paper.Point,
+  far: paper.Point,
+) {
+  const { reliefStart, reliefEnd, reliefOnMoving, currentSpreadAngle, currentSpreadPivot } = alterState;
+  const hinge = reliefHinge();
+  if (!reliefStart || !reliefEnd || !hinge || !currentSpreadPivot || !alterState.reliefNodes.length) return;
+  // The side of the main cut the part beyond goes with, and the one across from it.
+  const withSide = reliefOnMoving ? turned : (pt: paper.Point) => pt;
+  const across = reliefOnMoving ? (pt: paper.Point) => pt : turned;
+  // Each is an overlap if the part beyond ends up over the neighbour's side of the cut between them.
+  const sideOfRelief = sideOf([reliefStart, reliefEnd]);
+  const back = reliefOnMoving ? relief(reliefEnd).rotate(-currentSpreadAngle, currentSpreadPivot) : relief(reliefEnd);
+  addSpreadWedge(hGroup, [withSide(hinge), withSide(reliefEnd), relief(reliefEnd)], sideOfRelief(back) * sideOfRelief(far) < 0, false);
+  const main = movingSide(cutPoints());
+  const inOwnFrame = reliefOnMoving ? relief(far) : relief(far).rotate(-currentSpreadAngle, currentSpreadPivot);
+  addSpreadWedge(hGroup, [across(reliefEnd), across(far), relief(far), relief(reliefEnd)], (main(inOwnFrame) < 0) !== reliefOnMoving, false);
+}
+
+/** The relief cut: a dashed line with a handle at each end, named at its start, and its hinge. */
+function drawReliefHelpers(hGroup: paper.Group) {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
+  const { reliefStart, reliefEnd } = alterState;
+  if (!reliefStart || !reliefEnd) return;
+  const line = new scope.Path.Line(reliefStart, reliefEnd);
+  line.strokeColor = new scope.Color(GUIDE_BLUE);
+  line.dashArray = [2, 3];
+  line.strokeWidth = 1.5;
+  line.strokeScaling = false;
+  line.data = { isHelper: true };
+  hGroup.addChild(line);
+  const handleRadius = 5.5;
+  for (const [name, at] of [["reliefStart", reliefStart], ["reliefEnd", reliefEnd]] as const) {
+    const handle = new scope.Path.Circle(at, handleRadius / zoom);
+    handle.fillColor = new scope.Color(1, 1, 1, 0.01);
+    handle.strokeColor = new scope.Color(GUIDE_BLUE);
+    handle.strokeWidth = 2;
+    handle.strokeScaling = false;
+    handle.data = { isHelper: true, isSlashHandle: name };
+    hGroup.addChild(handle);
+  }
+  labelBeyond(hGroup, reliefStart, reliefEnd, t("Edit.reliefShort"), handleRadius);
+  const hinge = reliefHinge();
+  if (hinge && alterState.spreadType === "pivot") addHingeMarker(hGroup, hinge, cutEdges([reliefStart, reliefEnd]).near, reliefEnd);
+}
 
 /**
  * A clear stretch across the canvas, on screen, clear of the rail, the toolbar and the drawer:
@@ -287,32 +484,117 @@ export function defaultSlashLine(piece?: paper.Rectangle | null): { start: paper
   return { start: toPattern(from), end: toPattern(to) };
 }
 
-export function performSlash(p1: paper.Point, p2: paper.Point) {
+/**
+ * Which side of the cut a point is on: negative on the side that moves. That's the left of a
+ * straight cut as drawn and the inside of an L, or the other side when swapped.
+ */
+function movingSide(points: paper.Point[]): (pt: paper.Point) => number {
+  const side = sideOf(points);
+  return alterState.slashSwapped ? (pt) => -side(pt) : side;
+}
+
+/** How near the edge a cut's start counts as on it: in pattern units, and at least on screen. */
+const PIVOT_REACH = 24;
+const PIVOT_REACH_PX = 16;
+
+/**
+ * The piece's outline as it was. With several sizes or a seam line, the one the cut starts on (or
+ * nearest to): the others are told apart by it. Its lines, where only they go round it.
+ */
+function pieceOutline(pivot: paper.Point): paper.Path | null {
+  const layer = layerNamed(alterState.originalLayerName);
+  if (!layer) return null;
+  const shapes = closedOutlines(layer).filter((i) => i instanceof Engine.paperScope!.Path) as paper.Path[];
+  // Not a dart or a mark drawn closed.
+  const whole = shapes.filter((p) => p.bounds.area > shapes[0].bounds.area / 2);
+  const away = (p: paper.Path) => p.getNearestPoint(pivot).getDistance(pivot);
+  if (whole.length) return whole.reduce((a, b) => (away(b) < away(a) ? b : a));
+  return joinedOutline(layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper && !isHiddenSize(i) }) as paper.Path[])?.outline ?? null;
+}
+
+/**
+ * The cut's start, put on the edge if it was left just short of it or just past it: by eye it's on
+ * the edge there, but run on from there the cut can miss that edge and hinge somewhere else.
+ */
+function pivotOnEdge(start: paper.Point, next: paper.Point): paper.Point {
+  // Only a pivot: an even spread's cut goes right across, and keeps the angle it's given.
+  const outline = alterState.spreadType === "pivot" ? pieceOutline(start) : null;
+  const on = outline?.getNearestPoint(start);
+  const reach = Math.max(PIVOT_REACH, PIVOT_REACH_PX / (Engine.settings?.zoom || 1));
+  if (!outline || !on || on.getDistance(start) > reach) return start.clone();
+  // Where the cut itself crosses the edge close by, that's where it meets it.
+  return edgesOfCut([start, next], [outline], true).near.getDistance(start) > reach ? on : start.clone();
+}
+
+/**
+ * Which part of the piece the cut moves (negative): the one on the moving side as the outline
+ * leaves where the cut starts. Null if the cut doesn't cross the outline twice.
+ */
+function movingPart(outline: paper.Path, points: paper.Point[]): ((pt: paper.Point) => number) | null {
+  const { near, far } = edgesOfCut(points, [outline], true);
+  if (near.getDistance(far) < 1) return null;
+  const via = points.slice(1, -1).reverse();
+  // A step off the cut's longest leg, to its moving side, tells which way round the outline that
+  // part is. (Not where the cut starts: an edge that dips across it there would mislead.)
+  const run = [near, ...points.slice(1, -1), far];
+  const legs = run.slice(1).map((to, i) => ({ from: run[i], to }));
+  const leg = legs.reduce((a, b) => (b.from.getDistance(b.to) > a.from.getDistance(a.to) ? b : a));
+  const middle = leg.from.add(leg.to).divide(2);
+  const across = leg.to.subtract(leg.from).rotate(90, new paper.Point(0, 0)).normalize(1);
+  const side = movingSide(points);
+  const probe = side(middle.add(across)) < 0 ? middle.add(across) : middle.subtract(across);
+  const forward = partOfPiece(outline, near, far, via, true)(probe);
+  const moving = partOfPiece(outline, near, far, via, forward);
+  return (pt) => (moving(pt) ? -1 : 1);
+}
+
+/** The part beyond the relief cut: between it, the main cut's far end and the edge between them. */
+function partBeyondRelief(outline: paper.Path, points: paper.Point[]): ((pt: paper.Point) => boolean) | null {
+  const { reliefStart, reliefEnd } = alterState;
+  const { near, far } = edgesOfCut(points, [outline]);
+  if (!reliefStart || !reliefEnd || far.getDistance(reliefStart) < 1) return null;
+  const offset = (pt: paper.Point) => outline.getNearestLocation(pt).offset;
+  const from = offset(reliefStart);
+  const along = (pt: paper.Point) => (offset(pt) - from + outline.length) % outline.length;
+  // Round the way that doesn't pass where the main cut starts.
+  return partOfPiece(outline, reliefStart, far, [reliefEnd], along(far) < along(near));
+}
+
+/** The points the cut runs through: its start (the pivot end), where it bends, and its end. */
+export function cutPoints(): paper.Point[] {
+  const { slashStart, slashEnd, slashCorners } = alterState;
+  return slashStart && slashEnd ? [slashStart, ...slashCorners, slashEnd] : [];
+}
+
+/** Makes the cut from `p1` to `p2`, bending at `corners` (as it bends now, unless given). */
+export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Point[] = alterState.slashCorners) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
 
-  alterState.slashStart = p1.clone();
+  alterState.slashStart = pivotOnEdge(p1, corners[0] ?? p2);
   alterState.slashEnd = p2.clone();
+  alterState.slashCorners = corners.map((c) => c.clone());
 
-  // Extended line for splitting / testing
-  const vLine = p2.subtract(p1);
-  if (vLine.length < 1e-4) return;
+  const points = cutPoints();
+  // Every leg needs some length.
+  if (points.some((pt, i) => i > 0 && pt.subtract(points[i - 1]).length < 1e-4)) return;
+  const straight = points.length === 2;
+  // Several cuts are worked out from the piece as it was each time, with nothing to set up.
+  if (alterState.slashSeveral && straight) {
+    applySpread();
+    return;
+  }
+  // A relief cut ends on the main cut, wherever that's moved to.
+  if (alterState.reliefEnd) alterState.reliefEnd = extendedCut(points).getNearestPoint(alterState.reliefEnd);
 
-  const extendedSlash = new scope.Path.Line(
-    p1.subtract(vLine.normalize(10000)),
-    p2.add(vLine.normalize(10000))
-  );
-
-  const getSide = (pt: paper.Point): number => {
-    const v1 = p2.subtract(p1);
-    const v2 = pt.subtract(p1);
-    return v1.x * v2.y - v1.y * v2.x;
-  };
+  // The cut run on past the piece, for splitting and testing.
+  const extendedSlash = extendedCut(points);
 
   // Reset any previous transformation accumulator state
   alterState.currentSpreadAngle = 0;
   alterState.currentSpreadTranslation = null;
   alterState.movedNodes = [];
+  alterState.reliefNodes = [];
   alterState.splitSideA = [];
   alterState.splitSideB = [];
 
@@ -327,6 +609,10 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
     match: (i: paper.Item) =>
       !i.data?.isHelper &&
       i.name !== "fabricBoundary" &&
+      // A size turned off in the Layers tab is left as it was.
+      !isHiddenSize(i) &&
+      // A compound shape's lines come out of it below: not to be taken (and moved) twice.
+      i.parent?.className !== "CompoundPath" &&
       i.className !== "Layer" &&
       (i.className === "Path" || i.className === "Shape" || i.className === "CompoundPath")
   });
@@ -343,6 +629,9 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
       for (const ch of children) {
         if (ch.className === "Path") {
           layer.addChild(ch);
+          // It was drawn with the compound shape's look (only once out of it does it keep one), and belongs where it did.
+          ch.style = item.style;
+          ch.data = { ...item.data, ...ch.data };
           pathsToProcess.push(ch as paper.Path);
         }
       }
@@ -350,6 +639,12 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
       pathsToProcess.push(item as paper.Path);
     }
   }
+
+  pathsToProcess.forEach(dropHiddenFill);
+
+  // Which part of the piece moves (negative). Found from its outline, before anything on it moves.
+  const outline = alterState.slashMethod === "move_nodes" ? pieceOutline(points[0]) : null;
+  const getSide = (outline && movingPart(outline, points)) || movingSide(points);
 
   const sideA: paper.Item[] = [];
   const sideB: paper.Item[] = [];
@@ -360,24 +655,30 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
   // Only a line of some length that's right on it: not a notch or a mark that happens to be near.
   const reach = Math.min(6, Math.max(1.5, 4 / (Engine.settings?.zoom || 1)));
   const lieOnCut = (path: paper.Path) =>
-    !path.closed && path.segments.length >= 2 && path.length >= 48 && !isGrainPart(path) &&
-    path.segments.every((seg) => Math.abs(getSide(seg.point)) / vLine.length <= reach);
+    straight && !path.closed && path.segments.length >= 2 && path.length >= 48 && !isGrainPart(path) &&
+    path.segments.every((seg) => distanceToCut(points, seg.point) <= reach);
 
   /**
-   * Where the cut crosses a line, two points: one stays, and the one on the far side's end moves
-   * with it, so the edge opens at the cut instead of slanting from the corners either side of it.
+   * Where a cut (the main one, or a relief cut) crosses a line, two points: one stays, and the one
+   * on the side that moves (where `side` is negative) moves with it, so the edge opens at the cut
+   * instead of slanting from the corners either side of it. Only where `where` says, if given.
    */
-  const openAtCut = (path: paper.Path): { stay: Set<paper.Segment>; move: Set<paper.Segment> } => {
+  const openAtCut = (
+    path: paper.Path,
+    cutPath: paper.Path = extendedSlash,
+    side: (pt: paper.Point) => number = getSide,
+    where?: (pt: paper.Point) => boolean,
+  ): { stay: Set<paper.Segment>; move: Set<paper.Segment> } => {
     const stay = new Set<paper.Segment>();
     const move = new Set<paper.Segment>();
-    const offsets = path.getIntersections(extendedSlash).map((loc) => loc.offset).sort((x, y) => y - x);
+    const offsets = path.getIntersections(cutPath).filter((loc) => !where || where(loc.point)).map((loc) => loc.offset).sort((x, y) => y - x);
     for (const offset of offsets) {
       const len = path.length;
       const near = (d: number) => path.getPointAt(path.closed ? (offset + d + len) % len : Math.min(len, Math.max(0, offset + d)));
       // Not at an open line's own end, and only where it crosses (not where it just touches).
       if (!path.closed && (offset < 0.5 || offset > len - 0.5)) continue;
-      const beforeOnB = getSide(near(-0.5)) < 0;
-      if (beforeOnB === getSide(near(0.5)) < 0) continue;
+      const beforeOnB = side(near(-0.5)) < 0;
+      if (beforeOnB === side(near(0.5)) < 0) continue;
       const at = path.getPointAt(offset);
       const seg = path.divideAt(offset) ?? path.segments.find((sg) => sg.point.getDistance(at) < 1e-6);
       if (!seg) continue;
@@ -390,6 +691,25 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
     }
     return { stay, move };
   };
+
+  // A relief cut, on either side of the main cut: the part beyond it (away from the main cut's
+  // hinge, where `reliefSide` is negative) turns about its own hinge. Only when moving nodes.
+  const { reliefStart, reliefEnd } = alterState;
+  const relief = alterState.slashMethod === "move_nodes" && reliefStart && reliefEnd && reliefStart.getDistance(reliefEnd) > 1e-3
+    ? { path: extendedCut([reliefStart, reliefEnd]), side: sideOf([reliefStart, reliefEnd]) }
+    : null;
+  let reliefSide: (pt: paper.Point) => number = () => 1;
+  if (relief) {
+    alterState.reliefOnMoving = getSide(reliefStart!.add(reliefEnd!).divide(2)) < 0;
+    // The main cut's end is beyond it, its start (the hinge) isn't.
+    const flip = relief.side(points[points.length - 1]) < 0 ? 1 : -1;
+    reliefSide = (pt) => flip * relief.side(pt);
+    const beyond = outline && partBeyondRelief(outline, points);
+    if (beyond) reliefSide = (pt) => (beyond(pt) ? -1 : 1);
+  }
+  const reliefNodes: AlterNodeBackup[] = [];
+  const onReliefSide = (pt: paper.Point) => (getSide(pt) < 0) === alterState.reliefOnMoving;
+  const backup = (seg: paper.Segment): AlterNodeBackup => ({ segment: seg, point: seg.point.clone(), handleIn: seg.handleIn.clone(), handleOut: seg.handleOut.clone() });
 
   if (alterState.slashMethod === "move_nodes") {
     // In move_nodes mode, keep pieces intact and collect all segments on Side B (< 0)
@@ -404,18 +724,17 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
         continue;
       }
       // A grainline is moved whole with the side it's on, not bent.
-      const crossing = isGrainPart(p) ? { stay: new Set<paper.Segment>(), move: new Set<paper.Segment>() } : openAtCut(p);
+      const none = { stay: new Set<paper.Segment>(), move: new Set<paper.Segment>() };
+      const crossing = isGrainPart(p) ? none : openAtCut(p);
+      const reliefCrossing = relief && !isGrainPart(p) ? openAtCut(p, relief.path, reliefSide, onReliefSide) : none;
       let hasSideBNode = false;
       for (const seg of p.segments) {
-        if (crossing.move.has(seg) || (!crossing.stay.has(seg) && getSide(seg.point) < 0)) {
-          hasSideBNode = true;
-          movedNodes.push({
-            segment: seg,
-            point: seg.point.clone(),
-            handleIn: seg.handleIn.clone(),
-            handleOut: seg.handleOut.clone(),
-          });
-        }
+        const moving = crossing.move.has(seg) || (!crossing.stay.has(seg) && getSide(seg.point) < 0);
+        const beyondRelief = !!relief && moving === alterState.reliefOnMoving &&
+          (reliefCrossing.move.has(seg) || (!reliefCrossing.stay.has(seg) && reliefSide(seg.point) < 0));
+        if (moving) hasSideBNode = true;
+        if (beyondRelief) reliefNodes.push(backup(seg));
+        else if (moving) movedNodes.push(backup(seg));
       }
       if (hasSideBNode) {
         sideB.push(p);
@@ -445,7 +764,8 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
       }
 
       for (const piece of splitPathAtCrossings(path, intersections)) {
-        if (getSide(piece.bounds.center) >= 0) sideA.push(piece);
+        // Along the piece, not its box's middle: with a bent cut, that can be round the corner.
+        if (getSide((!straight && piece.getPointAt(piece.length / 2)) || piece.bounds.center) >= 0) sideA.push(piece);
         else sideB.push(piece);
       }
     };
@@ -455,11 +775,10 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
     }
   }
 
-  extendedSlash.remove();
-
   alterState.splitSideA = sideA;
   alterState.splitSideB = sideB;
   alterState.movedNodes = movedNodes;
+  alterState.reliefNodes = reliefNodes;
 
   applySpread();
 }
@@ -479,15 +798,95 @@ export function applySpread(
   alterState.spreadType = type;
   alterState.slashMethod = method;
 
-  const p1 = alterState.slashStart;
-  const p2 = alterState.slashEnd;
-  const vLine = p2.subtract(p1);
+  const points = cutPoints();
   const amountPx = unit === "cm" ? (amount / 2.54) * 96 : amount * 96;
+  if (alterState.slashSeveral && points.length === 2) {
+    spreadSeveral([points[0], points[1]], amountPx);
+    return;
+  }
   // The piece turns about the seam line where the cut starts, not its cut edge.
-  const edges = cutEdges(p1, p2);
-  const hinge = insetHinge(edges.near, edges.far);
-  moveSideB(p1, vLine, amountPx, direction, type, edges, hinge);
+  const edges = cutEdges(points);
+  const hinge = hingeFor(points, edges);
+  moveSideB(points[0], evenMove(points, amountPx, direction), amountPx, direction, type, edges, hinge, spreadTurn(points, edges.far, hinge));
   drawSpreadHelpers(edges, hinge);
+}
+
+/** Square to a straight cut, into the side that moves. */
+function outFrom(points: paper.Point[]): paper.Point {
+  const along = points[1].subtract(points[0]);
+  return new paper.Point(along.y, -along.x).normalize(alterState.slashSwapped ? -1 : 1);
+}
+
+/** How far it is from the cut to the far edge of the side that moves. */
+function reachPastCut(points: paper.Point[]): number {
+  const out = outFrom(points);
+  const pts = originalOutlines().flatMap((o) => o.segments.map((s) => s.point));
+  const layer = layerNamed(alterState.originalLayerName);
+  const box = layer && !pts.length ? Engine.getLayerContentBounds(layer) : null;
+  if (box) pts.push(box.topLeft, box.topRight, box.bottomLeft, box.bottomRight);
+  return Math.max(0, ...pts.map((p) => p.subtract(points[0]).dot(out)));
+}
+
+/**
+ * Repeats the cut, or goes back to one. New ones are spaced evenly over the side that moves (to the
+ * nearest quarter inch). Only a straight cut with no relief cut can be repeated.
+ */
+export function setSeveralCuts(on: boolean) {
+  const start = alterState.slashStart;
+  if (!start || !alterState.slashEnd) return;
+  if (on) {
+    setCutShape("straight");
+    alterState.reliefStart = null;
+    alterState.reliefEnd = null;
+  }
+  const cuts = 3;
+  const quarter = 24;
+  alterState.slashSeveral = on ? { cuts, apart: Math.max(2, Math.round(reachPastCut(cutPoints()) / cuts / quarter)) * quarter } : null;
+  performSlash(start, alterState.slashEnd, alterState.slashCorners);
+}
+
+/** Cuts the piece as it was at each of several cuts and moves the parts, sharing the amount. */
+function spreadSeveral(points: [paper.Point, paper.Point], amountPx: number) {
+  const { origLayer, alteredLayer } = resetAlteredLayer();
+  const several = alterState.slashSeveral;
+  if (!origLayer || !alteredLayer || !several) return;
+  const remove = alterState.spreadDirection === "remove";
+  const pivot = alterState.spreadType === "pivot";
+  const plan = planSeveral(points, several, outFrom(points), outlineOf(origLayer), cutEdges, hingeFor, (cut, far, hinge, sharedBy) => {
+    const share = amountPx / sharedBy;
+    if (!pivot) return new paper.Matrix().translate(evenMove(cut, share, alterState.spreadDirection));
+    const arm = far.getDistance(hinge);
+    if (arm < 1) return new paper.Matrix();
+    const turn = (share / arm) * (180 / Math.PI) * spreadTurn(cut, far, hinge);
+    return new paper.Matrix().rotate(remove ? turn : -turn, hinge);
+  });
+  plan.overlaps = remove;
+  if (amountPx > 0) moveParts(alteredLayer, plan);
+  drawSeveralHelpers(points, plan.each, pivot, remove);
+}
+
+/** The first cut with its handles, the others dashed, and the gap (or overlap) at each. */
+function drawSeveralHelpers(points: paper.Point[], each: ReturnType<typeof planSeveral>["each"], pivot: boolean, remove: boolean) {
+  const scope = Engine.paperScope!;
+  drawSlashHelpers(points, true);
+  const group = getHelperGroup();
+  const opened = alterState.spreadAmount > 0;
+  for (const { near, far, hinge, before, after } of each) {
+    const at = (pt: paper.Point) => before.transform(pt);
+    if (opened) {
+      const from = pivot ? hinge : near;
+      addSpreadWedge(group, [at(from), at(far), after.transform(far), after.transform(from)], remove, false);
+    } else {
+      const line = new scope.Path.Line({ from: near, to: far, strokeColor: GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [4, 4] });
+      line.data = { isHelper: true };
+      group.addChild(line);
+    }
+    if (pivot) addHingeMarker(group, at(hinge), at(near), at(far));
+  }
+  for (const item of [...group.children]) {
+    if (item.data?.isSlashHandle || item instanceof paper.PointText) item.bringToFront();
+  }
+  group.bringToFront();
 }
 
 /**
@@ -506,19 +905,93 @@ function parallelMove(normal: paper.Point, amountPx: number, direction: SpreadDi
   return normal.multiply(sign * amountPx);
 }
 
-/** Moves the far side of the cut: turned about the hinge, or straight out from the cut. */
+/**
+ * Which way a pivot turns to spread: the far end of the cut swings out into the side that moves,
+ * away from the side that stays. 1 for the way a straight cut turns; -1 the other way, as for an L
+ * whose corner part is on the other side of its hinge.
+ */
+function spreadTurn(points: paper.Point[], far: paper.Point, hinge: paper.Point): 1 | -1 {
+  return movingSide(points)(far.rotate(-1, hinge)) < 0 ? 1 : -1;
+}
+
+/**
+ * How far an even spread moves the side that moves. Out from a straight cut (or along the
+ * grainline). A bent cut's corner part slides back along its first leg, away from its last leg:
+ * the first leg slides along itself and the last one opens.
+ */
+function evenMove(points: paper.Point[], amountPx: number, direction: SpreadDirection): paper.Point {
+  // The other side moves the other way.
+  const swap = alterState.slashSwapped ? -1 : 1;
+  if (points.length === 2) {
+    const vLine = points[1].subtract(points[0]);
+    // Out into the side that moves (where movingSide is negative).
+    return parallelMove(new paper.Point(vLine.y, -vLine.x).normalize(swap), amountPx, direction);
+  }
+  return points[0].subtract(points[1]).normalize(swap * (direction === "add" ? 1 : -1) * amountPx);
+}
+
+/** Where a relief cut hinges: on the seam line, in from where it starts on the edge. */
+function reliefHinge(): paper.Point | null {
+  const { reliefStart, reliefEnd } = alterState;
+  if (!reliefStart || !reliefEnd) return null;
+  return insetHinge(cutEdges([reliefStart, reliefEnd]).near, reliefEnd);
+}
+
+/**
+ * Moves the part beyond the relief cut. It goes with the side of the main cut it's on, then turns
+ * about the relief cut's hinge by as much as the main cut turned the other side, so the seam it's
+ * on keeps running the way the other side's does (the shoulder seam lines up again across the cut).
+ * An even spread turns nothing, so it just goes with its side.
+ */
+function moveRelief(type: SpreadType) {
+  const nodes = alterState.reliefNodes;
+  for (const b of nodes) {
+    b.segment.point = b.point.clone();
+    b.segment.handleIn = b.handleIn.clone();
+    b.segment.handleOut = b.handleOut.clone();
+  }
+  const move = reliefMove();
+  if (!nodes.length || !move) return;
+  // Its handles only turn by what's left over after the two turns.
+  const net = type === "pivot" && !alterState.reliefOnMoving ? alterState.currentSpreadAngle : 0;
+  for (const b of nodes) {
+    const seg = b.segment;
+    seg.point = move(seg.point);
+    if (!seg.handleIn.isZero()) seg.handleIn = seg.handleIn.rotate(net);
+    if (!seg.handleOut.isZero()) seg.handleOut = seg.handleOut.rotate(net);
+  }
+}
+
+/** Where the relief cut's movement takes a point of the part beyond it, or null if it has none. */
+function reliefMove(): ((pt: paper.Point) => paper.Point) | null {
+  const hinge = reliefHinge();
+  if (!hinge || alterState.slashMethod !== "move_nodes") return null;
+  const onMoving = alterState.reliefOnMoving;
+  if (alterState.spreadType !== "pivot") {
+    const move = alterState.currentSpreadTranslation;
+    return onMoving && move ? (pt) => pt.add(move) : null;
+  }
+  const angle = alterState.currentSpreadAngle;
+  const mainHinge = alterState.currentSpreadPivot;
+  if (!angle || !mainHinge) return null;
+  // Its own side's turn, then the other side's turn less that, about where its hinge went.
+  const withSide = (pt: paper.Point) => (onMoving ? pt.rotate(angle, mainHinge) : pt);
+  const about = withSide(hinge);
+  const turn = onMoving ? -angle : angle;
+  return (pt) => withSide(pt).rotate(turn, about);
+}
+
+/** Moves the far side of the cut: turned about the hinge, or by `translation` for an even spread. */
 function moveSideB(
   p1: paper.Point,
-  vLine: paper.Point,
+  translation: paper.Point,
   amountPx: number,
   direction: SpreadDirection,
   type: SpreadType,
   edges: { near: paper.Point; far: paper.Point },
   hinge: paper.Point,
+  turn: 1 | -1,
 ) {
-  // Normal pointing into Side B: getSide(pt) = vLine.x * v2.y - vLine.y * v2.x < 0
-  const normal = new paper.Point(vLine.y, -vLine.x).normalize();
-
   if (alterState.slashMethod === "move_nodes") {
     // 1. Restore baseline node positions & handles
     for (const backup of alterState.movedNodes) {
@@ -533,7 +1006,7 @@ function moveSideB(
       if (armLength < 1) return;
 
       const angleRad = (direction === "add" ? amountPx : -amountPx) / armLength;
-      const angleDeg = (-angleRad * 180) / Math.PI;
+      const angleDeg = (-angleRad * 180 * turn) / Math.PI;
 
       alterState.currentSpreadAngle = angleDeg;
       alterState.currentSpreadPivot = hinge.clone();
@@ -545,12 +1018,12 @@ function moveSideB(
       }
     } else {
       // Parallel
-      const translation = parallelMove(normal, amountPx, direction);
       alterState.currentSpreadTranslation = translation;
       for (const backup of alterState.movedNodes) {
         backup.segment.point = backup.segment.point.add(translation);
       }
     }
+    moveRelief(type);
   } else {
     // Cut mode
     if (alterState.splitSideB.length === 0) return;
@@ -580,7 +1053,7 @@ function moveSideB(
       if (armLength < 1) return;
 
       const angleRad = (direction === "add" ? amountPx : -amountPx) / armLength;
-      const angleDeg = (-angleRad * 180) / Math.PI;
+      const angleDeg = (-angleRad * 180 * turn) / Math.PI;
 
       alterState.currentSpreadAngle = angleDeg;
       alterState.currentSpreadPivot = hinge.clone();
@@ -591,7 +1064,6 @@ function moveSideB(
       }
     } else {
       // Parallel spread
-      const translation = parallelMove(normal, amountPx, direction);
       alterState.currentSpreadTranslation = translation;
       for (const item of alterState.splitSideB) {
         if (item && item.project) {
@@ -618,6 +1090,10 @@ function slashSettings(): SlashSettings {
     slashMethod: alterState.slashMethod,
     slashStart: toXY(alterState.slashStart),
     slashEnd: toXY(alterState.slashEnd),
+    ...(alterState.slashCorners.length ? { slashCorners: alterState.slashCorners.map((c) => ({ x: c.x, y: c.y })) } : {}),
+    ...(alterState.slashSwapped ? { swapSide: true } : {}),
+    ...(alterState.slashSeveral ? { several: { ...alterState.slashSeveral } } : {}),
+    ...(alterState.reliefStart && alterState.reliefEnd ? { relief: { start: toXY(alterState.reliefStart)!, end: toXY(alterState.reliefEnd)! } } : {}),
     seamAllowanceStr: alterState.seamAllowanceStr,
     seamAllowanceUnit: alterState.seamAllowanceUnit,
     grainAngle: spreadGrain(),
@@ -643,12 +1119,16 @@ function startSlash(saved?: SlashSettings, preset?: string) {
     alterState.spreadType = preset ? "parallel" : "pivot";
     alterState.lengthen = preset === "lengthen";
     alterState.slashMethod = "move_nodes";
+    alterState.reliefStart = null;
+    alterState.reliefEnd = null;
+    alterState.slashSwapped = false;
+    alterState.slashSeveral = null;
     useGrain(working, true);
     const line = defaultSlashLine(Engine.getLayerContentBounds(working));
     // A lengthen starts square to the grainline.
     if (line) {
       const square = preset ? levelToGrain(line) : line;
-      performSlash(square.start, square.end);
+      performSlash(square.start, square.end, []);
     }
     return;
   }
@@ -669,18 +1149,25 @@ function startSlash(saved?: SlashSettings, preset?: string) {
   alterState.lengthen = !!saved.lengthen;
   if (saved.seamAllowanceStr) useSeamAllowance(saved.seamAllowanceStr, saved.seamAllowanceUnit === "cm" ? "cm" : "in");
   if (saved.slashStart && saved.slashEnd) {
-    performSlash(new scope.Point(saved.slashStart.x, saved.slashStart.y), new scope.Point(saved.slashEnd.x, saved.slashEnd.y));
+    const corners = (saved.slashCorners ?? []).map((c) => new scope.Point(c.x, c.y));
+    alterState.slashSwapped = !!saved.swapSide;
+    alterState.slashSeveral = saved.several ? { ...saved.several } : null;
+    alterState.reliefStart = saved.relief ? new scope.Point(saved.relief.start.x, saved.relief.start.y) : null;
+    alterState.reliefEnd = saved.relief ? new scope.Point(saved.relief.end.x, saved.relief.end.y) : null;
+    performSlash(new scope.Point(saved.slashStart.x, saved.slashStart.y), new scope.Point(saved.slashEnd.x, saved.slashEnd.y), corners);
   } else {
     // A step kept without its cut: a new one, to place again.
     const line = defaultSlashLine(Engine.getLayerContentBounds(working));
-    if (line) performSlash(line.start, line.end);
+    if (line) performSlash(line.start, line.end, []);
   }
 }
 
-const slashReady = () => alterState.slashStart !== null && alterState.slashEnd !== null && alterState.spreadAmount > 0;
+const slashReady = () => alterState.slashStart !== null && alterState.slashEnd !== null && alterState.spreadAmount > 0 && cornersInside();
 
 export const slashSpread: AlterationDef<SlashSettings> = {
   version: 1,
+  // A lengthen or shorten has to match on the piece it's sewn to; other cuts are particular to their piece.
+  repeats: (s) => !!s.lengthen,
   start: startSlash,
   // Saved before the registry: the same fields, beside the step's type.
   upgrade: (old) => {

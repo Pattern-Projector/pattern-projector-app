@@ -44,6 +44,7 @@ import {
   type View,
 } from "./session";
 import { renderCalibrateStep } from "./calibrate-step";
+import { renderCalibrateUnitDropdown, setCalibrationUnit } from "@/components/calibrate-grid/unit";
 import { renderResultStep } from "./result-step";
 import type { StepEnv } from "./step-env";
 
@@ -330,7 +331,14 @@ export function renderImageImportView(): ViewResult {
     onclick: rotate,
   });
 
+  const changeUnit = (unit: "in" | "cm") => {
+    setCalibrationUnit(s.calibration, unit);
+    saveStored(s);
+    refresh();
+  };
+
   const resetGroup = renderToolbarGroup([
+    ...(s.step === "calibrate" ? [renderCalibrateUnitDropdown(s.calibration.unit, changeUnit)] : []),
     renderButton({
       variant: "ghost",
       className: "import-rail-reset",

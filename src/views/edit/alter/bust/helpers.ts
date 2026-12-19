@@ -158,7 +158,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     col = blue,
     dash: number[] = [4, 4],
     showInfo = true,
-    tParam = 0.5
+    tParam = 0.5,
+    label: (len: number) => string = formatLength
   ) => {
     const line = addLine(p1, p2, col, dash);
     if (!showInfo) return line;
@@ -179,7 +180,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
     const labelPt = pos.add(norm);
 
-    addHaloText(hGroup, labelPt, formatLength(len), 9);
+    addHaloText(hGroup, labelPt, label(len), 9);
 
     return line;
   };
@@ -356,7 +357,16 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
   }
 
-  addLineWithInfo(wCenter, wSide, blue, [4, 4], true);
+  // The waist is labelled with its sewn length: less the side seam's allowance and the dart.
+  const { waistDartLeft, waistDartRight } = extras;
+  const dartWidth = waistDartLeft && waistDartRight ? waistDartLeft.getDistance(waistDartRight) : 0;
+  const sideAllowance = alterState.seamAllowancePx;
+  const without = [...(sideAllowance > 0 ? ["-SA"] : []), ...(dartWidth > 0.5 ? [i18n("Bust.lessDart")] : [])];
+  const waistLabel = (len: number) => {
+    const length = formatLength(Math.max(0, len - sideAllowance - dartWidth));
+    return i18n("Bust.waistLength").replace("{length}", length) + (without.length ? ` (${without.join(", ")})` : "");
+  };
+  addLineWithInfo(wCenter, wSide, blue, [4, 4], true, 0.5, waistLabel);
 
   if (panelSeam) {
     // The panel seam, as the centre front is on the others.

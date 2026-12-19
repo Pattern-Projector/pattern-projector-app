@@ -1,8 +1,11 @@
 
 import type { EditLine } from "@/lib/math/geometry";
 import type { PatternLayer } from "@/lib/pattern-layers";
+import type { MeasurementSizes } from "@/lib/pattern-geometry/sizes";
 import { PATH_COLOR } from "./ink";
 import { MAIN_FABRIC_ID, newFabric, type Fabric } from "@/lib/cutting";
+import { setBeingDrawn } from "../pan-snapshot";
+import { assemble, snapshotPattern, unnoted, type PatternSnap } from "./pattern-snapshot";
 
 export let paperScope: paper.PaperScope | null = null;
 export let activeTracePath: paper.Path | null = null;
@@ -15,6 +18,7 @@ export function setPaperScope(scope: paper.PaperScope) {
 
 export function setActiveTracePath(path: paper.Path | null) {
   activeTracePath = path;
+  setBeingDrawn(path);
 }
 
 export const EDIT_ANNOTATION_COLOR = PATH_COLOR;
@@ -97,6 +101,8 @@ export interface EditGuideline {
   distance: string;
   unit: "in" | "cm";
   arrowEndIndex: 0 | 1;
+  /** Measured along a line of the pattern: the line's points, from the first end to the second. */
+  along?: { x: number; y: number }[];
 }
 
 /** The Lines tool's modes, each a tool of its own underneath: Pen, Points, Notch and Seam. */
@@ -118,6 +124,10 @@ export interface EditSettings {
   hiddenPieceNames?: string[];
   /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
   patternLayers?: PatternLayer[];
+  /** The size picked for each body measurement, for blending between sizes. Null until one is picked. */
+  measurementSizes: MeasurementSizes | null;
+  /** The line styles picked as a size each, when a pattern's sizes weren't found (see blend sizes). Null until one is picked. */
+  styleSizes: string[] | null;
 
   activeTool: "select" | "trace" | "node" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter";
   selectTool?: "pointer" | "rect" | "lasso" | "style";
@@ -144,6 +154,10 @@ export interface EditSettings {
 
   traceArrowMode: "none" | "start" | "end" | "both";
   guidelines: EditGuideline[];
+  /** Measure: the length of each line between corners is shown. */
+  lineLengths: boolean;
+  /** The pattern's curves drawn in tiny pieces have been fitted again (on its first opening): not done again. */
+  curvesRefitted: boolean;
 
   rectangleWidth: string;
   rectangleHeight: string;
@@ -189,6 +203,8 @@ export const defaultSettings: EditSettings = {
   svgBounds: null,
   hiddenPieceNames: [],
   patternLayers: [],
+  measurementSizes: null,
+  styleSizes: null,
   
   activeTool: "select",
   selectTool: "pointer",
@@ -205,6 +221,8 @@ export const defaultSettings: EditSettings = {
 
   traceArrowMode: "none",
   guidelines: [],
+  lineLengths: false,
+  curvesRefitted: false,
 
   rectangleWidth: "4.00",
   rectangleHeight: "4.00",
@@ -372,8 +390,33 @@ export function setBeforeSnapshot(fn: () => void) {
   beforeSnapshot = fn;
 }
 
+/** The pattern as snapshotProject last kept it, in parts, and as the string settings.paperJSON has. */
+let lastSnap: { snap: PatternSnap; json: string } | null = null;
+
+/** The parts `json` (settings.paperJSON) was made of, when it's the pattern as last kept. */
+export function patternSnapOf(json: string | undefined): PatternSnap | undefined {
+  return json !== undefined && lastSnap && lastSnap.json === json ? lastSnap.snap : undefined;
+}
+
+/** Keeps a pattern put back in parts (by Undo) as settings.paperJSON. */
+export function notePatternSnap(snap: PatternSnap) {
+  const json = assemble(snap);
+  lastSnap = { snap, json };
+  settings.paperJSON = json;
+}
+
+/** In tests and while the app's worked on, each snapshot is checked against writing the pattern out whole. */
+const checkSnapshots = import.meta.env.MODE === "test" || import.meta.env.DEV;
+
+/** Where two strings first differ, and a little of each there. */
+export function whereDiffers(a: string, b: string): string {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return `at ${i}: …${a.slice(Math.max(0, i - 100), i + 100)}… and …${b.slice(Math.max(0, i - 100), i + 100)}…`;
+}
+
 /** Saves the project into settings.paperJSON, leaving out the background layer (and the copies
- * on the fabrics in it) and helpers. */
+ * on the fabrics in it) and helpers. Only what changed since is written out again (pattern-snapshot.ts). */
 export function snapshotProject() {
   if (!paperScope || !paperScope.project) return;
   const activeLayer = paperScope.project.activeLayer;
@@ -381,12 +424,47 @@ export function snapshotProject() {
     settings.activeLayerName = activeLayer.name;
   }
   beforeSnapshot?.();
-  const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
-  bgLayers.forEach(l => l.remove());
-  const reattachHelpers = detachHelpers();
-  settings.paperJSON = paperScope.project.exportJSON({ asString: true });
-  reattachHelpers();
-  bgLayers.forEach(l => {
-    paperScope!.project.insertLayer(0, l);
+  const snap = snapshotPattern(paperScope.project);
+  if (!snap) {
+    lastSnap = null;
+    settings.paperJSON = exportPatternJSON();
+    return;
+  }
+  const json = assemble(snap);
+  if (checkSnapshots) {
+    const whole = exportPatternJSON();
+    if (whole !== json) {
+      const message = `The pattern kept in parts isn't the pattern written out whole, ${whereDiffers(whole, json)}`;
+      if (import.meta.env.MODE === "test") throw new Error(message);
+      console.error(message);
+      lastSnap = null;
+      settings.paperJSON = whole;
+      return;
+    }
+  }
+  lastSnap = { snap, json };
+  settings.paperJSON = json;
+}
+
+/**
+ * The project as JSON without the background layer and helpers, written out whole. Numbers are
+ * rounded to `precision` places; 16 or more keeps them exactly as they are (what finding pieces
+ * sees can change with the last places).
+ */
+export function exportPatternJSON(precision?: number): string {
+  const project = paperScope!.project;
+  let json = "";
+  // Without the background and helpers, which go back where they were: nothing to draw again,
+  // and nothing changed in the pattern.
+  unnoted(project, () => {
+    const bgLayers = project.layers.filter(l => l.name === 'Background');
+    bgLayers.forEach(l => l.remove());
+    const reattachHelpers = detachHelpers();
+    json = project.exportJSON({ asString: true, precision }) as string;
+    reattachHelpers();
+    bgLayers.forEach(l => {
+      project.insertLayer(0, l);
+    });
   });
+  return json;
 }

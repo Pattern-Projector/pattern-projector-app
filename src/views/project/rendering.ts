@@ -25,10 +25,36 @@ export function patternPages(patternLayer: Element): SvgPage[] {
   return pages;
 }
 
-/** The page picked to show (the pattern's when none is, or it's gone), or null with no pages. */
+/**
+ * The page to show when none is picked: the first fabric with pieces laid out on it (the cutting
+ * layout is what's wanted at the cutting table), else the pattern's.
+ */
+export function defaultPage(patternLayer: Element): SvgPage | null {
+  const pages = patternPages(patternLayer);
+  const svg = patternLayer.querySelector("svg");
+  const withPieces = new Set(Array.from(svg?.querySelectorAll("[data-fabric]") ?? []).filter((g) => g.querySelector("use")).map((g) => g.getAttribute("data-fabric")));
+  const laidOut = pages.find((p) => p.id !== "pattern" && withPieces.has(p.id));
+  return laidOut ?? pages.find((p) => p.id === "pattern") ?? null;
+}
+
+/**
+ * The first time a pattern with fabrics laid out is shown, its cutting layout is picked, with the
+ * Show toolbar open so it's plain there are other pages (while calibrating, it's open once that's
+ * saved). The page is kept with the pattern, so this happens once. True when it did.
+ */
+export function showFabricsFirstTime(patternLayer: Element): boolean {
+  const s = Engine.settings;
+  if (s.page !== undefined || patternPages(patternLayer).length < 2) return false;
+  s.page = defaultPage(patternLayer)?.id;
+  Object.assign(s, { showLayers: true, showGuideline: false, showDraftingToolbar: false });
+  Engine.saveSettings();
+  return true;
+}
+
+/** The page picked to show (the default when none is, or it's gone), or null with no pages. */
 export function shownPage(patternLayer: Element, picked: string | undefined): SvgPage | null {
   const pages = patternPages(patternLayer);
-  return pages.find((p) => p.id === (picked ?? "pattern")) ?? pages.find((p) => p.id === "pattern") ?? null;
+  return (picked !== undefined ? pages.find((p) => p.id === picked) : undefined) ?? defaultPage(patternLayer);
 }
 
 /**

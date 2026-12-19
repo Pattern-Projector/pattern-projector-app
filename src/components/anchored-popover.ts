@@ -39,10 +39,18 @@ export function anchoredPopover() {
     document.body.appendChild(popover);
     active = popover;
     // Kept on screen by its real height (a tall panel near the bottom moves up).
+    // Taller than the screen, it scrolls.
+    if (popover.offsetHeight > window.innerHeight - 16) {
+      popover.style.maxHeight = `${window.innerHeight - 16}px`;
+      popover.style.overflowY = "auto";
+    }
     const height = popover.offsetHeight;
     if (height > 0 && top + height > window.innerHeight - 8) {
       popover.style.top = `${Math.max(8, window.innerHeight - height - 8)}px`;
     }
+
+    // Opened to the left, it ends beside the button by its real width.
+    if (left < rect.left) popover.style.left = `${Math.max(8, rect.left - popover.offsetWidth - 8)}px`;
 
     // On a narrow screen there's no room beside the button, and the menu would cover it (and the
     // press that opened it would choose the first item). Open under the button, or above it.
@@ -52,8 +60,16 @@ export function anchoredPopover() {
       if (m.left < a.right && m.right > a.left && m.top < a.bottom && m.bottom > a.top) {
         const below = a.bottom + 4;
         const above = a.top - m.height - 4;
-        const fitsBelow = below + m.height <= window.innerHeight - 8;
+        const roomBelow = window.innerHeight - 8 - below;
+        const fitsBelow = m.height <= roomBelow;
         popover.style.top = `${fitsBelow ? below : Math.max(8, above)}px`;
+        // Too tall for either: it scrolls, on the side with more room.
+        if (!fitsBelow && above < 8) {
+          const roomAbove = a.top - 12;
+          popover.style.top = `${roomBelow >= roomAbove ? below : 8}px`;
+          popover.style.maxHeight = `${Math.max(roomBelow, roomAbove)}px`;
+          popover.style.overflowY = "auto";
+        }
         popover.style.left = `${Math.max(8, Math.min(a.right - m.width, window.innerWidth - m.width - 8))}px`;
       }
     }
@@ -69,6 +85,8 @@ export function anchoredPopover() {
     }
 
     const outsideClick = (e: MouseEvent | PointerEvent) => {
+      // A unit menu opened from inside it is on the page's body, but is still part of it.
+      if ((e.target as Element).closest?.(".unit-menu")) return;
       if (!popover.contains(e.target as Node) && !anchorEl?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {

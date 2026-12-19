@@ -2,6 +2,7 @@ import { state } from "@/state";
 import { fabricsFromSaved } from "@/lib/cutting";
 import { getProject, getProjectWithContent, updateProjectView } from "@/lib/storage";
 import { readPatternBlock } from "@/lib/pattern-block";
+import { readMeasurementSizes } from "@/lib/pattern-geometry/sizes";
 
 export * from "./engine/state";
 export * from "./engine/history";
@@ -12,10 +13,13 @@ export * from "./engine/io";
 export * from "./engine/layers";
 export * from "./engine/piece-detect";
 export * from "./engine/style-select";
+export * from "./engine/size-outlines";
+export * from "./engine/grade-size";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/fabrics";
 export * from "./engine/join";
+export * from "./engine/refit-curves";
 export * from "./engine/tools";
 
 import {
@@ -70,6 +74,8 @@ import {
   setHandlesHooks,
   setGuidelineHooks,
   setRectangleHooks,
+  setActiveRectangleItem,
+  setActiveNotch,
   setActiveGrainlineItem,
   setGrainlineHooks,
   setActiveStampItem,
@@ -256,6 +262,13 @@ setHistoryHooks({
   onRestored: () => {
     // Going back or forward replaces the pattern: the line that was picked isn't in it now.
     clearPathHandles();
+    // Nor are the tools' own items: held on to, each would keep the whole pattern that was
+    // replaced alive (all of a big pattern's lines, on every undo).
+    setActiveRectangleItem(null);
+    setActiveGrainlineItem(null);
+    setActiveStampItem(null);
+    setActiveNotch(null);
+    setActiveSeamAllowancePath(null);
     // Layers shown or hidden since then stay as they are now.
     showPatternLayers();
     syncLayoutCopies();
@@ -415,6 +428,8 @@ export async function loadSettings(fileName: string) {
   const block = svgText ? readPatternBlock(svgText) : null;
   if (block) {
     if (Array.isArray(block.layers)) settings.patternLayers = block.layers;
+    settings.measurementSizes = readMeasurementSizes(block.measurementSizes) ?? null;
+    settings.styleSizes = Array.isArray(block.styleSizes) ? block.styleSizes.filter((k): k is string => typeof k === "string") : null;
     if (block.edit) {
       if (block.edit.fabrics || block.edit.fabricDimensions) settings.fabrics = fabricsFromSaved(block.edit);
       if (Array.isArray(block.edit.hiddenPieceNames)) settings.hiddenPieceNames = block.edit.hiddenPieceNames;
@@ -429,6 +444,7 @@ export async function loadSettings(fileName: string) {
       if (typeof block.edit.textSize === "number") settings.textSize = block.edit.textSize;
       if (typeof block.edit.notchType === "number") settings.notchType = block.edit.notchType;
       if (block.edit.grainlineArrows !== undefined) settings.grainlineArrows = block.edit.grainlineArrows;
+      settings.curvesRefitted = block.edit.curvesRefitted === true;
       if (block.edit.traceArrowMode !== undefined) settings.traceArrowMode = block.edit.traceArrowMode;
     }
   }

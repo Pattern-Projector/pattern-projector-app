@@ -162,7 +162,7 @@ describe("renderStepper", () => {
     vi.useRealTimers();
   });
 
-  it("renders attached unit toggle button and handles clicks", () => {
+  it("switches units from a dropdown, not a tap", () => {
     const oninput = vi.fn();
     const onToggleUnit = vi.fn();
     const stepper = renderStepper(24, 1, 1000, oninput, 1, false, undefined, {
@@ -172,17 +172,24 @@ describe("renderStepper", () => {
     document.body.appendChild(stepper);
 
     expect(stepper.classList.contains("has-unit")).toBe(true);
-    const unitBtn = stepper.querySelector(".stepper-unit") as HTMLButtonElement;
-    expect(unitBtn).not.toBeNull();
-    expect(unitBtn.tagName.toLowerCase()).toBe("button");
-    expect(unitBtn.textContent).toBe("in");
+    const unit = () => stepper.querySelector(".stepper-unit .dropdown-trigger") as HTMLElement;
+    const pick = (value: string) => {
+      unit().click();
+      const items = [...document.querySelectorAll<HTMLElement>(".unit-menu .dropdown-item")];
+      items.find((item) => item.textContent === value)!.click();
+    };
+    expect(unit().textContent).toBe("in");
 
-    unitBtn.click();
+    // Opening it, or picking the unit it's in, changes nothing.
+    pick("in");
+    expect(onToggleUnit).not.toHaveBeenCalled();
+
+    pick("cm");
     expect(onToggleUnit).toHaveBeenCalledTimes(1);
+    expect(unit().textContent).toBe("cm");
 
-    (stepper as any).setUnit?.("cm");
-    expect(unitBtn.textContent).toBe("cm");
-    expect(unitBtn.title).toBe("Switch to inches");
+    (stepper as any).setUnit?.("in");
+    expect(unit().textContent).toBe("in");
 
     (stepper as any).setValue?.(30);
     const input = stepper.querySelector("input") as HTMLInputElement;
