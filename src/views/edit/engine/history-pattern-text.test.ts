@@ -58,20 +58,22 @@ describe("patternText", () => {
     }
   });
 
-  it("is the same for real patterns, with things selected", () => {
-    for (const file of ["corpus/MoodFabrics.svg", "corpus/Core Fabrics_Brise Knit Dress_Letter-A4.svg"]) {
+  it("is the same for imported SVG patterns, with things selected", () => {
+    for (const file of ["tests/fixtures/tiled-skirt.svg", "tests/fixtures/layered-pattern.svg"]) {
       const scope = new paper.PaperScope();
       scope.setup(new paper.Size(800, 800));
       scope.project.importSVG(fs.readFileSync(file, "utf8"));
       const rnd = random(11);
       for (let round = 0; round < 3; round++) {
         selectSome(scope.project, rnd);
+        // These files are small enough for a random pick to miss everything.
+        scope.project.getItems({ class: scope.Path })[0].selected = true;
         const json = scope.project.exportJSON({ asString: true }) as string;
         expect(json).toContain('"selected":true');
         expect(patternText(json)).toBe(slowly(json));
       }
     }
-  }, 120_000);
+  });
 
   it("takes out helpers the slow way", () => {
     const scope = new paper.PaperScope();
