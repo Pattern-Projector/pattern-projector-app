@@ -1,6 +1,10 @@
 import { defineConfig, mergeConfig } from "vitest/config";
 import viteConfig from "./vite.config";
 
+// Node 25 and later have their own localStorage, which hides jsdom's. This turns it off where Node knows the flag.
+const webStorageFlag = "--no-experimental-webstorage";
+const execArgv = process.allowedNodeEnvironmentFlags.has(webStorageFlag) ? [webStorageFlag] : [];
+
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -11,7 +15,9 @@ export default mergeConfig(
       environment: "jsdom",
       globals: true,
       setupFiles: ["./tests/setup.ts"],
-      exclude: ["**/node_modules/**", "**/dist/**", "**/*.spec.ts"],
+      poolOptions: { forks: { execArgv } },
+      // .claude holds git worktrees: other branches' tests, whose "@" imports would load this checkout's code.
+      exclude: ["**/node_modules/**", "**/dist/**", "**/*.spec.ts", ".claude/**"],
       coverage: {
         provider: "v8",
         reporter: ["text", "html"],
