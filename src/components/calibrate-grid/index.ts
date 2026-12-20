@@ -151,8 +151,6 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   onUpdate: () => void, 
   onSave?: () => void,
   onResetPoints?: (width: number, height: number, s: CalibrateSettings) => void,
-  /** True while the corners should follow the window's size (turning the screen), not stay where they were. */
-  followsResize?: () => boolean,
   isLoaded?: () => boolean,
   content?: Node[], 
   theme?: "light" | "dark" | "green",
@@ -331,24 +329,11 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     container.dataset.theme = options.theme;
   }
 
-  // Observer to handle resizing correctly
-  let lastSize = { w: 0, h: 0 };
+  // Redraws the grid as the window changes size. The corners stay where the user put them.
   const ro = new ResizeObserver(() => {
-    // Taken off the page (its view was drawn again): a last report from it would hand the view
-    // the corners it had then, over newer ones (a photo's kept corners, read meanwhile).
+    // Taken off the page (its view was drawn again): nothing left to redraw.
     if (!container.isConnected) return;
     steppers.forgetSpots();
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    // Turning the screen changes its shape: the grid is scaled with it so it stays in view.
-    if (lastSize.w > 0 && lastSize.h > 0 && w > 0 && h > 0 && (w !== lastSize.w || h !== lastSize.h)
-      && dragIndices.length === 0 && s.points.length > 0 && options.followsResize?.()) {
-      const fx = w / lastSize.w;
-      const fy = h / lastSize.h;
-      s.points = s.points.map((p) => ({ x: p.x * fx, y: p.y * fy }));
-      options.onSave?.();
-    }
-    if (w > 0 && h > 0) lastSize = { w, h };
     updateUI();
     options.onUpdate?.();
   });

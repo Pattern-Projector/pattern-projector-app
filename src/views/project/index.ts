@@ -269,7 +269,6 @@ export function renderProjectView(): ViewResult {
     // Asked for on each redraw: the projection colour mode can change while the grid is up.
     getTheme: () => getLineColour(),
     isLoaded: () => Engine.settingsLoaded,
-    followsResize: () => Engine.settings.isCalibrating && !Extend.isExtended(),
     onSave: () => Engine.saveSettings(),
     // Extended: the default corners for the projector window, not this one.
     onResetPoints: (w, h, s) => (Extend.isExtended() ? Extend.resetCalibrationPoints(s) : Engine.resetPoints(w, h, s as any)),
