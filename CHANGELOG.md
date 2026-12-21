@@ -10,11 +10,18 @@ when that matters.
 
 ## [Unreleased]
 
+## 2016-12-20
+
+### Added
+
+- If the screen has changed since you last saved your calibration (another window size, full screen, turned or zoomed) and you press Save calibration without moving a corner, you're asked to check the corners first.
+
 ### Fixed
 
 - Fit on fabric no longer stops with an error on some saved patterns with a grainline.
 - On touch screens, Add alteration stays open instead of flashing and closing.
 - Calibration corners stay where you set them when the window changes size or the screen turns, so the grid can't be stretched by it. If a corner ends up off screen, turn back or press Reset.
+
 
 ## 2016-12-19
 

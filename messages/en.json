@@ -554,7 +554,16 @@
     "lockPieces": "Lock pieces",
     "unlockPieces": "Unlock pieces",
     "movePiece": "Move piece",
-    "saveCalibration": "Save calibration"
+    "saveCalibration": "Save calibration",
+    "checkCalibrationTitle": "Check your calibration",
+    "checkCalibrationFullScreen": "Your calibration was saved in full screen, and this window isn't full screen.",
+    "checkCalibrationWindow": "Your calibration was saved in a window, and this is full screen.",
+    "checkCalibrationPortrait": "Your calibration was saved with the screen in portrait, and it's in landscape now.",
+    "checkCalibrationLandscape": "Your calibration was saved with the screen in landscape, and it's in portrait now.",
+    "checkCalibrationWindowChanged": "The window's size, place or zoom has changed since you last saved your calibration.",
+    "checkCalibrationMessage": "No corners have been moved since. Make sure they still line up with your mat before you project, or the pattern may not be true to size.",
+    "checkCalibrationCheck": "Check corners",
+    "checkCalibrationSaveAnyway": "Save anyway"
   },
   "Export": {
     "filename": "Filename",
