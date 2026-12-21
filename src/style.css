@@ -705,3 +705,11 @@ html[data-show-labels="true"] .app-rail [data-icon-only="true"][data-tooltip] {
     justify-content: center;
   }
 }
+
+/* A link in a sentence, in the theme's purple so it reads on light and dark. */
+.text-link {
+  color: var(--primary-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

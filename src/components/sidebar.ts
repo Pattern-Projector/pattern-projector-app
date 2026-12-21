@@ -5,6 +5,7 @@ import { renderSegmentedControl } from "@/components/segmented-control";
 import { applyTheme, getAppTheme, setAppTheme, type AppTheme } from "@/lib/theme";
 import { closePattern } from "@/lib/navigation";
 import { confirm } from "@/components/modal";
+import { PREVIOUS_VERSION_URL, withSiteLink } from "@/components/testing-notice";
 import { deleteAllData } from "@/lib/storage";
 import { isNativePlatform } from "@/lib/native-file-picker";
 import { invalidateLoadViewCache } from "@/views/load";
@@ -175,18 +176,21 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             links: [
               { href: "https://github.com/Pattern-Projector/pattern-projector-app", label: "GitHub", icon: "github" },
               // The website still runs the first version of the app.
-              { href: "https://www.patternprojector.com", label: t("Core.previousVersion"), icon: "language" },
+              { href: PREVIOUS_VERSION_URL, label: t("Core.previousVersion"), icon: "language" },
               { href: "https://app.patternprojector.com/privacy", label: t("Core.privacyPolicy"), icon: "privacy" },
             ],
           },
         ];
 
-        // What the app is, a thank you, our privacy commitment, and who makes it; then where to find more.
+        // What the app is, a thank you, our privacy commitment, who makes it, and that it's still in
+        // testing; then where to find more.
         const blurb = el("div", { class: "about-text" }, [
           el("p", {}, [t("Core.aboutText")]),
           el("p", {}, [t("Core.aboutThanks")]),
           el("p", {}, [t("Core.aboutPrivacy")]),
           el("p", {}, [t("Core.aboutMaker")]),
+          withSiteLink(t("Core.aboutTesting")),
+          el("p", { class: "about-version" }, [t("Core.aboutVersion").replace("{version}", __APP_VERSION__)]),
         ]);
 
         const renderLink = (link: AboutLink) =>

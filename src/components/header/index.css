@@ -585,6 +585,12 @@
   margin: 0 0 0.75rem;
 }
 
+/* The version number, under the text. */
+.sidebar-content .about-text .about-version {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
 
 /* Turned sideways (a double tap on a handle): a row along the top of the screen, tools left to
    right, groups split by upright lines. Toolbars at the top start below it (--rail-top-offset). */

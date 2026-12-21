@@ -14,6 +14,8 @@ export const STORAGE_KEYS = {
   IDB_WARNING_DISMISSED: "idb-warning-dismissed",
   /** Set once the note above the recent patterns has been closed. */
   RECENT_NOTE_DISMISSED: "recent-note-dismissed",
+  /** Set once the note that the app is still in testing has been closed. */
+  TESTING_NOTICE_SEEN: "testing-notice-seen",
   EDIT_PANEL_SECTIONS: "edit-panel-sections",
   /** How wide the bust adjustment's template was last, in inches, for each style (it starts that size). */
   BUST_TEMPLATE_SIZE: "bust-template-size",

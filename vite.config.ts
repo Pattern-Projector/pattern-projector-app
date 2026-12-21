@@ -94,6 +94,8 @@ export default defineConfig({
   define: {
     // Tells one build from another: what the edit view kept from opening a pattern is for this one only.
     __BUILD_ID__: JSON.stringify(Date.now().toString(36)),
+    // The version from package.json, shown next to the logo and in About.
+    __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, "package.json"), "utf8")).version),
   },
   worker: {
     format: "es",

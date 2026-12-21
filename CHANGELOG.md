@@ -10,8 +10,11 @@ when that matters.
 
 ## [Unreleased]
 
+## 2026-12-21
+
 ### Added
 
+- The version number shows next to the logo and in About. The first time you open the app, a note says this new version is still in testing and that the stable version is still at www.patternprojector.com.
 - While you calibrate, the Edit and Project tabs are hidden until you save the calibration.
 
 ### Fixed

@@ -128,7 +128,13 @@
     "email": "Email",
     "offlineReady": "Ready to use offline",
     "menu": "Menu",
-    "alpha": "Alpha",
+    "alpha": "Alpha {version}",
+    "testingTitle": "A new version, still in testing",
+    "testingNotice": "This is the new version of Pattern Projector, and it's still in testing, so some things may not work as they should. Save your work often, and check measurements before you cut.",
+    "testingFeedback": "If you'd rather use the stable version, it's still at {site}. If something goes wrong here, let me know: you'll find how to get in touch under About in the menu.",
+    "testingGotIt": "Got it",
+    "aboutTesting": "This version is still in testing. If something isn't working, the previous version is still available at {site}.",
+    "aboutVersion": "Version {version}",
     "display": "Display"
   },
   "Header": {
