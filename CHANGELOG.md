@@ -10,6 +10,10 @@ when that matters.
 
 ## [Unreleased]
 
+### Added
+
+- The next time you project, you'll be asked once to check that your calibration corners still line up with your mat.
+
 ## 2016-12-20
 
 ### Added

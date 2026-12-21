@@ -35,6 +35,19 @@ describe("shouldCheckCalibration", () => {
     expect(shouldCheckCalibration(null, screen(), false)).toBe(false);
     expect(shouldCheckCalibration(undefined, screen(), false)).toBe(false);
   });
+
+  it("asks once for corners saved before the screen was kept, which may have been stretched", () => {
+    expect(shouldCheckCalibration(undefined, screen(), false, true)).toBe(true);
+    expect(shouldCheckCalibration(null, screen(), false, true)).toBe(true);
+  });
+
+  it("doesn't ask about older corners once one has moved", () => {
+    expect(shouldCheckCalibration(undefined, screen(), true, true)).toBe(false);
+  });
+
+  it("goes by the saved screen once there is one", () => {
+    expect(shouldCheckCalibration(screen(), screen(), false, true)).toBe(false);
+  });
 });
 
 describe("createCornerTracker", () => {

@@ -4,14 +4,18 @@ import type { Point } from "@/lib/canvas-utils";
 /**
  * Whether to ask for the corners to be checked before saving the calibration: the screen isn't
  * the one they were last saved on (another window size, full screen or not, turned, zoomed) and
- * no corner has been moved since, so they were probably saved without a look.
+ * no corner has been moved since, so they were probably saved without a look. Corners saved before
+ * the app kept that screen (`savedBeforeCheck`) are always checked, once: until Dec 20, 2026 a
+ * window resize while calibrating could stretch them and save them that way.
  */
 export function shouldCheckCalibration(
   saved: CalibrationContext | null | undefined,
   current: CalibrationContext,
   cornersMoved: boolean,
+  savedBeforeCheck = false,
 ): boolean {
-  if (!saved || cornersMoved) return false;
+  if (cornersMoved) return false;
+  if (!saved) return savedBeforeCheck;
   return calibrationContextsDiffer(saved, current);
 }
 
