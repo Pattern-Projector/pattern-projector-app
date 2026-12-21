@@ -94,6 +94,8 @@ export default defineConfig({
   define: {
     // Tells one build from another: what the edit view kept from opening a pattern is for this one only.
     __BUILD_ID__: JSON.stringify(Date.now().toString(36)),
+    // When this build was made, shown in About so a problem can be matched to a build.
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
   },
   worker: {
     format: "es",

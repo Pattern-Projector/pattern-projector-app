@@ -160,7 +160,16 @@ function offsetCubic(curve: EditLine, d: number, start: Point, end: Point, split
   return [...offsetCubic(first, d, start, middle, splits + 1), ...offsetCubic(second, d, middle, end, splits + 1)];
 }
 
-export function offsetPath(path: EditLine[], distancesPx: number | number[], isClosed: boolean): EditLine[] {
+interface OffsetOptions {
+  /**
+   * Where the line turns in and a side is curved, each side's offset runs its whole length and
+   * the two are joined straight across, crossing, for the caller to cut where they cross. Meeting
+   * where the sides' tangents cross instead bends the curves off their true offset.
+   */
+  crossAtCurvedInnerCorners?: boolean;
+}
+
+export function offsetPath(path: EditLine[], distancesPx: number | number[], isClosed: boolean, options: OffsetOptions = {}): EditLine[] {
   if (path.length === 0) return [];
   
   const getDist = (i: number) => {
@@ -270,6 +279,11 @@ export function offsetPath(path: EditLine[], distancesPx: number | number[], isC
     const signPrev = dPrev >= 0 ? 1 : -1;
     const nPrev = { x: prevEndNormal.x * signPrev, y: prevEndNormal.y * signPrev };
     const isConvex = tCurr.x * nPrev.x + tCurr.y * nPrev.y < 0;
+
+    if (!isConvex && options.crossAtCurvedInnerCorners && (curr.cx1 !== undefined || prev.cx1 !== undefined)) {
+      corners.push({ in: pPrev, out: pCurr });
+      continue;
+    }
 
     if (miterDist > maxMiterDist && maxMiterDist > 0) {
       if (isConvex) {

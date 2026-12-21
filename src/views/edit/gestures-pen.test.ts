@@ -255,6 +255,21 @@ describe("edit view gestures: pen and points", () => {
       expect(Engine.activeTracePath!.segments).toHaveLength(2);
     });
 
+    it("a hovering stylus is passed over, and the line follows it once it's down", () => {
+      tap(100, 100);
+      const preview = () => previews().find((i) => i.className === "Path" && (i as paper.Path).segments.length === 2);
+      const drawn = vi.spyOn(scope.view, "update");
+      send("pointermove", 400, 150, 7, "pen");
+      send("pointermove", 400, 200, 7, "pen");
+      expect(preview()).toBeUndefined();
+      expect(drawn).not.toHaveBeenCalled();
+      send("pointerdown", 400, 200, 7, "pen");
+      send("pointermove", 400, 260, 7, "pen");
+      expect(end()).toEqual([400, 260]);
+      send("pointerup", 400, 260, 7, "pen");
+      expect(Engine.activeTracePath!.segments).toHaveLength(2);
+    });
+
     it("cancelled, places nothing", () => {
       drag([100, 100], [100, 200], "pointercancel");
       expect(Engine.activeTracePath).toBeNull();

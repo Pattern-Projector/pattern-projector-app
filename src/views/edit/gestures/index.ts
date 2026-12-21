@@ -265,6 +265,10 @@ export function setupEditGestures(
 
   const onPointerMove = (e: PointerEvent) => {
     if (!pointers.has(e.pointerId)) {
+      // A stylus near the screen (an Apple Pencil hovering) sends these many times a second, and
+      // following it drew the pattern again for each: tracing lagged. Like a finger, it shows the
+      // loupe and the dashed line only while it's down.
+      if (e.pointerType === "pen") return;
       if (!Engine.paperScope) return;
       const pt = toPattern(e.clientX, e.clientY);
       const s = Engine.settings;

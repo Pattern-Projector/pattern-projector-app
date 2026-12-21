@@ -10,9 +10,19 @@ when that matters.
 
 ## [Unreleased]
 
+## 2026-12-21
+
 ### Added
 
-- The next time you project, you'll be asked once to check that your calibration corners still line up with your mat.
+- About shows when the app was last updated. The first time you open the app, a note says this new version is still in testing and that the stable version is still at www.patternprojector.com.
+- While you calibrate, the Edit and Project tabs are hidden until you save the calibration.
+
+### Fixed
+
+- Seam allowance goes all round pieces from print-at-home PDFs, where each page drew its own part of the outline. Before, it went on only the part you tapped.
+- Seam allowance at a dart cut out of a piece meets in a point where the two sides cross, instead of crossing over and sticking out past the dart's tip.
+- Tracing with an Apple stylus no longer lags.
+- Show original shows the piece as it was on pieces with a white or coloured background, as many PDF patterns have. Before, the background could hide it. 
 
 ## 2016-12-20
 

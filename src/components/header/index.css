@@ -213,6 +213,11 @@
   background: transparent;
 }
 
+/* While calibrating, the Edit / Project tabs stay hidden until the calibration is saved. */
+.app-rail.is-calibrating .mode-tabs {
+  display: none;
+}
+
 .app-rail.rail-horizontal .mode-tab {
   width: 34px;
   height: auto;
@@ -578,6 +583,12 @@
 
 .sidebar-content .about-text p {
   margin: 0 0 0.75rem;
+}
+
+/* When this build was made, under the text. */
+.sidebar-content .about-text .about-updated {
+  color: var(--text-muted);
+  font-size: 0.875rem;
 }
 
 

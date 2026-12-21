@@ -209,9 +209,11 @@ describe("Sidebar Component", () => {
     expect(links[7].href).toBe("https://www.patternprojector.com/");
     // A short description comes first.
     const about = document.querySelector(".about-text")!;
-    expect(about.querySelectorAll("p")).toHaveLength(4);
+    expect(about.querySelectorAll("p")).toHaveLength(6);
     expect(about.textContent).toContain("free and open-source app for sewing");
     expect(about.textContent).toContain("nothing goes to the cloud");
+    expect(about.textContent).toContain("still in testing");
+    expect(about.querySelector(".about-updated")?.textContent).toMatch(/^Updated /);
   });
 
   it("leaves the donation links out of the iOS and Android apps (the stores don't allow it)", () => {

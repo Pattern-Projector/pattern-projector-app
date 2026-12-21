@@ -1,6 +1,7 @@
 /**
- * Show original: an altered piece as it was before any of its alterations, dashed under it. It's
- * only on screen: not saved, not a step in the history, and not something to select.
+ * Show original: an altered piece as it was before any of its alterations, dashed over it. On top
+ * of the piece, in its own layer: under it, a page's white paper or a fill in the piece would hide
+ * it. It's only on screen: not saved, not a step in the history, and not something to select.
  */
 import * as Engine from "@/views/edit/engine";
 import { PATH_COLOR } from "@/views/edit/engine/ink";
@@ -99,16 +100,17 @@ export function syncShownOriginal() {
   if (!project) return;
   const original = shown ? project.layers.find((l) => l.name === shown) : null;
   const piece = shown && original ? standInFor(shown) : null;
-  const background = project.layers.find((l) => l.name === "Background");
-  if (!original || !piece || !background) {
+  if (!original || !piece) {
     drawn?.group.remove();
     drawn = null;
     return;
   }
-  const b = piece.bounds;
+  // Its lines, not the drawn original's (a helper in it).
+  const b = Engine.getLayerContentBounds(piece, true) ?? piece.bounds;
   const key = [shown, piece.id, Engine.historyStamp(), b.x, b.y, b.width, b.height, ...(Engine.settings.patternLayers ?? []).map((l) => l.visible)].join("|");
-  if (drawn?.key === key && drawn.group.parent === background) {
-    if (drawn.group.index !== background.children.length - 1) background.addChild(drawn.group);
+  if (drawn?.key === key && drawn.group.parent === piece) {
+    // Above the piece's lines; other helpers on top can stay there.
+    if (piece.children.slice(drawn.group.index + 1).some((c) => !c.data?.isHelper)) piece.addChild(drawn.group);
     return;
   }
   drawn?.group.remove();
@@ -132,6 +134,6 @@ export function syncShownOriginal() {
     ghost.fillColor = null;
     group.addChild(ghost);
   }
-  background.addChild(group);
+  piece.addChild(group);
   drawn = { group, key };
 }

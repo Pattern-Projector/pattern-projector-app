@@ -7,6 +7,7 @@ import { handleFileSelection, isRasterImageName } from "@/lib/file-utils";
 import { drainInbox, runOneOffCleanStart } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
 import { showAutoFullScreenModal } from "@/views/project/modals";
+import { showTestingNoticeOnce } from "@/components/testing-notice";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
 import { installShortcutSheetKey } from "@/components/shortcut-sheet";
@@ -378,7 +379,7 @@ const projectorLaunch = getProjectorLaunch(window.location.search);
 if (projectorLaunch) {
   import("@/views/projector").then(({ startProjectorWindow }) => startProjectorWindow(projectorLaunch.sessionId, { native: projectorLaunch.native }));
 } else {
-  bootstrap();
+  bootstrap().then(showTestingNoticeOnce);
   resumeExtend();
   // In the iOS and Android apps, the app opens the projector when a display is plugged in.
   listenForNativeDisplay();
