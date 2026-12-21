@@ -17,7 +17,8 @@ when that matters.
 ### Fixed
 
 - Seam allowance goes all round pieces from print-at-home PDFs, where each page drew its own part of the outline. Before, it went on only the part you tapped.
-- Tracing with an Apple stylus no longer lags. 
+- Tracing with an Apple stylus no longer lags.
+- Show original shows the piece as it was on pieces with a white or coloured background, as many PDF patterns have. Before, the background could hide it. 
 
 ## 2016-12-20
 

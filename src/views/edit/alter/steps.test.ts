@@ -291,6 +291,24 @@ describe("A piece's slash and spread steps", () => {
     expect(ghosts()).toHaveLength(0);
   });
 
+  it("Show original is drawn over the piece, so a filled piece doesn't hide it", () => {
+    const piece = twoSteps();
+    for (const item of piece.getItems({ class: scope.Path })) (item as paper.Path).fillColor = new scope.Color("#fdfeff");
+    AlterEngine.setOriginalShown("Skirt");
+    try {
+      AlterEngine.syncShownOriginal();
+      const ghost = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isShownOriginal })[0];
+      expect(ghost.layer).toBe(piece);
+      expect(piece.children.slice(ghost.index + 1).every((c) => c.data?.isHelper)).toBe(true);
+      // Being in the piece doesn't make it draw again every time.
+      AlterEngine.syncShownOriginal();
+      expect(scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isShownOriginal })).toEqual([ghost]);
+    } finally {
+      AlterEngine.setOriginalShown(null);
+      AlterEngine.syncShownOriginal();
+    }
+  });
+
   it("Show original leaves out lines that are hidden", () => {
     // Another size, around the one shown.
     const other = new scope.Path.Rectangle({ point: [50, 50], size: [300, 400], strokeColor: "black", parent: layerNamed("Skirt") });
