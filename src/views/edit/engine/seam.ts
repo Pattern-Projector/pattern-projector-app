@@ -4,6 +4,7 @@ import { pushHistory } from "./history";
 import { keepLayer } from "./layers";
 import { inkKey } from "./ink";
 import { drawNotchMarks, notchPlacement } from "./tools/notch";
+import { joinOutlineRing } from "./outline-ring";
 
 interface SeamHooks {
   saveSettings?: () => void;
@@ -420,6 +421,11 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
   if (actualPath.data?.isSeamAllowance) {
     actualPath = resolveSeamSourcePath(actualPath);
     if (actualPath.data?.isSeamAllowance) return null;
+  }
+
+  // A piece drawn as several lines end to end (a tiled PDF's pages): allowance goes all round it.
+  if (!actualPath.closed && !actualPath.data?.seamLinkId) {
+    actualPath = joinOutlineRing(actualPath) ?? actualPath;
   }
 
   const seamLinkId = actualPath.data?.seamLinkId || ('sa_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7));

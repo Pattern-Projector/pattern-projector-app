@@ -145,9 +145,11 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
       Engine.pushHistory();
       const sa = Engine.applySeamAllowanceToPath(actualPath);
       if (sa) {
-        Engine.setActiveSeamAllowancePath(actualPath, -1);
+        // The line given allowance: the whole outline, if the line tapped was one part of it.
+        const source = Engine.resolveSeamSourcePath(sa);
+        Engine.setActiveSeamAllowancePath(source, -1);
         Engine.paperScope.project.deselectAll();
-        actualPath.selected = true;
+        source.selected = true;
         Engine.saveSettings();
         ctx.redraw();
       }

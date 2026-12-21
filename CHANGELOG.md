@@ -12,7 +12,11 @@ when that matters.
 
 ### Added
 
-- The next time you project, you'll be asked once to check that your calibration corners still line up with your mat.
+- While you calibrate, the Edit and Project tabs are hidden until you save the calibration.
+
+### Fixed
+
+- Seam allowance goes all round pieces from print-at-home PDFs, where each page drew its own part of the outline. Before, it went on only the part you tapped.
 
 ## 2016-12-20
 
