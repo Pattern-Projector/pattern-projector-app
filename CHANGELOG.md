@@ -10,11 +10,14 @@ when that matters.
 
 ## [Unreleased]
 
+## 2016-12-20
+
 ### Fixed
 
 - Fit on fabric no longer stops with an error on some saved patterns with a grainline.
 - On touch screens, Add alteration stays open instead of flashing and closing.
 - Calibration corners stay where you set them when the window changes size or the screen turns, so the grid can't be stretched by it. If a corner ends up off screen, turn back or press Reset.
+
 
 ## 2016-12-19
 

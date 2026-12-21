@@ -504,7 +504,12 @@ const PIVOT_REACH_PX = 16;
 function pieceOutline(pivot: paper.Point): paper.Path | null {
   const layer = layerNamed(alterState.originalLayerName);
   if (!layer) return null;
-  const shapes = closedOutlines(layer).filter((i) => i instanceof Engine.paperScope!.Path) as paper.Path[];
+  const scope = Engine.paperScope!;
+  // A compound shape's own closed lines count, each as an outline (an outline often comes in as one).
+  const shapes = closedOutlines(layer)
+    .flatMap((i) => (i instanceof scope.CompoundPath ? i.children : [i]))
+    .filter((i): i is paper.Path => i instanceof scope.Path && i.closed)
+    .sort((a, b) => b.bounds.area - a.bounds.area);
   // Not a dart or a mark drawn closed.
   const whole = shapes.filter((p) => p.bounds.area > shapes[0].bounds.area / 2);
   const away = (p: paper.Path) => p.getNearestPoint(pivot).getDistance(pivot);
@@ -532,7 +537,9 @@ function pivotOnEdge(start: paper.Point, next: paper.Point): paper.Point {
  */
 function movingPart(outline: paper.Path, points: paper.Point[]): ((pt: paper.Point) => number) | null {
   const { near, far } = edgesOfCut(points, [outline], true);
-  if (near.getDistance(far) < 1) return null;
+  // Not one the cut misses, such as a pocket: it can't tell the parts of the piece apart.
+  const onOutline = (pt: paper.Point) => outline.getNearestPoint(pt).getDistance(pt) < 1;
+  if (near.getDistance(far) < 1 || !onOutline(near) || !onOutline(far)) return null;
   const via = points.slice(1, -1).reverse();
   // A step off the cut's longest leg, to its moving side, tells which way round the outline that
   // part is. (Not where the cut starts: an edge that dips across it there would mislead.)
@@ -566,10 +573,14 @@ export function cutPoints(): paper.Point[] {
   return slashStart && slashEnd ? [slashStart, ...slashCorners, slashEnd] : [];
 }
 
+/** Which part the cut moves now (negative), as performSlash found it: the turn goes by it too. */
+let movingNow: ((pt: paper.Point) => number) | null = null;
+
 /** Makes the cut from `p1` to `p2`, bending at `corners` (as it bends now, unless given). */
 export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Point[] = alterState.slashCorners) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
+  movingNow = null;
 
   alterState.slashStart = pivotOnEdge(p1, corners[0] ?? p2);
   alterState.slashEnd = p2.clone();
@@ -645,6 +656,7 @@ export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Po
   // Which part of the piece moves (negative). Found from its outline, before anything on it moves.
   const outline = alterState.slashMethod === "move_nodes" ? pieceOutline(points[0]) : null;
   const getSide = (outline && movingPart(outline, points)) || movingSide(points);
+  movingNow = getSide;
 
   const sideA: paper.Item[] = [];
   const sideB: paper.Item[] = [];
@@ -807,7 +819,7 @@ export function applySpread(
   // The piece turns about the seam line where the cut starts, not its cut edge.
   const edges = cutEdges(points);
   const hinge = hingeFor(points, edges);
-  moveSideB(points[0], evenMove(points, amountPx, direction), amountPx, direction, type, edges, hinge, spreadTurn(points, edges.far, hinge));
+  moveSideB(points[0], evenMove(points, amountPx, direction), amountPx, direction, type, edges, hinge, spreadTurn(points, edges.far, hinge, movingNow ?? undefined));
   drawSpreadHelpers(edges, hinge);
 }
 
@@ -906,12 +918,16 @@ function parallelMove(normal: paper.Point, amountPx: number, direction: SpreadDi
 }
 
 /**
- * Which way a pivot turns to spread: the far end of the cut swings out into the side that moves,
- * away from the side that stays. 1 for the way a straight cut turns; -1 the other way, as for an L
- * whose corner part is on the other side of its hinge.
+ * Which way a pivot turns to spread: the far end of the cut swings out into the part that moves
+ * (where `side` is negative), away from the part that stays. 1 for the way a straight cut turns; -1
+ * the other way, as for an L whose corner part is on the other side of its hinge. `side` is the one
+ * that picked what moves, so the two can't disagree.
  */
-function spreadTurn(points: paper.Point[], far: paper.Point, hinge: paper.Point): 1 | -1 {
-  return movingSide(points)(far.rotate(-1, hinge)) < 0 ? 1 : -1;
+function spreadTurn(points: paper.Point[], far: paper.Point, hinge: paper.Point, side = movingSide(points)): 1 | -1 {
+  // A little back along the last leg from the far edge, so it's on the piece whichever way it swings.
+  const leg = points[points.length - 2].subtract(far);
+  const at = leg.length > 1e-6 ? far.add(leg.normalize(Math.min(leg.length / 10, 24))) : far;
+  return side(at.rotate(-1, hinge)) < 0 ? 1 : -1;
 }
 
 /**
