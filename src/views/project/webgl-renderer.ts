@@ -40,6 +40,9 @@ interface TileTexture {
   h: number;
 }
 
+/** The graphics context lost again within this long of the last time: drawn as an SVG instead. */
+const LOST_AGAIN_MS = 30_000;
+
 const VERTEX_SHADER_SRC = `
   attribute vec2 a_unitPos;
   uniform vec4 u_tileRect;
@@ -392,16 +395,60 @@ export class WebGLPatternRenderer {
     this.canvas.addEventListener("webglcontextrestored", this.handleContextRestored, false);
   }
 
+  /** When the graphics context was last lost (0: not yet). */
+  private lastLostAt = 0;
+  /** Lost again soon after the last time: drawn as an SVG from then on. */
+  private gaveUp = false;
+
   private handleContextLost = (e: Event) => {
+    const now = performance.now();
+    this.gaveUp = this.lastLostAt > 0 && now - this.lastLostAt < LOST_AGAIN_MS;
+    this.lastLostAt = now;
+    this.forgetGLObjects();
+    this.workspace.classList.remove("webgl-ready");
+    // Lost again soon after coming back: the phone's short of graphics memory, so the pattern's
+    // shown as an SVG instead of trying again and again (Firefox on Android can close the tab).
+    // A loss now and then (the app was in the background, the computer slept) is recovered from.
+    if (this.gaveUp) {
+      this.gl = null;
+      return;
+    }
+    // Asks for the context back.
     e.preventDefault();
+  };
+
+  /**
+   * Everything made in the lost context is gone with it: nothing is kept to be drawn with or
+   * deleted later, and pictures still loading aren't put into it.
+   */
+  private forgetGLObjects() {
+    this.currentLoadId++;
+    this.detailLoadId++;
+    this.idLoadId++;
+    if (this.detailTimer) clearTimeout(this.detailTimer);
+    this.detailTimer = null;
     this.textureReady = false;
     this.syncedKey = "";
     this.pendingKey = "";
     this.tiles = [];
-    this.workspace.classList.remove("webgl-ready");
-  };
+    this.detail = null;
+    this.detailPendingKey = "";
+    this.detailIdPendingKey = "";
+    this.detailViewKey = "";
+    this.idMapsKey = "";
+    this.idPendingKey = "";
+    this.selTexture = null;
+    this.blankTexture = null;
+    this.pickFramebuffer = null;
+    this.poolFramebuffer = null;
+    this.poolProgram = null;
+    this.gl2 = null;
+    this.program = null;
+    this.quadBuffer = null;
+  }
 
   private handleContextRestored = () => {
+    if (this.destroyed || this.gaveUp) return;
     this.syncedKey = "";
     this.pendingKey = "";
     this.initGL();
@@ -1301,7 +1348,10 @@ export class WebGLPatternRenderer {
     if (typeof navigator === "undefined") return false;
     const mem = (navigator as any).deviceMemory;
     const cores = navigator.hardwareConcurrency;
-    return (typeof mem === "number" && mem <= 2) || (typeof cores === "number" && cores <= 4);
+    // Firefox doesn't say how much memory there is, and on Android it loses the graphics
+    // context (then closes the tab) with the bigger pictures, even on a recent phone.
+    const unknownAndroid = typeof mem !== "number" && /Android/i.test(navigator.userAgent);
+    return unknownAndroid || (typeof mem === "number" && mem <= 2) || (typeof cores === "number" && cores <= 4);
   }
 
   private drawFrame(params: WebGLRenderParams) {

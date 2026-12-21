@@ -10,6 +10,10 @@ when that matters.
 
 ## [Unreleased]
 
+### Fixed
+
+- Opening a pattern in Project no longer closes the tab in Firefox on Android. Patterns are drawn smaller there to use less graphics memory, and if the phone still runs short, the pattern is shown a simpler way instead of failing.
+
 ## 2026-12-21
 
 ### Added
