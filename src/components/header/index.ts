@@ -191,7 +191,7 @@ export function renderMenuButton(className?: string): HTMLButtonElement {
     icon: logoSpan,
     title: t("Core.menu"),
     ariaLabel: t("Core.menu"),
-    label: t("Core.alpha").replace("{version}", __APP_VERSION__),
+    label: t("Core.alpha"),
     onclick: () => toggleSidebar(),
   });
 }

@@ -585,8 +585,8 @@
   margin: 0 0 0.75rem;
 }
 
-/* The version number, under the text. */
-.sidebar-content .about-text .about-version {
+/* When this build was made, under the text. */
+.sidebar-content .about-text .about-updated {
   color: var(--text-muted);
   font-size: 0.875rem;
 }

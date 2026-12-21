@@ -13,5 +13,5 @@ declare module "pdfjs-dist/legacy/build/pdf.worker.mjs";
 /** This build's own id (vite.config.ts). */
 declare const __BUILD_ID__: string;
 
-/** The app's version from package.json (vite.config.ts). */
-declare const __APP_VERSION__: string;
+/** When this build was made, as an ISO date (vite.config.ts). */
+declare const __BUILD_DATE__: string;

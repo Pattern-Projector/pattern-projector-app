@@ -190,7 +190,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           el("p", {}, [t("Core.aboutPrivacy")]),
           el("p", {}, [t("Core.aboutMaker")]),
           withSiteLink(t("Core.aboutTesting")),
-          el("p", { class: "about-version" }, [t("Core.aboutVersion").replace("{version}", __APP_VERSION__)]),
+          el("p", { class: "about-updated" }, [t("Core.aboutUpdated").replace("{date}", new Date(__BUILD_DATE__).toLocaleDateString(undefined, { dateStyle: "long" }))]),
         ]);
 
         const renderLink = (link: AboutLink) =>

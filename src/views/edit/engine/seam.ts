@@ -5,6 +5,7 @@ import { keepLayer } from "./layers";
 import { inkKey } from "./ink";
 import { drawNotchMarks, notchPlacement } from "./tools/notch";
 import { joinOutlineRing } from "./outline-ring";
+import { cutOffsetLoops } from "./offset-loops";
 
 interface SeamHooks {
   saveSettings?: () => void;
@@ -476,7 +477,8 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
     return sign * defaultDistPx;
   });
 
-  const newEditLines = offsetPath(editLines, distancesPx, isClosed);
+  // A closed line's loops are cut off below, so curved sides can cross at a corner and be cut there.
+  const newEditLines = offsetPath(editLines, distancesPx, isClosed, { crossAtCurvedInnerCorners: isClosed });
   if (!newEditLines || newEditLines.length === 0) return null;
 
   let targetParent: paper.Item = actualPath.parent || paperScope.project.activeLayer;
@@ -488,6 +490,8 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
     targetParent.globalToLocal ? targetParent.globalToLocal(new paperScope!.Point(gx, gy)) : new paperScope!.Point(gx, gy);
 
   const saPath = editLinesToPath(newEditLines, isClosed, localPt);
+  // Where sides cross (at a dart's tip, say), they meet in a point instead of running on.
+  if (isClosed) cutOffsetLoops(saPath);
 
   saPath.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
   saPath.strokeScaling = false;

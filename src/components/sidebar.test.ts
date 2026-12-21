@@ -213,7 +213,7 @@ describe("Sidebar Component", () => {
     expect(about.textContent).toContain("free and open-source app for sewing");
     expect(about.textContent).toContain("nothing goes to the cloud");
     expect(about.textContent).toContain("still in testing");
-    expect(about.querySelector(".about-version")?.textContent).toBe(`Version ${__APP_VERSION__}`);
+    expect(about.querySelector(".about-updated")?.textContent).toMatch(/^Updated /);
   });
 
   it("leaves the donation links out of the iOS and Android apps (the stores don't allow it)", () => {
