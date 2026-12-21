@@ -885,6 +885,12 @@ export async function loadPatternSettings(_fileName: string) {
 }
 
 export let settingsLoaded = false;
+/**
+ * The saved corners are from before the app kept the screen they were saved on
+ * (calibratedContext). They may have been stretched by a window resize, so Save asks once for a
+ * check (see shouldCheckCalibration).
+ */
+export let cornersSavedBeforeCheck = false;
 let loadSettingsPromise: Promise<void> | null = null;
 export async function loadSettings() {
   if (settingsLoaded) return;
@@ -914,6 +920,7 @@ export async function loadSettings() {
     } catch {
       // No saved settings to load.
     }
+    cornersSavedBeforeCheck = settings.points.length >= 4 && !settings.calibratedContext;
   })();
   return loadSettingsPromise;
 }

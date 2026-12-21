@@ -427,7 +427,7 @@ export function renderProjectView(): ViewResult {
   const needsCalibrationCheck = () => {
     const s = Engine.settings;
     if (!s.isCalibrating || calibrationCheckPassed || Extend.isExtended()) return false;
-    return shouldCheckCalibration(s.calibratedContext, currentCalibrationContext(), cornerTracker.moved(s.points));
+    return shouldCheckCalibration(s.calibratedContext, currentCalibrationContext(), cornerTracker.moved(s.points), Engine.cornersSavedBeforeCheck);
   };
 
   const toolbarCallbacks = {
@@ -465,7 +465,9 @@ export function renderProjectView(): ViewResult {
     fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(ctx); ctx.refreshView(); },
     startProjecting: async () => {
       if (needsCalibrationCheck()) {
-        const mismatch = getCalibrationMismatch(Engine.settings.calibratedContext!, currentCalibrationContext());
+        const saved = Engine.settings.calibratedContext;
+        // Corners from before the screen was kept: nothing to compare, so the plain "window changed".
+        const mismatch = saved ? getCalibrationMismatch(saved, currentCalibrationContext()) : { kind: "window" as const };
         if (!(await confirmCalibrationUnchecked(mismatch))) return;
         calibrationCheckPassed = true;
       }
