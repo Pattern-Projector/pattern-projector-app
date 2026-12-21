@@ -522,6 +522,11 @@ export interface ProjectSettings extends CalibrateSettings {
 
   patternScale: number;
   savedCalibrationContext: CalibrationContext | null;
+  /**
+   * The screen the corners were last saved on, kept between visits (unlike
+   * savedCalibrationContext), so Save can ask for a check when the screen has changed since.
+   */
+  calibratedContext?: CalibrationContext | null;
   showScaleMenu: boolean;
   /** The rotation toolbar is open. */
   showRotateMenu: boolean;

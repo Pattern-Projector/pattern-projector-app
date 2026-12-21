@@ -22,7 +22,9 @@ import { MeasureInputs, getMeasureGroups } from "@/components/measure-inputs";
 import { DraftingTextEditor } from "@/components/drafting/text-editor";
 import { getDraftingViewMatrix } from "@/components/drafting/overlay";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
-import { showAutoFullScreenModal } from "./modals";
+import { showAutoFullScreenModal, confirmCalibrationUnchecked } from "./modals";
+import { createCornerTracker, shouldCheckCalibration } from "./calibration-check";
+import { getCalibrationMismatch } from "./warnings";
 import { findPatternLineAt, getSnapToLines } from "./line-snap";
 import { updateTransform, getStitchedDimensions, patternPages, showFabricsFirstTime } from "./rendering";
 import { initPattern } from "./init";
@@ -48,6 +50,11 @@ export function renderProjectView(): ViewResult {
     cachedPages: [], dragLineIndex: -1, dragHandleIndex: -1, dragRectIndex: -1, dragRectHandleIndex: -1,
     isShiftKey: false, isDrawingNewLine: false, pendingProjection: false
   };
+
+  // Corners saved on another screen and not moved since were probably saved without a look: Save
+  // asks once before projecting with them (see needsCalibrationCheck).
+  const cornerTracker = createCornerTracker();
+  let calibrationCheckPassed = false;
 
   let calibratingWhenLastDrawn = false;
   let padPutAway = false;
@@ -246,6 +253,7 @@ export function renderProjectView(): ViewResult {
     }
     mirrorChip.style.display = Engine.getActiveMirror(s) ? "flex" : "none";
     dom.calibrateGridNode.updateHandlesVisibility?.();
+    cornerTracker.update(s.isCalibrating, s.points);
     updateTransform(ctx);
     updateWarningBanner();
     updateLoaderVisibility();
@@ -271,7 +279,12 @@ export function renderProjectView(): ViewResult {
     isLoaded: () => Engine.settingsLoaded,
     onSave: () => Engine.saveSettings(),
     // Extended: the default corners for the projector window, not this one.
-    onResetPoints: (w, h, s) => (Extend.isExtended() ? Extend.resetCalibrationPoints(s) : Engine.resetPoints(w, h, s as any)),
+    onResetPoints: (w, h, s) => {
+      if (Extend.isExtended()) Extend.resetCalibrationPoints(s);
+      else Engine.resetPoints(w, h, s as any);
+      // New corners (Reset, or none yet) are where moving starts from.
+      cornerTracker.update(Engine.settings.isCalibrating, s.points);
+    },
     onSaveAndProject: () => toolbarCallbacks.startProjecting(),
   });
   dom.calibrateGridNode = calibrateGridNode;
@@ -371,6 +384,12 @@ export function renderProjectView(): ViewResult {
         // The nudge pad comes along if it was left out while calibrating; otherwise it's put away
         // in the bottom right, a tap away.
         const padWasOut = !!Engine.settings.showMovement && !(movementPad as any).isPutAway?.();
+        // The screen these corners were saved on, for the check next time (one window only: in
+        // extended mode the corners saved are kept apart from the projector's).
+        if (Engine.settings.isCalibrating && !Extend.isExtended()) {
+          Engine.settings.calibratedContext = currentCalibrationContext();
+        }
+        calibrationCheckPassed = false;
         Engine.settings.isCalibrating = false;
         Engine.settings.showMovement = true;
         Engine.settings.savedCalibrationContext = currentCalibrationContext();
@@ -404,6 +423,13 @@ export function renderProjectView(): ViewResult {
     proceedToProject();
   };
 
+  /** Whether Save should ask for the corners to be checked first. */
+  const needsCalibrationCheck = () => {
+    const s = Engine.settings;
+    if (!s.isCalibrating || calibrationCheckPassed || Extend.isExtended()) return false;
+    return shouldCheckCalibration(s.calibratedContext, currentCalibrationContext(), cornerTracker.moved(s.points));
+  };
+
   const toolbarCallbacks = {
     updateTransform: () => updateTransform(ctx), 
     refreshView: ctx.refreshView, 
@@ -427,7 +453,7 @@ export function renderProjectView(): ViewResult {
       }
       ctx.refreshView();
     },
-    resetSession: () => { Engine.resetSession(); ctx.refreshView(); }, 
+    resetSession: () => { Engine.resetSession(); cornerTracker.forget(); ctx.refreshView(); }, 
     setCalibrationUnit: (unit: "in" | "cm") => {
       setCalibrationUnit(Engine.settings, unit);
       Engine.saveSettings();
@@ -437,7 +463,12 @@ export function renderProjectView(): ViewResult {
     },
     recalibrate: () => warningActions.recalibrate(),
     fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(ctx); ctx.refreshView(); },
-    startProjecting: () => {
+    startProjecting: async () => {
+      if (needsCalibrationCheck()) {
+        const mismatch = getCalibrationMismatch(Engine.settings.calibratedContext!, currentCalibrationContext());
+        if (!(await confirmCalibrationUnchecked(mismatch))) return;
+        calibrationCheckPassed = true;
+      }
       if (vs.renderingFile !== "") {
         // Projected once the pattern's ready (see initPattern).
         vs.pendingProjection = true;

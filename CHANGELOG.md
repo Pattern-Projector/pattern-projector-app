@@ -12,6 +12,10 @@ when that matters.
 
 ## 2016-12-20
 
+### Added
+
+- If the screen has changed since you last saved your calibration (another window size, full screen, turned or zoomed) and you press Save calibration without moving a corner, you're asked to check the corners first.
+
 ### Fixed
 
 - Fit on fabric no longer stops with an error on some saved patterns with a grainline.
