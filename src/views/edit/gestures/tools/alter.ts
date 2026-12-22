@@ -34,5 +34,22 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
 
 /** One of an alteration's handles. */
 function handleDrag(ctx: ToolContext, key: string): Drag {
-  return frameDrag(ctx, (pt) => AlterEngine.openDefinition()?.moveHandle?.(key, pt));
+  const drag = frameDrag(ctx, (pt) => {
+    key = AlterEngine.openDefinition()?.moveHandle?.(key, pt) || key;
+  });
+  const drop = () => {
+    AlterEngine.openDefinition()?.dropHandle?.();
+    ctx.redraw();
+  };
+  return {
+    ...drag,
+    end: (...args) => {
+      drag.end(...args);
+      drop();
+    },
+    cancel: () => {
+      drag.cancel();
+      drop();
+    },
+  };
 }

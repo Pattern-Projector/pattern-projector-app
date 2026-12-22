@@ -3962,6 +3962,41 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       document.body.replaceChildren();
     });
 
+    it("keeps a piece's new name when the panels are drawn again while it's being typed", async () => {
+      const { renderEditView } = await import("./index");
+      const { selectDrawerTab, savePatternDrawerOpen } = await import("./drawer");
+      state.currentProjectId = null;
+      state.currentFileName = "rename-redraw.svg";
+      state.currentSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><g data-piece="Front"><path d="M10 10 L110 10 L110 110 Z" stroke="black"/></g></svg>`;
+      state.fileData = null;
+      savePatternDrawerOpen(true, "rename-redraw.svg");
+      selectDrawerTab("pieces");
+      const view = await renderEditView();
+      document.body.appendChild(view.element);
+      await vi.waitFor(() => expect(view.element.querySelector(".edit-piece-name")?.textContent).toBe("Front"));
+
+      view.element.querySelector(".edit-piece-name").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const input = view.element.querySelector(".edit-piece-rename");
+      input.value = "Bodice";
+      // As Chrome does: a box being typed in is left (blur) as it's taken off the page, and it's an
+      // error if what was being taken off is gone by then.
+      const slot = view.element.querySelector(".edit-drawer").parentElement;
+      const replace = slot.replaceChildren.bind(slot);
+      slot.replaceChildren = (...nodes) => {
+        const leaving = slot.firstChild;
+        if (slot.contains(input)) input.dispatchEvent(new FocusEvent("blur"));
+        if (leaving && leaving.parentNode !== slot) throw new Error("The node to be removed is no longer a child of this node.");
+        replace(...nodes);
+      };
+      // The panels are drawn again after a press on the canvas.
+      view.element.firstElementChild.dispatchEvent(new Event("pointerup"));
+      await vi.waitFor(() => expect(input.isConnected).toBe(false));
+      expect(view.element.querySelector(".edit-piece-name").textContent).toBe("Bodice");
+
+      view.destroy();
+      document.body.replaceChildren();
+    });
+
     it("keeps svgBounds at (0, 0) for non-zero viewBox and preserves copy placements across Edit reopen", async () => {
       const { renderEditView } = await import("./index");
       const { state } = await import("@/state");

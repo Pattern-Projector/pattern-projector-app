@@ -17,6 +17,8 @@ export interface MatchOptions {
   stepSide: number;
   /** A corner left out of one size (a jog) has a corner of the other size's within this of it. */
   cornerShift: number;
+  /** A corner can be clipped (cut across) by an edge no longer than this. */
+  clipMax: number;
   /** A notch is a small mark: no bigger than this across... */
   notchMax: number;
   /** ...and not a speck. */
@@ -33,6 +35,7 @@ export const DEFAULT_MATCH_OPTIONS: MatchOptions = {
   cornerAngle: 40,
   stepSide: 18,
   cornerShift: 144,
+  clipMax: 54,
   notchMax: 54,
   notchMin: 3,
   touch: 3,
@@ -41,6 +44,8 @@ export const DEFAULT_MATCH_OPTIONS: MatchOptions = {
 
 /** How much a side may bend, in degrees, and still count as one straight side. */
 const SIDE_BEND = 20;
+/** The least a line turns, in degrees, at each end of the edge across a clipped corner. */
+const CLIP_TURN = 15;
 
 /** Where each point of a closed outline is along it, and the whole length. */
 function arcLengths(points: readonly Point2D[]): {
@@ -161,6 +166,36 @@ export function cornersOf(
     .map((i) => points[i]);
 }
 
+/** How far along a closed outline each clipped corner starts and ends: a short straight edge that cuts across it, turning the same way at both ends, between two straight sides. */
+function clipsOf(points: readonly Point2D[], at: readonly number[], options: MatchOptions): { start: number; end: number }[] {
+  const n = points.length;
+  /** How far the outline turns at a vertex, in degrees: more than 0 one way and less the other. */
+  const turns = points.map((p, i) => {
+    const before = points[(i - 1 + n) % n];
+    const after = points[(i + 1) % n];
+    const turn = ((Math.atan2(after.y - p.y, after.x - p.x) - Math.atan2(p.y - before.y, p.x - before.x)) * 180) / Math.PI;
+    return turn > 180 ? turn - 360 : turn < -180 ? turn + 360 : turn;
+  });
+  const clips: { start: number; end: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    if (Math.abs(turns[i]) < CLIP_TURN) continue;
+    // On to the next place it turns: the edge's other end.
+    let edge = 0;
+    let j = i;
+    do {
+      edge += at[j + 1] - at[j];
+      j = (j + 1) % n;
+    } while (edge <= options.clipMax && Math.abs(turns[j]) < CLIP_TURN && j !== i);
+    if (edge > options.clipMax || j === i) continue;
+    if (Math.sign(turns[i]) !== Math.sign(turns[j])) continue;
+    const turn = Math.abs(turns[i] + turns[j]);
+    if (turn <= options.cornerAngle || turn >= 180) continue;
+    if (straightRun(points, i, -1) < options.stepSide || straightRun(points, j, 1) < options.stepSide) continue;
+    clips.push({ start: at[i], end: at[i] + edge });
+  }
+  return clips;
+}
+
 /** A small mark that might be a notch: its points, and its box to check against first. */
 export interface Mark {
   id: string;
@@ -172,7 +207,7 @@ export interface Mark {
 
 /** The options with every distance multiplied by `k` (the defaults are in points: 96/72 for edit-view units). */
 export function scaleMatchOptions(o: MatchOptions, k: number): MatchOptions {
-  return { ...o, cornerReach: o.cornerReach * k, stepSide: o.stepSide * k, cornerShift: o.cornerShift * k, notchMax: o.notchMax * k, notchMin: o.notchMin * k, touch: o.touch * k };
+  return { ...o, cornerReach: o.cornerReach * k, stepSide: o.stepSide * k, cornerShift: o.cornerShift * k, clipMax: o.clipMax * k, notchMax: o.notchMax * k, notchMin: o.notchMin * k, touch: o.touch * k };
 }
 
 /**
@@ -258,17 +293,17 @@ interface Cut {
   corners: number[];
 }
 
-/** An outline cut at its corners, or null when it has none to cut at. */
-function cutAtCorners(points: Point2D[], options: MatchOptions): Cut | null {
-  const corners = cornersOf(points, options);
-  if (corners.length === 0) return null;
+/** An outline cut at its corners, or null when it has none to cut at. With `clipped`, a clipped corner is one corner, in the middle of the edge across it. */
+function cutAtCorners(points: Point2D[], options: MatchOptions, clipped: boolean): Cut | null {
   const { at, total } = arcLengths(points);
-  return {
-    points,
-    at,
-    total,
-    corners: corners.map((c) => placeAlong(points, at, c).s),
-  };
+  let corners = cornersOf(points, options).map((c) => placeAlong(points, at, c).s);
+  if (clipped) {
+    const clips = clipsOf(points, at, options);
+    const onClip = (s: number) =>
+      clips.some((c) => (((s - c.start + options.touch) % total) + total) % total <= c.end - c.start + 2 * options.touch);
+    corners = [...corners.filter((s) => !onClip(s)), ...clips.map((c) => ((c.start + c.end) / 2) % total)].sort((x, y) => x - y);
+  }
+  return corners.length === 0 ? null : { points, at, total, corners };
 }
 
 /** Two sizes' outlines of a piece, matched point for point. */
@@ -287,21 +322,169 @@ export interface MatchFailure {
 }
 
 /**
+ * Matches one size's outline of a piece (`a`) to each of the others. Every match has the same
+ * corners of `a`, so a place along one is the same place along the rest. When the corners don't
+ * line up as they're drawn, they're tried again with each clipped corner taken as one: a size can
+ * have its corners clipped where another's are square. Failing that, they're lined up in order
+ * round the piece (see `alignCorners`), and only when every corner pairs up if `everyCorner` is
+ * set. Returns why not when that doesn't work either, with which of the others (`index`) it was.
+ */
+export function matchToEach(
+  a: Loop,
+  others: readonly Loop[],
+  options: MatchOptions = DEFAULT_MATCH_OPTIONS,
+  everyCorner = false
+): OutlineMatch[] | (MatchFailure & { index: number }) {
+  let failure: (MatchFailure & { index: number }) | null = null;
+  for (const clipped of [false, true]) {
+    const matches: OutlineMatch[] = [];
+    for (const [index, b] of others.entries()) {
+      const match = matchPair(a, b, options, clipped);
+      if ("reason" in match) {
+        failure ??= { ...match, index };
+        break;
+      }
+      // A corner left out for one size but not another.
+      if (matches.length > 0 && match.a.corners.join() !== matches[0].a.corners.join()) {
+        failure ??= { reason: "corner-count", index };
+        break;
+      }
+      matches.push(match);
+    }
+    if (matches.length === others.length) return matches;
+  }
+  return alignToEach(a, others, options, everyCorner) ?? failure!;
+}
+
+/**
+ * Matches one size's outline to each of the others by lining their corners up in order (see
+ * `alignCorners`), keeping the corners that all of them have. Null when they don't line up.
+ */
+function alignToEach(a: Loop, others: readonly Loop[], options: MatchOptions, everyCorner: boolean): OutlineMatch[] | null {
+  const cutA = cutAtCorners(a.points, options, true);
+  if (!cutA) return null;
+  const aligned: { cut: Cut; pairs: Map<number, number> }[] = [];
+  for (const b of others) {
+    const cut = cutAtCorners(woundLike(a, b), options, true);
+    const pairs = cut && alignCorners(cutA, cut, options);
+    if (!pairs) return null;
+    aligned.push({ cut, pairs });
+  }
+  const shared = cutA.corners.map((_, i) => i).filter((i) => aligned.every(({ pairs }) => pairs.has(i)));
+  if (everyCorner && [cutA, ...aligned.map((o) => o.cut)].some((cut) => cut.corners.length !== shared.length)) return null;
+  if (shared.length < 2 || shared.length * 2 < cutA.corners.length) return null;
+  const matches = aligned.map(({ cut, pairs }) => ({
+    a: { ...cutA, corners: shared.map((i) => cutA.corners[i]) },
+    b: { ...cut, corners: shared.map((i) => cut.corners[pairs.get(i)!]) },
+  }));
+  return matches.every((m) => staysClose(m, options)) ? matches : null;
+}
+
+/** A point of `from`'s outline where it would be with the outline stretched to the size and place of `to`'s. */
+function fitTo(from: readonly Point2D[], to: readonly Point2D[]): (p: Point2D) => Point2D {
+  const [f, t] = [bboxOf(from), bboxOf(to)];
+  const scale = (t0: number, t1: number, f0: number, f1: number) => (f1 > f0 ? (t1 - t0) / (f1 - f0) : 1);
+  const [kx, ky] = [scale(t.minX, t.maxX, f.minX, f.maxX), scale(t.minY, t.maxY, f.minY, f.maxY)];
+  return (p) => ({ x: t.minX + (p.x - f.minX) * kx, y: t.minY + (p.y - f.minY) * ky });
+}
+
+/**
+ * Which corner of b each corner of a is (by their numbers), going round both in the same order,
+ * with the two outlines stretched to the same size. For sizes that change by more than the space
+ * between two corners, as at a dart, where the nearest corner isn't the same one. Corners that pair
+ * up turn the same way and are close. One left out of either lies along the other's outline. The
+ * pairs closest together overall are taken, or null when there are none.
+ */
+function alignCorners(a: Cut, b: Cut, options: MatchOptions): Map<number, number> | null {
+  const { cornerShift, cornerReach } = options;
+  const cornerPoints = (c: Cut) => c.corners.map((s) => pointAlong(c.points, c.at, c.total, s));
+  const turnsLeft = (c: Cut) =>
+    c.corners.map((s) => {
+      const [p, q, r] = [s - cornerReach, s, s + cornerReach].map((d) => pointAlong(c.points, c.at, c.total, d));
+      return (q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x) > 0;
+    });
+  const fit = fitTo(b.points, a.points);
+  const [pa, pb] = [cornerPoints(a), cornerPoints(b).map(fit)];
+  const [leftA, leftB] = [turnsLeft(a), turnsLeft(b)];
+  const outlineB = b.points.map(fit);
+  const [n, m] = [pa.length, pb.length];
+  // Leaving out a corner of each costs as much as the furthest apart a pair can be.
+  const skip = (p: Point2D, outline: readonly Point2D[]) => (distanceToPolygon(p, outline) <= cornerShift / 2 ? cornerShift / 2 : Infinity);
+  const skipA = pa.map((p) => skip(p, outlineB));
+  const skipB = pb.map((p) => skip(p, a.points));
+  const pair = pa.map((p, i) =>
+    pb.map((q, j) => {
+      const d = Math.hypot(p.x - q.x, p.y - q.y);
+      return leftA[i] === leftB[j] && d <= cornerShift ? d : Infinity;
+    })
+  );
+  let best: { cost: number; pairs: Map<number, number> } | null = null;
+  // Round from each pair that could be the first: cost[i][j] is the least for the next i corners of a and j of b.
+  for (let i0 = 0; i0 < n; i0++) {
+    for (let j0 = 0; j0 < m; j0++) {
+      if (pair[i0][j0] === Infinity) continue;
+      const cost = Array.from({ length: n }, () => new Array<number>(m).fill(Infinity));
+      cost[0][0] = pair[i0][j0];
+      const steps = (i: number, j: number) => {
+        const [ia, jb] = [(i0 + i) % n, (j0 + j) % m];
+        return [
+          { cost: i > 0 && j > 0 ? cost[i - 1][j - 1] + pair[ia][jb] : Infinity, di: 1, dj: 1 },
+          { cost: i > 0 ? cost[i - 1][j] + skipA[ia] : Infinity, di: 1, dj: 0 },
+          { cost: j > 0 ? cost[i][j - 1] + skipB[jb] : Infinity, di: 0, dj: 1 },
+        ].reduce((x, y) => (y.cost < x.cost ? y : x));
+      };
+      for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) if (i > 0 || j > 0) cost[i][j] = steps(i, j).cost;
+      const total = cost[n - 1][m - 1];
+      if (total === Infinity || (best && total >= best.cost)) continue;
+      const pairs = new Map([[i0, j0]]);
+      for (let i = n - 1, j = m - 1; i > 0 || j > 0; ) {
+        const { di, dj } = steps(i, j);
+        if (di && dj) pairs.set((i0 + i) % n, (j0 + j) % m);
+        i -= di;
+        j -= dj;
+      }
+      best = { cost: total, pairs };
+    }
+  }
+  return best?.pairs ?? null;
+}
+
+/** Whether every point of a matches one of b close to it, with the two stretched to the same size: a check that the right corners were paired. */
+function staysClose(match: OutlineMatch, options: MatchOptions): boolean {
+  const { points, at } = match.a;
+  const fit = fitTo(match.b.points, points);
+  return points.every((p, k) => {
+    const q = fit(pointOnB(match, at[k]));
+    return Math.hypot(p.x - q.x, p.y - q.y) <= options.cornerShift;
+  });
+}
+
+/** The points of b, going round the same way as a. */
+function woundLike(a: Loop, b: Loop): Point2D[] {
+  return Math.sign(signedArea(a.points)) === Math.sign(signedArea(b.points)) ? b.points : [...b.points].reverse();
+}
+
+/** Matches two outlines of one piece (see `matchToEach`). */
+export function matchOutlines(a: Loop, b: Loop, options: MatchOptions = DEFAULT_MATCH_OPTIONS): OutlineMatch | MatchFailure {
+  const matches = matchToEach(a, [b], options);
+  if (Array.isArray(matches)) return matches[0];
+  const { index: _, ...failure } = matches;
+  return failure;
+}
+
+/**
  * Matches two outlines of one piece. Both are wound the same way, their corners are found and lined
  * up by position, and the match then pairs points by their share of the length of the stretch
  * between corners. Returns why not, not a guess, when the corners don't line up.
  */
-export function matchOutlines(
+function matchPair(
   a: Loop,
   b: Loop,
-  options: MatchOptions = DEFAULT_MATCH_OPTIONS
+  options: MatchOptions,
+  clipped: boolean
 ): OutlineMatch | MatchFailure {
-  const pointsB =
-    Math.sign(signedArea(a.points)) === Math.sign(signedArea(b.points))
-      ? b.points
-      : [...b.points].reverse();
-  let cutA = cutAtCorners(a.points, options);
-  let cutB = cutAtCorners(pointsB, options);
+  let cutA = cutAtCorners(a.points, options, clipped);
+  let cutB = cutAtCorners(woundLike(a, b), options, clipped);
   if (!cutA || !cutB) return { reason: "no-corners" };
   const counts: [number, number] = [cutA.corners.length, cutB.corners.length];
   // A size can have a corner more where it's drawn with a jog or a hook: those corners are left out

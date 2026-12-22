@@ -122,6 +122,8 @@ const totals = {
   notchesMatch: 0,
   both: 0,
   matched: 0,
+  pairs: 0,
+  pairsMatched: 0,
 };
 /** How often each reason came up that two neighbouring sizes couldn't be matched, over the corpus. */
 const matchFailed = new Map<string, number>();
@@ -253,6 +255,13 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
     if (r.notchesMatch) totals.notchesMatch++;
     if (r.cornersMatch && r.notchesMatch) totals.both++;
     if (r.matchFailures.length === 0) totals.matched++;
+    // Any two sizes can be picked to blend between, not only neighbours.
+    r.outlines.forEach((a, k) => {
+      for (const b of r.outlines.slice(k + 1)) {
+        totals.pairs++;
+        if (!("reason" in matchOutlines(a.loop, b.loop))) totals.pairsMatched++;
+      }
+    });
     for (const why of new Set(r.matchFailures.map((w) => w.split(" ")[0])))
       matchFailed.set(why, (matchFailed.get(why) ?? 0) + 1);
     const counts = (pick: (o: ReportOutline) => Point2D[]) => {
@@ -323,6 +332,7 @@ describe.runIf(process.env.GRADE_EVAL)(
         `  notches match: ${t.notchesMatch}`,
         `  both match: ${t.both}`,
         `  matchOutlines pairs every size and its notches: ${t.matched}`,
+        `  any two sizes whose outlines match: ${t.pairsMatched} of ${t.pairs}`,
         ...[...matchFailed].map(([why, n]) => `    ${why}: ${n} pieces`)
       );
       console.log(report.join("\n"));

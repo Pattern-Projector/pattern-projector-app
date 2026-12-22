@@ -3,7 +3,7 @@ import fs from "node:fs";
 import type { SizedOutline } from "./blend-sizes";
 import { gradePiece } from "./grade-sizes";
 import { readStrokes, savedSvgStrokes, svgPages } from "./corpus-strokes";
-import { bboxOf, signedArea } from "./polygon";
+import { bboxOf, signedArea, selfCrosses } from "./polygon";
 import { guessSizes } from "./sizes";
 import { sizeMarks, sizeOutlines } from "./size-outlines";
 import { cornersOf, matchOutlines, notchesOn } from "./match-sizes";
@@ -21,20 +21,6 @@ import type { Point2D } from "./types";
 const CORPUS = "corpus";
 
 const loopOf = (points: Point2D[]): Loop => ({ points, strokeIds: [], styleKeys: [], bridgedGaps: [], area: Math.abs(signedArea(points)), bbox: bboxOf(points) });
-
-function selfCrosses(pts: readonly Point2D[]): boolean {
-  const ccw = (a: Point2D, b: Point2D, c: Point2D) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-  const n = pts.length;
-  for (let i = 0; i < n; i++) {
-    const a = pts[i], b = pts[(i + 1) % n];
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
-      const c = pts[j], d = pts[(j + 1) % n];
-      if (ccw(a, b, c) * ccw(a, b, d) < 0 && ccw(c, d, a) * ccw(c, d, b) < 0) return true;
-    }
-  }
-  return false;
-}
 
 describe.runIf(process.env.NEW_SIZE_EVAL)("grading new sizes, on the pattern corpus", () => {
   it("reports how graded outlines come out", () => {

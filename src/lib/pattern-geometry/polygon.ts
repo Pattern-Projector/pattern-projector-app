@@ -56,6 +56,21 @@ export function signedArea(poly: readonly Point2D[]): number {
   return a / 2;
 }
 
+/** Whether any two sides of a closed outline cross. */
+export function selfCrosses(poly: readonly Point2D[]): boolean {
+  const side = (a: Point2D, b: Point2D, c: Point2D) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [poly[i], poly[(i + 1) % n]];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const [c, d] = [poly[j], poly[(j + 1) % n]];
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+    }
+  }
+  return false;
+}
+
 export function polygonArea(poly: readonly Point2D[]): number {
   return Math.abs(signedArea(poly));
 }

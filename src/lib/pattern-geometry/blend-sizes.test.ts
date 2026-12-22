@@ -8,7 +8,7 @@ import {
   type SizedOutline,
 } from "./blend-sizes";
 import type { Loop } from "./loops";
-import { bboxOf, signedArea } from "./polygon";
+import { bboxOf, signedArea, selfCrosses } from "./polygon";
 import type { Point2D } from "./types";
 
 const P = (x: number, y: number): Point2D => ({ x, y });
@@ -42,22 +42,6 @@ const half = (size: number) => (260 + 40 * size) / 2;
 const onSquare = (p: Point2D, size: number) =>
   Math.abs(Math.max(Math.abs(p.x), Math.abs(p.y)) - half(size)) < 1e-6;
 
-/** Whether any two sides of a closed outline cross. */
-function selfCrosses(pts: readonly Point2D[]): boolean {
-  const ccw = (a: Point2D, b: Point2D, c: Point2D) =>
-    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-  const n = pts.length;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
-      const [a, b, c, d] = [pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]];
-      if (ccw(a, b, c) * ccw(a, b, d) < 0 && ccw(c, d, a) * ccw(c, d, b) < 0)
-        return true;
-    }
-  }
-  return false;
-}
-
 /** The outline of a blended piece, or why not. */
 const blendOutline = (
   outlines: readonly SizedOutline[],
@@ -66,6 +50,29 @@ const blendOutline = (
   const piece = blendPiece(outlines, value);
   return "outline" in piece ? piece.outline : piece;
 };
+
+describe("blendPiece with clipped corners", () => {
+  // Three sizes, the largest with its corners clipped and the others' square.
+  const h = half(3);
+  const clipped = [P(-h + 20, -h), P(h - 20, -h), P(h, -h + 20), P(h, h - 20), P(h - 20, h), P(-h + 20, h), P(-h, h - 20), P(-h, -h + 20)];
+  const mixed: SizedOutline[] = [...sizes.filter((s) => s.size !== 3), { size: 3, loop: loopOf(clipped) }];
+
+  it("gives back each size's own outline, clipped or square", () => {
+    const large = blendOutline(mixed, () => 3);
+    const small = blendOutline(mixed, () => 1);
+    if (!Array.isArray(large) || !Array.isArray(small)) throw new Error("no match");
+    for (const c of clipped) expect(large.some((p) => Math.hypot(p.x - c.x, p.y - c.y) < 1e-6)).toBe(true);
+    for (const p of small) expect(onSquare(p, 1)).toBe(true);
+  });
+
+  it("goes from the larger size at the top to the smaller at the bottom without crossing itself", () => {
+    const outline = blendOutline(mixed, (p) => levelValue([{ along: -100, size: 3 }, { along: 100, size: 1 }], p.y));
+    if (!Array.isArray(outline)) throw new Error("no match");
+    expect(selfCrosses(outline)).toBe(false);
+    expect(Math.min(...outline.map((p) => p.y))).toBeCloseTo(-half(3));
+    expect(Math.max(...outline.map((p) => p.y))).toBeCloseTo(half(1));
+  });
+});
 
 describe("levelValue", () => {
   const levels = [

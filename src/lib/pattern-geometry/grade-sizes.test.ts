@@ -3,7 +3,7 @@ import type { SizedOutline } from "./blend-sizes";
 import { gradePiece } from "./grade-sizes";
 import type { Loop } from "./loops";
 import { cornersOf } from "./match-sizes";
-import { bboxOf, signedArea } from "./polygon";
+import { bboxOf, signedArea, selfCrosses } from "./polygon";
 import type { Point2D } from "./types";
 
 const P = (x: number, y: number): Point2D => ({ x, y });
@@ -37,20 +37,6 @@ const domed = (radius: number, steps: number, turn: number): Point2D[] => {
   }
   return pts;
 };
-
-/** Whether any two sides of a closed outline cross. */
-function selfCrosses(pts: readonly Point2D[]): boolean {
-  const ccw = (a: Point2D, b: Point2D, c: Point2D) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-  const n = pts.length;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
-      const [a, b, c, d] = [pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]];
-      if (ccw(a, b, c) * ccw(a, b, d) < 0 && ccw(c, d, a) * ccw(c, d, b) < 0) return true;
-    }
-  }
-  return false;
-}
 
 const graded = (outlines: readonly SizedOutline[], value: number) => {
   const result = gradePiece(outlines, value);

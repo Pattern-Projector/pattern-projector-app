@@ -127,6 +127,8 @@ interface SizedMarking {
   /** Its size's place in the piece's sizes, smallest first. */
   size: number;
   centre: Point2D;
+  /** Its points from end to end, or null when it isn't one open line. */
+  points: Point2D[] | null;
 }
 
 /** A piece that has more than one size, ready to blend or grade. */
@@ -187,8 +189,9 @@ function readyToBlend(
     .filter((s) => !outlineStrokeIds.has(s.id) && !notchIds.has(s.id) && rankOf.has(keys.indexOf(s.styleKey)))
     .flatMap((s) => {
       const item = items.get(s.id)!;
+      const points = item.className === "Path" && s.polylines.length === 1 && !s.polylines[0].closed ? s.polylines[0].points : null;
       const centre = { x: item.bounds.center.x, y: item.bounds.center.y };
-      return centre.x >= box.minX && centre.x <= box.maxX && centre.y >= box.minY && centre.y <= box.maxY ? [{ item, size: rankOf.get(keys.indexOf(s.styleKey))!, centre }] : [];
+      return centre.x >= box.minX && centre.x <= box.maxX && centre.y >= box.minY && centre.y <= box.maxY ? [{ item, size: rankOf.get(keys.indexOf(s.styleKey))!, centre, points }] : [];
     });
   const sizedOutlineIds = piece.outlines.flatMap((o) => o.loop.strokeIds).filter((id) => sizeOf(id) >= 0);
   return {

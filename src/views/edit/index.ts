@@ -398,7 +398,32 @@ export async function renderEditView(): Promise<ViewResult> {
     );
   }
 
+  /** While the panels are being drawn, and whether they've to be drawn again after. */
+  let refreshing = false;
+  let refreshAgain = false;
+
+  /**
+   * Draws the rail, toolbar and drawer again. Taking away a box being typed in (a piece's new name)
+   * makes Chrome finish it there and then, which asks for this again part way through: that waits
+   * until this one is done.
+   */
   function refreshUI() {
+    if (refreshing) {
+      refreshAgain = true;
+      return;
+    }
+    refreshing = true;
+    try {
+      do {
+        refreshAgain = false;
+        drawPanels();
+      } while (refreshAgain);
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  function drawPanels() {
     if (destroyed) return;
     // A change made since the last redraw goes in the history (not an alteration being set
     // up: that's one step, when it's applied).
