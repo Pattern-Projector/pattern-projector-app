@@ -5,6 +5,7 @@ import * as AlterEngine from "../alter-engine";
 import "../alterations/blend-sizes";
 import { outlineOf } from "./dart-geometry";
 import type { SavedAlteration, SlashSettings } from "./types";
+import type { XY } from "./saved-points";
 
 const P = (x: number, y: number) => new paper.Point(x, y);
 
@@ -133,6 +134,117 @@ describe("Repeating a step on another piece", () => {
     AlterEngine.repeatStep(front, 0, layer("Back"));
     expect(alter.spreadAmount).toBe(1);
     expect(AlterEngine.isAlterationReady()).toBe(true);
+  });
+
+  /** A piece from its corners, with a grainline from `a` to `b` if given. */
+  function shape(name: string, corners: [number, number][], grain?: [[number, number], [number, number]]) {
+    const piece = new scope.Layer({ name });
+    new scope.Path({ segments: corners.map(([x, y]) => P(x, y)), closed: true, strokeColor: "black", parent: piece });
+    if (grain) {
+      const group = new scope.Group({ parent: piece });
+      group.data = { isGrainline: true, grainlineArrows: "both" };
+      new scope.Path.Line({ from: grain[0], to: grain[1], strokeColor: "black", parent: group });
+    }
+    return piece;
+  }
+  /** A bodice piece on its side, 800 across, its hem the straight end on the right at `hem`, narrower at its left end. */
+  const sideways = (name: string, hem: number, y: number, length: number) =>
+    shape(name, [[hem - length, y + 150], [hem - length + 300, y], [hem, y], [hem, y + 800], [hem - length, y + 800]], [[hem - length + 400, y + 400], [hem - 200, y + 400]]);
+  /** A printed line straight across a sideways piece, `in` from its hem. */
+  const printed = (piece: paper.Layer, hem: number, y: number, inFromHem: number) =>
+    new scope.Path.Line({ from: [hem - inFromHem, y], to: [hem - inFromHem, y + 800], strokeColor: "black", parent: piece });
+  /** Front's lengthen, set to its cut being from `start` to `end`, then repeated on Back. */
+  function repeatCut(start: XY, end: XY) {
+    pick("Front");
+    AlterEngine.startAlteration("slash_spread", "lengthen");
+    apply(1);
+    const front = altered("Front");
+    const saved = AlterEngine.alterationSteps(front)[0];
+    front.data = { ...front.data, alterationSteps: [{ ...saved, settings: { ...(saved.settings as object), slashStart: start, slashEnd: end } } as SavedAlteration] };
+    AlterEngine.repeatStep(front, 0, layer("Back"));
+    return { start: alter.slashStart!, end: alter.slashEnd! };
+  }
+
+  describe("on pieces drawn on their side", () => {
+    beforeEach(() => {
+      layer("Front").remove();
+      sideways("Front", 1600, 0, 1600);
+    });
+
+    it("goes as far from the hem along the grainline, across the whole piece", () => {
+      sideways("Back", 3500, 1000, 1500);
+      const cut = repeatCut({ x: 1300, y: -40 }, { x: 1300, y: 840 });
+      expect(cut.start.x).toBeCloseTo(3200, 1);
+      expect(cut.end.x).toBeCloseTo(3200, 1);
+      expect(Math.min(cut.start.y, cut.end.y)).toBeLessThan(1000);
+      expect(Math.max(cut.start.y, cut.end.y)).toBeGreaterThan(1800);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+    });
+
+    it("goes on the other piece's printed lengthen line, where that's somewhere else", () => {
+      printed(layer("Front"), 1600, 0, 400);
+      printed(layer("Front"), 1600, 0, 370);
+      const back = sideways("Back", 3500, 1000, 1500);
+      printed(back, 3500, 1000, 500);
+      printed(back, 3500, 1000, 470);
+      // Halfway between the front's two lines.
+      const cut = repeatCut({ x: 1215, y: -40 }, { x: 1215, y: 840 });
+      expect(cut.start.x).toBeCloseTo(3015, 1);
+      expect(cut.end.x).toBeCloseTo(3015, 1);
+    });
+
+    it("stays where it measures to when the cut wasn't on a printed line", () => {
+      printed(layer("Front"), 1600, 0, 400);
+      const back = sideways("Back", 3500, 1000, 1500);
+      printed(back, 3500, 1000, 500);
+      const cut = repeatCut({ x: 1000, y: -40 }, { x: 1000, y: 840 });
+      expect(cut.start.x).toBeCloseTo(2900, 1);
+    });
+  });
+
+  it("reaches across the other piece where it's wider at that height", () => {
+    shape("Back", [[1000, 0], [1600, 0], [1600, 1500], [1000, 1500]]);
+    const cut = repeatCut({ x: -10, y: 1500 }, { x: 760, y: 1500 });
+    expect(cut.start.y).toBeCloseTo(1400, 1);
+    expect(cut.start.x).toBeLessThan(1000);
+    expect(cut.end.x).toBeGreaterThan(1600);
+  });
+
+  it("finds the edges and printed line of the size shown, drawn as open lines with two hem lengths", () => {
+    // Size 6 is shown; a bigger size, drawn closed, is turned off.
+    Engine.settings.patternLayers = [
+      { id: "six", name: "Size 6", visible: true },
+      { id: "big", name: "Size 20", visible: false },
+    ];
+    /** A bodice drawn as open lines, with a cropped hem 300 above the long one, and a printed line in two parts `printedAt` up from the long hem. */
+    const bodice = (name: string, x: number, height: number, printedAt: number) => {
+      const piece = new scope.Layer({ name });
+      const line = (...points: [number, number][]) => {
+        const path = new scope.Path({ segments: points.map(([px, py]) => P(x + px, py)), strokeColor: "black", parent: piece });
+        path.data = { layer: "six" };
+        return path;
+      };
+      line([0, 0], [0, height]);
+      line([0, 0], [500, 0], [700, 200]);
+      line([700, 200], [700, height]);
+      line([0, height], [350, height + 20], [700, height]);
+      line([0, height - 300], [350, height - 280], [700, height - 300]);
+      // One printed line with a point partway along, as the app joins its parts.
+      line([0, height - printedAt], [400, height - printedAt], [700, height - printedAt]);
+      const big = new scope.Path.Rectangle({ point: [x - 200, -200], size: [1100, height + 400], strokeColor: "black", parent: piece });
+      big.data = { layer: "big" };
+      return piece;
+    };
+    layer("Front").remove();
+    bodice("Front", 0, 1600, 600);
+    bodice("Back", 1000, 1500, 700);
+    // Just below the front's printed line.
+    const cut = repeatCut({ x: -40, y: 1010 }, { x: 740, y: 1010 });
+    expect(cut.start.y).toBeCloseTo(1500 - 700 + 10, 1);
+    expect(cut.start.x).toBeLessThan(1000);
+    expect(cut.start.x).toBeGreaterThan(1000 - 100);
+    expect(cut.end.x).toBeGreaterThan(1700);
+    expect(cut.end.x).toBeLessThan(1700 + 100);
   });
 
   it("is offered only for a lengthen or shorten and a blend between sizes", () => {

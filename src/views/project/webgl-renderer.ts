@@ -315,6 +315,8 @@ export class WebGLPatternRenderer {
   private pendingKey = "";
   private currentLoadId = 0;
   private textureReady = false;
+  /** The last picture of the pattern couldn't be made: it's shown as an SVG instead. */
+  private textureFailed = false;
   private destroyed = false;
   private lastParams: WebGLRenderParams | null = null;
 
@@ -411,6 +413,7 @@ export class WebGLPatternRenderer {
     // A loss now and then (the app was in the background, the computer slept) is recovered from.
     if (this.gaveUp) {
       this.gl = null;
+      this.onReady?.();
       return;
     }
     // Asks for the context back.
@@ -690,6 +693,15 @@ export class WebGLPatternRenderer {
     return this.pendingKey !== "";
   }
 
+  /**
+   * Whether the pattern is drawn here, or will be once its picture is made or the lost context is
+   * back. Its SVG is hidden all that time: on a phone, drawing the whole SVG under the projector's
+   * perspective can use up the graphics memory and close the tab (Firefox on Android).
+   */
+  public drawsPattern(): boolean {
+    return !this.destroyed && !this.gaveUp && !this.textureFailed && (this.isSupported() || this.lastLostAt > 0);
+  }
+
   public hasTexture(): boolean {
     return this.isSupported() && this.textureReady && this.tiles.length > 0;
   }
@@ -869,6 +881,8 @@ export class WebGLPatternRenderer {
       const ctx2d = canvas2d.getContext("2d");
       if (!ctx2d) {
         this.pendingKey = "";
+        this.textureFailed = true;
+        this.onReady?.();
         return;
       }
 
@@ -911,7 +925,9 @@ export class WebGLPatternRenderer {
       this.syncedKey = key;
       this.pendingKey = "";
       this.textureReady = newTiles.length > 0;
+      this.textureFailed = !this.textureReady;
 
+      if (!this.textureReady) this.onReady?.();
       if (this.textureReady) {
         this.workspace.classList.add("webgl-ready");
         if (this.lastParams) {
@@ -927,6 +943,7 @@ export class WebGLPatternRenderer {
     img.onerror = () => {
       if (loadId === this.currentLoadId) {
         this.pendingKey = "";
+        this.textureFailed = true;
         this.onReady?.();
       }
       setTimeout(() => URL.revokeObjectURL(url), 10000);

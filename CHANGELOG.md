@@ -10,23 +10,21 @@ when that matters.
 
 ## [Unreleased]
 
-### Fixed
-
-- Opening a pattern in Project no longer closes the tab in Firefox on Android. Patterns are drawn smaller there to use less graphics memory, and if the phone still runs short, the pattern is shown a simpler way instead of failing.
-
 ## 2026-12-21
 
 ### Added
 
-- About shows when the app was last updated. The first time you open the app, a note says this new version is still in testing and that the stable version is still at www.patternprojector.com.
-- While you calibrate, the Edit and Project tabs are hidden until you save the calibration.
+- About shows when the app was last updated. On first open, a note says this version is still in testing and the stable one is at www.patternprojector.com.
+- The Edit and Project tabs are hidden while you calibrate, until you save.
 
 ### Fixed
 
-- Seam allowance goes all round pieces from print-at-home PDFs, where each page drew its own part of the outline. Before, it went on only the part you tapped.
-- Seam allowance at a dart cut out of a piece meets in a point where the two sides cross, instead of crossing over and sticking out past the dart's tip.
+- Repeating a lengthen or shorten on another piece puts it in the right place, on the matching printed lengthen line if there is one. Before, it could land too high or off the piece.
+- Opening a pattern in Project no longer closes the tab in Firefox on Android.
+- Seam allowance goes all the way round pieces from print-at-home PDFs, not just the part you tapped.
+- Seam allowance at a dart cut out of a piece now meets in a neat point.
 - Tracing with an Apple stylus no longer lags.
-- Show original shows the piece as it was on pieces with a white or coloured background, as many PDF patterns have. Before, the background could hide it. 
+- Show original works on pieces with a white or coloured background.
 
 ## 2016-12-20
 

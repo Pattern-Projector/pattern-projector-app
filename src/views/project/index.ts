@@ -125,6 +125,7 @@ export function renderProjectView(): ViewResult {
   const updateLoaderVisibility = loader.update;
   const webglRenderer = new WebGLPatternRenderer(workspace, patternLayer, () => {
     workspace.classList.toggle("webgl-ready", webglRenderer.hasTexture());
+    workspace.classList.toggle("webgl-drawn", webglRenderer.drawsPattern());
     updateLoaderVisibility();
   }, { minMipmaps: true });
   workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
@@ -237,7 +238,7 @@ export function renderProjectView(): ViewResult {
 
     railPins?.place();
 
-    workspace.className = `project-workspace ${webglRenderer.hasTexture() ? "webgl-ready" : ""} ${isPieceHeld() ? "moving-piece" : ""} ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.showDraftingToolbar && s.draftingMode === "line" ? "drafting-line" : ""} ${s.showDraftingToolbar && s.draftingMode === "text" ? "drafting-text" : ""} ${s.isDrawing ? "drawing" : ""}`;
+    workspace.className = `project-workspace ${webglRenderer.hasTexture() ? "webgl-ready" : ""} ${webglRenderer.drawsPattern() ? "webgl-drawn" : ""} ${isPieceHeld() ? "moving-piece" : ""} ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.showDraftingToolbar && s.draftingMode === "line" ? "drafting-line" : ""} ${s.showDraftingToolbar && s.draftingMode === "text" ? "drafting-text" : ""} ${s.isDrawing ? "drawing" : ""}`;
     if (!s.isMagnifying && !s.showGuideline && !s.showDraftingToolbar) {
       magnifier.style.display = "none";
       magnifier.classList.remove("magnifier-lens");
