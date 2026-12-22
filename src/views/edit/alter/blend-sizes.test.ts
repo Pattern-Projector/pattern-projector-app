@@ -124,13 +124,48 @@ describe("Blending between sizes", () => {
     expect(now().lines).toHaveLength(1);
   });
 
-  it("moves a line with its handle, without crossing the line below", () => {
-    AlterEngine.startAlteration("blend_sizes");
+  const lineColours = () => (scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isBlendLine }) as paper.Path[]).map((l) => l.strokeColor!.toCSS(true));
+  /** Drags a line's handle `by` down the piece from where it is, and gives its key after. */
+  const dragLine = (key: string, by: number) => {
     const def = AlterEngine.openDefinition()!;
-    const handle = def.handles!().find((h) => h.key === "line:0")!;
-    def.moveHandle!("line:0", new scope.Point(handle.point.x, handle.point.y + 5000));
+    const { point } = def.handles!().find((h) => h.key === key)!;
+    return def.moveHandle!(key, new scope.Point(point.x, point.y + by));
+  };
+
+  it("jumps a line over another once it's dragged past it, taking its size along", () => {
+    AlterEngine.startAlteration("blend_sizes");
     const [a, b] = now().lines;
-    expect(a.at).toBeLessThan(b.at);
+    const apart = b.at - a.at;
+    // Close to the other line, it waits on its own side of it.
+    expect(dragLine("line:0", apart - 5)).toBe("line:0");
+    expect(sizesNow()).toEqual(["layer-8", "layer-12"]);
+    expect(now().lines[0].at).toBeCloseTo(b.at - 24);
+    // Just past it, it's on the other side, and the drag carries on with the same line.
+    const key = dragLine("line:0", 24 + 5);
+    expect(key).toBe("line:1");
+    expect(sizesNow()).toEqual(["layer-12", "layer-8"]);
+    expect(now().lines[1].at).toBeCloseTo(b.at + 24);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    // And back again.
+    expect(dragLine(key as string, -apart)).toBe("line:0");
+    expect(sizesNow()).toEqual(["layer-8", "layer-12"]);
+  });
+
+  it("drags a line past two others, and no further than the end of the piece", () => {
+    AlterEngine.startAlteration("blend_sizes");
+    AlterEngine.addBlendLine();
+    const [first, ...rest] = sizesNow();
+    expect(dragLine("line:0", 5000)).toBe("line:2");
+    expect(sizesNow()).toEqual([...rest, first]);
+    expect(now().lines[2].at).toBeCloseTo(480);
+  });
+
+  it("keeps the lines' colours while one is dragged past another, and puts them in order when it's let go", () => {
+    AlterEngine.startAlteration("blend_sizes");
+    dragLine("line:0", 5000);
+    expect(lineColours()).toEqual(["#e69f00", "#0072b2"]);
+    AlterEngine.openDefinition()!.dropHandle!();
+    expect(lineColours()).toEqual(["#0072b2", "#e69f00"]);
   });
 
   it("opens a blend saved with bust, waist and hip as a line for each, where it was", () => {
@@ -192,6 +227,32 @@ describe("Blending between sizes", () => {
     expect(AlterEngine.blendProblem()).toMatch(/corners/);
   });
 
+  it("grades a printed dart's legs with the outline, and Cancel leaves them as they were", () => {
+    // A dart in the bottom edge of each size, its legs drawn as two lines.
+    const front = layerNamed("Front")!;
+    for (const [layer, height, wide] of [["layer-8", 400, 30], ["layer-10", 440, 34], ["layer-12", 480, 38]] as const) {
+      const bottom = 400 + height / 2;
+      for (const side of [-1, 1]) new scope.Path.Line({ from: [400, bottom - 150], to: [400 + side * wide, bottom], strokeColor: "black", strokeWidth: 1, data: { layer }, parent: front });
+    }
+    const legsOf = (name: string) =>
+      (layerNamed(name)!.getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isHelper && i.bounds.height > 100 }) as paper.Path[]);
+    AlterEngine.startAlteration("blend_sizes");
+    AlterEngine.cancelAlteration();
+    expect(legsOf("Front")).toHaveLength(6);
+    expect(legsOf("Front").every((l) => l.opacity === 1)).toBe(true);
+
+    AlterEngine.startAlteration("blend_sizes");
+    // The change between sizes ends part way up the dart.
+    AlterEngine.openDefinition()!.moveHandle!("line:1", new scope.Point(400, 560));
+    AlterEngine.commitAlteration();
+    const legs = legsOf("Front (Altered)");
+    expect(legs).toHaveLength(2);
+    const [a, b] = legs;
+    expect(a.firstSegment.point.getDistance(b.firstSegment.point)).toBeLessThan(0.01);
+    const [outline] = outlines(layerNamed("Front (Altered)")!);
+    for (const leg of legs) expect(outline.getNearestPoint(leg.lastSegment.point).getDistance(leg.lastSegment.point)).toBeLessThan(0.01);
+  });
+
   it("tints the piece blue, pink and orange, and marks each line with its size", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -216,8 +277,7 @@ describe("Blending between sizes", () => {
     AlterEngine.startAlteration("blend_sizes");
     AlterEngine.addBlendLine();
     for (const i of [0, 1, 2]) AlterEngine.pickBlendSize(i, "layer-10");
-    const lines = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isBlendLine }) as paper.Path[];
-    expect(lines.map((l) => l.strokeColor!.toCSS(true))).toEqual(["#0072b2", "#cc79a7", "#e69f00"]);
+    expect(lineColours()).toEqual(["#0072b2", "#cc79a7", "#e69f00"]);
   });
 
   it("keeps the colours when the guides are drawn again for a zoom", () => {

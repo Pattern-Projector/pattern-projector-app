@@ -84,9 +84,11 @@ export interface AlterationDef<Settings = unknown> {
   placeControls?(): void;
   /** A template to put on the piece, if it has one. */
   template?: TemplateOps;
-  /** Points on the piece to drag, if it has any. Dragging one calls moveHandle. */
+  /** Points on the piece to drag, if it has any. Dragging one calls moveHandle, then dropHandle once it's let go of. */
   handles?(): AlterHandle[];
-  moveHandle?(key: string, pt: paper.Point): void;
+  /** Gives the handle's new key when the move changed it (a line dragged past another). */
+  moveHandle?(key: string, pt: paper.Point): string | void;
+  dropHandle?(): void;
   /** What the piece's list of alterations shows beside its name, like how much. */
   summary?(settings: Settings): string;
 }

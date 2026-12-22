@@ -10,6 +10,20 @@ when that matters.
 
 ## [Unreleased]
 
+## 2026-12-22
+
+### Added
+
+- Grading between sizes grades darts and other lines drawn to the edge of the piece too, so they meet the new seam.
+- When grading between sizes, you can drag a size line past another, for a bigger waist and smaller hip.
+
+### Fixed
+
+- Grading between sizes, and making a new size, work when one size has clipped corners and another has square ones.
+- Grading between sizes works on more pieces with darts, and between sizes that are further apart.
+- Grading between sizes no longer leaves out one leg of a dart.
+- Renaming a piece no longer sometimes shows an error.
+
 ## 2026-12-21
 
 ### Added

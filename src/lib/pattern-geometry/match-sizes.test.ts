@@ -109,6 +109,60 @@ describe("matchOutlines", () => {
     expect(m).not.toHaveProperty("reason");
   });
 
+  it("matches a square corner to a clipped one, at the middle of the clip", () => {
+    // Trousers' front: 16 has square corners. 20's are clipped, and its crotch point is clipped to
+    // two turns too gentle to be corners, so each size has corners the other doesn't.
+    const size16 = [P(339, 224), P(1098, 206), P(1107, 994), P(321, 1041), P(270, 748), P(364, 701), P(386, 626), P(330, 566), P(328, 525)];
+    const size20 = [
+      P(353, 199), P(1136, 182), P(1152, 194), P(1160, 979), P(1148, 994), P(323, 1041), P(304, 1028),
+      P(260, 765), P(269, 746), P(364, 701), P(384, 641), P(373, 621), P(330, 566), P(328, 525), P(338, 214),
+    ];
+    for (const b of [size20, [...size20].reverse(), [...size20.slice(1), size20[0]], [...size20.slice(14), ...size20.slice(0, 14)]]) {
+      const m = matchOutlines(loopOf(size16), loopOf(b));
+      expect(isMatch(m)).toBe(true);
+      if (!isMatch(m)) return;
+      // The top left corner goes to the middle of 20's clip there.
+      const corner = pointOnB(m, 0);
+      expect(corner.x).toBeCloseTo((338 + 353) / 2);
+      expect(corner.y).toBeCloseTo((214 + 199) / 2);
+    }
+  });
+
+  describe("a bodice whose dart moves further between sizes than it is wide", () => {
+    // Neck, shoulder, armhole, the dart's two corners in the side seam, and the hem.
+    const small = [P(0, 100), P(100, 0), P(400, 120), P(360, 300), P(370, 400), P(330, 430), P(330, 800), P(0, 800)];
+    const large = [P(0, 40), P(110, -60), P(440, 60), P(400, 230), P(410, 330), P(370, 360), P(370, 800), P(0, 800)];
+    /** Where on the large size each of the small size's corners goes. */
+    const cornersOnLarge = (a: Point2D[], b: Point2D[]) => {
+      const m = matchOutlines(loopOf(a), loopOf(b));
+      if (!isMatch(m)) throw new Error(m.reason);
+      let s = 0;
+      return small.map((p, i) => {
+        const to = pointOnB(m, s);
+        s += Math.hypot(small[(i + 1) % small.length].x - p.x, small[(i + 1) % small.length].y - p.y);
+        return to;
+      });
+    };
+
+    it("pairs its corners in order", () => {
+      cornersOnLarge(small, large).forEach((p, i) => {
+        // (The armhole turns too gently at its middle to have a corner there.)
+        if (i === 3) return;
+        expect(p.x).toBeCloseTo(large[i].x);
+        expect(p.y).toBeCloseTo(large[i].y);
+      });
+    });
+
+    it("pairs the rest when one size's dart has a corner too gentle to be one", () => {
+      const gentle = large.flatMap((p, i) => (i === 5 ? [P(385, 349), P(372, 375), P(370, 400)] : [p]));
+      const to = cornersOnLarge(small, gentle);
+      for (const i of [0, 1, 2, 6, 7]) {
+        expect(to[i].x).toBeCloseTo(large[i].x);
+        expect(to[i].y).toBeCloseTo(large[i].y);
+      }
+    });
+  });
+
   it("gives a reason, not a guess, when the corner counts differ", () => {
     const triangle = [P(0, 0), P(400, 0), P(0, 400)];
     const m = matchOutlines(

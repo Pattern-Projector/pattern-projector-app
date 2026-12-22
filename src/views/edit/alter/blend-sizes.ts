@@ -6,13 +6,14 @@
  * across an axis, which is the grainline unless it's turned (a piece cut on the bias has its grainline across the body).
  *
  * It works on the copy of the piece. Every size's lines stay on it, faded, while it's open, and are
- * taken off when it's applied, leaving the blended outline, its notches and the markings of the
- * size nearest to each place.
+ * taken off when it's applied, leaving the blended outline, its notches, the lines drawn to it (a
+ * dart's legs) blended with it, and the other markings of the size nearest to each place.
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
-import { blendPiece, directionAt, markingsToKeep, valueAlongGrain } from "@/lib/pattern-geometry/blend-sizes";
+import { blendPiece, directionAt, markingsToKeep, sizeMixer, valueAlongGrain } from "@/lib/pattern-geometry/blend-sizes";
 import { DEFAULT_MATCH_OPTIONS, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
+import { blendLine, planLines, type LinePlan } from "@/lib/pattern-geometry/size-lines";
 import { MEASUREMENTS, type Measurement } from "@/lib/pattern-geometry/sizes";
 import type { Point2D } from "@/lib/pattern-geometry/types";
 import { blendablePieceOf, sizeStyleKeyOf, type BlendablePiece } from "@/views/edit/engine/size-outlines";
@@ -48,6 +49,10 @@ const LINE_GAP = 24;
 
 let piece: BlendablePiece | null = null;
 let lines: BlendLine[] = [];
+/** Which lines inside the piece are blended, and which kept, for the sizes picked (`sizes`). Kept until they change. */
+let linePlan: { sizes: string; plan: LinePlan } | null = null;
+/** While a line is dragged, the place each line had when it was picked up, so its colour stays the same as it passes others. Null otherwise. */
+let placesHeld: number[] | null = null;
 /** The piece's grainline as a unit vector pointing down (straight down if it has none). */
 let grainline: Point2D = { x: 0, y: 1 };
 let hasGrainline = false;
@@ -184,6 +189,23 @@ function valueFn(): (p: Point2D) => number {
   );
 }
 
+/** The sizes picked, by their place in the piece's sizes. */
+const pickedSizes = () => new Set(lines.map((l) => sizeFor(l.size)));
+
+/** What becomes of the lines inside the piece (see `planLines`). */
+function linesPlan(): LinePlan {
+  const picked = pickedSizes();
+  const sizes = [...picked].sort((a, b) => a - b).join();
+  if (linePlan?.sizes !== sizes) {
+    const inside = piece!.markings.map((m) => ({ id: String(m.item.id), size: m.size, centre: m.centre, points: m.points }));
+    linePlan = { sizes, plan: planLines(piece!.outlines, inside, picked, scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72)) };
+  }
+  return linePlan.plan;
+}
+
+/** The markings kept as they're drawn: those that belong at their place. */
+const markingsKept = () => markingsToKeep(linesPlan().kept, valueFn(), piece!.outlines.map((o) => o.size));
+
 /** Why a piece can't be blended, in words for the person. */
 function whyNot(reason: string, piece: string): string {
   const key = { "corner-count": "Blend.cornerCount", "corner-order": "Blend.cornerOrder", "no-corners": "Blend.noCorners" }[reason] ?? "Blend.cornerOrder";
@@ -208,7 +230,7 @@ function drawLines(width: { left: number; right: number }) {
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();
   for (const [i, l] of lines.entries()) {
-    const colour = lineColour(i / Math.max(1, lines.length - 1));
+    const colour = lineColour(colourPlace(i) / Math.max(1, lines.length - 1));
     const [a, b] = [pointAt(l.at, width.left), pointAt(l.at, width.right)];
     const line = new scope.Path.Line(new scope.Point(a.x, a.y), new scope.Point(b.x, b.y));
     line.strokeColor = new scope.Color(colour);
@@ -235,6 +257,26 @@ function drawLines(width: { left: number; right: number }) {
   group.addChild(knob);
   const degrees = String(Math.abs(Math.round(angle)));
   addHaloText(group, new scope.Point(at.x + 16 / zoom, at.y + 4 / zoom), hasGrainline ? t("Edit.angleToGrain").replace("{deg}", degrees) : `${degrees}°`, 12, undefined, "left");
+}
+
+/** A blend line's place among the lines, for its colour. */
+const colourPlace = (index: number) => placesHeld?.[index] ?? index;
+
+/**
+ * Where a line can go nearest to `along`, with the others (top to bottom) where they are: at least
+ * LINE_GAP from each, so it jumps over one once it's dragged past it. `index` is how many of them
+ * are above it there. Null when there's no room for it anywhere.
+ */
+function nearestRoom(along: number, others: readonly BlendLine[]): { at: number; index: number } | null {
+  let best: { at: number; index: number } | null = null;
+  for (let index = 0; index <= others.length; index++) {
+    const lo = index > 0 ? others[index - 1].at + LINE_GAP : 0;
+    const hi = index < others.length ? others[index].at - LINE_GAP : length;
+    if (lo > hi) continue;
+    const at = Math.min(Math.max(along, lo), hi);
+    if (!best || Math.abs(at - along) < Math.abs(best.at - along)) best = { at, index };
+  }
+  return best;
 }
 
 /** The colours of the blend lines, top to bottom: blue, pink and orange, which stay apart for colour-blind users. */
@@ -275,7 +317,7 @@ function drawOverlay(outline: readonly Point2D[]) {
   if (!piece) return;
   const scope = Engine.paperScope!;
   const last = Math.max(1, lines.length - 1);
-  const place = valueAlongGrain(lines.map((l, i) => ({ along: l.at, size: i })), { x: grain.x * top, y: grain.y * top }, grain);
+  const place = valueAlongGrain(lines.map((l, i) => ({ along: l.at, size: colourPlace(i) })), { x: grain.x * top, y: grain.y * top }, grain);
   const STEPS = 24;
   const stops = Array.from({ length: STEPS + 1 }, (_, k) => {
     const s = (k / STEPS) * length;
@@ -348,7 +390,7 @@ function drawBlend() {
   }
   const value = valueFn();
   // Only the sizes picked are blended: another size that can't be matched doesn't stop it.
-  const picked = new Set(lines.map((l) => sizeFor(l.size)));
+  const picked = pickedSizes();
   const outlines = piece.outlines.filter((o) => picked.has(o.size));
   const result = blendPiece(outlines, value, scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72));
   if (!("outline" in result)) {
@@ -359,11 +401,7 @@ function drawBlend() {
   }
 
   // The lines of every size fade, except the markings that belong at their place.
-  const kept = markingsToKeep(
-    piece.markings.map((m) => ({ id: String(m.item.id), size: m.size, centre: m.centre })),
-    value,
-    piece.outlines.map((o) => o.size),
-  );
+  const kept = markingsKept();
   for (const item of piece.sourceItems) item.opacity = SOURCE_OPACITY;
   for (const m of piece.markings) m.item.opacity = kept.has(String(m.item.id)) ? 1 : SOURCE_OPACITY;
 
@@ -398,6 +436,22 @@ function drawBlend() {
     working.addChild(mark);
     blended.push(mark);
   });
+
+  // The lines drawn to the outline, like a dart's legs, blended with it. Drawn as the last size's are.
+  const mix = sizeMixer([...picked].sort((a, b) => a - b), value);
+  for (const line of linesPlan().blended) {
+    const like = piece.markings.find((m) => String(m.item.id) === line.id);
+    if (!like) continue;
+    const mark = like.item.clone({ insert: false }) as paper.Path;
+    mark.removeSegments();
+    mark.addSegments(blendLine(line, mix, result.outline).map((p) => new scope.Segment(new scope.Point(p.x, p.y))));
+    mark.opacity = 1;
+    const own = { ...(mark.data ?? {}) };
+    delete own.layer;
+    mark.data = own;
+    working.addChild(mark);
+    blended.push(mark);
+  }
   tinted = result.outline;
   drawOverlay(result.outline);
   drawLines(widthOf(piece));
@@ -422,8 +476,10 @@ function startingLines(): BlendLine[] {
 
 function startBlend(saved?: BlendSettings) {
   piece = null;
+  linePlan = null;
   blended = [];
   problem = null;
+  placesHeld = null;
   const working = layerNamed(alterState.alteredLayerName);
   if (!working) return;
   piece = blendablePieceOf(working);
@@ -451,11 +507,7 @@ function startBlend(saved?: BlendSettings) {
 /** Takes the lines of the sizes off the piece, leaving what was blended. */
 function removeSources(): void {
   if (!piece) return;
-  const kept = markingsToKeep(
-    piece.markings.map((m) => ({ id: String(m.item.id), size: m.size, centre: m.centre })),
-    valueFn(),
-    piece.outlines.map((o) => o.size),
-  );
+  const kept = markingsKept();
   for (const item of piece.sourceItems) item.remove();
   for (const m of piece.markings) {
     if (kept.has(String(m.item.id))) m.item.opacity = 1;
@@ -563,8 +615,10 @@ export const blendSizes: AlterationDef<BlendSettings> = {
   reset() {
     clearBlended();
     piece = null;
+    linePlan = null;
     tinted = null;
     problem = null;
+    placesHeld = null;
     pickerHook?.(null);
   },
   placeControls: placePickers,
@@ -589,10 +643,19 @@ export const blendSizes: AlterationDef<BlendSettings> = {
     }
     const i = Number(key.split(":")[1]);
     if (!lines[i]) return;
-    // Between the lines either side of it, which it can't cross.
-    const lo = i > 0 ? lines[i - 1].at + LINE_GAP : 0;
-    const hi = i < lines.length - 1 ? lines[i + 1].at - LINE_GAP : length;
-    lines[i] = { ...lines[i], at: Math.min(Math.max(alongOf(pt), lo), Math.max(lo, hi)) };
+    const others = lines.filter((_, k) => k !== i);
+    const room = nearestRoom(alongOf(pt), others);
+    if (!room) return;
+    const places = placesHeld ?? lines.map((_, k) => k);
+    placesHeld = places.filter((_, k) => k !== i);
+    placesHeld.splice(room.index, 0, places[i]);
+    lines = [...others.slice(0, room.index), { ...lines[i], at: room.at }, ...others.slice(room.index)];
+    refresh();
+    return `line:${room.index}`;
+  },
+  dropHandle() {
+    if (!placesHeld) return;
+    placesHeld = null;
     refresh();
   },
   summary: (s) => (s.lines.length === 1 ? t("Blend.oneSize") : t("Blend.blend")),

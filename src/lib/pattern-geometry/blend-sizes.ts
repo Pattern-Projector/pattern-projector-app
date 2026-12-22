@@ -7,7 +7,7 @@ import type { Loop } from "./loops";
 import {
   DEFAULT_MATCH_OPTIONS,
   matchNotches,
-  matchOutlines,
+  matchToEach,
   placeOf,
   placesOf,
   pointAtPlace,
@@ -87,10 +87,49 @@ interface BlendFailure {
   size: number;
 }
 
+/** For something at a point on each of some sizes (smallest first): which two sizes it's between, by their place in the list, and how far. */
+function betweenSizes(sizes: readonly number[], value: (p: Point2D) => number) {
+  /** The two sizes (by place in the list) a size value falls between: one when it's exactly a size or beyond the ends. */
+  const bracket = (v: number) => {
+    const c = Math.min(Math.max(v, sizes[0]), sizes[sizes.length - 1]);
+    const hi = sizes.findIndex((size) => size >= c);
+    return { lo: sizes[hi] === c ? hi : hi - 1, hi };
+  };
+  return (at: readonly Point2D[]) => {
+    let v = value(at[at.length - 1]);
+    let { lo, hi } = bracket(v);
+    for (let step = 0; step < SETTLE_STEPS && lo !== hi; step++) {
+      v = value({ x: (at[lo].x + at[hi].x) / 2, y: (at[lo].y + at[hi].y) / 2 });
+      ({ lo, hi } = bracket(v));
+    }
+    const t =
+      lo === hi
+        ? 0
+        : (Math.min(Math.max(v, sizes[0]), sizes[sizes.length - 1]) -
+            sizes[lo]) /
+          (sizes[hi] - sizes[lo]);
+    return { lo, hi, t };
+  };
+}
+
+const mix = (a: Point2D, b: Point2D, t: number): Point2D => ({
+  x: a.x + (b.x - a.x) * t,
+  y: a.y + (b.y - a.y) * t,
+});
+
+/** Blends a point between sizes, given where it is on each of `sizes` (smallest first), as `blendPiece` does the outline. */
+export function sizeMixer(sizes: readonly number[], value: (p: Point2D) => number): (at: readonly Point2D[]) => Point2D {
+  const between = betweenSizes(sizes, value);
+  return (at) => {
+    const { lo, hi, t } = between(at);
+    return lo === hi ? at[hi] : mix(at[lo], at[hi], t);
+  };
+}
+
 /**
  * A piece blended between its sizes. `value` gives the size value at a point on the piece. The
  * outline is walked at every place any size has a vertex (so a size's own outline comes out whole).
- * At each, the point on every size that matches it (see `matchOutlines`) is found. The size value
+ * At each, the point on every size that matches it (see `matchToEach`) is found. The size value
  * comes from the average position of the two sizes it falls between, and the point is that far
  * between those two sizes' points. Corners blend to corners.
  *
@@ -119,9 +158,14 @@ export function blendPiece(
     /** For each notch of the largest, the matching notch of this size. */
     notches: Point2D[];
   }[] = [];
-  for (const o of bySize.slice(0, -1)) {
-    const match = matchOutlines(largest.loop, o.loop, options);
-    if ("reason" in match) return { ...match, size: o.size };
+  const smaller = bySize.slice(0, -1);
+  const matched = matchToEach(largest.loop, smaller.map((o) => o.loop), options);
+  if (!Array.isArray(matched)) {
+    const { index, ...failure } = matched;
+    return { ...failure, size: smaller[index].size };
+  }
+  for (const [i, o] of smaller.entries()) {
+    const match = matched[i];
     const pairs = matchNotches(match, largestNotches, o.notches ?? []);
     if (!pairs) notchesMatched = false;
     matches.push({
@@ -138,35 +182,9 @@ export function blendPiece(
   const distinct = places.filter(
     (p, i) => i === 0 || p - places[i - 1] > SAME_PLACE
   );
-  const sizes = bySize.map((o) => o.size);
+  const between = betweenSizes(bySize.map((o) => o.size), value);
   const first = matches[0].match;
   const stretches = first.a.corners.length;
-  /** The two sizes (by place in the list) a size value falls between: one when it's exactly a size or beyond the ends. */
-  const bracket = (v: number) => {
-    const c = Math.min(Math.max(v, sizes[0]), sizes[sizes.length - 1]);
-    const hi = sizes.findIndex((size) => size >= c);
-    return { lo: sizes[hi] === c ? hi : hi - 1, hi };
-  };
-  /** Which two sizes something is between, and how far, given where it is on each size (smallest first). */
-  const between = (at: readonly Point2D[]) => {
-    let v = value(at[at.length - 1]);
-    let { lo, hi } = bracket(v);
-    for (let step = 0; step < SETTLE_STEPS && lo !== hi; step++) {
-      v = value({ x: (at[lo].x + at[hi].x) / 2, y: (at[lo].y + at[hi].y) / 2 });
-      ({ lo, hi } = bracket(v));
-    }
-    const t =
-      lo === hi
-        ? 0
-        : (Math.min(Math.max(v, sizes[0]), sizes[sizes.length - 1]) -
-            sizes[lo]) /
-          (sizes[hi] - sizes[lo]);
-    return { lo, hi, t };
-  };
-  const mix = (a: Point2D, b: Point2D, t: number): Point2D => ({
-    x: a.x + (b.x - a.x) * t,
-    y: a.y + (b.y - a.y) * t,
-  });
   const blendAt = (place: number): Point2D => {
     // The point of each size at this place, smallest first.
     const at = [
@@ -201,7 +219,7 @@ export function blendPiece(
  * Which markings inside a piece (pockets, darts, buttonholes, placement lines) to show once its
  * sizes are blended. Each is drawn for one size (or for every size); it's kept when that is the
  * size nearest to the size value at its centre, so one size's markings show at each place. The
- * markings aren't blended: that's later.
+ * lines drawn to the outline are blended instead (see `planLines`).
  */
 export function markingsToKeep(
   markings: readonly { id: string; size: number; centre: Point2D }[],
