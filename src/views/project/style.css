@@ -365,6 +365,13 @@ html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinn
   filter: none !important;
 }
 
+/* WebGL draws the pattern, or will once its picture is made: the whole SVG isn't drawn meanwhile.
+   On a phone it can use up the graphics memory and close the tab (Firefox on Android). */
+.project-workspace.webgl-drawn .pattern-layer:not(.magnifier-content) > svg,
+.project-workspace.webgl-drawn .mirrored-layer {
+  display: none !important;
+}
+
 /* A piece is being moved: the pattern as it is on the page, until the GPU's picture is made again. */
 .project-workspace.moving-piece .pattern-layer:not(.magnifier-content) > svg {
   display: block !important;
