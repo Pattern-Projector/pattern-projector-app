@@ -10,6 +10,10 @@ when that matters.
 
 ## [Unreleased]
 
+### Added
+
+- New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
+
 ## 2026-12-22
 
 ### Added

@@ -291,8 +291,19 @@
     "newSizeTitle": "Grade a new size from the pattern's sizes",
     "sizeBelow": "Smaller than {size}",
     "sizeAbove": "Larger than {size}",
-    "newSizeNone": "A new size is graded from the pattern's sizes, and this pattern's sizes couldn't be found. They're found from layers named like sizes (8, 10, 12 or S, M, L), or lines drawn in a style for each size.",
-    "noSizes": "No sizes found. Sizes come from layers named like sizes (8, 10, 12 or S, M, L), or a line style for each size.",
+    "noSizes": "No sizes found. Sizes come from layers named like sizes (8, 10, 12 or S, M, L), or a line style for each size. If your pattern has a line style for each size, press New size to show which they are.",
+    "changeSizes": "Change which lines are sizes",
+    "unpickSize": "Remove this line style",
+    "useSizes": {
+      "one": "Use {n} size",
+      "other": "Use {n} sizes"
+    },
+    "historyPickSizes": "Picked the sizes",
+    "sizesPicked": {
+      "one": "Found {n} size.",
+      "other": "Found {n} sizes. Press New size in Layers to make another."
+    },
+    "sizesPickedNone": "Those lines don't make the outline of a piece in two sizes. Try picking other lines.",
     "historySizeLayers": "Gave each size a layer",
     "historyAddSize": "Added size {size}",
     "sizeGraded": {

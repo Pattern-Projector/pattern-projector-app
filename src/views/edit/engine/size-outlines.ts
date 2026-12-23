@@ -48,6 +48,17 @@ export interface LineLook {
   dashes: number[];
 }
 
+/** How a line looks, and its colour. */
+export function lineLookOf(item: paper.Item): { look: LineLook; color: string } {
+  const summary = getStrokeStyleKeyAndSummary(item);
+  return { look: { width: summary.strokeWidth, dashes: summary.dashed ? summary.dashArray : [] }, color: summary.color };
+}
+
+/** Whether an item is a line that can be a size's: not text, an image, a mark of the app's own, or a fill with no outline. */
+export function isSizeLine(item: paper.Item): boolean {
+  return item.className !== "PointText" && item.className !== "Raster" && !!item.strokeColor && item.strokeWidth > 0 && sizeStyleKeyOf(item) !== null;
+}
+
 /** A paper.js layer's lines as strokes for the geometry, each with the item it came from. */
 function linesOf(layer: paper.Layer) {
   const leaves: paper.Item[] = [];
@@ -57,9 +68,8 @@ function linesOf(layer: paper.Layer) {
   const styles = new Map<string, StyleInfo>();
   const looks = new Map<string, LineLook>();
   for (const item of leaves) {
-    // Text and images aren't lines, the app's own marks have no style, and a fill with no outline isn't a line either.
-    const style = sizeStyleKeyOf(item);
-    if (!style || item.className === "PointText" || item.className === "Raster" || !item.strokeColor || !(item.strokeWidth > 0)) continue;
+    if (!isSizeLine(item)) continue;
+    const style = sizeStyleKeyOf(item)!;
     const polylines = itemToPolylines(item);
     if (polylines.length === 0) continue;
     const id = String(item.id);
@@ -68,7 +78,7 @@ function linesOf(layer: paper.Layer) {
     if (!styles.has(style)) {
       const summary = getStrokeStyleKeyAndSummary(item);
       styles.set(style, { key: style, dashed: summary.dashed, dashPeriod: summary.dashPeriod * PX_SCALE });
-      looks.set(style, { width: summary.strokeWidth, dashes: summary.dashed ? summary.dashArray : [] });
+      looks.set(style, lineLookOf(item).look);
     }
   }
   return { strokes, items, styles, looks };

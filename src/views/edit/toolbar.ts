@@ -25,6 +25,7 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
+import { isPickingSizes, renderPickSizesToolbar } from "@/views/edit/pick-sizes";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
@@ -535,6 +536,9 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   } else if (isJoiningPieces()) {
     // Joining pieces from a piece's menu: Cancel, and Join with how many are picked.
     content.push(renderJoinPiecesToolbar(actions));
+  } else if (isPickingSizes()) {
+    // Picking a line of each size, for New size: Cancel, and Use with how many are picked.
+    content.push(renderPickSizesToolbar(actions));
   } else if (s.activeTool === "select" && Engine.getSelectedCopy()) {
     renderCopyControls(Engine.getSelectedCopy()!, actions, content);
   } else if (s.activeTool === "select") {

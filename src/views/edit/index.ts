@@ -19,6 +19,7 @@ import { renderEditDrawer, selectDrawerTab, getPatternDrawerScrollKey, loadPatte
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
+import { cancelPickingSizes, startPickingSizes } from "@/views/edit/pick-sizes";
 import { setCuttingOpener, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderToolbarStrip } from "@/components/toolbar";
@@ -266,6 +267,7 @@ export async function renderEditView(): Promise<ViewResult> {
     // Another tool from the rail: the split is left first, and no piece's cutting stays open.
     if (isFindPiecesWizardActive()) closeFindPiecesWizard();
     cancelJoiningPieces();
+    cancelPickingSizes();
     setOpenCuttingPiece(null);
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
@@ -375,6 +377,17 @@ export async function renderEditView(): Promise<ViewResult> {
             zoomIn: () => zoomBy(1.25),
             zoomOut: () => zoomBy(1 / 1.25),
             selectPenTool: () => setTool("trace"),
+            pickSizes: () => {
+              // Whatever else was under way is put away first.
+              setTool("select");
+              startPickingSizes();
+              // On a phone the drawer covers the lines to tap.
+              if (window.innerWidth < 720) {
+                drawerOpen = false;
+                savePatternDrawerOpen(drawerOpen, fileName);
+              }
+              afterChange();
+            },
             pickFabric: (id) => {
               if (Engine.getSelectedFabric()?.id === id && !Engine.getSelectedCopy()) {
                 Engine.setSelectedFabric(null);
@@ -493,6 +506,7 @@ export async function renderEditView(): Promise<ViewResult> {
       saver.destroy();
       closeFindPiecesWizard();
       cancelJoiningPieces();
+      cancelPickingSizes();
       setCuttingOpener(null);
       setOpenCuttingPiece(null);
       if (pendingRefresh) cancelAnimationFrame(pendingRefresh);

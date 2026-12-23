@@ -1,31 +1,44 @@
 /**
- * The top toolbar while picking pieces to join, in the split and from a piece's menu alike:
- * Cancel, what to do, and Join with how many are picked.
+ * The top toolbar while picking things on the canvas: Cancel, what to do, and a button that uses
+ * what's picked. For pieces to join (in the split and from a piece's menu alike) and for the lines
+ * of each size.
  */
 import { el } from "@/lib/dom";
 import { renderButton } from "@/components/button";
 import { t, tCount } from "@/lib/i18n";
+import type { IconName } from "@/lib/icons";
 import { withShortcut } from "@/lib/shortcuts";
 
-export function renderJoinToolbar(picked: number, onCancel: () => void, onJoin: () => void): HTMLElement {
+export function renderPickingToolbar(opts: {
+  /** What the buttons' classes start with. */
+  name: string;
+  hint: string;
+  /** What's shown after the hint, such as what's picked so far. */
+  extra?: HTMLElement[];
+  apply: { icon: IconName; text: string; disabled: boolean; onclick: () => void };
+  onCancel: () => void;
+}): HTMLElement {
   return el("div", { class: "edit-find-pieces-wizard" }, [
     renderButton({
       variant: "ghost",
-      className: "edit-join-pieces-cancel",
+      className: `${opts.name}-cancel`,
       icon: "close",
       text: t("Common.cancel"),
       title: withShortcut(t("Common.cancel"), "cancel"),
-      onclick: onCancel,
+      onclick: opts.onCancel,
     }),
-    el("p", { class: "edit-drawer-note" }, [t("Edit.joinPiecesHint")]),
+    el("p", { class: "edit-drawer-note" }, [opts.hint]),
+    ...(opts.extra ?? []),
     el("span", { class: "edit-find-pieces-spacer" }),
-    renderButton({
-      variant: "done",
-      className: "edit-join-pieces-apply",
-      icon: "unite",
-      text: tCount("Edit.joinNPieces", picked),
-      disabled: picked < 2,
-      onclick: onJoin,
-    }),
+    renderButton({ variant: "done", className: `${opts.name}-apply`, ...opts.apply }),
   ]);
+}
+
+export function renderJoinToolbar(picked: number, onCancel: () => void, onJoin: () => void): HTMLElement {
+  return renderPickingToolbar({
+    name: "edit-join-pieces",
+    hint: t("Edit.joinPiecesHint"),
+    apply: { icon: "unite", text: tCount("Edit.joinNPieces", picked), disabled: picked < 2, onclick: onJoin },
+    onCancel,
+  });
 }

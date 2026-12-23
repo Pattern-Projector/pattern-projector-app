@@ -911,12 +911,11 @@ export function findPatternTextAtPoint(pt: paper.Point, tolerancePx: number): pa
 
 /**
  * Finds the closest non-helper stroke item (`Path`, `CompoundPath`, or `Shape`) in the visible
- * pattern layers at `pt`, completely ignoring any preview overlays on top.
+ * pattern layers at `pt` (or in `layers`), completely ignoring any preview overlays on top.
  */
-export function findPatternStrokeAtPoint(pt: paper.Point, tolerancePx: number): paper.Item | null {
+export function findPatternStrokeAtPoint(pt: paper.Point, tolerancePx: number, layers = getVisiblePatternLayers()): paper.Item | null {
   if (!paperScope?.project) return null;
 
-  const layers = getVisiblePatternLayers();
   let bestItem: paper.Item | null = null;
   let bestDist = tolerancePx;
 

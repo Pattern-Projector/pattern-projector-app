@@ -1,6 +1,8 @@
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
+import { handlePickSizesTap, isPickingSizes } from "@/views/edit/pick-sizes";
+import { handleTolerance } from "./hit-test";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
 import { finishTextEditing } from "../text-editor";
 import { handleCuttingLinePickTap, isPickingLine } from "../cutting";
@@ -216,6 +218,15 @@ export function setupEditGestures(
       if (isJoiningPieces()) {
         startDrag(panDrag(ctx, e, () => {
           handleJoinPiecesTap(pt, s.zoom);
+          ctx.redraw();
+        }));
+        return;
+      }
+
+      // Picking a line of each size: a tap picks a line's style or lets it go. A drag pans.
+      if (isPickingSizes()) {
+        startDrag(panDrag(ctx, e, (at) => {
+          handlePickSizesTap(at, handleTolerance(e));
           ctx.redraw();
         }));
         return;

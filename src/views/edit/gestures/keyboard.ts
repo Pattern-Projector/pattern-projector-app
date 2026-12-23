@@ -5,6 +5,7 @@ import { findShortcut } from "@/lib/shortcuts";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
+import { cancelPickingSizes } from "@/views/edit/pick-sizes";
 import { deleteForTool } from "@/views/edit/delete";
 import { closeFindPiecesWizard, isFindPiecesWizardActive, stopJoiningPieces } from "@/views/edit/find-pieces";
 import { cancelPickingLine } from "../cutting";
@@ -88,7 +89,7 @@ export function createGestureKeyboard(
       redraw();
       return true;
     }
-    if (cancelJoiningPieces()) {
+    if (cancelJoiningPieces() || cancelPickingSizes()) {
       redraw();
       return true;
     }

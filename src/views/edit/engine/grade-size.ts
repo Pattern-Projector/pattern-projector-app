@@ -14,8 +14,9 @@ import { t } from "@/lib/i18n";
 import { historyStamp } from "./history";
 import { showPatternLayers } from "./layers";
 import { getLayoutPieces } from "./layout-copies";
+import { collectLeafItems, findPatternStrokeAtPoint } from "./piece-detect";
 import { isLayoutCopy, paperScope, settings } from "./state";
-import { sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
+import { isSizeLine, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
 import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 
 /** A size that can be graded: its name, as its layer will be named, and whether it's the size below the smallest (-1) or above the largest (1). */
@@ -43,7 +44,7 @@ function sizesStamp(): string {
   // The pieces' lines too: a pattern still loading has none yet, and isn't a step. Not the app's
   // own marks (a line's handles, the pen's points), which come and go with the tools.
   const pieces = gradablePieces().map((l) => `${l.id}.${l.children.filter((c) => !c.data?.isHelper).length}`).join(",");
-  return `${historyStamp()}:${pieces}:${(settings.patternLayers ?? []).map((l) => l.name).join("|")}`;
+  return `${historyStamp()}:${pieces}:${(settings.patternLayers ?? []).map((l) => l.name).join("|")}:${(settings.styleSizes ?? []).join("|")}`;
 }
 
 /** The pieces' lines as plain data, for putting the sizes told apart by line style in order. */
@@ -76,6 +77,54 @@ function styleSizes(): string[] {
 let onSizesFound: (() => void) | null = null;
 export function setSizesFoundHook(hook: (() => void) | null) {
   onSizesFound = hook;
+  if (!hook) waiting = null;
+}
+
+/** Told, once, how many sizes the pattern has when that's next known. */
+let waiting: ((count: number) => void) | null = null;
+
+/** Says how many sizes there are to whoever's waiting to know. */
+function tellWaiting(count: number) {
+  const tell = waiting;
+  waiting = null;
+  tell?.(count);
+}
+
+/** Calls `tell` with how many sizes the pattern has now, once they're worked out: none if they couldn't be. */
+export function whenSizesFound(tell: (count: number) => void) {
+  waiting = tell;
+  const found = sizesFound();
+  if (known?.stamp === sizesStamp()) tellWaiting(found.names.length);
+}
+
+/** The line styles taken for sizes: those picked or, without them, those found (none while they're still being found), less any with no lines left. */
+export function knownStyleSizes(): string[] {
+  sizesFound();
+  const found = known?.byStyle && known.stamp === sizesStamp() ? known.styles : [];
+  return [...linesInStyles(settings.styleSizes ?? found).keys()];
+}
+
+/** The lines drawn in each of these line styles, in every piece: a style nothing's drawn in is left out. */
+export function linesInStyles(styles: readonly string[]): Map<string, paper.Item[]> {
+  const lines = new Map<string, paper.Item[]>();
+  if (styles.length === 0) return lines;
+  const leaves: paper.Item[] = [];
+  for (const piece of gradablePieces()) collectLeafItems(piece, leaves);
+  for (const item of leaves) {
+    if (!isSizeLine(item)) continue;
+    const style = sizeStyleKeyOf(item)!;
+    if (!styles.includes(style)) continue;
+    const alike = lines.get(style);
+    if (alike) alike.push(item);
+    else lines.set(style, [item]);
+  }
+  return new Map(styles.flatMap((s) => (lines.has(s) ? [[s, lines.get(s)!] as const] : [])));
+}
+
+/** The line at a point that can be picked as a size's, in the pieces showing that sizes are graded in. */
+export function findSizeLineAtPoint(pt: paper.Point, tolerance: number): paper.Item | null {
+  const line = findPatternStrokeAtPoint(pt, tolerance, gradablePieces().filter((l) => l.visible));
+  return line && isSizeLine(line) ? line : null;
 }
 
 let sizeWorker: Worker | null = null;
@@ -103,7 +152,12 @@ function findSizesInBackground(stamp: string) {
   sizeTimer = setTimeout(() => {
     sizeTimer = null;
     // Changed again while waiting: the next look at the sizes starts again.
-    if (finding !== stamp || sizesStamp() !== stamp) return stopFindingSizes();
+    if (finding !== stamp || sizesStamp() !== stamp) {
+      stopFindingSizes();
+      // Someone's waiting to know: it isn't left for the next look.
+      if (waiting) whenSizesFound(waiting);
+      return;
+    }
     let worker: Worker;
     try {
       worker = new Worker(new URL("../../../worker/size-worker.ts", import.meta.url), { type: "module" });
@@ -118,6 +172,7 @@ function findSizesInBackground(stamp: string) {
         // Failed or took too long: what was known stays, for this pattern as it is.
         if (known) known = { ...known, stamp };
         stopFindingSizes();
+        tellWaiting(0);
       }
     };
     worker.onmessage = (e: MessageEvent<string[]>) => done(e.data);
@@ -133,6 +188,7 @@ function settle(stamp: string, styles: string[]) {
   stopFindingSizes();
   known = byStyle(stamp, styles);
   if (known.names.join("|") !== before) onSizesFound?.();
+  tellWaiting(known.names.length);
 }
 
 /**

@@ -125,6 +125,8 @@ export interface DrawerActions {
   zoomIn?: () => void;
   zoomOut?: () => void;
   selectPenTool?: () => void;
+  /** Starts picking a line of each size on the canvas, for New size. */
+  pickSizes?: () => void;
   /** Picks a fabric on the canvas (Select, with its settings in the top bar) and shows its page. */
   pickFabric?: (id: string) => void;
 }
@@ -914,13 +916,14 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
 
 /**
  * New size, in the Layers tab: a menu of the sizes that can be graded from the pattern's (see
- * `newSizeChoices`). Picking one draws it in every piece, on a layer of its own.
+ * `newSizeChoices`). Picking one draws it in every piece, on a layer of its own. Without sizes to
+ * grade from, it starts picking them by their lines (pick-sizes.ts).
  */
 function newSizeButton(actions: DrawerActions): HTMLElement[] {
   const choices = Engine.newSizeChoices();
-  // Nothing to offer: it says why, rather than not being there.
+  // No sizes found: a line of each is picked on the pattern first.
   if (choices.length === 0) {
-    return [smallButton("add", t("Edit.newSizeTitle"), () => showToast(t("Edit.newSizeNone"), 6000), { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
+    return [smallButton("add", t("Edit.newSizeTitle"), () => actions.pickSizes?.(), { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
   }
   const add = (size: Engine.NewSize) => {
     Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
@@ -935,7 +938,13 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
     showToast(said, failed.length > 0 || graded === 0 ? 6000 : 3000);
   };
   return [menuButton("add", t("Edit.newSizeTitle"), t("Edit.newSize"), "edit-new-size-menu",
-    choices.map((size) => ({ icon: "add" as const, label: size.name, className: "edit-new-size", run: () => add(size) })),
+    [
+      ...choices.map((size) => ({ icon: "add" as const, label: size.name, className: "edit-new-size", run: () => add(size) })),
+      // Sizes told apart by line style can be found wrong: they're picked by hand instead.
+      ...(Engine.styleSizeNames().length > 0
+        ? ["divider" as const, { icon: "edit" as const, label: t("Edit.changeSizes"), className: "edit-change-sizes", run: () => actions.pickSizes?.() }]
+        : []),
+    ],
     { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
 }
 
@@ -949,7 +958,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
   // The sizes by line style, shown with the layers until they have layers of their own.
   const bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
   if (layers.length === 0 && bySize.length === 0) {
-    return { id: "layers", label: t("Core.layers"), actions: [], body: [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
+    return { id: "layers", label: t("Core.layers"), actions: newSizeButton(actions), body: [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
   }
   const changed = () => {
     // A size by line style hidden: the sizes get layers (a step), and it's the one hidden.

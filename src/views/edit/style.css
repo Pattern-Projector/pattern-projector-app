@@ -812,10 +812,27 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   gap: 0.5rem;
 }
 
-.edit-blend-line-sample {
+.edit-line-sample {
   width: 40px;
   height: 8px;
   flex: none;
+}
+
+/* The sizes picked by their lines, in their own colours: on white, as on the pattern. */
+.view-edit .edit-size-picks {
+  display: flex;
+  gap: 0.3rem;
+  overflow-x: auto;
+}
+.view-edit .edit-size-picks .edit-size-pick {
+  flex: none;
+  width: auto;
+}
+.view-edit .edit-size-pick .edit-line-sample {
+  box-sizing: content-box;
+  padding: 8px 6px;
+  border-radius: 4px;
+  background: #fff;
 }
 
 .view-edit .edit-blend-problem {
@@ -1473,6 +1490,19 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
 /* Split, along the top: Cancel and Cut lines on the left, Split on the right. */
 .view-edit .edit-find-pieces-spacer { flex: 1; }
 .view-edit .edit-toolbar .edit-find-pieces-wizard { flex-wrap: nowrap; width: 100%; }
+/* Picking a line of each size, on a phone: Cancel and Use in one row, with what to do and the lines picked under them. */
+@media (max-width: 719px) {
+  .view-edit .edit-toolbar .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) {
+    flex-wrap: wrap;
+    max-width: calc(100vw - 170px);
+  }
+  .view-edit .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) > .edit-find-pieces-spacer { display: none; }
+  .view-edit .edit-pick-sizes-apply { margin-left: auto; }
+  .view-edit .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) > :is(.edit-drawer-note, .edit-size-picks) {
+    order: 1;
+    width: 100%;
+  }
+}
 .edit-cut-lines-menu,
 .edit-fabric-options-menu { min-width: 220px; padding: 0.35rem; }
 .edit-cut-lines-item,
