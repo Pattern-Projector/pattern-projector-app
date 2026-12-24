@@ -201,8 +201,9 @@ export function detectPieces(
   const infoOf = new Map(styleInfo.map((st) => [st.key, st]));
   for (const [key, list] of byStyle) {
     const r = loopsForStyle(list, options, infoOf.get(key));
-    loops.push(...r.loops);
-    leftover.push(...r.openChains);
+    // One at a time: a pattern can have more lines than a call can take arguments.
+    for (const l of r.loops) loops.push(l);
+    for (const c of r.openChains) leftover.push(c);
   }
   // Then what's left of all of them together: sizes often share a stretch (a fold, a centre front).
   if (leftover.length > 0 && byStyle.size > 1) {
@@ -243,7 +244,7 @@ export function detectPieces(
   // Still open: lines that cross instead of meeting at a corner.
   if (leftover.length > 1) {
     const crossed = closeAtCrossings(leftover, loops, options);
-    loops.push(...crossed.loops);
+    for (const l of crossed.loops) loops.push(l);
     leftover = crossed.open;
   }
 
@@ -303,7 +304,8 @@ export function detectPieces(
     const lines = bigger.flatMap((q) => q.outlines);
     return lines.length === 0 || alongShare(p.boundary, lines, options.loop.overlapTolerance) < LEFTOVER_SHARE;
   });
-  pieces.splice(0, pieces.length, ...kept);
+  pieces.length = 0;
+  for (const p of kept) pieces.push(p);
 
   // Reading order: top to bottom, left to right (rows about a piece's height apart).
   pieces.sort((a, b) => {
@@ -409,7 +411,7 @@ export function guessCutStyles(
     const totalLen = list.reduce((s, st) => s + st.polylines.reduce((t, p) => t + polylineLength(p.points, p.closed), 0), 0);
     if (totalLen <= 0) continue;
     const r = loopsForStyle(list, options, infoOf.get(key));
-    openChains.push(...r.openChains);
+    for (const c of r.openChains) openChains.push(c);
     // A frame round the whole drawing isn't a piece.
     const loops = r.loops.filter((l) => !drawingArea || l.area < 0.8 * drawingArea);
     if (loops.length === 0) continue;

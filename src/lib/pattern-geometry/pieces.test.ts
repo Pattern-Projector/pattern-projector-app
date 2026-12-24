@@ -428,3 +428,19 @@ describe("naming and grainline detection", () => {
     expect(detectGrainlineForPiece(piece, splitStrokes, [], new Set(), { chosen: [], removed: ["half1", "half2"] })).toBeNull();
   });
 });
+
+describe("a pattern with a very large number of lines", () => {
+  // More lines than a function call can take arguments, which used to overflow the stack.
+  const count = 130_000;
+  const dashes: Stroke[] = Array.from({ length: count }, (_, i) => {
+    const x = (i % 500) * 40;
+    const y = Math.floor(i / 500) * 40;
+    return { id: `dash${i}`, styleKey: "cut", polylines: [{ points: [{ x, y }, { x: x + 10, y: y + 3 }], closed: false }] };
+  });
+
+  it("is searched for pieces without an error", () => {
+    const { pieces, openChains } = detectPieces(dashes, ["cut"]);
+    expect(pieces).toHaveLength(0);
+    expect(openChains).toHaveLength(count);
+  }, 60_000);
+});

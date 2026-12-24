@@ -14,6 +14,10 @@ when that matters.
 
 - New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
 
+### Fixed
+
+- Opening Edit no longer shows an error on patterns with a great many lines, or lines that cross each other a great many times.
+
 ## 2026-12-22
 
 ### Added

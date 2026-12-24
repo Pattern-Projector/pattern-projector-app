@@ -450,7 +450,12 @@ export function findPiecesInBackground(
     finish(result);
   };
   worker.onmessage = (e: MessageEvent<PiecePlanResult>) => done(e.data);
-  worker.onerror = () => done(null);
+  worker.onerror = (e) => {
+    // Carried on without: not an error to show the person, which the page would do otherwise.
+    e.preventDefault();
+    console.error("Finding pieces failed:", e.message);
+    done(null);
+  };
   pieceWorkerTimer = setTimeout(() => done(null), PIECE_SEARCH_TIMEOUT_MS);
   worker.postMessage(req);
 }

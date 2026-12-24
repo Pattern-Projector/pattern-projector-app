@@ -176,7 +176,12 @@ function findSizesInBackground(stamp: string) {
       }
     };
     worker.onmessage = (e: MessageEvent<string[]>) => done(e.data);
-    worker.onerror = () => done(null);
+    worker.onerror = (e) => {
+      // Carried on without: not an error to show the person, which the page would do otherwise.
+      e.preventDefault();
+      console.error("Finding sizes failed:", e.message);
+      done(null);
+    };
     sizeTimer = setTimeout(() => done(null), SIZES_TIMEOUT_MS);
     worker.postMessage(sizeOrderRequest());
   }, SIZES_SETTLE_MS);

@@ -202,7 +202,7 @@ function trimOverlaps(items: { frag: Fragment; closed: boolean }[], tol: number)
   };
   const isCovered = (p: Point2D) => kept.some(p, tol, ([a, b]) => pointToSegment(p, a, b).distSq <= tolSq);
   const out: { frag: Fragment; closed: boolean }[] = [];
-  let nextId = Math.max(0, ...items.map((i) => i.frag.id)) + 1;
+  let nextId = items.reduce((most, i) => Math.max(most, i.frag.id), 0) + 1;
   for (const item of sorted) {
     const pts = item.frag.points;
     const box = item.frag.bbox;
@@ -482,7 +482,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
     }
   }
 
-  const edges: Edge[] = [];
+  let edges: Edge[] = [];
   const addEdge = (a: number, b: number, points: Point2D[], line: Line | null, bridge: boolean) => {
     const length = polylineLength(points);
     if (joins.find(a) === joins.find(b) && length <= 2 * options.endpointTolerance) return;
@@ -579,7 +579,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
     e.a = joins.find(e.a);
     e.b = joins.find(e.b);
   }
-  edges.splice(0, edges.length, ...edges.filter((e) => e.a !== e.b || e.length > 2 * options.endpointTolerance));
+  edges = edges.filter((e) => e.a !== e.b || e.length > 2 * options.endpointTolerance);
   // A bridged gap that passes over another point of the network, joined to both its ends, is the
   // long way round two shorter gaps (three line ends in a row): only the short ones are kept.
   {
@@ -598,7 +598,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
         (n) => n !== e.a && n !== e.b && isJoined(e.a, n) && isJoined(n, e.b) && pointToSegment(at[n], p, q).distSq <= nearSq,
       );
     };
-    edges.splice(0, edges.length, ...edges.filter((e) => !e.bridge || !overPoint(e)));
+    edges = edges.filter((e) => !e.bridge || !overPoint(e));
   }
   edges.forEach((e, i) => (e.id = i));
 
@@ -736,14 +736,14 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
       const dead = live.filter((e) => e.a !== e.b && ((d.get(e.a) ?? 0) === 1 || (d.get(e.b) ?? 0) === 1));
       if (dead.length === 0) return;
       const gone = new Set(dead.map((e) => e.id));
-      removed.push(...dead);
+      for (const e of dead) removed.push(e);
       live = live.filter((e) => !gone.has(e.id));
     }
   };
   pruneDeadEnds();
   const onlyWays = findOnlyWays(live);
   if (onlyWays.size > 0) {
-    removed.push(...live.filter((e) => onlyWays.has(e.id)));
+    for (const e of live) if (onlyWays.has(e.id)) removed.push(e);
     live = live.filter((e) => !onlyWays.has(e.id));
     pruneDeadEnds();
   }
