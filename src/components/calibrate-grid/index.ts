@@ -1,3 +1,4 @@
+import { pacePenMoves } from "@/lib/pen-moves";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
@@ -444,6 +445,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   updateUI(); updateHandlesVisibility();
 
   container.onpointerdown = (e) => {
+    penMoves.flush();
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     if (isOverlayVal) return;
     const targetEl = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
@@ -487,7 +489,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
   };
 
-  container.onpointermove = (e) => {
+  // Each move draws the grid again: too much to do for every one a stylus sends.
+  const penMoves = pacePenMoves((e) => {
     // Dragging a corner onto the floating rail or out of the window lets go of it, leaving the
     // corner at its last position on the grid.
     if (dragIndices.length > 0 && isOutsideDragArea(e.clientX, e.clientY)) {
@@ -528,9 +531,11 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     if (dragIndices.length === 1) showHandleAt(dragIndices[0]);
     updateUI();
     options.onUpdate?.();
-  };
+  });
+  container.onpointermove = penMoves.move;
 
   container.onpointerleave = () => {
+    penMoves.flush();
     if (dragIndices.length === 0 && hoverIndices.length > 0) {
       hoverIndices = [];
       updateUI();
@@ -538,8 +543,12 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   };
 
   // Pointer-up always settles (as before); cancel and leaving the drag area only end a drag.
-  container.onpointerup = () => endDrag(true);
+  container.onpointerup = () => {
+    penMoves.flush();
+    endDrag(true);
+  };
   container.onpointercancel = () => {
+    penMoves.flush();
     container.classList.remove("is-dragging-grid");
     document.body.classList.remove("is-calibrating-drag");
     endDrag();

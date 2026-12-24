@@ -17,6 +17,7 @@ when that matters.
 ### Fixed
 
 - Opening Edit no longer shows an error on patterns with a great many lines, or lines that cross each other a great many times.
+- Drawing, moving points and calibrating with an Apple Pencil keep up with it, as they do with a finger.
 
 ## 2026-12-22
 

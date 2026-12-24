@@ -270,6 +270,22 @@ describe("edit view gestures: pen and points", () => {
       expect(Engine.activeTracePath!.segments).toHaveLength(2);
     });
 
+    it("a stylus is followed once a frame, and its point goes where it's lifted", () => {
+      const frames: FrameRequestCallback[] = [];
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation((f) => frames.push(f));
+      tap(100, 100);
+      send("pointerdown", 400, 100, 7, "pen");
+      send("pointermove", 400, 150, 7, "pen");
+      send("pointermove", 400, 160, 7, "pen");
+      send("pointermove", 400, 170, 7, "pen");
+      expect(end()).toEqual([400, 150]);
+      frames.splice(0).forEach((f) => f(0));
+      expect(end()).toEqual([400, 170]);
+      send("pointermove", 400, 180, 7, "pen");
+      send("pointerup", 400, 185, 7, "pen");
+      expect(at(Engine.activeTracePath!.lastSegment.point)).toEqual([400, 185]);
+    });
+
     it("cancelled, places nothing", () => {
       drag([100, 100], [100, 200], "pointercancel");
       expect(Engine.activeTracePath).toBeNull();
