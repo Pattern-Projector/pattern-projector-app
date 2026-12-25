@@ -32,14 +32,19 @@ const styleSizeKey = (style: string) => `size:${style}`;
  */
 export function styleSizesOf(strokes: readonly Stroke[], styles: readonly StyleInfo[], picked: readonly string[]): string[] {
   if (picked.length >= 2) return [...picked];
+  const keys = cutStylesOf(strokes, styles);
+  return keys.length >= 2 ? keys : [];
+}
+
+/** The line styles a piece's cut line is drawn in, the likeliest first (see `guessCutStyles`), with each size's when it has more than one. */
+export function cutStylesOf(strokes: readonly Stroke[], styles: readonly StyleInfo[]): string[] {
   // No lines (a piece not loaded yet, or emptied): no sizes, and no drawing to frame.
   if (strokes.length === 0) return [];
   // Guessing takes an outline round the whole drawing for a frame, and the biggest size of a piece on its own is that. A line far off keeps it from being one.
   const box = bboxOf(strokes.flatMap((s) => s.polylines.flatMap((pl) => pl.points)));
   const far = Math.max(box.maxX - box.minX, box.maxY - box.minY);
   const distant: Stroke = { id: "distant", styleKey: "distant", polylines: [{ points: [{ x: box.minX - far, y: box.minY - far }, { x: box.maxX + far, y: box.maxY + far }], closed: false }] };
-  const keys = guessCutStyles([...strokes, distant], [...styles], EDIT_PIECE_OPTIONS, true).styleKeys;
-  return keys.length >= 2 ? keys : [];
+  return guessCutStyles([...strokes, distant], [...styles], EDIT_PIECE_OPTIONS, true).styleKeys;
 }
 
 /** Each piece with outlines for two or more sizes: the line styles of its sizes, smallest outline first. */

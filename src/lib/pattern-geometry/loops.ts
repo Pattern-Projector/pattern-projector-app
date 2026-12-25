@@ -53,6 +53,12 @@ export interface BridgedGap {
   length: number;
 }
 
+/** A stretch of an outline that follows one line of the pattern, or (with no line) fills a gap. */
+export interface OutlineRun {
+  strokeId: string | null;
+  points: Point2D[];
+}
+
 export interface Loop {
   /** The outline, not repeating the first point at the end. */
   points: Point2D[];
@@ -62,6 +68,8 @@ export interface Loop {
   bridgedGaps: BridgedGap[];
   area: number;
   bbox: BBox;
+  /** The lines it follows, in order round it. Not known for an outline closed along another, or from lines that cross. */
+  runs?: OutlineRun[];
 }
 
 export interface OpenChain {

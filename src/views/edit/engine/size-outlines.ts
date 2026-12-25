@@ -14,7 +14,7 @@ import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import { t } from "@/lib/i18n";
 import { collectLeafItems, getStrokeStyleKeyAndSummary, itemToPolylines } from "./piece-detect";
 import { EDIT_PIECE_OPTIONS, PX_SCALE } from "./piece-plan";
-import { styleSizesOf, type SizeOrderPiece } from "./size-order";
+import { cutStylesOf, styleSizesOf, type SizeOrderPiece } from "./size-order";
 import { settings } from "./state";
 import { styleKeyOf } from "./style-select";
 
@@ -129,6 +129,18 @@ function sizedStrokes(layer: paper.Layer) {
 export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   const { keys, strokes } = sizedStrokes(layer);
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
+}
+
+/**
+ * Each piece found in a layer with its outlines, and the items they're drawn with, for drawing them
+ * again as one line each (clean-outline.ts). A pattern with one size has one outline for each
+ * piece, in the style its cut lines are most likely drawn in.
+ */
+export function outlinesToClean(layer: paper.Layer): { pieces: SizedPiece[]; items: ReadonlyMap<string, paper.Item> } {
+  const { keys, strokes, items } = sizedStrokes(layer);
+  if (keys.length > 0) return { pieces: sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces, items };
+  const [style] = cutStylesOf(strokes, [...linesOf(layer).styles.values()]);
+  return { pieces: sizeOutlines(strokes, style ? [style] : [], EDIT_PIECE_OPTIONS).pieces, items };
 }
 
 /** A marking inside a piece, drawn for one size. */

@@ -20,6 +20,7 @@ import {
   type Loop,
   type LoopOptions,
   type LoopResult,
+  type OutlineRun,
   type OpenChain,
 } from "./loops";
 import type { Point2D, Stroke } from "./types";
@@ -994,7 +995,25 @@ function toLoop(cycle: readonly Half[], options: LoopOptions): Loop {
     bridgedGaps,
     area: polygonArea(points),
     bbox: bboxOf(points),
+    runs: runsOf(cycle),
   };
+}
+
+/** The lines a closed walk follows, in order: one run for as long as it stays on a line. */
+function runsOf(cycle: readonly Half[]): OutlineRun[] {
+  const runs: OutlineRun[] = [];
+  for (const { edge, points } of cycle) {
+    const last = runs[runs.length - 1];
+    if (last && last.strokeId === edge.strokeId) pushPoints(last.points, points);
+    else runs.push({ strokeId: edge.strokeId, points: [...points] });
+  }
+  // The walk can start partway along a line: its two parts are one run.
+  if (runs.length > 1 && runs[0].strokeId === runs[runs.length - 1].strokeId) {
+    const end = runs.pop()!;
+    pushPoints(end.points, runs[0].points);
+    runs[0] = end;
+  }
+  return runs;
 }
 
 /** What was taken away, joined back up into runs. */

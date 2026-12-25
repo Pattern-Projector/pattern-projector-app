@@ -28,7 +28,7 @@ when that matters.
 - Dragging a piece quickly in Edit no longer leaves bits of its old outline behind.
 - While importing a pattern with overlapping pages that run down the columns, the gap after the first column is no longer wider than the rest.
 - Grading between sizes no longer leaves a dart with one leg from one size and the other leg graded, on patterns where the legs stop short of each other at the tip.
-- Grading between sizes no longer stops at the lengthen or shorten line on pieces whose hem is drawn once for every size, or whose outline has a wide gap past that line.
+- Grading between sizes no longer stops at the lengthen or shorten line on some pieces.
 
 ## 2026-12-22
 

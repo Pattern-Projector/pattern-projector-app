@@ -161,6 +161,18 @@ function pathToPolyline(path: paper.Path, ancestorMatrix: paper.Matrix): Polylin
   return { points, closed };
 }
 
+/** The paths a line is drawn as, as copies in the layer's own units with their curves kept. */
+export function pathsInLayer(item: paper.Item): paper.Path[] {
+  const matrix = getAncestorMatrixToLayer(item);
+  const paths = item.className === "CompoundPath" ? (item.children as paper.Path[]) : item.className === "Path" ? [item as paper.Path] : item.className === "Shape" ? [(item as paper.Shape).toPath(false)] : [];
+  if (item.className === "CompoundPath" && !item.applyMatrix) matrix.append(item.matrix);
+  return paths.map((path) => {
+    const copy = path.clone({ insert: false }) as paper.Path;
+    if (!matrix.isIdentity()) copy.transform(matrix);
+    return copy;
+  });
+}
+
 /** The runs of points a line is drawn as, in the layer's own units (curves flattened). */
 export function itemToPolylines(item: paper.Item): Polyline[] {
   if (!paperScope) return [];

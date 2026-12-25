@@ -6,6 +6,7 @@
 import { findGrainlineCandidates, pickGrainline } from "./annotations";
 import { alongShare, DEFAULT_PIECE_OPTIONS, detectPieces, type DetectedPiece, type PieceOptions } from "./pieces";
 import { bboxContainsPoint, bboxOfRuns, distanceToPolygon, pointInPolygon, pointToSegment, polygonCentroid, polylineLength } from "./polygon";
+import { lineOf, positionOn, stretchOf } from "./along";
 import type { OpenChain } from "./loops";
 import type { Point2D, Stroke } from "./types";
 
@@ -76,6 +77,13 @@ function endsOf(stroke: Stroke): { a: Point2D; b: Point2D; length: number } | nu
   const [run] = stroke.polylines;
   if (run.closed || run.points.length < 2) return null;
   return { a: run.points[0], b: run.points[run.points.length - 1], length: polylineLength(run.points, false) };
+}
+
+/** A shared edge's stretch between two loose ends, as it's drawn (it can bend a little), from one end to the other. */
+function stretchBetween(edge: Stroke, [a, b]: [Point2D, Point2D]): Point2D[] {
+  const line = lineOf(edge.polylines[0].points, false);
+  const { points } = stretchOf(line, positionOn(line, a).at, positionOn(line, b).at);
+  return [a, ...points.slice(1, -1), b];
 }
 
 /** Whether `part` is `whole` cut short at a line inside it (a lengthen line): within it, and mostly along its outline. */
@@ -160,7 +168,7 @@ export function findExtrasToKeep(
           if (dist(p, q) > JOIN_TOLERANCE && (!best || dist(p, q) > dist(best[0], best[1]))) best = [p, q];
         }
       }
-      if (best && dist(best[0], best[1]) >= MIN_STRETCH_SHARE * ends.length) bridges.set(s.id, { ...s, styleKey: sizeStyleKeys[0], polylines: [{ points: best, closed: false }] });
+      if (best && dist(best[0], best[1]) >= MIN_STRETCH_SHARE * ends.length) bridges.set(s.id, { ...s, styleKey: sizeStyleKeys[0], polylines: [{ points: stretchBetween(s, best), closed: false }] });
     }
     if (bridges.size > 0) {
       // Try them as part of the size: the ones that end up in an outline are the edge it was missing.

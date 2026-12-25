@@ -77,6 +77,11 @@ describe("sizeOutlines", () => {
       });
     const bottoms = (strokes: Stroke[]) => sizeOutlines(strokes, KEYS.slice(0, 2)).pieces.map((p) => p.outlines.map((o) => Math.round(o.loop.bbox.maxY)));
 
+    it("follows the hem as it's drawn, where it bends", () => {
+      const strokes = [...twoSizes(0), line("hem", [P(0, 800), P(200, 830), P(420, 800)], "shared")];
+      for (const { loop } of sizeOutlines(strokes, KEYS.slice(0, 2)).pieces[0].outlines) expect(loop.bbox.maxY).toBeCloseTo(830);
+    });
+
     it("carries on past it to a hem drawn once for every size", () => {
       const strokes = [...twoSizes(0), line("hem", [P(0, 800), P(420, 800)], "shared")];
       expect(bottoms(strokes)).toEqual([[800, 800]]);

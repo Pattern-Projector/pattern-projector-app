@@ -180,7 +180,7 @@ function refitRun(scope: paper.PaperScope, segs: Seg[]): Seg[] | null {
 }
 
 /** Refits one path's curves drawn in pieces, in place. Returns how many points it took out. */
-function refitPath(scope: paper.PaperScope, path: paper.Path): number {
+export function refitPath(scope: paper.PaperScope, path: paper.Path): number {
   const closed = path.closed;
   const n = path.segments.length;
   const curves = path.curves;

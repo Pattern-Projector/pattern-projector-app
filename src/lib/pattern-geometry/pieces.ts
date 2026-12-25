@@ -223,6 +223,8 @@ export function detectPieces(
         ...l,
         strokeIds: [...new Set(src.flatMap((c) => c.strokeIds))],
         styleKeys: [...new Set(src.flatMap((c) => c.styleKeys))],
+        // They name the lines put together here, not the pattern's.
+        runs: undefined,
       });
     }
     const usedChains = new Set(own.flatMap((l) => l.strokeIds));
