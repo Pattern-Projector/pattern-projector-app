@@ -10,6 +10,7 @@ import { alterationOriginalPairs, putAwayPieceNames, liftLayers, putLayersOutsid
 import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
 import { addLayoutForSaving } from "./layout-copies";
 import { unnoted } from "./pattern-snapshot";
+import { lineUpPages, type DrawnShape } from "./page-line-up";
 import { exportProjectSVG, layerStrokeBounds } from "./svg-parts";
 import { PATTERN_BLOCK_VERSION, readPatternBlock, writePatternBlock } from "@/lib/pattern-block";
 import { fabricsWorthSaving } from "@/lib/cutting";
@@ -693,8 +694,18 @@ function matrixInDrawing(el: Element): Matrix2D {
   for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
     const transform = e.getAttribute("transform");
     if (transform) matrix = multiplyMatrix(parseSvgTransformAttr(transform), matrix);
+    // A stitched page is an <svg> at its own place, until it's made a group.
+    if (e.localName === "svg" && e.parentElement) matrix = multiplyMatrix([1, 0, 0, 1, ...nestedSvgPlace(e)], matrix);
   }
   return matrix;
+}
+
+/** Where an <svg> inside the drawing is placed. */
+function nestedSvgPlace(svg: Element): [number, number] {
+  return [
+    numberAttribute(svg, svg.getAttribute("data-x") ? "data-x" : "x"),
+    numberAttribute(svg, svg.getAttribute("data-y") ? "data-y" : "y"),
+  ];
 }
 
 /** The part of a matrix that sizes and turns (a line's width too), without where it puts things. */
@@ -804,6 +815,21 @@ function lookKey(el: Element, skip: string[]): string {
   }
   return parts.join("|");
 }
+
+/** A path or label to compare with its copies on other pages (see lineUpPages), or null for one that can't be. */
+function shapeOnPage(el: Element): DrawnShape | null {
+  const clips = ["clip-path", "mask"];
+  if (el.localName === "path") {
+    const { commands, numbers } = pathShape(el);
+    // An arc's numbers aren't all points.
+    return /^[^/]*a/i.test(commands) ? null : { key: `${commands}|${lookKey(el, ["d", ...clips])}`, numbers };
+  }
+  const matrix = matrixInDrawing(el);
+  const at = applyMatrix(matrix, numberAttribute(el, "x"), numberAttribute(el, "y"));
+  return { key: `${el.innerHTML}|${sizeAndTurn(matrix)}|${lookKey(el, ["x", "y", ...clips])}`, numbers: [at.x, at.y] };
+}
+
+const numberAttribute = (el: Element, name: string) => parseFloat(el.getAttribute(name) || "0") || 0;
 
 /** Of things drawn again the same (key) in about the same place (numbers), takes out all but the last. */
 function sameAgain() {
@@ -1375,6 +1401,16 @@ export function prepareSvgForPaperImport(
     }
   });
 
+  // 4b. Pages put together a little out of place: lined up, while their clips still say what's on each.
+  if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) {
+    lineUpPages(doc, {
+      unitsPerInch: unitsPerInchOf(widthStr, viewBoxStr),
+      tolerance: SAME_PATH_TOLERANCE,
+      shapeOf: shapeOnPage,
+      matrixOf: matrixInDrawing,
+    });
+  }
+
   // 5. Strip all clip-path and mask attributes, elements, and styles to prevent Paper.js clipping bugs
   // We were previously removing clipMasks after import, but Paper.js has bugs where un-clipping groups
   // or removing clip masks can cause the remaining items (like lines) to become invisible or used as masks.
@@ -1478,15 +1514,9 @@ export function prepareSvgForPaperImport(
   // 10. Convert nested <svg> elements into <g> groups with translation
   const nestedSvgs = Array.from(doc.querySelectorAll("svg svg, svg.pattern-page"));
   nestedSvgs.forEach((nestedSvg) => {
-    const x = nestedSvg.getAttribute("data-x") || nestedSvg.getAttribute("x") || "0";
-    const y = nestedSvg.getAttribute("data-y") || nestedSvg.getAttribute("y") || "0";
-    
+    const [x, y] = nestedSvgPlace(nestedSvg);
     const g = doc.createElementNS("http://www.w3.org/2000/svg", "g");
-    const numX = parseFloat(x);
-    const numY = parseFloat(y);
-    if ((numX && !isNaN(numX)) || (numY && !isNaN(numY))) {
-      g.setAttribute("transform", `translate(${numX || 0}, ${numY || 0})`);
-    }
+    if (x || y) g.setAttribute("transform", `translate(${x}, ${y})`);
     
     while (nestedSvg.firstChild) {
       g.appendChild(nestedSvg.firstChild);

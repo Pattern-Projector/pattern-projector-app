@@ -22,6 +22,7 @@ when that matters.
 
 ### Fixed
 
+- Patterns whose pages are a little out of line no longer show lines and labels two or three times in Edit.
 - Opening Edit no longer shows an error on patterns with a great many lines, or lines that cross each other a great many times.
 - Drawing, moving points and calibrating with an Apple Pencil keep up with it, as they do with a finger.
 - Dragging a piece quickly in Edit no longer leaves bits of its old outline behind.
