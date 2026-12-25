@@ -15,6 +15,7 @@ export * from "./engine/piece-detect";
 export * from "./engine/style-select";
 export * from "./engine/size-outlines";
 export * from "./engine/grade-size";
+export * from "./engine/original-lines";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/fabrics";
@@ -89,6 +90,7 @@ import {
   lassoContains,
   isItemShown,
 } from "./engine/tools";
+import { isOriginalLine } from "./engine/original-lines";
 
 
 function getWorkspaceCenter(): paper.Point {
@@ -483,7 +485,7 @@ export function selectItemsInPath(selectionPath: paper.Path, append = false): pa
       curr = curr.parent;
     }
     // Hidden (a size that's switched off) isn't picked by a box or loop round it.
-    if (!isItemShown(item)) return false;
+    if (!isItemShown(item) || isOriginalLine(item)) return false;
 
     return isLassoLayerEligible(item.layer);
   };

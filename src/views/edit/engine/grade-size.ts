@@ -14,6 +14,7 @@ import { t } from "@/lib/i18n";
 import { historyStamp } from "./history";
 import { showPatternLayers } from "./layers";
 import { getLayoutPieces } from "./layout-copies";
+import { isOriginalLine } from "./original-lines";
 import { collectLeafItems, findPatternStrokeAtPoint } from "./piece-detect";
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { isSizeLine, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
@@ -26,7 +27,7 @@ export interface NewSize {
 }
 
 /** The pieces sizes are graded in: not a copy laid out, not one put away, and not one that's been altered (it's made again from its steps). */
-function gradablePieces(): paper.Layer[] {
+export function gradablePieces(): paper.Layer[] {
   return getLayoutPieces().filter((l) => !l.data?.isAlteredLayer && !l.data?.alterationRecord);
 }
 
@@ -280,7 +281,7 @@ function layersForStyleSizes(styles: readonly string[]) {
   for (const piece of project.layers) {
     if (isLayoutCopy(piece)) continue;
     for (const item of piece.getItems({ match: (i: paper.Item) => i.className === "Path" || i.className === "CompoundPath" || i.className === "Shape" })) {
-      if (item.parent?.className === "CompoundPath") continue;
+      if (item.parent?.className === "CompoundPath" || isOriginalLine(item)) continue;
       const style = sizeStyleKeyOf(item);
       const layer = style ? layerOf.get(style) : undefined;
       if (layer) item.data = { ...item.data, layer };

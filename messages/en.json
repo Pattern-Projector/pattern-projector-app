@@ -305,6 +305,7 @@
     },
     "sizesPickedNone": "Those lines don't make the outline of a piece in two sizes. Try picking other lines.",
     "historySizeLayers": "Gave each size a layer",
+    "originalLines": "Original lines",
     "historyAddSize": "Added size {size}",
     "sizeGraded": {
       "one": "Graded {size} in {n} piece.",

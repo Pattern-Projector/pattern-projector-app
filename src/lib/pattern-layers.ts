@@ -11,6 +11,13 @@ export interface PatternLayer {
 }
 
 /**
+ * The id of the layer a pattern's old outlines are kept on, once they're drawn again as clean lines
+ * (views/edit/engine/original-lines.ts). It's known by its id, not its name: it isn't a size, and
+ * it's never projected.
+ */
+export const ORIGINAL_LINES_LAYER = "pp-original-lines";
+
+/**
  * Layers and pieces are each hidden with one <style> in the pattern SVG, which names what's
  * hidden (so it can be read back) and hides it by its attribute.
  */

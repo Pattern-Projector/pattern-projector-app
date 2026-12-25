@@ -300,23 +300,30 @@ export function fromOutlines(outlines: readonly paper.Path[]): (p: Point2D) => n
 /**
  * What a line draws besides its piece's new outlines (`fromOutline`, see `fromOutlines`), as paths in
  * the piece's own units, not in the pattern. Null when none of the line runs along an outline, so
- * it's left as it is.
+ * it's left as it is. `drawnTwice` is for a line that isn't one the outline was found from: it's part
+ * of it only where it's right on it.
  */
-export function besideOutlines(item: paper.Item, fromOutline: (p: Point2D) => number): paper.Path[] | null {
+export function besideOutlines(item: paper.Item, fromOutline: (p: Point2D) => number, drawnTwice = false): paper.Path[] | null {
   let touched = false;
+  const reach = drawnTwice ? COPY_TOLERANCE : ALONG_OUTLINE;
   const left = pathsInLayer(item).flatMap((path) => {
     const asDrawn = path.clone({ insert: false }) as paper.Path;
     const ticks = takeTicks(path);
-    if (path.length < LEAST_ALONG) return [asDrawn];
+    // A short dash is part of the outline when all of it is right on it: a notch isn't.
+    if (path.length < LEAST_ALONG) {
+      if (samplePolyline(flatPoints(path), 5).some((p) => fromOutline(p) > COPY_TOLERANCE)) return [asDrawn];
+      touched = true;
+      return ticks;
+    }
     const count = Math.max(2, Math.ceil(path.length / LOOK_EVERY));
     const place = (k: number) => (path.length * k) / count;
     const offs = samplePolyline(flatPoints(path), count + 1).map(fromOutline);
     // The stretches along an outline, long enough to be it.
     const on = offs.map(() => false);
     for (let i = 0; i <= count; i++) {
-      if (offs[i] > ALONG_OUTLINE) continue;
+      if (offs[i] > reach) continue;
       let j = i;
-      while (j < count && offs[j + 1] <= ALONG_OUTLINE) j++;
+      while (j < count && offs[j + 1] <= reach) j++;
       if (place(j) - place(i) >= LEAST_ALONG) on.fill(true, i, j + 1);
       i = j;
     }

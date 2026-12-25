@@ -16,7 +16,7 @@ export function chooseOtherPiece(layer: paper.Layer) {
   const copy = new scope.Layer();
   copy.name = alteredName(withoutAltered(layer.name));
   for (const item of layer.children) {
-    if (item.data?.isHelper || item.data?.isBustPointMark || item.name === "fabricBoundary") continue;
+    if (item.data?.isHelper || item.data?.isBustPointMark || item.name === "fabricBoundary" || Engine.isOriginalLine(item)) continue;
     const cloned = item.clone({ insert: false, deep: true });
     cloned.selected = false;
     copy.addChild(cloned);
@@ -51,4 +51,5 @@ export function finishOtherPiece(piece: paper.Layer) {
   }
   const original = layers.find((l) => l.name === alterState.cfOriginalLayerName);
   if (original) original.visible = false;
+  if (other) Engine.bringOriginalLines(original, other);
 }

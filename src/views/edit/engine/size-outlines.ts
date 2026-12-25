@@ -131,16 +131,28 @@ export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
 }
 
+/** What there is to draw again in a layer (see `outlinesToClean`). */
+export interface OutlinesToClean {
+  pieces: SizedPiece[];
+  items: ReadonlyMap<string, paper.Item>;
+  /** The pattern's sizes with the layer each is on. None for a pattern with one size. */
+  sizes: { name: string; layer: string }[];
+}
+
 /**
  * Each piece found in a layer with its outlines, and the items they're drawn with, for drawing them
- * again as one line each (clean-outline.ts). A pattern with one size has one outline for each
- * piece, in the style its cut lines are most likely drawn in.
+ * again as one line each (clean-up.ts). Sizes have to have layers by now (see
+ * `giveStyleSizesLayers`): a pattern without them has one outline for each piece, in the style its
+ * cut lines are most likely drawn in.
  */
-export function outlinesToClean(layer: paper.Layer): { pieces: SizedPiece[]; items: ReadonlyMap<string, paper.Item> } {
-  const { keys, strokes, items } = sizedStrokes(layer);
-  if (keys.length > 0) return { pieces: sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces, items };
-  const [style] = cutStylesOf(strokes, [...linesOf(layer).styles.values()]);
-  return { pieces: sizeOutlines(strokes, style ? [style] : [], EDIT_PIECE_OPTIONS).pieces, items };
+export function outlinesToClean(layer: paper.Layer): OutlinesToClean {
+  if (guessSizes(settings.patternLayers ?? []).length >= 2) {
+    const { sizes, keys, strokes, items } = sizedStrokes(layer);
+    return { pieces: sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces, items, sizes: sizes.map((s) => ({ name: s.name, layer: s.layer! })) };
+  }
+  const { strokes, items, styles } = linesOf(layer);
+  const [style] = cutStylesOf(strokes, [...styles.values()]);
+  return { pieces: sizeOutlines(strokes, style ? [style] : [], EDIT_PIECE_OPTIONS).pieces, items, sizes: [] };
 }
 
 /** A marking inside a piece, drawn for one size. */

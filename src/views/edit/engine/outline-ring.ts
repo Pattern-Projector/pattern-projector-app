@@ -3,6 +3,7 @@
  * seam allowance can go all round it. Tiled PDFs draw a piece on every page it crosses, so its
  * outline comes in as one line per page.
  */
+import { isOriginalLine } from "./original-lines";
 import { paperScope } from "./state";
 
 /** How far apart two lines' ends can be and still be one line: pages cut a line a hair apart. */
@@ -12,7 +13,7 @@ const END_REACH = 2;
 function inMark(item: paper.Item): boolean {
   for (let at: paper.Item | null = item; at && at.className !== "Layer"; at = at.parent) {
     const d = at.data || {};
-    if (d.isGrainline || d.isNotch || d.isHelper || d.isStamp || d.isArrowGroup) return true;
+    if (d.isGrainline || d.isNotch || d.isHelper || d.isStamp || d.isArrowGroup || isOriginalLine(at)) return true;
   }
   return false;
 }

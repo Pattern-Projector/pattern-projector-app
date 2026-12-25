@@ -29,7 +29,7 @@ export function shownPointAt(pt: paper.Point, e: PointerEvent, anyPath = false):
     : anyPath
       ? (Engine.paperScope?.project.layers ?? [])
           .filter((l) => l.name !== "Background" && Engine.isLayerVisible(l))
-          .flatMap((l) => l.getItems({ match: (i: paper.Item) => i.className === "Path" && i.name !== "fabricBoundary" && !i.data?.isHelper }) as paper.Path[])
+          .flatMap((l) => l.getItems({ match: (i: paper.Item) => i.className === "Path" && i.name !== "fabricBoundary" && !i.data?.isHelper && !Engine.isOriginalLine(i) }) as paper.Path[])
       : [];
   for (const path of paths) {
     const segment = Engine.userSegments(path).find((seg) => pt.getDistance(path.localToGlobal(seg.point)) <= tolerance);

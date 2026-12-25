@@ -6,7 +6,7 @@ import { reach } from "../hit-test";
 const isHelperItem = (item: paper.Item | null | undefined): boolean => {
   let curr: paper.Item | null | undefined = item;
   while (curr && curr.className !== "Layer") {
-    if (curr.data?.isHelper || curr.data?.isHandle) return true;
+    if (curr.data?.isHelper || curr.data?.isHandle || Engine.isOriginalLine(curr)) return true;
     curr = curr.parent;
   }
   return false;

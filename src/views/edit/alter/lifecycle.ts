@@ -38,7 +38,7 @@ function openWorkingCopy(base: paper.Layer, nameFrom: string): paper.Layer {
   const working = new scope.Layer();
   working.name = alteredName(nameFrom);
   for (const item of base.children) {
-    if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary") {
+    if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary" && !Engine.isOriginalLine(item)) {
       const cloned = item.clone({ insert: false, deep: true });
       cloned.selected = false;
       working.addChild(cloned);
@@ -288,6 +288,7 @@ function commitRegistered(def: AlterationDef) {
     replaced.remove();
     done.pieces[0].name = name;
   }
+  Engine.bringOriginalLines(layers.find((l) => l.name === original), done.pieces[0]);
   const record = savedRecord(id, original, done.pieces, done.settings);
   for (const piece of done.pieces) {
     piece.visible = true;

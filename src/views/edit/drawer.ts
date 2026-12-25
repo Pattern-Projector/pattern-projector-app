@@ -32,6 +32,7 @@ import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { withShortcut } from "@/lib/shortcuts";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
 import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
+import { ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
 
 type DrawerTabId = "pieces" | "fabrics" | "layers";
 
@@ -976,10 +977,11 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     actions.refresh();
     actions.refreshCanvas();
   };
-  const allVisible = layers.every((l) => l.visible !== false);
+  // The old outlines are turned on by themselves, not with the pattern's own layers.
+  const allVisible = layers.every((l) => l.visible !== false || l.id === ORIGINAL_LINES_LAYER);
   const toggleAllLayers = () => {
     if (allVisible) bySize.forEach((l) => (l.visible = false));
-    Engine.setPatternLayersVisible(layers.map((l) => l.id), !allVisible);
+    Engine.setPatternLayersVisible(layers.map((l) => l.id).filter((id) => allVisible || id !== ORIGINAL_LINES_LAYER), !allVisible);
     changed();
   };
   // Show all / Hide all is in the tab's action bar, not again above the sizes.

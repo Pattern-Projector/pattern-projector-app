@@ -3,7 +3,7 @@
  * group, so a piece can hold every size and a size can run through every piece. Pieces are the
  * paper.js layers; these are the pattern's layers (sizes, views) as the PDF or SVG had them.
  */
-import { readLayers, applyLayerVisibility, type PatternLayer } from "@/lib/pattern-layers";
+import { readLayers, applyLayerVisibility, ORIGINAL_LINES_LAYER, type PatternLayer } from "@/lib/pattern-layers";
 import { isLayoutCopy, paperScope, settings } from "./state";
 
 const LAYER_GROUP_KEEPS = new Set(["id", "style", "transform", "display"]);
@@ -42,7 +42,8 @@ export function liftLayers(svg: Element, existing: PatternLayer[] = []): Pattern
   const added: PatternLayer[] = [];
   let next = 0;
   for (const layer of found) {
-    const same = byName.get(layer.name);
+    // The old outlines are one layer, whatever each file calls it.
+    const same = (layer.id === ORIGINAL_LINES_LAYER && existing.find((l) => l.id === layer.id)) || byName.get(layer.name);
     if (same) {
       remap.set(layer.id, same.id);
       continue;
@@ -126,6 +127,8 @@ export function showPatternLayers() {
     const visible = !hidden.has(item.data.layer) && !item.data.seamHidden;
     if (!visible) item.selected = false;
     item.visible = visible;
+    // Only to look at, not to pick.
+    if (item.data.layer === ORIGINAL_LINES_LAYER) item.locked = true;
   });
 }
 

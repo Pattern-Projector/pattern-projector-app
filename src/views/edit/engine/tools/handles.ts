@@ -4,6 +4,7 @@ import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import { deletePoints, getSelectedWaypoints, holdWaypoints, isSameWaypoint, lineCurves, selectedWaypointPoints, setSelectedWaypoint, setSelectedWaypoints, splitLineAt, userSegments, waypointLines, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
 import { getLayerContentBounds } from "../layout";
+import { isOriginalLine } from "../original-lines";
 
 interface HandlesHooks {
   isLassoLayerEligible?: (layer: paper.Layer | null | undefined) => boolean;
@@ -296,7 +297,7 @@ export function selectNodesInPath(selectionPath: paper.Path, append = false): pa
       );
       candidatePaths = eligibleLayers.flatMap((layer) =>
         layer.getItems({
-          match: (item: paper.Item) => item !== selectionPath && item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper && isItemShown(item)
+          match: (item: paper.Item) => item !== selectionPath && item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper && isItemShown(item) && !isOriginalLine(item)
         }) as paper.Path[]
       );
     }

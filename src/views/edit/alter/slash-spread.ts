@@ -17,7 +17,7 @@ export function cornersInside(): boolean {
   const layer = layerNamed(alterState.originalLayerName);
   if (!alterState.slashCorners.length || !layer) return true;
   const outlines = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && (i.className === "CompoundPath" || (i.className === "Path" && (i as paper.Path).closed)),
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && !Engine.isOriginalLine(i) && (i.className === "CompoundPath" || (i.className === "Path" && (i as paper.Path).closed)),
   }) as paper.PathItem[];
   return alterState.slashCorners.every((c) => outlines.some((o) => o.contains(c)));
 }

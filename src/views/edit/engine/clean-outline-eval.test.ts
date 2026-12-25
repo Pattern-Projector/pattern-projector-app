@@ -7,10 +7,13 @@ import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import { bboxOf, polygonArea, samplePolyline } from "@/lib/pattern-geometry/polygon";
 import type { Loop } from "@/lib/pattern-geometry/loops";
 import type { Point2D } from "@/lib/pattern-geometry/types";
+import { cleanUpOutlines } from "./clean-up";
+import { giveStyleSizesLayers } from "./grade-size";
+import { isOriginalLine } from "./original-lines";
 import { besideOutlines, cleanOutline, flatPoints, fromOutlines, type CleanOutline } from "./clean-outline";
 import { normalizeImportedStrokes, prepareSvgForPaperImport, scaleImportedSvg, unpackImportedSvgLayers } from "./io";
 import { pathsInLayer } from "./piece-detect";
-import { isSizeLine, outlinesToClean } from "./size-outlines";
+import { isSizeLine, outlinesToClean, sizeOutlinesOf } from "./size-outlines";
 import { defaultSettings, setPaperScope, settings } from "./state";
 
 /**
@@ -64,11 +67,13 @@ const along = (path: paper.Path) => samplePolyline(flatPoints(path), Math.max(2,
 /** How far places are from paths, up to an inch. */
 const offFrom = (paths: readonly paper.Path[]) => distanceToLines(paths.map(flatPoints), 96);
 
-const totals = { outlines: 0, pointsBefore: 0, pointsAfter: 0, gaps: 0, fitted: 0, strayed: 0, bent: 0, linesCut: 0, lost: 0, pairs: 0, matchedBefore: 0, matchedAfter: 0, cornersDiffer: 0 };
+const totals = { outlines: 0, pointsBefore: 0, pointsAfter: 0, gaps: 0, fitted: 0, strayed: 0, bent: 0, linesCut: 0, lost: 0, pairs: 0, matchedBefore: 0, matchedAfter: 0, cornersDiffer: 0, cleaned: 0, again: 0, gone: 0, foundBefore: 0, foundAfter: 0 };
 
 function analyse(file: string): string[] {
   const t0 = Date.now();
   const scope = open(file);
+  // As cleaning up does first.
+  giveStyleSizesLayers();
   const report: string[] = [];
   const drawing: string[] = [];
   const gapLengths: number[] = [];
@@ -127,14 +132,14 @@ function analyse(file: string): string[] {
         for (const g of clean.gaps) drawing.push(`<circle cx="${(g.a.x + g.b.x) / 2}" cy="${(g.a.y + g.b.y) / 2}" r="${g.length / 2 + 4}" fill="none" stroke="red"/>`);
       }
       // What's left of the lines that were in the outlines, and whether anything's gone.
-      const outlines = cleaned.map((c) => c.clean.path);
-      const fromOutline = fromOutlines(outlines);
-      const offOutline = offFrom(outlines);
+
       const used = new Set(piece.outlines.flatMap((o) => o.loop.strokeIds));
       let lost = 0;
       for (const id of used) {
+        const outlines = cleaned.filter((c) => c.loop.strokeIds.includes(id)).map((c) => c.clean.path);
+        const offOutline = offFrom(outlines);
         const t1 = performance.now();
-        const left = besideOutlines(items.get(id)!, fromOutline);
+        const left = besideOutlines(items.get(id)!, fromOutlines(outlines));
         cleaning += performance.now() - t1;
         if (!left) continue;
         totals.linesCut++;
@@ -166,8 +171,49 @@ function analyse(file: string): string[] {
       if (notes.length) report.push(`  piece ${i}, ${piece.outlines.length} sizes: ${notes.join("; ")}`);
     });
   }
+  report.push(...afterCleaningUp(scope));
   if (box) fs.writeFileSync(`${OVERLAY}/${file}`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${drawing.join("")}</svg>`);
   return [`${file} (${Date.now() - t0} ms, ${Math.round(cleaning)} of it cleaning)`, `  gaps: ${[2, 4, 8, 16, 1000].map((most, i, all) => `${gapLengths.filter((g) => g <= most && g > (all[i - 1] ?? 0)).length} to ${most}`).join(", ")}`, ...report];
+}
+
+/**
+ * Cleans the pattern up as the app will, and checks what's in it after: every line there was is still
+ * drawn (in its own size, or shared), nothing's left out of it and the old lines, the sizes match as
+ * well, and doing it again finds next to nothing.
+ */
+function afterCleaningUp(scope: paper.PaperScope): string[] {
+  const layers = [...scope.project.layers].filter((l) => l.bounds.area > 0);
+  const lines = () => layers.flatMap((l) => l.getItems({ match: (i: paper.Item) => isSizeLine(i) && !isOriginalLine(i) && i.parent?.className !== "CompoundPath" }));
+  const sizeOf = (i: paper.Item): string => i.data?.layer ?? "";
+  const before = lines().map((i) => ({ size: sizeOf(i), paths: pathsInLayer(i) }));
+  const outlines = () => layers.flatMap((l) => sizeOutlinesOf(l)).reduce((n, p) => n + p.outlines.length, 0);
+  const found = outlines();
+  const t0 = performance.now();
+  const done = cleanUpOutlines();
+  const took = performance.now() - t0;
+  const after = new Map<string, paper.Path[]>();
+  for (const i of lines()) after.set(sizeOf(i), [...(after.get(sizeOf(i)) ?? []), ...pathsInLayer(i)]);
+  const all = offFrom([...after.values()].flat());
+  const near = new Map([...after].map(([size, paths]) => [size, offFrom(paths)]));
+  let gone = 0;
+  let from = "";
+  for (const { size, paths } of before) {
+    // A line on no size's layer can be drawn by any of them now.
+    const off = size ? (near.get(size) ?? all) : all;
+    for (const path of paths) for (const p of along(path)) if (off(p) > DRAWN_AGAIN) {
+      gone += 6;
+      from ||= `${size || "shared"} at ${p.x.toFixed(0)},${p.y.toFixed(0)}`;
+    }
+  }
+  const now = outlines();
+  const again = cleanUpOutlines().cleaned.reduce((n, c) => n + c.sizes, 0);
+  const cleaned = done.cleaned.reduce((n, c) => n + c.sizes, 0);
+  totals.cleaned += cleaned;
+  totals.gone += gone;
+  totals.again += again;
+  totals.foundBefore += found;
+  totals.foundAfter += now;
+  return [`  cleaned up: ${cleaned} outlines in ${Math.round(took)} ms, ${done.unclosed.reduce((n, u) => n + u.sizes.length, 0)} not closed, ${done.skipped.length} skipped, ${again} the second time; outlines found ${found} -> ${now}; ${gone} units of line gone${from && ` (${from})`}`];
 }
 
 describe.runIf(process.env.OUTLINE_EVAL)("drawing outlines again, on the pattern corpus", () => {

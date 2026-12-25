@@ -55,4 +55,12 @@ describe("placePatternSvg", () => {
     expect(placed.dimensions).toEqual({ width: 192, height: 96 });
     expect(placed.finalText.replace(/ data-style-group-id="[^"]*"| data-element-id="[^"]*"| class="pattern-page"/g, "")).toBe(plain);
   });
+
+  it("never projects the old outlines kept in the edit view, even when they're shown there", () => {
+    const kept = LAYERED.replace("inkscape:label='Size S'", "inkscape:label='Original lines' data-layer='pp-original-lines'");
+    const host = document.createElement("div");
+    const placed = placePatternSvg(kept, host, "in");
+    expect(placed.layers[0]).toMatchObject({ id: "pp-original-lines", visible: false });
+    expect(host.querySelector("style#pp-layer-visibility")!.textContent).toContain("pp-original-lines");
+  });
 });

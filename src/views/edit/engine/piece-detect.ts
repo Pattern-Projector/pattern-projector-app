@@ -25,6 +25,8 @@ import { pushHistory } from "./history";
 import { isMadeByHand, paperSafeName, uniquePieceName } from "./io";
 import { dropOrphanedOriginals, keepLayer } from "./layers";
 import { adoptPrintedSeamAllowance, forgetPrintedSeamAllowance } from "./seam";
+import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
+import { isOriginalLine } from "./original-lines";
 
 export type { PieceDetectionPlan } from "./piece-plan";
 
@@ -71,7 +73,7 @@ function isAtomicGroup(item: paper.Item): boolean {
  */
 export function collectLeafItems(root: paper.Item, out: paper.Item[], keepLayerHidden = false) {
   const hiddenByLayer = keepLayerHidden && typeof root.data?.layer === "string" && !root.data.seamHidden;
-  if ((root.visible === false && !hiddenByLayer) || root.data?.isHelper || root.name === "fabricBoundary") return;
+  if ((root.visible === false && !hiddenByLayer) || root.data?.isHelper || root.name === "fabricBoundary" || isOriginalLine(root)) return;
   if (isAtomicGroup(root)) {
     out.push(root);
     return;
@@ -159,6 +161,12 @@ function pathToPolyline(path: paper.Path, ancestorMatrix: paper.Matrix): Polylin
     points.push({ x: first.x, y: first.y });
   }
   return { points, closed };
+}
+
+/** Takes an item out of the groups it's in, where it is, and gives it back in its layer's own units. */
+export function itemInLayer(item: paper.Item, layer: paper.Layer): paper.Item {
+  detachItemToLayer(item, layer);
+  return item;
 }
 
 /** The paths a line is drawn as, as copies in the layer's own units with their curves kept. */
@@ -573,7 +581,8 @@ function hiddenLayerItems(layers: paper.Layer[]): paper.Item[] {
   const out: paper.Item[] = [];
   const visit = (item: paper.Item) => {
     if (item.data?.isHelper || item.name === "fabricBoundary") return;
-    if (item.visible === false) {
+    // Old outlines kept to compare aren't looked at either, even when they're shown.
+    if (item.visible === false || isOriginalLine(item)) {
       if (typeof item.data?.layer === "string") out.push(item);
       return;
     }
@@ -594,6 +603,19 @@ function smallestPieceAt(p: Point2D, pieces: DetectedPiecePlan[]): number {
       best = i;
       bestArea = area;
     }
+  });
+  return best;
+}
+
+/** The piece whose outline a line runs along the most (an old outline goes with the new one), or -1 when it's along none. */
+function pieceAlong(item: paper.Item, pieces: DetectedPiecePlan[]): number {
+  const places = pathsInLayer(item).flatMap((path) => Array.from({ length: 21 }, (_, k) => path.getPointAt((path.length * k) / 20) ?? path.firstSegment.point));
+  let best = -1;
+  let most = 0;
+  pieces.forEach((piece, i) => {
+    const near = distanceToLines(piece.outlines.map(({ points }) => [...points, points[0]]), 8);
+    const count = places.filter((p) => near(p) <= 8).length;
+    if (count > most) [best, most] = [i, count];
   });
   return best;
 }
@@ -788,7 +810,7 @@ function applyPlan(plan: PieceDetectionPlan): paper.Layer[] {
   const pieceLayers = createdLayers.slice(0, enabledPieces.length);
   for (const item of hiddenLayerItems(sourceLayers)) {
     const c = getAncestorMatrixToLayer(item).transform(item.bounds.center);
-    const piece = smallestPieceAt({ x: c.x, y: c.y }, enabledPieces);
+    const piece = isOriginalLine(item) ? pieceAlong(item, enabledPieces) : smallestPieceAt({ x: c.x, y: c.y }, enabledPieces);
     if (piece >= 0) detachItemToLayer(item, pieceLayers[piece]);
     else remainingItems.push(item);
   }

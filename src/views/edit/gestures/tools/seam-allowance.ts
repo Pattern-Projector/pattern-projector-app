@@ -60,6 +60,7 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
           !i.data?.isCenterLine &&
           !i.data?.isMirrorLine &&
           !i.data?.isHelper &&
+          !Engine.isOriginalLine(i) &&
           !i.data?.isSeamAllowance
       })[0];
       if (piece) {
@@ -87,6 +88,7 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
         !item.data?.isCenterLine &&
         !item.data?.isMirrorLine &&
         !item.data?.isHelper &&
+        !Engine.isOriginalLine(item) &&
         !item.data?.isSeamAllowance
     }) as paper.Path[];
     let minDist = Infinity;
