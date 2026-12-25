@@ -17,6 +17,8 @@ import { renderEditRail, renderEditToolbar, renderDrawerToggle, type EditActions
 import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, selectDrawerTab, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
+import { canRedo, canUndo } from "@/views/edit/undo-redo";
+import { cancelCleaningUp, redoCleanUpFix, startCleaningUp, undoCleanUpFix } from "@/views/edit/clean-up-panel";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes, startPickingSizes } from "@/views/edit/pick-sizes";
@@ -69,8 +71,8 @@ export async function renderEditView(): Promise<ViewResult> {
 
   /** Keeps the Undo and Redo buttons enabled/disabled without rebuilding the drawer or toggle bar. */
   const syncUndoRedoButtons = () => {
-    const undoDisabled = !Engine.canUndo();
-    const redoDisabled = !Engine.canRedo();
+    const undoDisabled = !canUndo();
+    const redoDisabled = !canRedo();
     [document, container].forEach((root) => {
       root.querySelectorAll<HTMLButtonElement>(".btn-edit-undo").forEach((btn) => {
         btn.disabled = undoDisabled;
@@ -247,6 +249,7 @@ export async function renderEditView(): Promise<ViewResult> {
   Engine.syncLayoutCopies();
   if (historyFile !== fileName) {
     closeFindPiecesWizard();
+    cancelCleaningUp();
     resetDiscoveryCache(fileName);
     // Measurements saved before they followed their piece are put on its lines, as part of opening it.
     Engine.settleMeasurements();
@@ -270,6 +273,7 @@ export async function renderEditView(): Promise<ViewResult> {
     if (isFindPiecesWizardActive()) closeFindPiecesWizard();
     cancelJoiningPieces();
     cancelPickingSizes();
+    cancelCleaningUp();
     setOpenCuttingPiece(null);
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
@@ -301,12 +305,12 @@ export async function renderEditView(): Promise<ViewResult> {
       if (AlterEngine.alterState.mode !== "none") {
         AlterEngine.cancelAlteration();
         afterChange();
-      } else if (Engine.undo()) {
+      } else if (undoCleanUpFix() || Engine.undo()) {
         afterChange();
       }
     },
     redo: () => {
-      if (Engine.redo()) afterChange();
+      if (redoCleanUpFix() || Engine.redo()) afterChange();
     },
     flipH: () => {
       // A copy picked on a fabric: it's turned over.
@@ -335,6 +339,17 @@ export async function renderEditView(): Promise<ViewResult> {
     refresh: () => refreshUI(),
     refreshCanvas: () => canvas.renderDrawings(),
     showRect: (rect) => fitToScreen(rect),
+    cleanUp: () => {
+      // Whatever else was under way is put away first.
+      setTool("select");
+      selectDrawerTab("layers");
+      if (!drawerOpen) {
+        drawerOpen = true;
+        savePatternDrawerOpen(drawerOpen, fileName);
+      }
+      startCleaningUp({ refresh: () => refreshUI(), refreshCanvas: () => canvas.renderDrawings(), showRect: (rect) => fitToScreen(rect) });
+      afterChange();
+    },
     isDirty: false,
   };
 
@@ -379,6 +394,8 @@ export async function renderEditView(): Promise<ViewResult> {
             zoomIn: () => zoomBy(1.25),
             zoomOut: () => zoomBy(1 / 1.25),
             selectPenTool: () => setTool("trace"),
+            showRect: (rect) => actions.showRect?.(rect),
+            cleanUp: () => actions.cleanUp?.(),
             pickSizes: () => {
               // Whatever else was under way is put away first.
               setTool("select");
@@ -512,6 +529,7 @@ export async function renderEditView(): Promise<ViewResult> {
       closeFindPiecesWizard();
       cancelJoiningPieces();
       cancelPickingSizes();
+    cancelCleaningUp();
       setCuttingOpener(null);
       setOpenCuttingPiece(null);
       if (pendingRefresh) cancelAnimationFrame(pendingRefresh);

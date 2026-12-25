@@ -14,7 +14,7 @@ import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import { t } from "@/lib/i18n";
 import { collectLeafItems, getStrokeStyleKeyAndSummary, itemToPolylines } from "./piece-detect";
 import { EDIT_PIECE_OPTIONS, PX_SCALE } from "./piece-plan";
-import { cutStylesOf, styleSizesOf, type SizeOrderPiece } from "./size-order";
+import { styleSizesOf, type OutlineSearch, type SizeOrderPiece } from "./size-order";
 import { settings } from "./state";
 import { styleKeyOf } from "./style-select";
 
@@ -131,28 +131,40 @@ export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
 }
 
-/** What there is to draw again in a layer (see `outlinesToClean`). */
+/** A size to clean up the outlines of: on a layer or, until it has one, in a line style. */
+export interface SizeToClean {
+  name: string;
+  layer?: string;
+  style?: string;
+}
+
+/** What there is to draw again in a layer. */
 export interface OutlinesToClean {
-  pieces: SizedPiece[];
+  search: OutlineSearch;
   items: ReadonlyMap<string, paper.Item>;
-  /** The pattern's sizes with the layer each is on. None for a pattern with one size. */
-  sizes: { name: string; layer: string }[];
 }
 
 /**
- * Each piece found in a layer with its outlines, and the items they're drawn with, for drawing them
- * again as one line each (clean-up.ts). Sizes have to have layers by now (see
- * `giveStyleSizesLayers`): a pattern without them has one outline for each piece, in the style its
- * cut lines are most likely drawn in.
+ * The sizes to clean up the outlines of: the pattern's size layers or, without them, those `findStyles` gives (the
+ * line styles that tell its sizes apart, slow to find). None for a pattern with one size.
  */
-export function outlinesToClean(layer: paper.Layer): OutlinesToClean {
-  if (guessSizes(settings.patternLayers ?? []).length >= 2) {
-    const { sizes, keys, strokes, items } = sizedStrokes(layer);
-    return { pieces: sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces, items, sizes: sizes.map((s) => ({ name: s.name, layer: s.layer! })) };
-  }
+export function sizesToClean(findStyles: () => readonly string[]): SizeToClean[] {
+  const named = guessSizes(settings.patternLayers ?? []).map((s) => ({ name: s.name, layer: s.id }));
+  if (named.length >= 2) return named;
+  const styles = findStyles();
+  return styles.length >= 2 ? styles.map((style, i) => ({ name: numbered(i + 1), style })) : [];
+}
+
+/** A layer's lines, and the items they're drawn with, for finding its outlines and drawing them again (clean-up.ts). */
+export function outlinesToClean(layer: paper.Layer, sizes: readonly SizeToClean[]): OutlinesToClean {
   const { strokes, items, styles } = linesOf(layer);
-  const [style] = cutStylesOf(strokes, [...styles.values()]);
-  return { pieces: sizeOutlines(strokes, style ? [style] : [], EDIT_PIECE_OPTIONS).pieces, items, sizes: [] };
+  const keys = sizes.map((_, i) => `size:${i}`);
+  const own = (s: Stroke) => sizes.findIndex((size) => (size.layer ? items.get(s.id)!.data?.layer === size.layer : size.style === s.styleKey));
+  const sized = strokes.map((s) => {
+    const size = own(s);
+    return size < 0 ? s : { ...s, styleKey: keys[size] };
+  });
+  return { search: { strokes: sized, styles: [...styles.values()], keys }, items };
 }
 
 /** A marking inside a piece, drawn for one size. */

@@ -5,8 +5,10 @@
  */
 import { guessCutStyles, type StyleInfo } from "@/lib/pattern-geometry/pieces";
 import { bboxOf } from "@/lib/pattern-geometry/polygon";
-import { sizeOutlines } from "@/lib/pattern-geometry/size-outlines";
-import type { Stroke } from "@/lib/pattern-geometry/types";
+import type { BridgedGap } from "@/lib/pattern-geometry/loops";
+import { looseEndsOf, type LooseEnd } from "@/lib/pattern-geometry/loose-ends";
+import { outlinesOfSize, piecesOfOutlines, sizeOutlines, type SizedPiece, type SizeOutline } from "@/lib/pattern-geometry/size-outlines";
+import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import { EDIT_PIECE_OPTIONS } from "./piece-plan";
 
 /** A piece's lines, for finding its sizes: each line with its style, and what each style is like. */
@@ -21,6 +23,64 @@ export interface SizeOrderRequest {
   /** The line styles picked as one size each (settings.styleSizes), if any. */
   picked: string[];
 }
+
+/** A layer's lines, to find the outlines in that can be drawn again (see clean-up.ts). */
+export interface OutlineSearch extends SizeOrderPiece {
+  /** The line style each size's lines are in here, or none for a pattern with one size: its cut lines' style is guessed. */
+  keys: string[];
+}
+
+/** What to look for in a layer: all of it or, after a fix by hand (clean-up-fixes.ts), only the sizes it changes. */
+export interface OutlineRequest extends OutlineSearch {
+  only?: number[];
+  /** Lines to look past, by id. */
+  leftOut?: string[];
+  /** Gaps joined by hand. */
+  joined?: { size: number; a: Point2D; b: Point2D }[];
+}
+
+/** The outlines found in a layer, each size's on its own, and the ends its lines are left with. */
+export interface OutlinesFound {
+  outlines: SizeOutline[];
+  loose: LooseEnd[];
+}
+
+/** An outline with the gaps joined by hand as gaps filled in, which is all they are: they aren't lines of the pattern. */
+function joinsAsGaps(outline: SizeOutline, joins: ReadonlyMap<string, BridgedGap>): SizeOutline {
+  const { loop } = outline;
+  const used = loop.strokeIds.filter((id) => joins.has(id));
+  if (used.length === 0) return outline;
+  return {
+    ...outline,
+    loop: {
+      ...loop,
+      strokeIds: loop.strokeIds.filter((id) => !joins.has(id)),
+      bridgedGaps: [...loop.bridgedGaps, ...used.map((id) => joins.get(id)!)],
+      runs: loop.runs?.map((r) => (r.strokeId !== null && joins.has(r.strokeId) ? { ...r, strokeId: null } : r)),
+    },
+  };
+}
+
+/** Each layer's outlines, of each size: no paper.js, so it can be done in a worker (outline-worker.ts). */
+export function searchForOutlines(requests: readonly OutlineRequest[]): OutlinesFound[] {
+  return requests.map(({ strokes, styles, keys, only, leftOut = [], joined = [] }) => {
+    const own = keys.length > 0 ? keys : cutStylesOf(strokes, styles).slice(0, 1);
+    const out = new Set(leftOut);
+    const joins = new Map(joined.map(({ a, b }, i) => [`join:${i}`, { a, b, length: Math.hypot(b.x - a.x, b.y - a.y) }]));
+    const lines: Stroke[] = [
+      ...strokes.filter((s) => !out.has(s.id)),
+      ...joined.map(({ size, a, b }, i) => ({ id: `join:${i}`, styleKey: own[size], polylines: [{ points: [a, b], closed: false }] })),
+    ];
+    const sizes = own.map((key, size) => ({ key, size })).filter(({ size }) => !only || only.includes(size));
+    return {
+      outlines: sizes.flatMap(({ key, size }) => outlinesOfSize(lines, key, size, EDIT_PIECE_OPTIONS)).map((o) => joinsAsGaps(o, joins)),
+      loose: sizes.flatMap(({ key, size }) => looseEndsOf(lines, key, size, own, EDIT_PIECE_OPTIONS.loop)),
+    };
+  });
+}
+
+/** A layer's outlines as pieces. A pattern with one size has it at place 0. */
+export const piecesFound = ({ keys }: OutlineSearch, outlines: readonly SizeOutline[]): SizedPiece[] => piecesOfOutlines(outlines, Math.max(1, keys.length), EDIT_PIECE_OPTIONS);
 
 /** What tells one size's lines from the others, for a size told apart by line style. */
 const styleSizeKey = (style: string) => `size:${style}`;
@@ -37,7 +97,7 @@ export function styleSizesOf(strokes: readonly Stroke[], styles: readonly StyleI
 }
 
 /** The line styles a piece's cut line is drawn in, the likeliest first (see `guessCutStyles`), with each size's when it has more than one. */
-export function cutStylesOf(strokes: readonly Stroke[], styles: readonly StyleInfo[]): string[] {
+function cutStylesOf(strokes: readonly Stroke[], styles: readonly StyleInfo[]): string[] {
   // No lines (a piece not loaded yet, or emptied): no sizes, and no drawing to frame.
   if (strokes.length === 0) return [];
   // Guessing takes an outline round the whole drawing for a frame, and the biggest size of a piece on its own is that. A line far off keeps it from being one.

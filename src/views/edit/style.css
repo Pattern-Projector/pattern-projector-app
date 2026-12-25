@@ -715,6 +715,70 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 .view-edit .edit-drawer-layers {
   padding: 0.35rem 0.25rem;
 }
+/* Clean up outlines: the sizes, then a row for each piece. */
+.view-edit .edit-clean-up-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 0.25rem;
+}
+/* On a phone the list scrolls in a shorter drawer, with the pattern in view under it. */
+@media (max-width: 600px) {
+  .view-edit .edit-drawer-slot:has(.edit-clean-up-list) {
+    max-height: 52%;
+  }
+}
+.view-edit .edit-clean-up-row {
+  display: flex;
+  align-items: stretch;
+  border-radius: var(--radius-sm, 6px);
+}
+.view-edit .edit-clean-up-row.active {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.view-edit .edit-clean-up-row > button {
+  min-height: 36px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.view-edit .edit-clean-up-tick {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  flex-shrink: 0;
+}
+.view-edit .edit-clean-up-tick:disabled {
+  visibility: hidden;
+}
+.view-edit .edit-clean-up-piece {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.view-edit .edit-clean-up-reason {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+.view-edit .edit-clean-up-row.is-skipped {
+  color: var(--text-muted);
+}
+@media (pointer: coarse) {
+  .view-edit .edit-clean-up-row > button {
+    min-height: 44px;
+  }
+  .view-edit .edit-clean-up-tick {
+    width: 44px;
+  }
+}
 /* A pattern without layers, which gets them when a new size is added. */
 .view-edit .edit-drawer-hint {
   margin: 0;

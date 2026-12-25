@@ -16,6 +16,8 @@ export * from "./engine/style-select";
 export * from "./engine/size-outlines";
 export * from "./engine/grade-size";
 export * from "./engine/original-lines";
+export * from "./engine/clean-up";
+export * from "./engine/clean-up-fixes";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/fabrics";
@@ -187,7 +189,7 @@ export function getSelectedLayers(): paper.Layer[] {
 
 export function getPatternLayers(): paper.Layer[] {
   if (!paperScope || !paperScope.project) return [];
-  return paperScope.project.layers.filter(l => l.name !== "Background" && !isLayoutCopy(l));
+  return paperScope.project.layers.filter(l => l.name !== "Background" && !isLayoutCopy(l) && !l.data?.isCleanUpPreview);
 }
 
 export function setAllLayersVisible(visible: boolean) {

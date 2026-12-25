@@ -65,6 +65,21 @@ function groupIntoPieces(outlines: readonly SizeOutline[], tolerance: number): S
   return pieces;
 }
 
+/** The outlines of one size, not yet grouped into pieces (see `sizeOutlines`). `size` is its place in the list of sizes. */
+export function outlinesOfSize(strokes: readonly Stroke[], key: string, size: number, options: PieceOptions = DEFAULT_PIECE_OPTIONS): SizeOutline[] {
+  const extras = findExtrasToKeep(strokes, [key], options);
+  const shared = new Set(extras.sharedEdgeIds);
+  return extras.pieces.map((p) => ({ size, loop: p.boundary, shared: p.boundary.strokeIds.some((id) => shared.has(id)) }));
+}
+
+/** The outlines of `sizes` sizes as pieces, each with the sizes it has none for. */
+export function piecesOfOutlines(found: readonly SizeOutline[], sizes: number, options: PieceOptions = DEFAULT_PIECE_OPTIONS): SizedPiece[] {
+  return groupIntoPieces(found, options.loop.endpointTolerance / 2).map((outlines) => {
+    const present = new Set(outlines.map((o) => o.size));
+    return { outlines, missing: Array.from({ length: sizes }, (_, size) => size).filter((size) => !present.has(size)) };
+  });
+}
+
 /**
  * The pattern's pieces, each with one outline for each size it has. `sizeKeys` are the line styles
  * that tell the sizes apart, smallest first; a size is its place in that list. A line that isn't
@@ -77,16 +92,8 @@ export function sizeOutlines(
   sizeKeys: readonly string[],
   options: PieceOptions = DEFAULT_PIECE_OPTIONS,
 ): { pieces: SizedPiece[]; outlineStrokeIds: ReadonlySet<string> } {
-  const found = sizeKeys.flatMap((key, size): SizeOutline[] => {
-    const extras = findExtrasToKeep(strokes, [key], options);
-    const shared = new Set(extras.sharedEdgeIds);
-    return extras.pieces.map((p) => ({ size, loop: p.boundary, shared: p.boundary.strokeIds.some((id) => shared.has(id)) }));
-  });
-  const pieces = groupIntoPieces(found, options.loop.endpointTolerance / 2).map((outlines) => {
-    const present = new Set(outlines.map((o) => o.size));
-    return { outlines, missing: sizeKeys.map((_, size) => size).filter((size) => !present.has(size)) };
-  });
-  return { pieces, outlineStrokeIds: new Set(found.flatMap((o) => o.loop.strokeIds)) };
+  const found = sizeKeys.flatMap((key, size) => outlinesOfSize(strokes, key, size, options));
+  return { pieces: piecesOfOutlines(found, sizeKeys.length, options), outlineStrokeIds: new Set(found.flatMap((o) => o.loop.strokeIds)) };
 }
 
 /**

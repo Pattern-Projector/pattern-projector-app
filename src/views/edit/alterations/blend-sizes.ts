@@ -141,6 +141,10 @@ export const blendSizesUi: AlterationUi = {
         },
       }),
       ...(problem ? [el("span", { class: "edit-blend-problem", role: "alert" }, [problem])] : []),
+      // Outlines drawn again as one line each often match up after all.
+      ...(problem && actions.cleanUp && Engine.worthCleaningUp()
+        ? [iconButton({ icon: "cleaning_services", title: t("Edit.cleanUpOffer"), label: t("Edit.cleanUp"), className: "edit-blend-clean-up", onclick: () => actions.cleanUp?.() })]
+        : []),
       ...(note && !problem ? [el("span", { class: "edit-blend-problem" }, [note])] : []),
     ];
   },

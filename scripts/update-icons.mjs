@@ -36,6 +36,7 @@ const ICONS = {
   check: "check:regular",
   chevron_left: "caret-left:regular",
   chevron_right: "caret-right:regular",
+  cleaning_services: "broom",
   close: "x:regular",
   content_copy: "copy",
   crop: "crop",

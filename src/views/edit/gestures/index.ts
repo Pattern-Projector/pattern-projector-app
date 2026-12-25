@@ -2,6 +2,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
 import { handlePickSizesTap, isPickingSizes } from "@/views/edit/pick-sizes";
+import { handleCleanUpTap, isCleaningUp } from "@/views/edit/clean-up-panel";
 import { handleTolerance } from "./hit-test";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
 import { pacePenMoves } from "@/lib/pen-moves";
@@ -231,6 +232,12 @@ export function setupEditGestures(
           handlePickSizesTap(at, handleTolerance(e));
           ctx.redraw();
         }));
+        return;
+      }
+
+      // Cleaning up outlines: a tap leaves a line out, joins loose ends or picks a piece out in the list. A drag pans.
+      if (isCleaningUp()) {
+        startDrag(panDrag(ctx, e, (at) => handleCleanUpTap(at, handleTolerance(e))));
         return;
       }
 

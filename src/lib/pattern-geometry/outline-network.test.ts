@@ -273,8 +273,9 @@ describe("findOutlines, where following one line at a time goes wrong", () => {
         line("right", [P(160, 0), at(10, 258)]),
         line("tip", [at(-10, 262), point, at(10, 262)]),
       ]);
-      expect(loops).toHaveLength(1);
-      expect(reaches(loops[0].points)).toBeCloseTo(300);
+      const [outline] = [...loops].sort((a, b) => b.area - a.area);
+      expect(reaches(outline.points)).toBeCloseTo(300);
+      expect(outline.strokeIds.sort()).toEqual(["body", "left", "right", "tip"]);
     });
 
     it("still counts a line drawn twice, a hair apart, once", () => {

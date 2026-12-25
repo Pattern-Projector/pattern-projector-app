@@ -35,9 +35,10 @@ jobs:
 
   e2e:
     # Browser tests. The saved screenshots are made on a Mac, so they are compared there
-    # (npm run test:screenshots) and not here.
+    # (npm run test:screenshots) and not here. The Ubuntu version is one Playwright has browsers
+    # for: ubuntu-latest can be newer than it supports.
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

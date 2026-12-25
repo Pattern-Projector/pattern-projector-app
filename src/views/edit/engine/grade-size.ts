@@ -68,7 +68,7 @@ const byStyle = (stamp: string, styles: string[]): Found => ({ stamp, names: sty
  * The line styles that are the pattern's sizes, when it has no layers for them, smallest first
  * (see `styleSizeOrder`). Worked out now if what's known is from before the last change.
  */
-function styleSizes(): string[] {
+export function styleSizes(): string[] {
   const stamp = sizesStamp();
   if (known?.stamp === stamp && known.byStyle) return known.styles;
   return styleSizeOrder(sizeOrderRequest());
@@ -222,11 +222,12 @@ export function styleSizeNames(): string[] {
 
 /**
  * Gives the sizes told apart by line style a layer each, named as `styleSizeNames` names them, so
- * they can be shown and hidden. Doesn't record the step: the caller does, before.
+ * they can be shown and hidden. Doesn't record the step: the caller does, before. `found` is for
+ * when the styles are known already, as finding them can be slow.
  */
-export function giveStyleSizesLayers(): PatternLayer[] {
+export function giveStyleSizesLayers(found?: readonly string[]): PatternLayer[] {
   if (sizeLayers().length >= 2) return [];
-  const styles = styleSizes();
+  const styles = found ?? styleSizes();
   return styles.length >= 2 ? layersForStyleSizes(styles) : [];
 }
 

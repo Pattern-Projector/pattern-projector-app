@@ -23,6 +23,7 @@ import {
   type OutlineRun,
   type OpenChain,
 } from "./loops";
+import { reachDartPoints } from "./dart-points";
 import type { Point2D, Stroke } from "./types";
 
 const dist = (a: Point2D, b: Point2D) => Math.hypot(b.x - a.x, b.y - a.y);
@@ -186,11 +187,10 @@ class Grid<T> {
 const MIN_OVERLAP_RUN = 3;
 /**
  * The two sides of a narrow dart run along each other near its point, but close in on each other all
- * the way: by at least this much for their length (about 2°), and by this much of the overlap
- * tolerance in all. A line drawn twice stays about as far from itself.
+ * the way, by at least this much for their length (about 2½°). A line drawn twice stays about as far
+ * from itself.
  */
-const CLOSING_IN = 0.03;
-const CLOSING_IN_LEAST = 0.25;
+const CLOSING_IN = 0.045;
 
 /**
  * The lines with every stretch that runs along a longer one taken out: a line printed twice where
@@ -219,7 +219,7 @@ function trimOverlaps(items: { frag: Fragment; closed: boolean }[], tol: number)
   /** Whether a stretch goes steadily nearer the kept line, or away from it: how far it is at its start, middle and end. */
   const closesIn = (start: number, middle: number, end: number, length: number) => {
     const by = Math.abs(end - start);
-    return by >= CLOSING_IN * length && by >= CLOSING_IN_LEAST * tol && Math.abs(middle - (start + end) / 2) <= by / 4;
+    return by >= CLOSING_IN * length && Math.abs(middle - (start + end) / 2) <= by / 4;
   };
   const out: { frag: Fragment; closed: boolean }[] = [];
   let nextId = items.reduce((most, i) => Math.max(most, i.frag.id), 0) + 1;
@@ -769,7 +769,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
     pruneDeadEnds();
   }
 
-  const loops = outsideEdges(live, options).map((cycle) => toLoop(cycle, options));
+  const loops = outsideEdges(live, options).map((cycle) => reachDartPoints(toLoop(cycle, options), open, options));
   return { loops, openChains: chainsOf(removed) };
 }
 
@@ -886,17 +886,14 @@ function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
   // drawn overlapping, a page's edge), along an outline past a line inside it that ends on it (a
   // pocket or lengthen line), and round a corner where the lines end at each other. Walked one
   // way round, the outside is on one side (positive area, in the drawing's y-down space).
-  const offStraight = (a: Half, b: Half) => Math.abs(Math.abs(a.angle - b.angle) - Math.PI);
-  const opposite = (a: Half, b: Half) => offStraight(a, b) <= STRAIGHT_ON;
+  const opposite = (a: Half, b: Half) => Math.abs(Math.abs(a.angle - b.angle) - Math.PI) <= STRAIGHT_ON;
   /** A state of a walk: going along a half, following a line (-1 for none: a bridged gap). */
   const halfIndex = new Map<Half, number>(halves.map((h, i) => [h, i]));
   const stateKey = (h: Half, line: number) => halfIndex.get(h)! * 1_000_003 + line + 1;
   const nextState = (h: Half, line: number): [Half, number] => {
+    const list = out.get(h.to)!;
     const back = twin.get(h)!;
-    // Round a dart's tip once, then on up its other side.
-    const roundTip = isTip(h, options);
-    const list = roundTip ? out.get(h.to)!.filter((x) => x.edge !== h.edge || x === back) : out.get(h.to)!;
-    if (line >= 0 && !roundTip) {
+    if (line >= 0) {
       const on = list.filter((x) => x !== back && x.edge.lines.includes(line));
       if (on.length === 1) return [on[0], line];
       if (on.length > 1) {
@@ -905,9 +902,8 @@ function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
       }
     }
     // The line ends here: one that starts here straight across, or the next way round.
-    const ends = list.filter((x) => x !== back && x.edge.lines.length > 0 && (isTip(x, options) || x.edge.lines.every((l) => list.filter((y) => y.edge.lines.includes(l)).length === 1)));
-    // The straightest: at a narrow dart's tip drawn on its own, both sides are nearly straight across.
-    const across = ends.filter((x) => opposite(back, x)).sort((x, y) => offStraight(back, x) - offStraight(back, y))[0];
+    const ends = list.filter((x) => x !== back && x.edge.lines.length > 0 && x.edge.lines.every((l) => list.filter((y) => y.edge.lines.includes(l)).length === 1));
+    const across = ends.find((x) => opposite(back, x));
     const to = across ?? list[(list.indexOf(back) + 1) % list.length];
     return [to, to.edge.lines[0] ?? -1];
   };
@@ -981,10 +977,7 @@ function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
   }
 
   const cycles: Half[][] = [];
-  for (const { walk: found } of outside) {
-    // Not from a dart's tip, which would be split off.
-    const first = Math.max(0, found.findIndex((h) => !isTip(h, options)));
-    const walk = [...found.slice(first), ...found.slice(0, first)];
+  for (const { walk } of outside) {
     // Split where it passes through a point twice.
     const stack: Half[] = [];
     const placeOf = new Map<number, number>();
@@ -992,9 +985,7 @@ function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
     for (const h of walk) {
       stack.push(h);
       const seenAt = placeOf.get(h.to);
-      if (seenAt !== undefined && stack.length - seenAt === 1 && seenAt > 0 && isTip(h, options)) {
-        placeOf.set(h.to, stack.length);
-      } else if (seenAt !== undefined) {
+      if (seenAt !== undefined) {
         const cycle = stack.splice(seenAt);
         for (const c of cycle) placeOf.delete(c.to);
         if (cycle.length > 0) cycles.push(cycle);
@@ -1006,14 +997,6 @@ function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
     if (stack.length > 0) cycles.push(stack);
   }
   return cycles;
-}
-
-/**
- * Whether an edge that comes back to where it began is the tip of a narrow dart, drawn as a line of
- * its own: its two ends are only one point because they're so close. It's part of the outline it's on.
- */
-function isTip(h: Half, options: LoopOptions): boolean {
-  return h.from === h.to && dist(h.points[0], h.points[h.points.length - 1]) > 1e-6 && polygonArea(h.points) / (h.edge.length / 2) < options.endpointTolerance;
 }
 
 /** A closed walk as an outline. */

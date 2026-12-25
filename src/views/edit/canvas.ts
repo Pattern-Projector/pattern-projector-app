@@ -6,6 +6,7 @@ import * as AlterEngine from "@/views/edit/alter";
 import { getOpenCuttingPiece, renderCuttingChoices, syncCutLabels } from "./cutting";
 import { renderJoinChoices } from "./join-pieces";
 import { renderSizePicks } from "./pick-sizes";
+import { renderCleanUpPreview } from "./clean-up-panel";
 import { drawFabricPages, fabricPagesKey, tabInkColour } from "./fabric-pages";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
@@ -284,6 +285,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     renderJoinChoices();
     // Picking the sizes by their lines: the lines picked.
     renderSizePicks();
+    // Cleaning up outlines: the new ones, over the pattern.
+    renderCleanUpPreview();
     // A traced piece's label says how to cut it, under its name.
     syncCutLabels();
     // A copy picked on a fabric: its box, round the copy as made again.

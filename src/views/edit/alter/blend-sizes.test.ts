@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "../engine";
+import { blendSizesUi } from "../alterations/blend-sizes";
 import * as AlterEngine from "../alter-engine";
 import "../alterations/blend-sizes";
 
@@ -191,6 +192,18 @@ describe("Blending between sizes", () => {
     AlterEngine.startAlteration("blend_sizes");
     expect(AlterEngine.blendProblem()).toMatch(/Couldn't match the sizes of Front/);
     expect(AlterEngine.isAlterationReady()).toBe(false);
+
+    // Cleaning up the outlines is offered, unless they have been.
+    const cleanUp = vi.fn();
+    const offer = () => {
+      const controls = blendSizesUi.controls({ cleanUp, refresh: () => {}, refreshCanvas: () => {} } as never);
+      return controls.find((c) => c.matches(".edit-blend-clean-up") || c.querySelector(".edit-blend-clean-up"));
+    };
+    const button = offer()!;
+    (button.matches("button") ? button : button.querySelector("button")!).click();
+    expect(cleanUp).toHaveBeenCalledTimes(1);
+    scope.project.layers.forEach((l) => l.getItems({ class: scope.Path }).forEach((i) => (i.data = { ...i.data, cleanedUp: true })));
+    expect(offer()).toBeUndefined();
   });
 
   it("blends a piece whose largest size has a ledge in its side, as the same corners", () => {

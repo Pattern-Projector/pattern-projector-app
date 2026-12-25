@@ -7,13 +7,14 @@ import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import { bboxOf, polygonArea, samplePolyline } from "@/lib/pattern-geometry/polygon";
 import type { Loop } from "@/lib/pattern-geometry/loops";
 import type { Point2D } from "@/lib/pattern-geometry/types";
-import { cleanUpOutlines } from "./clean-up";
+import { cleanUpOutlines, planCleanUp } from "./clean-up";
 import { giveStyleSizesLayers } from "./grade-size";
 import { isOriginalLine } from "./original-lines";
 import { besideOutlines, cleanOutline, flatPoints, fromOutlines, type CleanOutline } from "./clean-outline";
 import { normalizeImportedStrokes, prepareSvgForPaperImport, scaleImportedSvg, unpackImportedSvgLayers } from "./io";
 import { pathsInLayer } from "./piece-detect";
-import { isSizeLine, outlinesToClean, sizeOutlinesOf } from "./size-outlines";
+import { piecesFound, searchForOutlines } from "./size-order";
+import { isSizeLine, outlinesToClean, sizeOutlinesOf, sizesToClean } from "./size-outlines";
 import { defaultSettings, setPaperScope, settings } from "./state";
 
 /**
@@ -83,7 +84,8 @@ function analyse(file: string): string[] {
   for (const layer of [...scope.project.layers]) {
     if (layer.bounds.area === 0) continue;
     box = box ? box.unite(layer.bounds) : layer.bounds;
-    const { pieces, items } = outlinesToClean(layer);
+    const { search, items } = outlinesToClean(layer, sizesToClean(() => []));
+    const pieces = piecesFound(search, searchForOutlines([search])[0].outlines);
     for (const item of layer.getItems({ match: isSizeLine })) for (const p of pathsInLayer(item)) draw(p, "#bbb", 1);
     pieces.forEach((piece, i) => {
       const notes: string[] = [];
@@ -189,7 +191,7 @@ function afterCleaningUp(scope: paper.PaperScope): string[] {
   const outlines = () => layers.flatMap((l) => sizeOutlinesOf(l)).reduce((n, p) => n + p.outlines.length, 0);
   const found = outlines();
   const t0 = performance.now();
-  const done = cleanUpOutlines();
+  const done = cleanUpOutlines(planCleanUp());
   const took = performance.now() - t0;
   const after = new Map<string, paper.Path[]>();
   for (const i of lines()) after.set(sizeOf(i), [...(after.get(sizeOf(i)) ?? []), ...pathsInLayer(i)]);
@@ -206,7 +208,7 @@ function afterCleaningUp(scope: paper.PaperScope): string[] {
     }
   }
   const now = outlines();
-  const again = cleanUpOutlines().cleaned.reduce((n, c) => n + c.sizes, 0);
+  const again = cleanUpOutlines(planCleanUp()).cleaned.reduce((n, c) => n + c.sizes, 0);
   const cleaned = done.cleaned.reduce((n, c) => n + c.sizes, 0);
   totals.cleaned += cleaned;
   totals.gone += gone;

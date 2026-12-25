@@ -61,6 +61,8 @@ export interface EditActions {
   refreshCanvas: () => void;
   /** Pans and zooms to show this part of the canvas. */
   showRect?: (rect: paper.Rectangle) => void;
+  /** Opens Clean up outlines, in the Layers tab. */
+  cleanUp?: () => void;
   /** Whether there are unsaved edits to the pattern. */
   isDirty?: boolean;
 }

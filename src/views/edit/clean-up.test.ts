@@ -3,10 +3,16 @@ import paper from "paper";
 import { ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
 import * as Engine from "./engine";
 import * as AlterEngine from "./alter-engine";
-import { cleanUpOutlines } from "./engine/clean-up";
+import { cleanUpOutlines as applyCleanUp, planCleanUp } from "./engine/clean-up";
 import { importInitialSvg } from "./import-initial";
 
 vi.mock("@/worker/svg-processor", () => ({ inlineStyles: (svg: string) => svg }));
+
+/** Plans and applies it, for all the sizes or the ones on these layers. */
+function cleanUpOutlines({ sizes }: { sizes?: string[] } = {}) {
+  const plan = planCleanUp();
+  return applyCleanUp(plan, sizes && { sizes: new Set(plan.sizes.flatMap((s, i) => (sizes.includes(s.layer!) ? [i] : []))) });
+}
 
 describe("cleaning up a pattern's outlines", () => {
   let scope: paper.PaperScope;

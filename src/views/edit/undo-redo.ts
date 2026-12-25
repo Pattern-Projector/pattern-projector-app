@@ -2,6 +2,11 @@ import { renderButton } from "@/components/button";
 import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import * as Engine from "@/views/edit/engine";
+import { canRedoCleanUpFix, canUndoCleanUpFix } from "./clean-up-panel";
+
+/** Whether there's anything to undo or redo: fixes made while cleaning up outlines count too. */
+export const canUndo = () => canUndoCleanUpFix() || Engine.canUndo();
+export const canRedo = () => canRedoCleanUpFix() || Engine.canRedo();
 
 /**
  * Undo, Redo and Save, in the drawer's header and beside the button that opens the drawer, so
@@ -20,12 +25,12 @@ export function undoRedoButtons(undo: () => void, redo: () => void): HTMLElement
       disabled: !canDo,
       onclick: (e: Event) => {
         e.stopPropagation();
-        const enabled = name === "undo" ? Engine.canUndo() : Engine.canRedo();
+        const enabled = name === "undo" ? canUndo() : canRedo();
         if (enabled) run();
       },
     });
   };
-  return [button("undo", Engine.canUndo(), undo), button("redo", Engine.canRedo(), redo)];
+  return [button("undo", canUndo(), undo), button("redo", canRedo(), redo)];
 }
 
 /** Save button, with a dot when there are changes that aren't in a file. */

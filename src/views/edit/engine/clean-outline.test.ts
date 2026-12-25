@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import paper from "paper";
 import { besideOutlines, cleanOutline, fromOutlines } from "./clean-outline";
-import { outlinesToClean } from "./size-outlines";
+import { piecesFound, searchForOutlines } from "./size-order";
+import { outlinesToClean, sizesToClean } from "./size-outlines";
 import { defaultSettings, setPaperScope, settings } from "./state";
 
 describe("drawing an outline again as one line", () => {
@@ -23,9 +24,14 @@ describe("drawing an outline again as one line", () => {
     item.data = data;
     return item;
   };
+  /** The outlines found on the layer. */
+  const found = () => {
+    const { search, items } = outlinesToClean(layer, sizesToClean(() => []));
+    return { pieces: piecesFound(search, searchForOutlines([search])[0].outlines), items };
+  };
   /** The clean outline of the one piece on the layer, in its one size. */
   const clean = () => {
-    const { pieces, items } = outlinesToClean(layer);
+    const { pieces, items } = found();
     expect(pieces).toHaveLength(1);
     return cleanOutline(pieces[0].outlines[0].loop, items)!;
   };
@@ -116,7 +122,7 @@ describe("drawing an outline again as one line", () => {
     line("M100 700V100H500V700", { layer: "a" });
     line("M100 700V80H520V700", { layer: "b" });
     line("M100 700H520");
-    const { pieces, items } = outlinesToClean(layer);
+    const { pieces, items } = found();
     const paths = pieces[0].outlines.map((o) => cleanOutline(o.loop, items)!.path);
     expect(paths.map((p) => [p.bounds.width, p.bounds.height].map(Math.round))).toEqual([[420, 620], [400, 600]]);
     expect(paths.map((p) => p.segments.length)).toEqual([4, 4]);
