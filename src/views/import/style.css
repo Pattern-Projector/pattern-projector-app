@@ -75,7 +75,8 @@
   /* Pages blend (darken) only with each other, never with the themed
      background around them. Each page's svg supplies its own white. */
   isolation: isolate;
-  grid-template-columns: repeat(var(--cols, 1), max-content);
+  /* The tracks are set in page-grid.ts. A default here would size the first column on its own when
+     pages run down the columns, leaving out the overlap. */
 }
 
 .page-item {

@@ -394,7 +394,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     } else {
       element.style.gridTemplateRows = `repeat(${settings.currentLineCount}, ${trackHeight})`;
       element.style.gridAutoColumns = trackWidth;
-      element.style.gridTemplateColumns = "";
+      element.style.gridTemplateColumns = "none";
       element.style.gridAutoRows = "";
     }
     element.style.transform = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
