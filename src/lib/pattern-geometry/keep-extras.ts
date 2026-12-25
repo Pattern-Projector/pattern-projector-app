@@ -5,7 +5,7 @@
  */
 import { findGrainlineCandidates, pickGrainline } from "./annotations";
 import { alongShare, DEFAULT_PIECE_OPTIONS, detectPieces, type DetectedPiece, type PieceOptions } from "./pieces";
-import { bboxContainsPoint, bboxOfRuns, distanceToPolygon, pointInPolygon, pointToSegment, polygonCentroid, polylineLength } from "./polygon";
+import { bboxContainsPoint, bboxOfRuns, distanceToPolygon, pointInPolygon, pointToSegment, polygonCentroid, polylineLength, samplePolyline } from "./polygon";
 import { lineOf, positionOn, stretchOf } from "./along";
 import type { OpenChain } from "./loops";
 import type { Point2D, Stroke } from "./types";
@@ -96,9 +96,19 @@ function isCutShort(part: DetectedPiece, whole: DetectedPiece, tolerance: number
   );
 }
 
+/** Outlines this close in area, and this much along each other, are the same piece found twice. */
+const SAME_PIECE_AREA = 0.95;
+const SAME_PIECE_ALONG = 0.9;
+
+function isSamePiece(a: DetectedPiece, b: DetectedPiece, tolerance: number): boolean {
+  const [small, large] = [a.boundary, b.boundary].sort((x, y) => x.area - y.area);
+  return small.area >= SAME_PIECE_AREA * large.area && alongShare(small, [large], tolerance) >= SAME_PIECE_ALONG;
+}
+
 /**
  * The pieces, with any that was cut short at a line inside it swapped for the whole piece, if it's
- * in `found`. An outline round two or more of the pieces isn't a whole piece: it's left out.
+ * in `found`. One that's a piece of its own (see `isDrawnOver`) is kept beside it. An outline
+ * round two or more of the pieces isn't a whole piece: it's left out.
  */
 function withWholePieces(pieces: readonly DetectedPiece[], found: readonly DetectedPiece[], tolerance: number): DetectedPiece[] {
   const wholeOf = new Map<DetectedPiece, DetectedPiece>();
@@ -106,7 +116,37 @@ function withWholePieces(pieces: readonly DetectedPiece[], found: readonly Detec
     const parts = pieces.filter((p) => isCutShort(p, whole, tolerance));
     if (parts.length === 1) wholeOf.set(parts[0], whole);
   }
-  return pieces.map((p) => wholeOf.get(p) ?? p);
+  const out: DetectedPiece[] = pieces.filter((p) => !wholeOf.has(p));
+  for (const [part, whole] of wholeOf) {
+    // Listed once, though it's the whole of several parts, or was found by itself.
+    if (!out.some((p) => isSamePiece(p, whole, tolerance))) out.push(whole);
+    if (isDrawnOver(part, whole, tolerance)) out.push(part);
+  }
+  return out;
+}
+
+/** A line inside a piece that strays this much of its length from straight is the edge of a smaller piece drawn over it, not a lengthen line. */
+const BENT_SHARE = 0.1;
+
+/** Whether the edge of a part that isn't the whole piece's bends: the part is a piece of its own, drawn over the whole and sharing its other sides. */
+function isDrawnOver(part: DetectedPiece, whole: DetectedPiece, tolerance: number): boolean {
+  const { points } = part.boundary;
+  const round = samplePolyline([...points, points[0]], 200).slice(0, -1);
+  const own = round.map((p) => distanceToPolygon(p, whole.boundary.points) > tolerance);
+  // The longest run of it away from the whole's outline, starting from a point on that.
+  const start = own.indexOf(false);
+  if (start < 0) return false;
+  let edge: Point2D[] = [];
+  let run: Point2D[] = [];
+  for (let i = 1; i <= round.length; i++) {
+    const at = (start + i) % round.length;
+    if (own[at]) run.push(round[at]);
+    else run = [];
+    if (run.length > edge.length) edge = run;
+  }
+  if (edge.length < 3) return false;
+  const [a, b] = [edge[0], edge[edge.length - 1]];
+  return Math.max(...edge.map((p) => Math.sqrt(pointToSegment(p, a, b).distSq))) >= BENT_SHARE * dist(a, b);
 }
 
 /** The places on a piece's outline where a line carries on past it, to a loose end well outside it. */
@@ -125,20 +165,9 @@ function placesCarriedPast(piece: DetectedPiece, chains: readonly OpenChain[], o
   return places;
 }
 
-/**
- * The fold marks, grainlines and shared edges to keep when only the lines in `sizeStyleKeys` are
- * shown. The pieces are worked out from the size's own lines, so other sizes can't get in the way,
- * and a shared edge counts only if adding it to those lines closes a piece's outline.
- */
-export function findExtrasToKeep(
-  strokes: readonly Stroke[],
-  sizeStyleKeys: readonly string[],
-  options: PieceOptions = DEFAULT_PIECE_OPTIONS,
-): ExtrasToKeep {
+/** A size's pieces, each closed with the edges every size shares where its own lines leave it open, and those edges. */
+function closePieces(strokes: readonly Stroke[], sizeStyleKeys: readonly string[], options: PieceOptions) {
   const sizeKeys = new Set(sizeStyleKeys);
-  const foldMarkIds = strokes.filter(isFoldMark).map((s) => s.id);
-  const foldMarks = new Set(foldMarkIds);
-
   const first = detectPieces(strokes, sizeStyleKeys, options);
   let pieces = first.pieces;
 
@@ -156,7 +185,7 @@ export function findExtrasToKeep(
       stroke.polylines[0].points.some((a, i, pts) => i + 1 < pts.length && pointToSegment(p, a, pts[i + 1]).distSq <= JOIN_TOLERANCE ** 2);
     const bridges = new Map<string, Stroke>();
     for (const s of strokes) {
-      if (sizeKeys.has(s.styleKey) || foldMarks.has(s.id)) continue;
+      if (sizeKeys.has(s.styleKey) || isFoldMark(s)) continue;
       const ends = endsOf(s);
       if (!ends || ends.length > MAX_WANDER * dist(ends.a, ends.b)) continue;
       // Only a loose end in the line's box (grown by how close it has to pass) can be near it.
@@ -196,6 +225,48 @@ export function findExtrasToKeep(
     const wide = { ...options, loop: { ...options.loop, closeTolerance: WIDE_GAP * options.loop.closeTolerance } };
     pieces = withWholePieces(pieces, detectPieces(strokes, sizeStyleKeys, wide).pieces, options.loop.overlapTolerance);
   }
+  return { pieces, sharedEdgeIds, openChains: first.openChains };
+}
+
+/**
+ * The same, with the piece under one that was closed by itself: a panel drawn over a front shares
+ * its side and hem, which are followed round the panel, so the front is left open. It closes with
+ * the panel's own edge left out.
+ */
+function closeOverlapping(strokes: readonly Stroke[], sizeStyleKeys: readonly string[], options: PieceOptions) {
+  const closed = closePieces(strokes, sizeStyleKeys, options);
+  const tolerance = options.loop.overlapTolerance;
+  const pieces = [...closed.pieces];
+  const sharedEdgeIds = new Set(closed.sharedEdgeIds);
+  for (const part of closed.pieces) {
+    if (placesCarriedPast(part, closed.openChains, options).length === 0 || closed.pieces.some((p) => isCutShort(part, p, tolerance))) continue;
+    const ids = [...new Set(part.boundary.strokeIds)];
+    if (ids.length < 2) continue;
+    for (const id of ids) {
+      const without = closePieces(strokes.filter((s) => s.id !== id), sizeStyleKeys, options);
+      const whole = without.pieces.find((p) => isCutShort(part, p, tolerance) && isDrawnOver(part, p, tolerance));
+      if (!whole || pieces.some((p) => isSamePiece(p, whole, tolerance)) || closed.pieces.some((p) => p !== part && isCutShort(p, whole, tolerance))) continue;
+      pieces.push(whole);
+      for (const edge of without.sharedEdgeIds) if (whole.boundary.strokeIds.includes(edge)) sharedEdgeIds.add(edge);
+      break;
+    }
+  }
+  return { pieces, sharedEdgeIds: [...sharedEdgeIds] };
+}
+
+/**
+ * The fold marks, grainlines and shared edges to keep when only the lines in `sizeStyleKeys` are
+ * shown. The pieces are worked out from the size's own lines, so other sizes can't get in the way,
+ * and a shared edge counts only if adding it to those lines closes a piece's outline.
+ */
+export function findExtrasToKeep(
+  strokes: readonly Stroke[],
+  sizeStyleKeys: readonly string[],
+  options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+): ExtrasToKeep {
+  const sizeKeys = new Set(sizeStyleKeys);
+  const foldMarkIds = strokes.filter(isFoldMark).map((s) => s.id);
+  const { pieces, sharedEdgeIds } = closeOverlapping(strokes, sizeStyleKeys, options);
 
   // Fold marks are lines inside a piece too, but they aren't its grainline.
   const outlineIds = new Set([...pieces.flatMap((p) => p.outlines.flatMap((l) => l.strokeIds)), ...foldMarkIds]);
