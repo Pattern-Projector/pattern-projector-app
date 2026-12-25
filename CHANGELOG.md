@@ -26,6 +26,7 @@ when that matters.
 - Drawing, moving points and calibrating with an Apple Pencil keep up with it, as they do with a finger.
 - Dragging a piece quickly in Edit no longer leaves bits of its old outline behind.
 - While importing a pattern with overlapping pages that run down the columns, the gap after the first column is no longer wider than the rest.
+- Grading between sizes no longer leaves a dart with one leg from one size and the other leg graded, on patterns where the legs stop short of each other at the tip.
 
 ## 2026-12-22
 

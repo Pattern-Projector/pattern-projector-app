@@ -49,6 +49,21 @@ function groups(n: number) {
   return { of, join: (i: number, j: number) => void (parent[of(i)] = of(j)) };
 }
 
+/**
+ * Whether two lines are a dart's legs that stop short of each other at the tip: they start apart
+ * at the outline, or a little short of it, and come together inside the piece.
+ */
+function areDartLegs(a: readonly Point2D[], b: readonly Point2D[], outline: readonly Point2D[], gap: number): boolean {
+  const [as, bs] = [endsOf(a), endsOf(b)];
+  return [0, 1].some((i) => [0, 1].some((j) => {
+    const [tips, mouth] = [[as[i], bs[j]], [as[1 - i], bs[1 - j]]];
+    const apart = distance(tips[0], tips[1]);
+    return apart <= gap && apart * 2 <= distance(mouth[0], mouth[1])
+      && mouth.every((p) => distanceToPolygon(p, outline) <= gap)
+      && tips.every((p) => distanceToPolygon(p, outline) > gap);
+  }));
+}
+
 /** Where each point inside the matched outline `a` should be on `b`, going by the two outlines. */
 function moveBetween(match: OutlineMatch): (p: Point2D) => Point2D {
   return followOutline(match.a.points, placesOf(match).a.map((place) => pointAtPlace(match, "b", place)));
@@ -89,7 +104,16 @@ export function planLines(outlines: readonly SizedOutline[], lines: readonly Siz
       if (a.size === b.size && a.loose.some((p) => b.loose.some((q) => near(p, q)))) joined.join(a.i, b.i);
     }
   }
-  const drawnTo = new Set(open.filter((l) => l.loose.length < 2).map((l) => joined.of(l.i)));
+  // Legs that stop short of each other at the tip are a dart too, drawn to the outline even if they stop short of that.
+  const legs = new Set<number>();
+  for (const [k, a] of open.entries()) {
+    for (const b of open.slice(k + 1)) {
+      if (a.size !== b.size || !areDartLegs(a.points, b.points, outlineOf.get(a.size) ?? [], options.dartGap)) continue;
+      joined.join(a.i, b.i);
+      legs.add(a.i).add(b.i);
+    }
+  }
+  const drawnTo = new Set(open.filter((l) => l.loose.length < 2 || legs.has(l.i)).map((l) => joined.of(l.i)));
 
   // Each of the largest size's lines, on the other sizes: where it should be, going by the outlines, there's one like it.
   const own = base ? open.filter((l) => l.size === base.size) : [];

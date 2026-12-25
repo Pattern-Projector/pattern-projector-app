@@ -67,6 +67,34 @@ describe("lines inside a piece blended between sizes", () => {
     expect(plan.kept.map((l) => l.id)).toEqual(["dash"]);
   });
 
+  // As printed on some patterns: a gap at the tip for the size's label, and one leg stopping short of the cut line.
+  const gappedLegs = [
+    line("small upper", 0, P(158, 335), P(370, 400)),
+    line("small lower", 0, P(158, 347), P(318, 421)),
+    line("large upper", 1, P(168, 265), P(410, 330)),
+    line("large lower", 1, P(168, 277), P(358, 354)),
+  ];
+
+  it("blends both legs of a dart that stop short of each other at the tip, and of the outline", () => {
+    const plan = planLines(outlines, gappedLegs, both, DEFAULT_MATCH_OPTIONS);
+    expect(plan.blended.map((l) => l.id).sort()).toEqual(["large lower", "large upper"]);
+    expect(plan.kept).toEqual([]);
+    const [a, b] = plan.blended.map((l) => blendLine(l, sizeMixer([0, 1], () => 0.5), large));
+    expect(Math.hypot(a[0].x - b[0].x, a[0].y - b[0].y)).toBeCloseTo(12);
+  });
+
+  it("keeps a dart with a gap at its tip whole when a size has only one of its legs", () => {
+    const plan = planLines(outlines, gappedLegs.filter((l) => l.id !== "small lower"), both, DEFAULT_MATCH_OPTIONS);
+    expect(plan.blended).toEqual([]);
+  });
+
+  it("doesn't take two lines side by side for a dart", () => {
+    // Both stop short of the side, so only being a dart's legs would have them blended.
+    const tucks = [0, 1].flatMap((size) => [0, 10].map((dy) => line(`${size} ${dy}`, size, P(200, 600 + dy), P(size ? 355 : 315, 600 + dy))));
+    const plan = planLines(outlines, tucks, both, DEFAULT_MATCH_OPTIONS);
+    expect(plan.blended).toEqual([]);
+  });
+
   it("keeps a dart whole when a size has only one of its legs", () => {
     const plan = planLines(outlines, legs.filter((l) => l.id !== "small lower"), both, DEFAULT_MATCH_OPTIONS);
     expect(plan.blended).toEqual([]);
