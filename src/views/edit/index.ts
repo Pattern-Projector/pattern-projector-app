@@ -248,6 +248,8 @@ export async function renderEditView(): Promise<ViewResult> {
   if (historyFile !== fileName) {
     closeFindPiecesWizard();
     resetDiscoveryCache(fileName);
+    // Measurements saved before they followed their piece are put on its lines, as part of opening it.
+    Engine.settleMeasurements();
     Engine.resetHistory(t("Edit.historyOpened"));
     // Nothing picked on the fabrics of another pattern.
     Engine.setSelectedCopy(null);
@@ -467,6 +469,9 @@ export async function renderEditView(): Promise<ViewResult> {
     if (pendingRefresh) return;
     pendingRefresh = requestAnimationFrame(() => {
       pendingRefresh = 0;
+      // The gesture put the cursor in an alteration's box (selecting a seam's distance): drawing the
+      // toolbar again would take it out. The panels are up to date, and it's not in the history yet.
+      if (AlterEngine.alterState.mode !== "none" && strip.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement) return;
       refreshUI();
     });
   };

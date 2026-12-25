@@ -7,3 +7,4 @@ export * from "./text";
 export * from "./trace";
 export * from "./notch";
 export * from "./waypoints";
+export { setMeasuredAlteration, settleMeasurements } from "./measure-follow";

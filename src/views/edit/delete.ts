@@ -1,7 +1,7 @@
 /**
  * Delete, for whatever tool is on: the rail's trash button and the Delete key. It deletes the
  * last point of the line being drawn, the points or waypoint picked, or the line shown (Pen), the
- * measurement (Measure), the piece (picked whole in Select), the picked grainline, rectangle, notch, seam
+ * measurement picked (Measure), the piece (picked whole in Select), the picked grainline, rectangle, notch, seam
  * allowance or stamp, the point picked on a seam being added, and otherwise what's selected.
  * Each is one step to undo (a point of the line being drawn, or of a seam, isn't).
  */
@@ -54,7 +54,7 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
   const s = Engine.settings;
   switch (s.activeTool) {
     case "guideline":
-      return s.guidelines.length > 0 ? () => Engine.clearMeasurement() : null;
+      return s.guidelines.length > 0 ? () => Engine.deleteMeasurement() : null;
 
     case "select":
       // A whole piece picked: the piece.

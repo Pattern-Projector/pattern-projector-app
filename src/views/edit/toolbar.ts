@@ -440,9 +440,40 @@ function lineLengthsButton(actions: EditActions): HTMLElement {
     active,
     className: "edit-line-lengths",
     onclick: () => {
-      Engine.settings.lineLengths = !active;
+      Engine.setLineLengths(!active);
       // Redrawing the pattern leaves the measure overlay as it was: it's drawn again here.
       Engine.updateGuidelinesOverlay();
+      actions.refresh();
+      actions.refreshCanvas();
+    },
+  });
+}
+
+/** Measure: keeps the measurements showing with the other tools, and adds new ones to them. */
+function keepMeasurementsButton(actions: EditActions): HTMLElement {
+  const active = Engine.settings.keepMeasurements;
+  return textButton({
+    icon: "keep_showing",
+    text: t("Edit.keepMeasurements"),
+    title: t("Edit.keepMeasurementsTitle"),
+    active,
+    className: "edit-keep-measurements",
+    onclick: () => {
+      Engine.setKeepMeasurements(!active);
+      actions.refresh();
+    },
+  });
+}
+
+/** Measure: deletes every measurement, when there's more than the one Delete takes away. */
+function clearMeasurementsButton(actions: EditActions): HTMLElement {
+  return textButton({
+    icon: "delete",
+    text: t("Edit.clearMeasurements"),
+    title: t("Edit.clearMeasurementsTitle"),
+    className: "edit-clear-measurements",
+    onclick: () => {
+      Engine.clearMeasurements();
       actions.refresh();
       actions.refreshCanvas();
     },
@@ -646,7 +677,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       renderNodePositionControls(actions, content);
     }
   } else if (s.activeTool === "guideline" || s.activeTool === "measure") {
-    content.push(lineLengthsButton(actions));
+    content.push(lineLengthsButton(actions), keepMeasurementsButton(actions));
+    if (s.guidelines.length > 1) content.push(clearMeasurementsButton(actions));
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);
   } else if (currentPatternTool()) {

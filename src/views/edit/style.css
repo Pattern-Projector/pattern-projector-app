@@ -1611,3 +1611,14 @@ html[data-show-labels="true"] .view-edit .edit-panel-strip .edit-piece-choice .d
   padding-top: 0.15rem;
 }
 
+
+/* A seam's distance from an edge: room for the edge's name and a number like 12 15/16. */
+.edit-seam-distance.stepper.has-prefix.has-inside-unit {
+  max-width: none;
+}
+
+.edit-seam-distance.stepper.has-inside-unit .stepper-input {
+  width: 72px;
+  max-width: 72px;
+  padding-right: 4px;
+}

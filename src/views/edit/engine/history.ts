@@ -92,7 +92,7 @@ function getDefaultActionLabel(tool: string): string {
 /** What the history is about: the pattern, not the tools' settings or the view. A change to
  * anything else alone isn't a step, and going back keeps where the view is. */
 const PATTERN_KEYS = ["paperJSON", "guidelines", "hiddenPieceNames", "fabrics", "groups", "measurementSizes", "styleSizes"];
-const KEPT_ON_RESTORE = ["zoom", "panX", "panY", "showFabrics"];
+const KEPT_ON_RESTORE = ["zoom", "panX", "panY", "showFabrics", "lineLengths", "keepMeasurements"];
 
 /** paper.js's exported JSON without the on-screen helpers (handles, guideline overlays) or what's
  * selected: neither is part of the pattern. Items are ["ClassName", { ...props, children }]. */

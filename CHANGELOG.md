@@ -13,11 +13,18 @@ when that matters.
 ### Added
 
 - New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
+- Add a seam can split a piece down or across its centre with one tap: press either Centre button.
+- Add a seam shows how far the seam is from the piece's edges. Type a distance in the toolbar to move the seam, or select a distance on the pattern to type that one.
+- The ends of a seam settle on corners, notches, the middle of an edge and the centre of the piece as you drag them, and level or upright with each other.
+- Measure has a Keep showing button. With it on, measurements stay on the pattern while you use the other tools, and each new one is added to the rest. Line lengths stay too, and update as you alter a piece.
+- With several measurements, select one to move or delete it, or press Clear all.
+- Measurements follow the piece they're on. Move, turn, flip, reshape or alter it, and each one moves with it and shows its new length. One is faint if what it measured is gone, and hidden while its piece is hidden.
 
 ### Fixed
 
 - Opening Edit no longer shows an error on patterns with a great many lines, or lines that cross each other a great many times.
 - Drawing, moving points and calibrating with an Apple Pencil keep up with it, as they do with a finger.
+- Dragging a piece quickly in Edit no longer leaves bits of its old outline behind.
 
 ## 2026-12-22
 

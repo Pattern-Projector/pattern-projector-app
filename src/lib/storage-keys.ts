@@ -3,6 +3,8 @@
  * Keeping these in one place prevents typos and makes key changes easy.
  */
 export const STORAGE_KEYS = {
+  /** Edit's Measure: measurements keep showing with the other tools (JSON, with whether line lengths do too). */
+  KEEP_MEASUREMENTS: "keep-measurements",
   THEME: "theme",
   /** "green" when the pattern is projected in green lines (set in the projection's Display panel). */
   LINE_COLOUR: "line-colour",

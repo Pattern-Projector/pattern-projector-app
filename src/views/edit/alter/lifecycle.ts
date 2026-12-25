@@ -169,6 +169,15 @@ function withoutOpenAlteration<T>(fn: () => T): T {
 }
 Engine.setIOHooks({ aroundExport: withoutOpenAlteration });
 Engine.setHistoryHooks({ isAlterationOpen: () => alterState.mode !== "none" });
+Engine.setMeasuredAlteration(() =>
+  alterState.mode === "none"
+    ? null
+    : {
+        working: [alterState.alteredLayerName, alterState.cfAlteredLayerName],
+        of: [alterState.originalLayerName, alterState.stepPieceName, alterState.stepOriginalName, alterState.cfOriginalLayerName, ...alterState.reopenedPieces.map((p) => p.layer.name)],
+        cuts: alterState.mode === "add_seam" && !isStepAlteration(alterState.mode, openDefinition()?.current()),
+      },
+);
 
 export function cancelAlteration() {
   if (alterState.mode === "none") return;
@@ -261,6 +270,7 @@ function commitRegistered(def: AlterationDef) {
     Engine.settings.activeLayerName = piece.name;
     def.finished?.(piece);
     if (original) renameOpenCuttingPiece(original, piece.name);
+    Engine.settleMeasurements(true);
     Engine.pushHistory();
     Engine.saveSettings();
     def.reset();
@@ -287,6 +297,7 @@ function commitRegistered(def: AlterationDef) {
   if (original) renameOpenCuttingPiece(original, done.pieces[0].name);
   def.finished?.(done.pieces[0]);
 
+  Engine.settleMeasurements(true);
   Engine.pushHistory();
   Engine.saveSettings();
   def.reset();

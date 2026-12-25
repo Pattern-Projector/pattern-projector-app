@@ -72,6 +72,9 @@ import {
   setSelectMore,
   updateLayoutSelectionBoxes,
   setHandlesHooks,
+  clearGuidelinesOverlay,
+  loadKeptMeasuring,
+  settleMeasurements,
   setGuidelineHooks,
   setRectangleHooks,
   setActiveRectangleItem,
@@ -269,6 +272,7 @@ setHistoryHooks({
     setActiveStampItem(null);
     setActiveNotch(null);
     setActiveSeamAllowancePath(null);
+    clearGuidelinesOverlay();
     // Layers shown or hidden since then stay as they are now.
     showPatternLayers();
     syncLayoutCopies();
@@ -281,7 +285,10 @@ setHistoryHooks({
   isLayerVisible,
 });
 
-setBeforeSnapshot(recordLayoutCopyPlacements);
+setBeforeSnapshot(() => {
+  recordLayoutCopyPlacements();
+  settleMeasurements();
+});
 
 setSeamHooks({
   saveSettings,
@@ -406,6 +413,7 @@ export async function saveSettings(alreadySnapshotted = false) {
 export async function loadSettings(fileName: string) {
   Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
   delete (settings as any).linesMode;
+  loadKeptMeasuring();
   let svgText = state.currentSvg || "";
   if (state.currentProjectId) {
     const project = await getProject(state.currentProjectId);

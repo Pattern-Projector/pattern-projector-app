@@ -21,6 +21,9 @@ export const pickTolerance = (e: PointerEvent) => reach(e, 20, 12);
 /** The same for what's grabbed: buttons, points and stamps. */
 export const handleTolerance = (e: PointerEvent) => reach(e, 22, 14);
 
+/** How near a dragged point has to be to something to settle on it. */
+export const snapTolerance = (e: PointerEvent) => reach(e, 12, 8);
+
 export function isBendable(item: paper.Item | null): boolean {
   if (!item || item.className !== "Path" || item.name === "fabricBoundary") return false;
   const d = item.data || {};

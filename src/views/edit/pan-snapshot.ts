@@ -149,14 +149,16 @@ function areaBefore(item: paper.Item): paper.Rectangle | null {
 }
 
 /**
- * Notes where an item in the picture was, before it changes (or, `going`, is taken out); the
- * picture's retaken if that's not known.
+ * Notes where an item in the picture was, before it changes or is taken out; the picture's
+ * retaken if that's not known. `still`: it hasn't moved yet, so where it is now will do.
  */
-function noteArea(tracker: ChangeTracker, item: paper.Item, going = false) {
-  if (tracker.stale || tracker.noted.has(item)) return;
+function noteArea(tracker: ChangeTracker, item: paper.Item, still: boolean) {
+  // (What it's in, noted, covers it.)
+  if (tracker.stale || isWithin(item, tracker.noted)) return;
   if (isWithin(item, tracker.onTop) || isWithin(item, tracker.added)) return;
-  // Taken out unchanged since it was drawn: where it is is where it was.
-  const area = areaBefore(item) ?? (going && !isWithin(item, tracker.changed) ? areaNow(item) : null);
+  // paper.js forgets where an item was when one beside it changes too. Unchanged since it was
+  // drawn: where it is is where it was.
+  const area = areaBefore(item) ?? (still && !isWithin(item, tracker.changed) ? areaNow(item) : null);
   if (!area || tracker.areas.length >= MAX_TRACKED) {
     tracker.stale = true;
     return;
@@ -196,17 +198,32 @@ export function asItWas<T>(project: paper.Project, fn: () => T): T {
   }
 }
 
+/** paper.js's methods that change tracking goes round (not in its types). */
+interface TrackedMethods {
+  insertChildren: (this: paper.Item, index: number, items: paper.Item[]) => paper.Item[] | null;
+  _remove: (this: paper.Item, notifySelf: boolean, notifyParent: boolean) => boolean;
+  _changed: (this: paper.Item, flags: number) => void;
+  transform: (this: paper.Item, matrix: paper.Matrix | null, ...rest: unknown[]) => paper.Item;
+}
+
+/**
+ * Puts a wrapper round a method everywhere paper.js has its own version of it. The versions of
+ * paths and groups call the plain item's one directly, not the wrapped one, so wrapping only that
+ * would miss them (and wrapping them all still tells of each call once).
+ */
+function wrapEverywhere<K extends keyof TrackedMethods>(name: K, wrap: (method: TrackedMethods[K]) => TrackedMethods[K]) {
+  for (const type of [paper.Item, paper.Group, paper.Layer, paper.Shape, paper.Raster, paper.SymbolItem, paper.PathItem, paper.Path, paper.CompoundPath, paper.TextItem, paper.PointText]) {
+    const proto = type.prototype as unknown as TrackedMethods;
+    if (Object.prototype.hasOwnProperty.call(proto, name)) proto[name] = wrap(proto[name]);
+  }
+}
+
 let trackingInstalled = false;
-/** Notes what's added to and removed from a tracked project (paper.js only says where). */
+/** Notes what's added to and removed from a tracked project (paper.js only says where), and where what changes was. */
 function installChangeTracking() {
   if (trackingInstalled) return;
   trackingInstalled = true;
-  const proto = paper.Item.prototype as unknown as {
-    insertChildren: (this: paper.Item, index: number, items: paper.Item[]) => paper.Item[] | null;
-    _remove: (this: paper.Item, notifySelf: boolean, notifyParent: boolean) => boolean;
-  };
-  const insertChildren = proto.insertChildren;
-  proto.insertChildren = function (index, items) {
+  wrapEverywhere("insertChildren", (insertChildren) => function (index, items) {
     const inserted = insertChildren.call(this, index, items);
     const tracker = trackers.get(internals(this)._project);
     if (tracker && !tracker.stale && inserted) {
@@ -214,26 +231,30 @@ function installChangeTracking() {
       if (tracker.added.size > MAX_TRACKED) tracker.stale = true;
     }
     return inserted;
+  });
+  /** Notes where an item was, if it's in a tracked project and still counted in its picture. */
+  const note = (item: paper.Item, still: boolean) => {
+    const tracker = trackers.get(internals(item)._project);
+    if (tracker && !tracker.stale && internals(item).isInserted()) noteArea(tracker, item, still);
   };
-  const remove = proto._remove;
-  proto._remove = function (notifySelf, notifyParent) {
-    const tracker = trackers.get(internals(this)._project);
+  wrapEverywhere("_remove", (remove) => function (notifySelf, notifyParent) {
     // Taken out of the picture, unless it was never in it (a helper on top, or not drawn yet):
     // drawn again where it was.
-    if (tracker && !tracker.stale && internals(this).isInserted()) noteArea(tracker, this, true);
+    note(this, true);
     return remove.call(this, notifySelf, notifyParent);
-  };
+  });
+  // Before it's moved: it's told of as changed only after.
+  wrapEverywhere("transform", (transform) => function (matrix, ...rest) {
+    if (matrix && !matrix.isIdentity()) note(this, true);
+    return transform.call(this, matrix, ...rest);
+  });
   // Before paper.js forgets where a changed item was (it does as it hears of the change).
-  const itemProto = paper.Item.prototype as unknown as { _changed: (this: paper.Item, flags: number) => void };
-  const changed = itemProto._changed;
-  itemProto._changed = function (flags) {
-    // 1: how it looks. 2: what's in it (noted as things are added and removed).
-    if (flags & 1 && !(flags & 2)) {
-      const tracker = trackers.get(internals(this)._project);
-      if (tracker && !tracker.stale && internals(this).isInserted()) noteArea(tracker, this);
-    }
+  wrapEverywhere("_changed", (changed) => function (flags) {
+    // 1: how it looks. 2: what's in it (noted as things are added and removed). It's where it was
+    // unless its geometry changed (8); showing or hiding it counts as that, but as an attribute (256) too.
+    if (flags & 1 && !(flags & 2)) note(this, !(flags & 8) || !!(flags & 256));
     return changed.call(this, flags);
-  };
+  });
 }
 
 /**

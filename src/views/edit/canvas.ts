@@ -157,11 +157,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     Engine.updateLayoutSelectionBoxes();
     Engine.updateNotchRing();
     notchCount?.sync();
-    if (Engine.settings.activeTool === "guideline") {
-      Engine.updateGuidelinesOverlay();
-    } else {
-      Engine.clearGuidelinesOverlay();
-    }
+    Engine.updateGuidelinesOverlay();
     updateCursor();
   };
 
@@ -292,6 +288,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     syncCutLabels();
     // A copy picked on a fabric: its box, round the copy as made again.
     if (Engine.getSelectedCopy()) Engine.updateLayoutSelectionBoxes();
+    // Measurements kept showing follow what the other tools change. Measure draws its own.
+    if (Engine.settings.activeTool !== "guideline") Engine.updateGuidelinesOverlay();
     updateCursor();
     if (scope.view) {
       // Changed: drawn properly, not as a moved picture.

@@ -1,14 +1,16 @@
 import { paperScope, settings, activeFabric, getTopVisibleLayer, type EditGuideline } from "../state";
 import { DEFAULT_MATCH_OPTIONS, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import { stretchesOf } from "@/lib/pattern-geometry/stretches";
-import { caught, chainAt, DEFAULT_CHAIN_OPTIONS, positionOn, stretchOf, wayRound, type AlongLine, type Chain, type ChainOptions } from "@/lib/pattern-geometry/along";
+import { caught, chainAt, DEFAULT_CHAIN_OPTIONS, positionOn, stretchOf, wayRound, type Chain, type ChainOptions } from "@/lib/pattern-geometry/along";
 import { polylineLength } from "@/lib/pattern-geometry/polygon";
 import type { Point2D } from "@/lib/pattern-geometry/types";
-import { sizeStyleKeyOf } from "../size-outlines";
-import { collectLeafItems, itemToPolylines } from "../piece-detect";
+import { itemToPolylines } from "../piece-detect";
 import { notchOf } from "./notch";
+import { alongLines, detach, isPutAway, patternLines, placed, setAlong, settleMeasurements } from "./measure-follow";
 import { pushHistory } from "../history";
-import { inkLabel, styleGuideLine } from "../ink";
+import { inkLabel, inkPoint, styleGuideLine } from "../ink";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { t } from "@/lib/i18n";
 
 interface GuidelineHooks {
   saveSettings?: () => void;
@@ -22,6 +24,14 @@ export function setGuidelineHooks(hooks: GuidelineHooks) {
 
 export let guidelinesGroup: paper.Group | null = null;
 let liveGuidelineGroup: paper.Group | null = null;
+
+/** What the overlay was last drawn from: while that's the same, it's left as it is. */
+let drawnFrom = "";
+
+/** Whether measurements show now: with Measure on, or whatever tool is on if they're kept. */
+function measurementsShown(): boolean {
+  return settings.keepMeasurements || settings.activeTool === "guideline" || settings.activeTool === "measure";
+}
 
 export function clearGuidelinesOverlay() {
   if (guidelinesGroup) {
@@ -127,42 +137,53 @@ const SHORTEST_LABELLED = 6;
 /** The most labels drawn at once, so a busy pattern doesn't fill the screen. */
 const MOST_LABELS = 300;
 
-/** The pattern's lines that can be measured (and notches): not its grainlines, seam allowances or the app's helpers. */
-function patternLines(): paper.Item[] {
-  const leaves: paper.Item[] = [];
-  for (const layer of paperScope!.project.layers) {
-    if (layer.name === "Background" || layer.data?.isHelper || layer.visible === false) continue;
-    collectLeafItems(layer, leaves);
+/** A line's stretches as last worked out, and the shape (its points and handles) they're for. */
+const stretchCache = new WeakMap<paper.Item, { shape: number; stretches: ReturnType<typeof stretchesOf> }>();
+
+/** A number for a line's shape, which changes when any of its points or handles do. */
+function shapeOf(path: paper.Path): number {
+  let hash = path.closed ? 1 : 2;
+  const add = (n: number) => (hash = (Math.imul(hash, 31) + Math.round(n * 1000)) | 0);
+  for (const { point, handleIn, handleOut } of path.segments) {
+    for (const p of [point, handleIn, handleOut]) {
+      add(p.x);
+      add(p.y);
+    }
   }
-  return leaves.filter((item) => {
-    const d = item.data || {};
-    return (item.className === "Path" || item.className === "CompoundPath") && !d.isGrainline && !d.isSeamAllowance && !d.isArrowHead && !d.isCenterLine && !d.isMirrorLine;
-  });
+  return hash;
+}
+
+/** A line's stretches between corners, worked out again only when it's changed: this runs on every redraw while lengths are kept showing. */
+function stretchesOfLine(item: paper.Item): ReturnType<typeof stretchesOf> {
+  const shape = shapeOf(item as paper.Path);
+  const known = stretchCache.get(item);
+  if (known?.shape === shape) return known.stretches;
+  const options = scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72);
+  const stretches = itemToPolylines(item).flatMap(({ points, closed }) =>
+    // A closed line comes with its first point again at the end.
+    stretchesOf(closed ? points.slice(0, -1) : points, closed, options),
+  );
+  stretchCache.set(item, { shape, stretches });
+  return stretches;
 }
 
 /**
- * Each line between corners of the lines being looked at (the ones picked, or all of them when
- * nothing is), labelled with its length along it.
+ * A label for each line between corners of the lines being looked at (the ones picked, or all of
+ * them when nothing is): its length along it.
  */
-function drawLineLengths(group: paper.Group, zoom: number) {
-  const scope = paperScope!;
+function lineLengthLabels(): { at: Point2D; text: string }[] {
   const ppi = (activeFabric().unit || "in") === "in" ? 96 : 96 / 2.54;
-  const options = scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72);
   const lines = patternLines().filter((item) => item.className === "Path" && !notchOf(item));
   const picked = lines.filter((item) => item.selected);
-  let labels = 0;
+  const labels: { at: Point2D; text: string }[] = [];
   for (const item of picked.length > 0 ? picked : lines) {
-    for (const { points, closed } of itemToPolylines(item)) {
-      // A closed line comes with its first point again at the end.
-      const own = closed ? points.slice(0, -1) : points;
-      for (const stretch of stretchesOf(own, closed, options)) {
-        if (stretch.length < SHORTEST_LABELLED || labels >= MOST_LABELS) continue;
-        labels++;
-        const at = new scope.Point(stretch.middle.x, stretch.middle.y);
-        group.addChild(inkLabel(at.add(new scope.Point(0, -8 / zoom)), (stretch.length / ppi).toFixed(2), zoom));
-      }
+    for (const stretch of stretchesOfLine(item)) {
+      if (stretch.length < SHORTEST_LABELLED) continue;
+      if (labels.length >= MOST_LABELS) return labels;
+      labels.push({ at: stretch.middle, text: (stretch.length / ppi).toFixed(2) });
     }
   }
+  return labels;
 }
 
 export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Point) {
@@ -178,42 +199,87 @@ export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Po
   liveGuidelineGroup.bringToFront();
 }
 
+/** Draws the measurements, and the length of each line if that's on, or takes them away if they don't show now. */
 export function updateGuidelinesOverlay() {
   if (!paperScope || !paperScope.project) return;
-  if (guidelinesGroup) {
-    guidelinesGroup.remove();
-    guidelinesGroup = null;
+  if (!measurementsShown()) {
+    if (guidelinesGroup) clearGuidelinesOverlay();
+    return;
   }
-  if (settings.activeTool !== "guideline" && settings.activeTool !== "measure" && settings.guidelines.length === 0) return;
-
-  guidelinesGroup = new paperScope.Group();
-  guidelinesGroup.data = { isHelper: true };
   const zoom = paperScope.view.zoom || settings.zoom || 1;
-
-  settings.guidelines.forEach((gl) => {
-    const p0 = new paperScope!.Point(gl.points[0].x, gl.points[0].y);
-    const p1 = new paperScope!.Point(gl.points[1].x, gl.points[1].y);
-    if (gl.along && gl.along.length >= 2) {
-      gl.distance = drawAlongMeasurement(guidelinesGroup!, gl.along, gl.unit, zoom);
-      return;
-    }
-    if (p0.getDistance(p1) === 0) return;
-    gl.distance = drawMeasurement(guidelinesGroup!, p0, p1, gl.unit, zoom);
-  });
-
-  if (settings.lineLengths && (settings.activeTool === "guideline" || settings.activeTool === "measure")) drawLineLengths(guidelinesGroup, zoom);
-
+  const labels = settings.lineLengths ? lineLengthLabels() : [];
   const topLayer = getTopVisibleLayer();
-  if (topLayer) topLayer.addChild(guidelinesGroup);
-  guidelinesGroup.bringToFront();
+  // Which one's picked, when there are several and Measure is on to do something with it.
+  const picked = settings.activeTool === "guideline" && settings.guidelines.length > 1 ? activeIndex() : -1;
+  const now = placed();
+  const from = JSON.stringify([zoom, picked, now.map(({ gl, lost, hidden }) => [gl.points, gl.along, gl.unit, lost, hidden]), labels]);
+  if (guidelinesGroup && from === drawnFrom && guidelinesGroup.isInserted() && guidelinesGroup.parent === topLayer) return;
+  drawnFrom = from;
+  guidelinesGroup?.remove();
+  guidelinesGroup = null;
+  if (now.every((m) => m.hidden) && labels.length === 0) return;
+
+  const overlay = new paperScope.Group();
+  overlay.data = { isHelper: true };
+  guidelinesGroup = overlay;
+
+  now.forEach(({ gl, lost, hidden }, i) => {
+    if (hidden) return;
+    const group = new paperScope!.Group();
+    group.data = { isHelper: true, measurement: i };
+    // What it measured is gone, so it's faint: its length is only what it was.
+    if (lost) group.opacity = 0.35;
+    overlay.addChild(group);
+    const [p0, p1] = gl.points.map((p) => new paperScope!.Point(p.x, p.y));
+    if (gl.along && gl.along.length >= 2) gl.distance = drawAlongMeasurement(group, gl.along, gl.unit, zoom);
+    else if (p0.getDistance(p1) > 0) gl.distance = drawMeasurement(group, p0, p1, gl.unit, zoom);
+    if (i === picked) {
+      for (const end of [p0, p1]) {
+        const point = inkPoint(end, 5, zoom, { filled: true });
+        point.data = { isHelper: true };
+        group.addChild(point);
+      }
+    }
+  });
+  for (const { at, text } of labels) overlay.addChild(inkLabel(new paperScope.Point(at.x, at.y - 8 / zoom), text, zoom));
+
+  if (topLayer) topLayer.addChild(overlay);
+  overlay.bringToFront();
 }
 
-/** Measure: a new measurement replaces the last one, so there's only ever one to see. */
+/** The measurement picked, of several: its place among them. The newest is, until another's picked; not one whose piece is put away. -1 for none. */
+let pickedMeasurement: number | null = null;
+
+function activeIndex(): number {
+  const list = settings.guidelines;
+  const shows = (i: number) => i < list.length && !isPutAway(list[i]);
+  if (pickedMeasurement !== null && shows(pickedMeasurement)) return pickedMeasurement;
+  let i = list.length - 1;
+  while (i >= 0 && !shows(i)) i--;
+  return i;
+}
+
+/** The measurement picked: what Delete, the arrows and dragging an end change. */
+export function activeMeasurement(): EditGuideline | undefined {
+  return settings.guidelines[activeIndex()];
+}
+
+/** Puts in a new measurement, picked: added to the others if they're kept, or else (or to `replace` it) in place of the one picked. */
+function putMeasurement(gl: EditGuideline, replace = false) {
+  const list = [...settings.guidelines];
+  const picked = activeIndex();
+  const at = picked >= 0 && (replace || !settings.keepMeasurements) ? picked : list.length;
+  list[at] = gl;
+  settings.guidelines = list;
+  pickedMeasurement = at;
+}
+
+/** Measure: adds a measurement straight across, or puts it in place of the last one if they aren't kept. */
 export function addGuideline(startPt: paper.Point, endPt: paper.Point, unit: "in" | "cm" = "in") {
   pushHistory();
   const ppi = unit === "in" ? 96 : 96 / 2.54;
   const dist = (startPt.getDistance(endPt) / ppi).toFixed(2);
-  settings.guidelines = [{
+  putMeasurement({
     points: [
       { x: startPt.x, y: startPt.y },
       { x: endPt.x, y: endPt.y }
@@ -221,9 +287,43 @@ export function addGuideline(startPt: paper.Point, endPt: paper.Point, unit: "in
     distance: dist,
     unit,
     arrowEndIndex: 1
-  }];
+  });
+  settleMeasurements();
   guidelineHooks.saveSettings?.();
   updateGuidelinesOverlay();
+}
+
+/** Remembers on this device what keeps showing, for the next pattern opened. */
+function rememberKept() {
+  try {
+    if (settings.keepMeasurements) localStorage.setItem(STORAGE_KEYS.KEEP_MEASUREMENTS, JSON.stringify({ lineLengths: settings.lineLengths }));
+    else localStorage.removeItem(STORAGE_KEYS.KEEP_MEASUREMENTS);
+  } catch {
+    // Not remembered, then.
+  }
+}
+
+/** Shows measurements from the start in a pattern being opened, if they were being kept showing. */
+export function loadKeptMeasuring() {
+  pickedMeasurement = null;
+  try {
+    const kept = JSON.parse(localStorage.getItem(STORAGE_KEYS.KEEP_MEASUREMENTS) ?? "null");
+    if (!kept) return;
+    settings.keepMeasurements = true;
+    settings.lineLengths = kept.lineLengths === true;
+  } catch {
+    // They start hidden.
+  }
+}
+
+export function setKeepMeasurements(on: boolean) {
+  settings.keepMeasurements = on;
+  rememberKept();
+}
+
+export function setLineLengths(on: boolean) {
+  settings.lineLengths = on;
+  rememberKept();
 }
 
 /** Measure: the end of the measurement picked, to move a pixel at a time on a touch screen. */
@@ -235,25 +335,51 @@ export function setSelectedMeasureEnd(end: 0 | 1 | null) {
 
 /** The end picked and where it is, while there's a measurement and the measure tool is on. */
 export function getSelectedMeasureEnd(): { end: 0 | 1; at: paper.Point } | null {
-  const gl = settings.guidelines[0];
+  const gl = activeMeasurement();
   if (selectedMeasureEnd === null || !gl || settings.activeTool !== "guideline" || !paperScope) return null;
   const p = gl.points[selectedMeasureEnd];
   return { end: selectedMeasureEnd, at: new paperScope.Point(p.x, p.y) };
 }
 
-/** The end of the measurement under a point (within `tolerance`, pattern units), if any. */
-export function measureEndAt(pt: paper.Point, tolerance: number): 0 | 1 | null {
-  const gl = settings.guidelines[0];
-  if (!gl) return null;
-  const d = (k: 0 | 1) => Math.hypot(gl.points[k].x - pt.x, gl.points[k].y - pt.y);
-  const nearest: 0 | 1 = d(0) <= d(1) ? 0 : 1;
-  return d(nearest) <= tolerance ? nearest : null;
+/** Picks the measurement with an end under a point (within `tolerance`, pattern units), the nearest, and says which end; null if there's none. */
+export function pickMeasureEndAt(pt: paper.Point, tolerance: number): 0 | 1 | null {
+  settleMeasurements();
+  let best: { index: number; end: 0 | 1; d: number } | null = null;
+  settings.guidelines.forEach((gl, index) => {
+    if (isPutAway(gl)) return;
+    for (const end of [0, 1] as const) {
+      const d = Math.hypot(gl.points[end].x - pt.x, gl.points[end].y - pt.y);
+      // Two that meet there: the one picked already.
+      if (d <= tolerance && (!best || d < best.d - 1e-6 || (d <= best.d + 1e-6 && index === activeIndex()))) best = { index, end, d };
+    }
+  });
+  const found = best as { index: number; end: 0 | 1 } | null;
+  if (!found) return null;
+  pickedMeasurement = found.index;
+  updateGuidelinesOverlay();
+  return found.end;
+}
+
+/** Picks the measurement whose line or length is under a point, if it's not the one picked already. False if there's none. */
+export function pickMeasurementAt(pt: paper.Point, tolerance: number): boolean {
+  if (settings.guidelines.length < 2 || !guidelinesGroup) return false;
+  const hit = [...guidelinesGroup.children].reverse().find((group) =>
+    typeof group.data?.measurement === "number" && group.data.measurement !== activeIndex() && !!group.hitTest(pt, { stroke: true, fill: true, tolerance }),
+  );
+  if (!hit) return false;
+  pickedMeasurement = hit.data.measurement;
+  selectedMeasureEnd = null;
+  // Selected again there, it's the lines' turn: this one's, then any close to it.
+  lastTap = { at: pt.clone(), measured: endsOf(activeMeasurement()), passed: new Set(), made: false };
+  updateGuidelinesOverlay();
+  return true;
 }
 
 /** Moves an end of the measurement (the step it's part of is recorded by the caller). */
 export function moveMeasureEnd(end: 0 | 1, to: { x: number; y: number }, catchWithin = 0) {
-  const gl = settings.guidelines[0];
+  const gl = activeMeasurement();
   if (!gl) return;
+  detach(gl);
   if (gl.along) {
     const holding = held?.end === end;
     if (!holding) holdMeasureEndAlong(end);
@@ -279,27 +405,6 @@ function chainOptions(): ChainOptions {
   return { ...DEFAULT_CHAIN_OPTIONS, tie: 3 / zoom, corners: scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72) };
 }
 
-/** How bold a line's drawn: its width, more for a darker colour, less for a fainter one. */
-function weightOf(item: paper.Item): number {
-  const c = item.strokeColor;
-  if (!c) return 0;
-  const lightness = c.type === "rgb" || c.type === "gray" || c.type === "hsb" || c.type === "hsl" ? c.convert("gray").gray : 0;
-  return (item.strokeWidth || 1) * (1 - 0.8 * lightness) * (item.opacity ?? 1) * (c.alpha ?? 1);
-}
-
-/** The pattern's lines as the measure along them sees them, flattened, each with its size: its layer and its look (sizes nested in one layer are told apart by their dashes). */
-function alongLines(): AlongLine[] {
-  const out: AlongLine[] = [];
-  for (const item of patternLines()) {
-    // A shape that's only filled (the page, a filled mark) isn't a line to measure.
-    const weight = weightOf(item);
-    if (weight === 0) continue;
-    const key = `${item.data?.layer ?? ""}|${sizeStyleKeyOf(item) ?? ""}`;
-    for (const { points, closed } of itemToPolylines(item)) out.push({ points, closed, key, weight });
-  }
-  return out;
-}
-
 /**
  * The line a measurement's along, while an end of it is moved: found once, when that starts. `from` is how far along it the end that stays is, `last` where the other
  * was last (to keep going the same way round a piece), and `end` which end's being moved.
@@ -309,7 +414,7 @@ let held: { chain: Chain; from: number; last: number; end: 0 | 1 } | null = null
 /** Starts moving an end of a measurement along its line (the other end stays): the line's found once, not on each move. */
 export function holdMeasureEndAlong(end: 0 | 1) {
   held = null;
-  const gl = settings.guidelines[0];
+  const gl = activeMeasurement();
   if (!gl?.along || !paperScope) return;
   const fixed = gl.points[1 - end];
   const chain = chainAt(alongLines(), fixed, 2, chainOptions());
@@ -342,27 +447,21 @@ function heldStretch(pt: Point2D, catchWithin: number): { points: Point2D[]; len
   return stretchOf(chain, held.from, to);
 }
 
-/** The measurement's line and ends, from its first end to its second, to two places (pattern units are 1/96 in). */
-function setAlong(gl: { points: [Point2D, Point2D]; along?: Point2D[] }, points: Point2D[]) {
-  const round = (p: Point2D) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
-  gl.along = points.map(round);
-  gl.points = [round(points[0]), round(points[points.length - 1])];
-}
-
-/** The last tap that measured a line: where, what it measured, and the paths measured from there so far. */
-let lastTap: { at: paper.Point; measured: string; passed: Set<number> } | null = null;
+/** The last tap that measured a line, or picked a measurement (not `made` then): where, what it measured, and the paths measured from there so far. */
+let lastTap: { at: paper.Point; measured: string; passed: Set<number>; made: boolean } | null = null;
 
 /** A measurement's ends, to know it again (saving can put a copy of it in its place). */
 const endsOf = (gl: EditGuideline | undefined) => (gl ? JSON.stringify(gl.points) : "");
 
 /**
  * Measures the line tapped at `pt` (within `tolerance`), along it: the stretch of it between the
- * corners, notches or ends either side, replacing the last measurement. False if no line's there.
+ * corners, notches or ends either side. One that's measured already is picked. False if no line's there.
  */
 export function measureLineAt(pt: paper.Point, tolerance: number, unit: "in" | "cm" = "in"): boolean {
   if (!paperScope) return false;
+  settleMeasurements();
   // Tapped again where the last tap measured: the next line there (lines can lie close together).
-  const again = lastTap !== null && lastTap.measured === endsOf(settings.guidelines[0]) && pt.getDistance(lastTap.at) <= tolerance;
+  const again = lastTap !== null && lastTap.measured === endsOf(activeMeasurement()) && pt.getDistance(lastTap.at) <= tolerance;
   const passed = again ? lastTap!.passed : new Set<number>();
   const lines = alongLines();
   let chain = chainAt(lines, pt, tolerance, chainOptions(), passed);
@@ -375,12 +474,21 @@ export function measureLineAt(pt: paper.Point, tolerance: number, unit: "in" | "
   for (const i of chain.paths) passed.add(i);
   const stretch = stretchOf(chain, ...between(chain, positionOn(chain, pt).at));
   if (stretch.length === 0) return false;
-  pushHistory();
   const ppi = unit === "in" ? 96 : 96 / 2.54;
-  const gl = { points: [stretch.points[0], stretch.points[stretch.points.length - 1]] as [Point2D, Point2D], distance: (stretch.length / ppi).toFixed(2), unit, arrowEndIndex: 1 as const };
+  const gl: EditGuideline = { points: [stretch.points[0], stretch.points[stretch.points.length - 1]] as [Point2D, Point2D], distance: (stretch.length / ppi).toFixed(2), unit, arrowEndIndex: 1 };
   setAlong(gl, stretch.points);
-  settings.guidelines = [gl];
-  lastTap = { at: pt.clone(), measured: endsOf(gl), passed };
+  // Measured already: that one's picked, not another put on top of it.
+  let made = false;
+  const same = settings.guidelines.findIndex((other) => other.along && endsOf(other) === endsOf(gl) && JSON.stringify(other.along) === JSON.stringify(gl.along));
+  if (same >= 0) pickedMeasurement = same;
+  else {
+    pushHistory();
+    // Trying the lines there in turn: this one instead of the one just measured.
+    putMeasurement(gl, again && lastTap!.made);
+    settleMeasurements();
+    made = true;
+  }
+  lastTap = { at: pt.clone(), measured: endsOf(gl), passed, made };
   selectedMeasureEnd = null;
   guidelineHooks.saveSettings?.();
   updateGuidelinesOverlay();
@@ -400,12 +508,25 @@ function between(chain: Chain, s: number): [number, number] {
   return [from, to];
 }
 
-/** Takes the measurement away. */
-export function clearMeasurement() {
+/** Takes away measurements, in one step. */
+function removeMeasurements(left: EditGuideline[], label?: string) {
   if (settings.guidelines.length === 0) return;
-  pushHistory();
-  settings.guidelines = [];
+  pushHistory(label);
+  settings.guidelines = left;
+  pickedMeasurement = null;
   selectedMeasureEnd = null;
   guidelineHooks.saveSettings?.();
   updateGuidelinesOverlay();
+}
+
+/** Takes away the measurement that's picked. */
+export function deleteMeasurement() {
+  const picked = activeIndex();
+  if (picked < 0) return;
+  removeMeasurements(settings.guidelines.filter((_, i) => i !== picked));
+}
+
+/** Takes away every measurement. */
+export function clearMeasurements() {
+  removeMeasurements([], t("Edit.historyClearedMeasurements"));
 }

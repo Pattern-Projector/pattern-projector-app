@@ -1,4 +1,4 @@
-/** Measure: a drag measures straight across, a tap on a line measures along it, and an end of the measurement can be dragged (along its line, for one along a line). */
+/** Measure: a drag measures straight across, a tap on a line measures along it, and an end of a measurement can be dragged (along its line, for one along a line). With several kept, a tap on one picks it. */
 import * as Engine from "@/views/edit/engine";
 import type { Drag, ToolContext } from "../drag";
 import { lineTolerance } from "../hit-test";
@@ -22,7 +22,7 @@ function newDrag(ctx: ToolContext, start: paper.Point, tolerance: number): Drag 
     end: (e, pt) => {
       if (pt.getDistance(start) <= 12 / Engine.settings.zoom) {
         clear();
-        if (Engine.measureLineAt(start, tolerance, Engine.activeFabric().unit || "in")) ctx.redraw();
+        if (Engine.pickMeasurementAt(start, tolerance) || Engine.measureLineAt(start, tolerance, Engine.activeFabric().unit || "in")) ctx.redraw();
         return;
       }
       Engine.addGuideline(start, pt, Engine.activeFabric().unit || "in");
@@ -44,7 +44,7 @@ function endDrag(ctx: ToolContext, end: 0 | 1, tolerance: number): Drag {
     if (recorded) Engine.saveSettings();
   };
   // Along a line: the line's found once, for the whole drag.
-  if (Engine.settings.guidelines[0]?.along) Engine.holdMeasureEndAlong(end);
+  if (Engine.activeMeasurement()?.along) Engine.holdMeasureEndAlong(end);
   return {
     move: (e, pt) => {
       if (!recorded) Engine.pushHistory();
@@ -64,9 +64,9 @@ function endDrag(ctx: ToolContext, end: 0 | 1, tolerance: number): Drag {
 }
 
 export function pressMeasure(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Drag {
-  // An end of the measurement: picked, and moved if dragged.
+  // An end of a measurement: picked, and moved if dragged.
   const tolerance = lineTolerance(e);
-  const end = Engine.measureEndAt(pt, tolerance);
+  const end = Engine.pickMeasureEndAt(pt, tolerance);
   Engine.setSelectedMeasureEnd(end);
   if (end !== null) {
     ctx.magnifier.updateMagnifier(e);

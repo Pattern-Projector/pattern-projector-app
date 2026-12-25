@@ -1,4 +1,5 @@
 
+import type { MeasuredEnd, MeasuredLine } from "./tools/measure-follow";
 import type { EditLine } from "@/lib/math/geometry";
 import type { PatternLayer } from "@/lib/pattern-layers";
 import type { MeasurementSizes } from "@/lib/pattern-geometry/sizes";
@@ -103,6 +104,10 @@ export interface EditGuideline {
   arrowEndIndex: 0 | 1;
   /** Measured along a line of the pattern: the line's points, from the first end to the second. */
   along?: { x: number; y: number }[];
+  /** The line it's along, from how far along it to how far, to follow it (measure-follow.ts). */
+  line?: MeasuredLine & { from: number; to: number };
+  /** For one straight across: what each end's kept from. */
+  ends?: [MeasuredEnd, MeasuredEnd];
 }
 
 /** The Lines tool's modes, each a tool of its own underneath: Pen, Points, Notch and Seam. */
@@ -156,6 +161,8 @@ export interface EditSettings {
   guidelines: EditGuideline[];
   /** Measure: the length of each line between corners is shown. */
   lineLengths: boolean;
+  /** Measure: measurements show whatever tool is on, and a new one is added to them. */
+  keepMeasurements: boolean;
   /** The pattern's curves drawn in tiny pieces have been fitted again (on its first opening): not done again. */
   curvesRefitted: boolean;
 
@@ -222,6 +229,7 @@ export const defaultSettings: EditSettings = {
   traceArrowMode: "none",
   guidelines: [],
   lineLengths: false,
+  keepMeasurements: false,
   curvesRefitted: false,
 
   rectangleWidth: "4.00",
@@ -384,7 +392,7 @@ function detachHelpers(): () => void {
   };
 }
 
-/** Run first when the project is saved: where the copies on the fabrics are is recorded. */
+/** Run first when the project is saved: where the copies on the fabrics and the measurements are is recorded. */
 let beforeSnapshot: (() => void) | null = null;
 export function setBeforeSnapshot(fn: () => void) {
   beforeSnapshot = fn;
