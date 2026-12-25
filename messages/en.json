@@ -312,6 +312,7 @@
     "cleanUpLooking": "Finding outlines…",
     "cleanUpFailed": "Couldn't find the outlines. The pattern may have too many lines.",
     "cleanUpNone": "There are no outlines to clean up. Each one found is already a single line.",
+    "cleanUpNoneClosed": "Couldn't find an outline that closes.",
     "cleanUpLineHint": "Select a line to leave it out, or again to put it back.",
     "cleanUpJoinHint": "Red rings are loose ends. Select two to join them.",
     "cleanUpJoinNext": "Now select the end to join it to.",

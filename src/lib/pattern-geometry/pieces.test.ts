@@ -250,6 +250,25 @@ describe("guessCutStyles", () => {
     expect(guess.styleKeys).toEqual(["sizeL", "sizeM"]);
   });
 
+  it("takes the dashed styles that match each other for sizes, when the solid lines draw only other pieces", () => {
+    const sizes = ["dots", "short", "long"];
+    const strokes = [
+      ...rect("pocket", "solid", 900, 0, 500, 500),
+      ...rect("band", "solid", 900, 600, 500, 200),
+      ...sizes.flatMap((key, i) => rect(key, key, 10 * i, 10 * i, 300 - 20 * i, 300 - 20 * i)),
+      // A small picture of the pattern, with its sizes in thinner lines.
+      ...sizes.flatMap((key, i) => rect(`${key}-small`, `${key}-thin`, 1500 + 4 * i, 4 * i, 130 - 8 * i, 130 - 8 * i)),
+    ];
+    const styles = [{ key: "solid", dashed: false }, ...sizes.flatMap((key) => [{ key, dashed: true }, { key: `${key}-thin`, dashed: true }])];
+    expect(guessCutStyles(strokes, styles, undefined, true).styleKeys.sort()).toEqual([...sizes].sort());
+    // Not when a style draws several sizes: then they can't be told apart.
+    const mixed = styles.map((s) => (s.key === "dots" ? { ...s, mixedDashes: true } : s)).filter((s) => !s.key.endsWith("-thin"));
+    expect(guessCutStyles(strokes.filter((s) => !s.styleKey.endsWith("-thin")), mixed, undefined, true).styleKeys).toEqual(["solid"]);
+    // Not when it's one cut line that's wanted, nor for two styles: those can be stitching lines.
+    expect(guessCutStyles(strokes, styles).styleKeys).toEqual(["solid"]);
+    expect(guessCutStyles(strokes.filter((s) => !s.styleKey.startsWith("long")), styles, undefined, true).styleKeys).toEqual(["solid"]);
+  });
+
   it("ignores a frame round the whole drawing", () => {
     const strokes = [...rect("frame", "border", -10, -10, 820, 420), ...rect("a", "cut", 0, 0, 300, 300), ...rect("b", "cut", 400, 0, 300, 300)];
     const guess = guessCutStyles(strokes, [

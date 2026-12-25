@@ -301,6 +301,15 @@ describe("Clean up outlines in the Layers tab", () => {
     });
   });
 
+  it("says so when no outline closes", () => {
+    scope.project.layers.forEach((l) => l.removeChildren());
+    scope.project.layers.find((l) => l.name === "Front")!.activate();
+    line("M100 100H500", "a");
+    startCleaningUp(actions);
+    expect(rows()).toHaveLength(0);
+    expect(body().textContent).toContain("Couldn't find an outline that closes");
+  });
+
   it("says so when the outlines are clean already", () => {
     startCleaningUp(actions);
     press(tab().actions[1]);

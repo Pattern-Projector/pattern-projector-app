@@ -259,6 +259,7 @@ export function renderCleanUpTab(with_: CleanUpActions): { actions: HTMLElement[
   const note = (text: string) => el("p", { class: "edit-drawer-note", role: "status" }, [text]);
   if (!plan) return { actions: bar, body: [note(t(open?.failed ? "Edit.cleanUpFailed" : "Edit.cleanUpLooking"))] };
   const canClean = plan.pieces.some((p) => p.outlines.some((o) => o.clean));
+  const foundAny = plan.layers.some((l) => l.outlines.length > 0);
   const looseEnds = endsShown(plan).length;
   const hint = (text: string) => el("p", { class: "edit-drawer-note edit-clean-up-hint" }, [text]);
   const listed = plan.pieces.map((piece) => ({ piece, reasons: reasonsOf(piece, plan) }));
@@ -270,7 +271,7 @@ export function renderCleanUpTab(with_: CleanUpActions): { actions: HTMLElement[
     body: [
       ...(isBusy() ? [note(t("Edit.cleanUpLooking"))] : []),
       ...(canClean || looseEnds > 0 ? (open?.joinFrom ? [hint(t("Edit.cleanUpJoinNext"))] : [hint(t("Edit.cleanUpLineHint")), ...(looseEnds > 0 ? [hint(t("Edit.cleanUpJoinHint"))] : [])]) : []),
-      ...(canClean ? sizeChips(plan) : looseEnds === 0 ? [note(t("Edit.cleanUpNone"))] : []),
+      ...(canClean ? sizeChips(plan) : !foundAny ? [note(t("Edit.cleanUpNoneClosed"))] : looseEnds === 0 ? [note(t("Edit.cleanUpNone"))] : []),
       ...(listed.length > 0 ? [el("p", { class: "edit-drawer-note" }, [t("Edit.pieces")]), el("div", { class: "edit-clean-up-list" }, listed.map(({ piece, reasons }) => pieceRow(piece, reasons)))] : []),
     ],
   };

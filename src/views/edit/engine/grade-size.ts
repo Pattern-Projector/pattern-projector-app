@@ -17,7 +17,7 @@ import { getLayoutPieces } from "./layout-copies";
 import { isOriginalLine } from "./original-lines";
 import { collectLeafItems, findPatternStrokeAtPoint } from "./piece-detect";
 import { isLayoutCopy, paperScope, settings } from "./state";
-import { isSizeLine, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
+import { isSizeLine, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyBefore, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
 import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 
 /** A size that can be graded: its name, as its layer will be named, and whether it's the size below the smallest (-1) or above the largest (1). */
@@ -264,6 +264,32 @@ function renamed(value: unknown, map: ReadonlyMap<string, string>): unknown {
   return value;
 }
 
+/** Changes the sizes that a piece's alterations, and the sizes picked by measurements, were saved with. */
+function renameSizes(pieces: readonly paper.Layer[], names: ReadonlyMap<string, string>) {
+  for (const piece of pieces) {
+    for (const key of ["alterationSteps", "alterationRecord"]) {
+      if (piece.data?.[key]) piece.data = { ...piece.data, [key]: renamed(piece.data[key], names) };
+    }
+  }
+  if (settings.measurementSizes) settings.measurementSizes = renamed(settings.measurementSizes, names) as typeof settings.measurementSizes;
+}
+
+/** Sizes picked by their line style in a pattern saved before are changed to what those styles are called now (`sizeStyleKeyOf`). */
+export function updateStyleSizes() {
+  const { layers } = paperScope!.project;
+  const names = new Map<string, string>();
+  for (const layer of layers) {
+    for (const item of layer.getItems({ match: isSizeLine })) {
+      const before = sizeStyleKeyBefore(item)!;
+      const now = sizeStyleKeyOf(item)!;
+      if (before !== now && !names.has(before)) names.set(before, now);
+    }
+  }
+  if (names.size === 0) return;
+  if (settings.styleSizes) settings.styleSizes = [...new Set(renamed(settings.styleSizes, names) as string[])];
+  renameSizes(layers, names);
+}
+
 /**
  * Gives each size told apart by line style a layer of its own, with its lines on it. The sizes
  * picked for a blend are picked by style, so they're changed to the layers.
@@ -287,11 +313,8 @@ function layersForStyleSizes(styles: readonly string[]) {
       const layer = style ? layerOf.get(style) : undefined;
       if (layer) item.data = { ...item.data, layer };
     }
-    for (const key of ["alterationSteps", "alterationRecord"]) {
-      if (piece.data?.[key]) piece.data = { ...piece.data, [key]: renamed(piece.data[key], layerOf) };
-    }
   }
-  if (settings.measurementSizes) settings.measurementSizes = renamed(settings.measurementSizes, layerOf) as typeof settings.measurementSizes;
+  renameSizes(project.layers.filter((l) => !isLayoutCopy(l)), layerOf);
   return added;
 }
 

@@ -113,9 +113,19 @@ function sizeStylesBySmallest(piece: SizeOrderPiece, picked: readonly string[]):
   if (sizes.length < 2) return [];
   const keyOf = new Map(sizes.map((style) => [style, styleSizeKey(style)]));
   const strokes = piece.strokes.map((s) => (keyOf.has(s.styleKey) ? { ...s, styleKey: keyOf.get(s.styleKey)! } : s));
-  return sizeOutlines(strokes, sizes.map(styleSizeKey), EDIT_PIECE_OPTIONS)
+  const found = sizeOutlines(strokes, sizes.map(styleSizeKey), EDIT_PIECE_OPTIONS)
     .pieces.filter((p) => p.outlines.length >= 2)
     .map((p) => [...p.outlines].sort((a, b) => a.loop.area - b.loop.area).map((o) => sizes[o.size]));
+  const dashed = new Set(piece.styles.filter((s) => s.dashed).map((s) => s.key));
+  if (sizes.length < STYLE_SIZES_AT_LEAST || found.some((s) => s.length === sizes.length) || !sizes.every((s) => dashed.has(s))) return found;
+  // No piece closes in every size, but styles that are all dashed are sizes all the same: a bigger one's lines reach further.
+  return [[...sizes].sort((a, b) => reachOf(piece.strokes, a) - reachOf(piece.strokes, b))];
+}
+
+/** How far across and down the lines of a style reach, together. */
+function reachOf(strokes: readonly Stroke[], style: string): number {
+  const box = bboxOf(strokes.filter((s) => s.styleKey === style).flatMap((s) => s.polylines.flatMap((l) => l.points)));
+  return box.maxX - box.minX + (box.maxY - box.minY);
 }
 
 /**
