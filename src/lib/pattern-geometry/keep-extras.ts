@@ -4,8 +4,9 @@
  * drawn in another size's style. Text is kept by the caller: it has no lines to sort.
  */
 import { findGrainlineCandidates, pickGrainline } from "./annotations";
-import { DEFAULT_PIECE_OPTIONS, detectPieces, type DetectedPiece, type PieceOptions } from "./pieces";
+import { alongShare, DEFAULT_PIECE_OPTIONS, detectPieces, type DetectedPiece, type PieceOptions } from "./pieces";
 import { bboxContainsPoint, bboxOfRuns, distanceToPolygon, pointInPolygon, pointToSegment, polygonCentroid, polylineLength } from "./polygon";
+import type { OpenChain } from "./loops";
 import type { Point2D, Stroke } from "./types";
 
 interface ExtrasToKeep {
@@ -29,6 +30,13 @@ const JOIN_TOLERANCE = 8;
 const MAX_WANDER = 1.25;
 /** The stretch of it that closes the size is at least this much of it: a line across the whole pattern (a guide, a page edge) isn't one size's edge. */
 const MIN_STRETCH_SHARE = 0.5;
+
+/** A piece cut short at a line inside it has at least this much of its outline along the whole piece's: all but that line. */
+const CUT_SHORT_SHARE = 0.5;
+/** The whole piece is at least this many times the area of the part. */
+const WHOLE_AREA_RATIO = 1.02;
+/** Where a piece's lines carry on past its outline, the gap that kept the rest from closing can be this many times the usual. */
+const WIDE_GAP = 2;
 
 /** A grainline's ends are at least this much of its piece's diagonal in from the piece's edge. */
 const GRAINLINE_CLEARANCE = 0.02;
@@ -68,6 +76,45 @@ function endsOf(stroke: Stroke): { a: Point2D; b: Point2D; length: number } | nu
   const [run] = stroke.polylines;
   if (run.closed || run.points.length < 2) return null;
   return { a: run.points[0], b: run.points[run.points.length - 1], length: polylineLength(run.points, false) };
+}
+
+/** Whether `part` is `whole` cut short at a line inside it (a lengthen line): within it, and mostly along its outline. */
+function isCutShort(part: DetectedPiece, whole: DetectedPiece, tolerance: number): boolean {
+  const outline = whole.boundary.points;
+  return (
+    whole.boundary.area >= WHOLE_AREA_RATIO * part.boundary.area &&
+    part.boundary.points.every((p) => pointInPolygon(p, outline) || distanceToPolygon(p, outline) <= tolerance) &&
+    alongShare(part.boundary, [whole.boundary], tolerance) >= CUT_SHORT_SHARE
+  );
+}
+
+/**
+ * The pieces, with any that was cut short at a line inside it swapped for the whole piece, if it's
+ * in `found`. An outline round two or more of the pieces isn't a whole piece: it's left out.
+ */
+function withWholePieces(pieces: readonly DetectedPiece[], found: readonly DetectedPiece[], tolerance: number): DetectedPiece[] {
+  const wholeOf = new Map<DetectedPiece, DetectedPiece>();
+  for (const whole of found) {
+    const parts = pieces.filter((p) => isCutShort(p, whole, tolerance));
+    if (parts.length === 1) wholeOf.set(parts[0], whole);
+  }
+  return pieces.map((p) => wholeOf.get(p) ?? p);
+}
+
+/** The places on a piece's outline where a line carries on past it, to a loose end well outside it. */
+function placesCarriedPast(piece: DetectedPiece, chains: readonly OpenChain[], options: PieceOptions): Point2D[] {
+  const outline = piece.boundary.points;
+  const { overlapTolerance, closeTolerance } = options.loop;
+  const places: Point2D[] = [];
+  for (const { points } of chains) {
+    const ends = [points[0], points[points.length - 1]];
+    ends.forEach((on, i) => {
+      const off = ends[1 - i];
+      if (distanceToPolygon(on, outline) > overlapTolerance || pointInPolygon(off, outline) || distanceToPolygon(off, outline) < closeTolerance) return;
+      if (places.every((p) => dist(p, on) > overlapTolerance)) places.push(on);
+    });
+  }
+  return places;
 }
 
 /**
@@ -117,16 +164,29 @@ export function findExtrasToKeep(
     }
     if (bridges.size > 0) {
       // Try them as part of the size: the ones that end up in an outline are the edge it was missing.
-      // Only the pieces they close are new. The pieces that closed without them stay as they were,
-      // as trying again with more lines can come out differently (a piece taking another's line).
+      // Only the pieces they close are new, or the whole of one cut short at a line inside it. The
+      // other pieces that closed without them stay as they were, as trying again with more lines
+      // can come out differently (a piece taking another's line).
       const closed = detectPieces(strokes.map((s) => bridges.get(s.id) ?? s), sizeStyleKeys, options);
       const overlapsFound = (p: DetectedPiece) =>
         first.pieces.some((f) => pointInPolygon(polygonCentroid(p.boundary.points), f.boundary.points) || pointInPolygon(polygonCentroid(f.boundary.points), p.boundary.points));
-      const added = closed.pieces.filter((p) => p.outlines.some((l) => l.strokeIds.some((id) => bridges.has(id))) && !overlapsFound(p));
+      const closedByEdge = closed.pieces.filter((p) => p.outlines.some((l) => l.strokeIds.some((id) => bridges.has(id))));
+      const added = closedByEdge.filter((p) => !overlapsFound(p));
       const used = new Set(closed.pieces.flatMap((p) => p.outlines.flatMap((l) => l.strokeIds)));
       for (const id of bridges.keys()) if (used.has(id)) sharedEdgeIds.push(id);
-      pieces = [...first.pieces, ...added];
+      // Both sides of a piece cut short carry on past it. A whole piece's don't, and another size's
+      // line beside it isn't more of it.
+      const fuller = closedByEdge.filter((whole) =>
+        first.pieces.some((p) => isCutShort(p, whole, options.loop.overlapTolerance) && placesCarriedPast(p, first.openChains, options).length >= 2),
+      );
+      pieces = [...withWholePieces(first.pieces, fuller, options.loop.overlapTolerance), ...added];
     }
+  }
+  // A piece whose lines carry on past it was closed by a line inside it, as the rest has too wide a
+  // gap to close: tried again across wider gaps, with the size's own lines only.
+  if (pieces.some((p) => placesCarriedPast(p, first.openChains, options).length > 0)) {
+    const wide = { ...options, loop: { ...options.loop, closeTolerance: WIDE_GAP * options.loop.closeTolerance } };
+    pieces = withWholePieces(pieces, detectPieces(strokes, sizeStyleKeys, wide).pieces, options.loop.overlapTolerance);
   }
 
   // Fold marks are lines inside a piece too, but they aren't its grainline.

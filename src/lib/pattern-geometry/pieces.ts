@@ -103,7 +103,7 @@ function isInside(inner: Loop, outer: Loop, tolerance: number): boolean {
 const LEFTOVER_SHARE = 0.6;
 
 /** How much of an outline (as a share of points round it) lies along any of the others. */
-function alongShare(l: Loop, others: readonly Loop[], tolerance: number): number {
+export function alongShare(l: Loop, others: readonly Loop[], tolerance: number): number {
   const pts = samplePolyline([...l.points, l.points[0]], 64);
   const along = pts.filter((pt) => others.some((o) => distanceToPolygon(pt, o.points) <= tolerance));
   return along.length / pts.length;

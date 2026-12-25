@@ -66,4 +66,40 @@ describe("sizeOutlines", () => {
     expect([...outlineStrokeIds].sort()).toEqual(["a", "b"]);
   });
 
+  describe("with a lengthen line drawn in each size's style", () => {
+    /** Two sizes of a piece 800 long with a lengthen line at 600, each open along the hem but for `hem` of it from the left. */
+    const twoSizes = (hem: number) =>
+      KEYS.slice(0, 2).flatMap((key, i) => {
+        const w = 400 + i * 20;
+        const side = line(`side${i}`, [P(0, 800), P(0, -i * 20), P(w, -i * 20), P(w, 800)], key);
+        const lengthen = line(`lengthen${i}`, [P(0, 600), P(w, 600)], key);
+        return hem > 0 ? [side, lengthen, line(`hem${i}`, [P(0, 800), P(w - hem, 800)], key)] : [side, lengthen];
+      });
+    const bottoms = (strokes: Stroke[]) => sizeOutlines(strokes, KEYS.slice(0, 2)).pieces.map((p) => p.outlines.map((o) => Math.round(o.loop.bbox.maxY)));
+
+    it("carries on past it to a hem drawn once for every size", () => {
+      const strokes = [...twoSizes(0), line("hem", [P(0, 800), P(420, 800)], "shared")];
+      expect(bottoms(strokes)).toEqual([[800, 800]]);
+      expect(sizeOutlines(strokes, KEYS.slice(0, 2)).pieces[0].outlines.every((o) => o.shared)).toBe(true);
+    });
+
+    it("carries on past it over a wide gap in the hem", () => {
+      expect(bottoms(twoSizes(80))).toEqual([[800, 800]]);
+    });
+
+    it("stops at a line that ends the piece, with only a short line past it", () => {
+      const strokes = KEYS.slice(0, 2).flatMap((key, i) => [square(`piece${i}`, key, -i * 10, -i * 10, 400 + i * 20), line(`tail${i}`, [P(0, 400 + i * 10), P(0, 430)], key)]);
+      expect(bottoms(strokes)).toEqual([[410, 400]]);
+    });
+
+    it("keeps two pieces apart when a shared line joins them", () => {
+      const strokes = KEYS.slice(0, 2).flatMap((key, i) => [
+        square(`top${i}`, key, 0, 0, 300 + i * 10),
+        square(`bottom${i}`, key, 0, 500, 300 + i * 10),
+        line(`left${i}`, [P(0, 300 + i * 10), P(0, 400)], key),
+        line(`right${i}`, [P(300 + i * 10, 300 + i * 10), P(300 + i * 10, 400)], key),
+      ]);
+      expect(sizeOutlines([...strokes, line("edge", [P(0, 300), P(0, 500)], "shared")], KEYS.slice(0, 2)).pieces).toHaveLength(2);
+    });
+  });
 });
