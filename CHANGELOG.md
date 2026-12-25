@@ -25,6 +25,7 @@ when that matters.
 
 ### Fixed
 
+- Sizes drawn in different dashes are found on more patterns.
 - Patterns whose pages are a little out of line no longer show lines and labels two or three times in Edit.
 - Opening Edit no longer shows an error on patterns with a great many lines, or lines that cross each other a great many times.
 - Drawing, moving points and calibrating with an Apple Pencil keep up with it, as they do with a finger.
