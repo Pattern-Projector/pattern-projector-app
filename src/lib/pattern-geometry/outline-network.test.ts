@@ -251,4 +251,39 @@ describe("findOutlines, where following one line at a time goes wrong", () => {
     expect(loops).toHaveLength(1);
     expect(loops[0].area).toBeCloseTo(40000);
   });
+
+  describe("a narrow dart", () => {
+    // Open at the top edge, 20 wide and 300 deep: its sides are as close as a line drawn twice for the last 90.
+    const point = P(150, 300);
+    const at = (x: number, y: number) => P(point.x + (x * (300 - y)) / 300, y);
+    const body = line("body", [P(140, 0), P(0, 0), P(0, 500), P(300, 500), P(300, 0), P(160, 0)]);
+    const reaches = (points: readonly Point2D[]) => Math.max(...points.filter((p) => p.x > 100 && p.x < 200 && p.y < 400).map((p) => p.y));
+
+    it("is followed right to its point, not cut short where its sides get close", () => {
+      const { loops } = findOutlines([body, line("left", [P(140, 0), point]), line("right", [P(160, 0), point])]);
+      expect(loops).toHaveLength(1);
+      expect(reaches(loops[0].points)).toBeCloseTo(300);
+      expect(loops[0].strokeIds.sort()).toEqual(["body", "left", "right"]);
+    });
+
+    it("is followed round its tip when that's drawn on its own", () => {
+      const { loops } = findOutlines([
+        body,
+        line("left", [P(140, 0), at(-10, 258)]),
+        line("right", [P(160, 0), at(10, 258)]),
+        line("tip", [at(-10, 262), point, at(10, 262)]),
+      ]);
+      expect(loops).toHaveLength(1);
+      expect(reaches(loops[0].points)).toBeCloseTo(300);
+    });
+
+    it("still counts a line drawn twice, a hair apart, once", () => {
+      const { loops } = findOutlines([
+        line("square", [P(0, 0), P(300, 0), P(300, 300), P(0, 300), P(0, 0)]),
+        line("again", [P(3, 100), P(4, 250)]),
+      ]);
+      expect(loops).toHaveLength(1);
+      expect(loops[0].strokeIds).toEqual(["square"]);
+    });
+  });
 });

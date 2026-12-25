@@ -1,4 +1,5 @@
 import path from "node:path";
+import { fileURLToPath } from "url";
 import { expect, test, type Page } from "@playwright/test";
 import { openPattern, switchMode } from "./helpers";
 
@@ -6,6 +7,7 @@ import { openPattern, switchMode } from "./helpers";
 // button labels on and off. Runs in WebKit too (see playwright.config.ts): Chromium lays out
 // some rules iOS doesn't, and a rail squashed to an empty strip only showed on iPhone.
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SVG_FIXTURE = path.resolve(__dirname, "../../tests/fixtures/layered-pattern.svg");
 const PDF_FIXTURE = path.resolve(__dirname, "../../tests/fixtures/multipage-grid-pattern.pdf");
 
