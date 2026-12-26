@@ -146,6 +146,20 @@ export function isCornerGap(dotA: number, dotB: number, perpA: number, perpB: nu
 }
 
 /**
+ * Whether two lines, carried straight on from their ends, meet within `reach` of both: the tip of a
+ * notch, too sharp for either line to point at the other's end. `a` and `b` are the ends, and
+ * `dirA` and `dirB` the way each line is heading there.
+ */
+export function meetJustAhead(a: Point2D, dirA: Point2D, b: Point2D, dirB: Point2D, reach: number): boolean {
+  const cross = dirA.x * dirB.y - dirA.y * dirB.x;
+  if (Math.abs(cross) < 1e-6) return false;
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const fromA = (dx * dirB.y - dy * dirB.x) / cross;
+  const fromB = (dx * dirA.y - dy * dirA.x) / cross;
+  return fromA >= 0 && fromA <= reach && fromB >= 0 && fromB <= reach;
+}
+
+/**
  * Closes an open chain whose two ends lie on another outline (a smaller size that shares a fold or
  * centre front line drawn only once), following that outline between them the way that makes the
  * smaller shape. Null when its ends aren't both on the outline.

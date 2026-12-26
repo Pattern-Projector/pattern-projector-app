@@ -223,6 +223,24 @@ describe("grading a new size in the edit view", () => {
     expect(giveStyleSizesLayers()).toEqual([]);
   });
 
+  it("names them after the layer their lines were on, which goes when nothing's left on it", () => {
+    settings.patternLayers = [
+      { id: "layer-d", name: "Dress", visible: true },
+      { id: "layer-l", name: "Lining", visible: true },
+    ];
+    square(320, { layer: "layer-d" }, 2);
+    square(360, { layer: "layer-d" }, 3);
+    square(400, { layer: "layer-l" }, 4);
+    const label = new paper.PointText([10, 10]);
+    label.data = { layer: "layer-l" };
+    layer.addChild(label);
+    const names = ["Dress / Size 1", "Dress / Size 2", "Lining / Size 3"];
+    expect(styleSizeNames()).toEqual(names);
+    expect(giveStyleSizesLayers().map((l) => l.name)).toEqual(names);
+    expect(settings.patternLayers.map((l) => l.name)).toEqual(["Lining", ...names]);
+    expect(newSizeChoices().map((s) => s.name)).toEqual(["Dress / Size 0", "Lining / Size 4"]);
+  });
+
   it("names no sizes by line style for a pattern with size layers, or with one line style", () => {
     settings.patternLayers = [
       { id: "layer-a", name: "8", visible: true },

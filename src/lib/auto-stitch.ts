@@ -86,6 +86,11 @@ const SKIPPED_PAGE_COST = 0.5;
 const MAX_SKIPPED = 4;
 /** A blank goes in only when it joins up this many more lines. */
 const BLANK_GAIN = 2;
+/** How many other overlaps are tried, and the least they need of the votes the first has. */
+const MAX_OTHERS = 4;
+const OTHER_SHARE = 0.3;
+/** Another overlap has to join up this many times the lines to be used instead. */
+const OTHER_GAIN = 1.15;
 
 const angleGap = (a: number, b: number) => {
   const d = Math.abs(a - b) % Math.PI;
@@ -155,14 +160,40 @@ function overlapVotes(far: Cut[], near: Cut[], maxOverlap: number, votes: Vote[]
   return flat;
 }
 
-interface Tally { overlap: number; support: number }
+interface Tally {
+  overlap: number;
+  support: number;
+  /** The overlap if the pages simply met where their lines stop. */
+  base: number;
+  /** Other overlaps a good share of the lines fit. */
+  others: number[];
+  /** Whether every line is square to the side, so they say nothing about the overlap. */
+  unsure: boolean;
+}
 
 /** The overlap most votes agree on, and how many lines back it. */
 function tally(votes: Vote[], flat: number, flatOverlaps: number[]): Tally {
   if (votes.length === 0) {
     const sorted = [...flatOverlaps].sort((a, b) => a - b);
-    return { overlap: sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0, support: flat };
+    const base = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+    return { overlap: base, support: flat, base, others: [], unsure: true };
   }
+  const best = mostAgreed(votes);
+  const others: number[] = [];
+  let left = votes;
+  let last = best;
+  while (others.length < MAX_OTHERS) {
+    left = left.filter((v) => v.overlap < last.from || v.overlap > last.to);
+    if (left.length === 0) break;
+    last = mostAgreed(left);
+    if (last.sum < best.sum * OTHER_SHARE) break;
+    others.push(last.overlap);
+  }
+  return { overlap: best.overlap, support: best.sum + flat, base: best.base, others, unsure: false };
+}
+
+/** The overlap most of these votes agree on (within 2 points), how much weight they have, and the range they're in. */
+function mostAgreed(votes: Vote[]): { overlap: number; base: number; sum: number; from: number; to: number } {
   votes.sort((a, b) => a.overlap - b.overlap);
   let bestSum = 0, sum = 0, lo = 0, bestLo = 0, bestHi = 0;
   for (let hi = 0; hi < votes.length; hi++) {
@@ -178,7 +209,7 @@ function tally(votes: Vote[], flat: number, flatOverlaps: number[]): Tally {
   const bases = votes.slice(bestLo, bestHi + 1).map((v) => v.base).sort((a, b) => a - b);
   const base = bases[Math.floor(bases.length / 2)];
   if (Math.abs(overlap - base) <= SNAP) overlap = base;
-  return { overlap, support: bestSum + flat };
+  return { overlap, base, sum: bestSum, from: votes[bestLo].overlap, to: votes[bestHi].overlap };
 }
 
 /** How many lines carry on from `far` to `near` at this overlap, and how many don't. */
@@ -428,8 +459,39 @@ function inOrder(tiles: Edges[], outlines: PageOutline[], group: number[], maxX:
   }
   if (!best || best.layout.matched < MIN_MATCHED) return null;
 
-  const { layout, skipped, candidate } = best;
+  const { skipped } = best;
+  let { layout, candidate } = best;
   const order = tiles.map((_, i) => i).slice(skipped);
+  const withOverlaps = (x: Tally | null, y: Tally | null) =>
+    layOut(tiles, order, new Matcher(tiles, x?.overlap ?? 0, y?.overlap ?? 0), layout.lineCount, layout.lineDirection, layout.verticalAlignment);
+  // Sizes drawn evenly apart can run into each other's lines at the wrong overlap, which looks like
+  // a join. The right one joins up more of the lines all over.
+  for (const axis of ["x", "y"] as const) {
+    const first = candidate[axis];
+    for (const overlap of first?.others ?? []) {
+      const tried = { ...candidate, [axis]: { ...first!, overlap } };
+      const other = withOverlaps(tried.x, tried.y);
+      if (other.score > layout.score && other.matched >= layout.matched * OTHER_GAIN) {
+        layout = other;
+        candidate = tried;
+      }
+    }
+  }
+  // Where the lines one way say nothing about the overlap, pages repeat as wide a strip as the other way.
+  const { x, y } = candidate;
+  if (x && y && x.unsure !== y.unsure) {
+    const [sure, unsure] = x.unsure ? [y, x] : [x, y];
+    const strip = sure.overlap - sure.base;
+    if (strip > SNAP) {
+      const filled = { ...unsure, overlap: unsure.base + strip };
+      const tried = x.unsure ? { ...candidate, x: filled } : { ...candidate, y: filled };
+      const other = withOverlaps(tried.x, tried.y);
+      if (other.matched >= layout.matched) {
+        layout = other;
+        candidate = tried;
+      }
+    }
+  }
   // Text pages after the pattern.
   const texts = outlines.map((p) => p.textLength).sort((a, b) => a - b);
   const textLimit = Math.max(TEXT_PAGE_MIN, texts[Math.floor(texts.length / 2)] * TEXT_PAGE_FACTOR);

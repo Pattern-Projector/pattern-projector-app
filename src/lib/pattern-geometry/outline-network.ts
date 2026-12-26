@@ -12,6 +12,7 @@ import {
   DEFAULT_LOOP_OPTIONS,
   endDirection,
   isCornerGap,
+  meetJustAhead,
   nearestOnPolyline,
   pushPoints,
   unit,
@@ -222,6 +223,7 @@ function trimOverlaps(items: { frag: Fragment; closed: boolean }[], tol: number)
     return by >= CLOSING_IN * length && Math.abs(middle - (start + end) / 2) <= by / 4;
   };
   const out: { frag: Fragment; closed: boolean }[] = [];
+  const doubled: DoubledEnd[] = [];
   let nextId = items.reduce((most, i) => Math.max(most, i.frag.id), 0) + 1;
   for (const item of sorted) {
     const pts = item.frag.points;
@@ -273,29 +275,89 @@ function trimOverlaps(items: { frag: Fragment; closed: boolean }[], tol: number)
     // What's left, in runs, each reaching just onto the stretch taken out so it ends on the kept line.
     const order = samples.map((_, i) => i);
     let run: Point2D[] = [];
-    const flush = () => {
+    // The samples it reaches onto, in the stretches taken out before and after it.
+    let from: number | undefined;
+    const flush = (upTo?: number) => {
       if (run.length >= 2 && polylineLength(run) >= tol) {
         const frag = { id: nextId++, points: run, strokeId: item.frag.strokeId, styleKey: item.frag.styleKey, bbox: bboxOf(run), length: polylineLength(run) };
         out.push({ frag, closed: false });
         keep(run);
+        if (upTo !== undefined && drop.slice(upTo).every(Boolean)) doubled.push({ rest: frag, atStart: false, far: pts[pts.length - 1] });
+        if (from !== undefined && drop.slice(0, from + 1).every(Boolean)) doubled.push({ rest: frag, atStart: true, far: pts[0] });
       }
       run = [];
+      from = undefined;
     };
     for (let k = 0; k < order.length; k++) {
       const i = order[k];
       const prev = k > 0 ? order[k - 1] : -1;
       const next = k + 1 < order.length ? order[k + 1] : -1;
       if (!drop[i]) {
-        if (run.length === 0 && prev >= 0 && drop[prev]) run.push(samples[prev].p);
+        if (run.length === 0 && prev >= 0 && drop[prev]) {
+          run.push(samples[prev].p);
+          from = prev;
+        }
         if (samples[i].vertex || run.length === 0) pushPoints(run, [samples[i].p]);
         if (next < 0 || drop[next]) {
           pushPoints(run, [samples[i].p]);
           if (next >= 0) run.push(samples[next].p);
-          flush();
+          flush(next >= 0 ? next : undefined);
         }
       }
     }
     flush();
+  }
+  return splitAtDividers(out, doubled, items, tol, () => nextId++);
+}
+
+/** What's left of a line whose end ran along a longer one: which end of it met that line, and where the line itself ended. */
+interface DoubledEnd {
+  rest: Fragment;
+  atStart: boolean;
+  far: Point2D;
+}
+
+/** Whether two directions carry on from each other. */
+const carriesOn = (a: Point2D, b: Point2D) => a.x * b.x + a.y * b.y >= Math.cos(STRAIGHT_ON);
+
+/**
+ * A line down the middle of a piece (a centre front) can be drawn twice, each half's hem turning up
+ * it. It's one line inside the piece, as when it's drawn once, but the hem kept whole would lead up
+ * it and round half the piece. So where the outline runs straight on past both ends of a stretch
+ * drawn twice, the line kept is cut in two where it turns onto that stretch.
+ */
+function splitAtDividers(
+  lines: { frag: Fragment; closed: boolean }[],
+  doubled: readonly DoubledEnd[],
+  drawn: readonly { frag: Fragment; closed: boolean }[],
+  tol: number,
+  newId: () => number,
+): { frag: Fragment; closed: boolean }[] {
+  const out = [...lines];
+  const reach = 2 * tol;
+  const ends = doubled.length === 0 ? [] : drawn.filter((l) => !l.closed).flatMap(({ frag: { points } }) => [points, [...points].reverse()]);
+  for (const { rest, atStart, far } of doubled) {
+    const toward = atStart ? [...rest.points].reverse() : rest.points;
+    const met = toward[toward.length - 1];
+    const back = setOff([...toward].reverse(), reach);
+    const heading = { x: -back.x, y: -back.y };
+    // Two lines that start at the far end and carry on from each other.
+    const away = ends.filter((pts) => dist(pts[0], far) <= tol).map((pts) => setOff(pts, reach));
+    if (!away.some((a, i) => away.some((b, j) => j > i && carriesOn(a, { x: -b.x, y: -b.y })))) continue;
+    for (let i = 0; i < out.length; i++) {
+      const { frag, closed } = out[i];
+      const pts = frag.points;
+      if (closed || frag === rest || ![pts[0], pts[pts.length - 1]].some((p) => dist(p, far) <= tol)) continue;
+      const at = pts.findIndex((p, k) => k > 0 && k < pts.length - 1 && dist(p, met) <= reach);
+      if (at < 0) continue;
+      const parts = [pts.slice(0, at + 1), pts.slice(at)];
+      const [divider, on] = dist(pts[0], far) <= tol ? [[...parts[0]].reverse(), parts[1]] : [parts[1], [...parts[0]].reverse()];
+      if (!carriesOn(heading, setOff(on, reach)) || carriesOn(heading, setOff(divider, reach))) continue;
+      out.splice(i, 1, ...parts.map((points) => ({ frag: { ...frag, id: newId(), points, bbox: bboxOf(points), length: polylineLength(points) }, closed: false })));
+      const points = atStart ? [pts[at], ...rest.points.slice(1)] : [...rest.points.slice(0, -1), pts[at]];
+      Object.assign(rest, { points, bbox: bboxOf(points), length: polylineLength(points) });
+      break;
+    }
   }
   return out;
 }
@@ -525,6 +587,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   const freeGrid = new Grid<(typeof free)[number]>(cellSize);
   for (const e of allEnds) freeGrid.addBox(e, at[e.node].x, at[e.node].y, at[e.node].x, at[e.node].y);
   const lookBack = Math.max(options.endpointTolerance, 1);
+  const tipReach = 2 * options.endpointTolerance;
   const bridged = new Set<string>();
   // A gap is bridged across empty space only: not over another line (that line's end is nearer).
   const passesOverLine = (a: Point2D, b: Point2D, own: Line, other: Line) => {
@@ -562,7 +625,8 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
       const perpB = Math.abs((end.x - p.x) * -fDir.y + (end.y - p.y) * fDir.x);
       const straight = dotA >= 0.85 && dotB >= 0.85 && perpA <= options.perpTolerance;
       const corner = d <= options.cornerGapTolerance && isCornerGap(dotA, dotB, perpA, perpB, options);
-      if (!straight && !corner) continue;
+      const tip = d <= tipReach && meetJustAhead(end, dir, p, fDir, tipReach);
+      if (!straight && !corner && !tip) continue;
       if (passesOverLine(end, p, e.line, f.line)) continue;
       bridged.add(key);
       addEdge(e.node, f.node, [end, p], null, true);
@@ -600,7 +664,10 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
     e.a = joins.find(e.a);
     e.b = joins.find(e.b);
   }
-  edges = edges.filter((e) => e.a !== e.b || e.length > 2 * options.endpointTolerance);
+  // A line whose ends are one point of the network is an outline only if there's some width inside
+  // it. A notch drawn across that point, or out and back, has none, and would tangle the way round.
+  const hasInside = (e: Edge) => (2 * polygonArea(e.points)) / e.length > options.endpointTolerance;
+  edges = edges.filter((e) => e.a !== e.b || hasInside(e));
   // A bridged gap that passes over another point of the network, joined to both its ends, is the
   // long way round two shorter gaps (three line ends in a row): only the short ones are kept.
   {
@@ -640,6 +707,12 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
       for (let j = i + 1; j < list.length; j++) {
         if (dropped.has(list[j].id)) continue;
         const [keep, other] = [list[i], list[j]];
+        // A gap is bridged once, the shortest way.
+        if (keep.bridge && other.bridge) {
+          dropped.add((keep.length <= other.length ? other : keep).id);
+          if (dropped.has(keep.id)) break;
+          continue;
+        }
         // All along it, not only at its points: a straight line has none between its ends.
         const samples = samplePolyline(other.points, Math.min(200, Math.max(3, Math.ceil(other.length / options.overlapTolerance) + 1)));
         const close = samples.every((p) => nearestOnPolyline(p, keep.points).distSq <= reachSq);

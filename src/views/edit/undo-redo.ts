@@ -2,11 +2,11 @@ import { renderButton } from "@/components/button";
 import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import * as Engine from "@/views/edit/engine";
-import { canRedoCleanUpFix, canUndoCleanUpFix } from "./clean-up-panel";
+import { canRedoCleanUp, isCleaningUp } from "./clean-up-panel";
 
-/** Whether there's anything to undo or redo: fixes made while cleaning up outlines count too. */
-export const canUndo = () => canUndoCleanUpFix() || Engine.canUndo();
-export const canRedo = () => canRedoCleanUpFix() || Engine.canRedo();
+/** Whether there's anything to undo or redo: while cleaning up outlines, that's what's been done there (Undo closes it when there's nothing left). */
+export const canUndo = () => isCleaningUp() || Engine.canUndo();
+export const canRedo = () => (isCleaningUp() ? canRedoCleanUp() : Engine.canRedo());
 
 /**
  * Undo, Redo and Save, in the drawer's header and beside the button that opens the drawer, so

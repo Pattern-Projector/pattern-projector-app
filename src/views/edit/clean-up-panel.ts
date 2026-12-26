@@ -7,7 +7,6 @@
 import { renderButton } from "@/components/button";
 import { el, showToast } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
-import { icon } from "@/lib/icons";
 import type { LooseEnd } from "@/lib/pattern-geometry/loose-ends";
 import { bboxContainsPoint, pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import type { Point2D } from "@/lib/pattern-geometry/types";
@@ -28,9 +27,12 @@ const LINE_LEFT_OUT = "#d97706";
 /** How big a loose end's ring is, in screen pixels. */
 const END_RING = 8;
 
-/** The clean-up after each fix by hand, for Undo. */
+/** The clean-up after each fix by hand, and each piece or size ticked or unticked, for Undo. */
 interface FixStep {
   fixes: Engine.CleanUpFixes;
+  /** Pieces unticked, by id, and sizes, by their place in the plan's. */
+  leftOut: ReadonlySet<string>;
+  sizesOff: ReadonlySet<number>;
   /** What it would do, or null while that's worked out, or when it couldn't be. */
   plan: Engine.CleanUpPlan | null;
 }
@@ -46,9 +48,6 @@ interface CleanUpState {
   stop: () => void;
   /** The pattern it was worked out from: changed since (an undo, a piece moved), it's worked out again. */
   stamp: string;
-  /** Pieces unticked, by id, and sizes, by their place in the plan's. */
-  leftOut: Set<string>;
-  sizesOff: Set<number>;
   highlighted: string | null;
 }
 
@@ -71,6 +70,10 @@ function shownPlan(): Engine.CleanUpPlan | null {
 /** Whether what's showing is still being worked out. */
 const isBusy = () => !!open && !open.steps[open.at].plan;
 
+/** The pieces and sizes unticked. */
+const leftOut = (): ReadonlySet<string> => open?.steps[open.at].leftOut ?? new Set();
+const sizesOff = (): ReadonlySet<number> => open?.steps[open.at].sizesOff ?? new Set();
+
 /** Works out the step showing, if it isn't yet: from the one before, so only what a fix changes is looked for again. */
 function workOut(): void {
   const state = open;
@@ -91,6 +94,8 @@ function workOut(): void {
         state.steps.length = state.at;
         state.at--;
         showToast(t("Edit.cleanUpFailed"), 4000);
+        // The one before might not have been worked out either.
+        workOut();
       } else state.failed = !plan;
       changed();
     },
@@ -99,35 +104,54 @@ function workOut(): void {
   if (!done) state.stop = stop;
 }
 
-/** Adds a fix by hand, which Undo takes off. */
-function fix(fixes: Engine.CleanUpFixes): void {
+/** Adds a step, which Undo takes off. */
+function addStep(change: Partial<FixStep>): void {
   if (!open) return;
-  open.steps = [...open.steps.slice(0, open.at + 1), { fixes, plan: null }];
+  open.steps = [...open.steps.slice(0, open.at + 1), { ...open.steps[open.at], ...change }];
   open.at++;
   open.joinFrom = null;
   workOut();
 }
 
-export const canUndoCleanUpFix = () => !!open && open.at > 0;
-export const canRedoCleanUpFix = () => !!open && open.at < open.steps.length - 1;
+/** Adds a fix by hand. */
+const fix = (fixes: Engine.CleanUpFixes) => addStep({ fixes, plan: null });
 
-/** Undo and Redo go through the fixes by hand first. False when there's none to go to. */
-function stepFix(by: 1 | -1): boolean {
-  if (!open || !(by < 0 ? canUndoCleanUpFix() : canRedoCleanUpFix())) return false;
-  open.at += by;
+/** Ticks or unticks a piece or a size. */
+function toggle<T>(set: ReadonlySet<T>, one: T): Set<T> {
+  const next = new Set(set);
+  if (!next.delete(one)) next.add(one);
+  return next;
+}
+
+export const canRedoCleanUp = () => !!open && open.at < open.steps.length - 1;
+
+/** Undo while it's open: the last fix or tick or, with none left, it's closed. False when it isn't open. */
+export function undoCleanUp(): boolean {
+  if (!open) return false;
+  if (open.at === 0) return cancelCleaningUp();
+  open.at--;
   open.joinFrom = null;
   workOut();
   return true;
 }
-export const undoCleanUpFix = () => stepFix(-1);
-export const redoCleanUpFix = () => stepFix(1);
+
+/** Redo while it's open: only its own fixes and ticks, as the pattern isn't to change under it. False when it isn't open. */
+export function redoCleanUp(): boolean {
+  if (!open) return false;
+  if (canRedoCleanUp()) {
+    open.at++;
+    open.joinFrom = null;
+    workOut();
+  }
+  return true;
+}
 
 /** Opens it, or works it out again after the pattern has changed. */
 export function startCleaningUp(with_: CleanUpActions): void {
   open?.stop();
   Engine.deselectEverything();
   actions = with_;
-  open = { steps: [{ fixes: Engine.NO_FIXES, plan: null }], at: 0, failed: false, joinFrom: null, stop: () => {}, stamp: Engine.historyStamp(), leftOut: new Set(), sizesOff: new Set(), highlighted: null };
+  open = { steps: [{ fixes: Engine.NO_FIXES, leftOut: new Set(), sizesOff: new Set(), plan: null }], at: 0, failed: false, joinFrom: null, stop: () => {}, stamp: Engine.historyStamp(), highlighted: null };
   workOut();
 }
 
@@ -147,8 +171,8 @@ function changed(): void {
 
 /** The outlines of a piece that would be drawn again, with the sizes and pieces ticked. */
 function toDraw(piece: Engine.PlannedPiece) {
-  if (!open || open.leftOut.has(piece.id)) return [];
-  return piece.outlines.filter((o) => o.clean && !open!.sizesOff.has(o.outline.size));
+  if (!open || leftOut().has(piece.id)) return [];
+  return piece.outlines.filter((o) => o.clean && !sizesOff().has(o.outline.size));
 }
 
 function apply(): void {
@@ -156,7 +180,7 @@ function apply(): void {
   if (!open || !plan || isBusy() || !actions) return;
   // Changed since it was worked out, with the tab not drawn again yet.
   if (open.stamp !== Engine.historyStamp()) return startCleaningUp(actions);
-  const choice = { leaveOut: open.leftOut, sizes: new Set(plan.sizes.flatMap((_, i) => (open!.sizesOff.has(i) ? [] : [i]))) };
+  const choice = { leaveOut: leftOut(), sizes: new Set(plan.sizes.flatMap((_, i) => (sizesOff().has(i) ? [] : [i]))) };
   const count = plan.pieces.filter((p) => toDraw(p).length > 0).length;
   cancelCleaningUp();
   Engine.pushHistory(t("Edit.historyCleanUp"));
@@ -177,13 +201,13 @@ function widthText(units: number): string {
 /** Why a piece needs a look, if it does. */
 function reasonsOf(piece: Engine.PlannedPiece, plan: Engine.CleanUpPlan): string[] {
   if (piece.altered) return [t("Edit.cleanUpAltered")];
-  const sizesOff = open?.sizesOff ?? new Set();
+  const off = sizesOff();
   const reasons: string[] = [];
-  const unclosed = piece.unclosed.filter((size) => !sizesOff.has(size)).map((size) => plan.sizes[size].name);
+  const unclosed = piece.unclosed.filter((size) => !off.has(size)).map((size) => plan.sizes[size].name);
   if (unclosed.length > 0) reasons.push(t("Edit.cleanUpUnclosed").replace("{sizes}", unclosed.join(", ")));
-  const gap = Engine.widestGap(piece.outlines.filter((o) => !sizesOff.has(o.outline.size)));
+  const gap = Engine.widestGap(piece.outlines.filter((o) => !off.has(o.outline.size)));
   if (gap >= WIDE_GAP) reasons.push(t("Edit.cleanUpGap").replace("{width}", widthText(gap)));
-  if (piece.outlines.some((o) => o.attached && !sizesOff.has(o.outline.size))) reasons.push(t("Edit.cleanUpAttached"));
+  if (piece.outlines.some((o) => o.attached && !off.has(o.outline.size))) reasons.push(t("Edit.cleanUpAttached"));
   return reasons;
 }
 
@@ -200,22 +224,23 @@ function highlight(id: string | null): void {
 
 function pieceRow(piece: Engine.PlannedPiece, reasons: string[]): HTMLElement {
   const canClean = piece.outlines.some((o) => o.clean);
-  const ticked = canClean && !open!.leftOut.has(piece.id);
+  const ticked = canClean && !leftOut().has(piece.id);
   const active = open!.highlighted === piece.id;
   return el("div", { class: `edit-clean-up-row ${active ? "active" : ""} ${canClean ? "" : "is-skipped"}`.trim(), "data-piece": piece.id }, [
-    el("button", {
-      type: "button",
-      role: "checkbox",
-      class: "edit-clean-up-tick",
-      "aria-checked": String(ticked),
-      "aria-label": t("Edit.cleanUpInclude").replace("{piece}", piece.name),
-      disabled: !canClean,
-      onclick: () => {
-        if (ticked) open!.leftOut.add(piece.id);
-        else open!.leftOut.delete(piece.id);
-        changed();
-      },
-    }, [icon(ticked ? "check" : "crop_square")]),
+    // The label's the room around the box, so it's easy to hit.
+    el("label", { class: "edit-clean-up-tick" }, [
+      el("input", {
+        type: "checkbox",
+        class: "ui-checkbox",
+        "aria-label": t("Edit.cleanUpInclude").replace("{piece}", piece.name),
+        checked: ticked,
+        disabled: !canClean,
+        onclick: () => {
+          addStep({ leftOut: toggle(leftOut(), piece.id) });
+          changed();
+        },
+      }),
+    ]),
     el("button", {
       type: "button",
       class: "edit-clean-up-piece",
@@ -232,14 +257,13 @@ function pieceRow(piece: Engine.PlannedPiece, reasons: string[]): HTMLElement {
 function sizeChips(plan: Engine.CleanUpPlan): HTMLElement[] {
   if (plan.sizes.length < 2) return [];
   const chips = plan.sizes.map((size, i) => {
-    const on = !open!.sizesOff.has(i);
+    const on = !sizesOff().has(i);
     return el("button", {
       type: "button",
       class: `layer-chip ${on ? "active" : ""}`.trim(),
       "aria-pressed": String(on),
       onclick: () => {
-        if (on) open!.sizesOff.add(i);
-        else open!.sizesOff.delete(i);
+        addStep({ sizesOff: toggle(sizesOff(), i) });
         changed();
       },
     }, [size.name]);
@@ -279,7 +303,7 @@ export function renderCleanUpTab(with_: CleanUpActions): { actions: HTMLElement[
 
 /** The loose ends marked on the pattern, of the sizes ticked. With one picked, only its size's: the others can be close by. */
 const endsShown = (plan: Engine.CleanUpPlan) =>
-  Engine.endsToPointOut(plan).filter(({ end, layer }) => (open?.joinFrom ? layer === open.joinFrom.layer && end.size === open.joinFrom.end.size : !open?.sizesOff.has(end.size)));
+  Engine.endsToPointOut(plan).filter(({ end, layer }) => (open?.joinFrom ? layer === open.joinFrom.layer && end.size === open.joinFrom.end.size : !sizesOff().has(end.size)));
 
 /** A tap on or near a loose end: the first is picked, and the second joined to it. False when there's none there. */
 function tapLooseEnd(plan: Engine.CleanUpPlan, at: Point2D, within: number): boolean {
@@ -314,15 +338,15 @@ function tapLooseEnd(plan: Engine.CleanUpPlan, at: Point2D, within: number): boo
 function tapLine(plan: Engine.CleanUpPlan, at: Point2D, within: number): boolean {
   if (!open) return false;
   const { fixes } = open.steps[open.at];
-  const line = Engine.cleanUpLineAt(plan, at, within, { sizes: open.sizesOff, pieces: open.leftOut });
+  const line = Engine.cleanUpLineAt(plan, at, within, { sizes: sizesOff(), pieces: leftOut() });
   if (!line) return false;
-  const leftOut = new Set(fixes.leftOut);
-  const putBack = leftOut.has(line[0]);
+  const without = new Set(fixes.leftOut);
+  const putBack = without.has(line[0]);
   for (const id of line) {
-    if (putBack) leftOut.delete(id);
-    else leftOut.add(id);
+    if (putBack) without.delete(id);
+    else without.add(id);
   }
-  fix({ ...fixes, leftOut });
+  fix({ ...fixes, leftOut: without });
   return true;
 }
 
@@ -349,7 +373,7 @@ export function renderCleanUpPreview(): void {
   const scope = Engine.paperScope;
   const plan = shownPlan();
   const zoom = Math.max(0.05, Engine.settings.zoom || 1);
-  const of = open ? [[...open.leftOut], [...open.sizesOff], open.highlighted, open.at, isBusy(), open.joinFrom?.end.at.x, open.joinFrom?.end.at.y, zoom].join("|") : "";
+  const of = open ? [[...leftOut()], [...sizesOff()], open.highlighted, open.at, isBusy(), open.joinFrom?.end.at.x, open.joinFrom?.end.at.y, zoom].join("|") : "";
   if (plan && preview?.plan === plan && preview.of === of && preview.layer.isInserted()) return;
   preview?.layer.remove();
   preview = null;
@@ -377,21 +401,21 @@ export function renderCleanUpPreview(): void {
   if (boxes.length > 0) add(new scope.Path.Rectangle(boxes.reduce((a, b) => a.unite(b)).expand(40)), { fillColor: tinted(Engine.settings.svgBackgroundColor || "#ffffff", 0.65) });
 
   for (const piece of plan.pieces) {
-    const leftOut = open.leftOut.has(piece.id);
+    const unticked = leftOut().has(piece.id);
     const bold = open.highlighted === piece.id;
     // Clean already: shown too, so it doesn't look missed.
-    if (!leftOut) for (const { already, outline } of piece.outlines) {
-      if (already && !open.sizesOff.has(outline.size)) add(already.clone({ insert: false }), { strokeColor: NEW_LINE, strokeWidth: bold ? 3 : 1.5, dashArray: [], fillColor: null });
+    if (!unticked) for (const { already, outline } of piece.outlines) {
+      if (already && !sizesOff().has(outline.size)) add(already.clone({ insert: false }), { strokeColor: NEW_LINE, strokeWidth: bold ? 3 : 1.5, dashArray: [], fillColor: null });
     }
-    const outlines = leftOut ? piece.outlines.filter((o) => o.clean).slice(0, 1) : toDraw(piece);
+    const outlines = unticked ? piece.outlines.filter((o) => o.clean).slice(0, 1) : toDraw(piece);
     for (const [i, { clean }] of outlines.entries()) {
       add(clean!.path.clone({ insert: false }), {
-        strokeColor: leftOut ? LEFT_OUT : NEW_LINE,
-        strokeWidth: leftOut ? 1 : bold ? 3 : 1.5,
-        dashArray: leftOut ? [6, 5] : [],
-        fillColor: bold && i === 0 ? tinted(leftOut ? LEFT_OUT : NEW_LINE, 0.12) : null,
+        strokeColor: unticked ? LEFT_OUT : NEW_LINE,
+        strokeWidth: unticked ? 1 : bold ? 3 : 1.5,
+        dashArray: unticked ? [6, 5] : [],
+        fillColor: bold && i === 0 ? tinted(unticked ? LEFT_OUT : NEW_LINE, 0.12) : null,
       });
-      if (leftOut) continue;
+      if (unticked) continue;
       for (const gap of clean!.gaps) {
         const [a, b] = [new scope.Point(gap.a.x, gap.a.y), new scope.Point(gap.b.x, gap.b.y)];
         add(new scope.Path.Line(a, b), { strokeColor: GAP_MARK, strokeWidth: 3 });
@@ -401,7 +425,7 @@ export function renderCleanUpPreview(): void {
     if (piece.outlines.length > 0) {
       const { x, y } = rectOf(piece.box).center;
       add(new scope.PointText({ point: [x, y], content: piece.name }), {
-        fillColor: leftOut ? LEFT_OUT : NEW_LINE,
+        fillColor: unticked ? LEFT_OUT : NEW_LINE,
         fontSize: Math.max(11, 14 / zoom),
         fontFamily: "sans-serif",
         fontWeight: "bold",

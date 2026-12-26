@@ -31,6 +31,24 @@ describe("what's kept along with a size", () => {
     expect(findExtrasToKeep([size, otherOpen, edge], ["size 8"]).sharedEdgeIds).toEqual(["edge"]);
   });
 
+  it("doesn't take the strip between the size and another size's line for a piece", () => {
+    // Part of a real front with a panel line down it, and the next sizes' side beside its own.
+    const at = (id: string, points: number[][], styleKey: string) => line(id, points.map(([x, y]) => P(x, y)), styleKey);
+    const strokes = [
+      at("next1", [[1709, 3], [1709, 5]], "size 10"),
+      at("next2", [[1709, 5], [1691, 506], [1678, 545], [1653, 598], [1569, 775], [1567, 795], [1564, 854]], "size 10"),
+      at("top", [[0, 0], [1706, 0]], "size 8"),
+      at("corner", [[1708, 0], [1709, 2]], "size 8"),
+      at("side1", [[1709, 8], [1709, 18]], "size 8"),
+      at("side2", [[1709, 19], [1687, 478], [1650, 563], [1569, 726], [1563, 798]], "size 8"),
+      at("hem", [[1543, 801], [853, 817], [814, 974]], "size 8"),
+      at("panel1", [[1349, 801], [1349, 799]], "size 8"),
+      at("panel2", [[1349, 782], [1376, 653], [1493, 3]], "size 8"),
+      at("panel3", [[1493, 2], [1493, 0]], "size 8"),
+    ];
+    expect(findExtrasToKeep(strokes, ["size 8"]).pieceCount).toBe(1);
+  });
+
   it("finds an edge the size only meets partway along it", () => {
     const short = line("short", [P(0, 60), P(300, 60), P(300, 340), P(0, 340)], "size 8");
     const found = findExtrasToKeep([short, edge], ["size 8"]);

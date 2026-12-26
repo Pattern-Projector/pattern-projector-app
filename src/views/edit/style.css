@@ -736,8 +736,10 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 .view-edit .edit-clean-up-row.active {
   background: color-mix(in srgb, var(--primary) 14%, transparent);
 }
-.view-edit .edit-clean-up-row > button {
+.view-edit .edit-clean-up-row > * {
   min-height: 36px;
+}
+.view-edit .edit-clean-up-piece {
   border: 0;
   background: none;
   color: inherit;
@@ -749,8 +751,9 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   place-items: center;
   width: 36px;
   flex-shrink: 0;
+  cursor: pointer;
 }
-.view-edit .edit-clean-up-tick:disabled {
+.view-edit .edit-clean-up-tick:has(:disabled) {
   visibility: hidden;
 }
 .view-edit .edit-clean-up-piece {
@@ -772,7 +775,7 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   color: var(--text-muted);
 }
 @media (pointer: coarse) {
-  .view-edit .edit-clean-up-row > button {
+  .view-edit .edit-clean-up-row > * {
     min-height: 44px;
   }
   .view-edit .edit-clean-up-tick {

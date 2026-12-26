@@ -3,7 +3,7 @@ import fs from "node:fs";
 import paper from "paper";
 import { patternText } from "./history";
 
-/** What patternText stands for, the slow way: the JSON read, what's selected taken out of each item, and written again. */
+/** What patternText stands for, the slow way: the JSON read, what's selected or hidden taken out of each item, and written again. */
 function slowly(json: string): string {
   const strip = (node: unknown): unknown => {
     if (!Array.isArray(node)) return node;
@@ -11,6 +11,7 @@ function slowly(json: string): string {
       const props = { ...(node[1] as Record<string, unknown>) };
       delete props.selected;
       delete props.fullySelected;
+      delete props.visible;
       if (Array.isArray(props.children)) props.children = (props.children as unknown[]).filter((c) => !(Array.isArray(c) && (c[1] as any)?.data?.isHelper)).map(strip);
       return [node[0], props];
     }

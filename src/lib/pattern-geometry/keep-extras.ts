@@ -208,7 +208,10 @@ function closePieces(strokes: readonly Stroke[], sizeStyleKeys: readonly string[
       const overlapsFound = (p: DetectedPiece) =>
         first.pieces.some((f) => pointInPolygon(polygonCentroid(p.boundary.points), f.boundary.points) || pointInPolygon(polygonCentroid(f.boundary.points), p.boundary.points));
       const closedByEdge = closed.pieces.filter((p) => p.outlines.some((l) => l.strokeIds.some((id) => bridges.has(id))));
-      const added = closedByEdge.filter((p) => !overlapsFound(p));
+      // One with no line of its own is a strip beside a piece already found, up to another size's line.
+      const inFound = new Set(first.pieces.flatMap((p) => p.outlines.flatMap((l) => l.strokeIds)));
+      const hasOwnLine = (p: DetectedPiece) => p.boundary.strokeIds.some((id) => !bridges.has(id) && !inFound.has(id));
+      const added = closedByEdge.filter((p) => !overlapsFound(p) && hasOwnLine(p));
       const used = new Set(closed.pieces.flatMap((p) => p.outlines.flatMap((l) => l.strokeIds)));
       for (const id of bridges.keys()) if (used.has(id)) sharedEdgeIds.push(id);
       // Both sides of a piece cut short carry on past it. A whole piece's don't, and another size's

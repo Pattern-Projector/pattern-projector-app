@@ -30,6 +30,16 @@ when that matters.
 - The toolbar in Edit stays in one row, so more of the pattern shows on a phone. Drag it sideways to reach the rest.
 - Sizes drawn in different dashes are found on more patterns.
 - When one piece is drawn over another, like a side panel on a front, both are found in more sizes.
+- Sizes and pieces that share most of their edge with a bigger one are no longer missed, including after Clean up.
+- A piece with a line down its centre is found whole in every size, not just half of it.
+- Auto stitch finds the page overlap on more patterns with many sizes.
+- A small picture of the layout printed on a pattern isn't listed as extra pieces in Clean up.
+- Long straight pieces that come in pairs, like facings, are now found.
+- Pieces with notches drawn in dashed lines are found whole in more sizes.
+- Showing or hiding a layer no longer takes up an Undo, so Undo takes back Clean up right away.
+- While cleaning up, Undo and Redo work for the pieces and sizes you tick, too.
+- Sizes that get layers of their own are named after the layer they came from, like "Dress / Size 1".
+- The pieces in Clean up have proper checkboxes.
 - Patterns whose pages are a little out of line no longer show lines and labels two or three times in Edit.
 - Opening Edit no longer shows an error on patterns with a great many lines, or lines that cross each other a great many times.
 - Drawing, moving points and calibrating with an Apple Pencil keep up with it, as they do with a finger.

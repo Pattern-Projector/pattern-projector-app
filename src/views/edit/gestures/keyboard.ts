@@ -7,7 +7,7 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes } from "@/views/edit/pick-sizes";
 import { deleteForTool } from "@/views/edit/delete";
-import { cancelCleaningUp, redoCleanUpFix, undoCleanUpFix } from "@/views/edit/clean-up-panel";
+import { cancelCleaningUp, redoCleanUp, undoCleanUp } from "@/views/edit/clean-up-panel";
 import { closeFindPiecesWizard, isFindPiecesWizardActive, stopJoiningPieces } from "@/views/edit/find-pieces";
 import { cancelPickingLine } from "../cutting";
 import type { EditGestureDeps } from "./context";
@@ -43,14 +43,14 @@ export function createGestureKeyboard(
     if (AlterEngine.alterState.mode !== "none") {
       gesture.dropBustHandle();
       AlterEngine.cancelAlteration();
-    } else if (!undoCleanUpFix() && !Engine.undo()) {
+    } else if (!undoCleanUp() && !Engine.undo()) {
       return;
     }
     redraw();
   };
 
   const redo = () => {
-    if (!redoCleanUpFix() && !Engine.redo()) return;
+    if (!redoCleanUp() && !Engine.redo()) return;
     redraw();
   };
 
@@ -115,7 +115,10 @@ export function createGestureKeyboard(
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+    // A checkbox isn't typed in: only Space, which ticks it, is its own.
+    const onCheckbox = e.target instanceof HTMLInputElement && e.target.type === "checkbox";
+    if (onCheckbox && e.code === "Space") return;
+    if (!onCheckbox && (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
       if (e.key === "Escape" && e.target.closest(".edit-fabric-controls") && Engine.getSelectedFabric()) {
         e.target.blur();
         Engine.setSelectedCopy(null);

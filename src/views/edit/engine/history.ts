@@ -3,6 +3,7 @@ import { exportPatternJSON, isLayoutCopy, notePatternSnap, paperScope, patternSn
 import { assemble, restorePattern, sameSnaps, snapStrings, type PatternSnap } from "./pattern-snapshot";
 import { t } from "@/lib/i18n";
 import { repairFillRules } from "./fill-rule";
+import { showPatternLayers } from "./layers";
 
 /**
  * A step: the settings as they were. The pattern itself (paper.js's JSON, megabytes for a big
@@ -94,14 +95,16 @@ function getDefaultActionLabel(tool: string): string {
 const PATTERN_KEYS = ["paperJSON", "guidelines", "hiddenPieceNames", "fabrics", "groups", "measurementSizes", "styleSizes"];
 const KEPT_ON_RESTORE = ["zoom", "panX", "panY", "showFabrics", "lineLengths", "keepMeasurements"];
 
-/** paper.js's exported JSON without the on-screen helpers (handles, guideline overlays) or what's
- * selected: neither is part of the pattern. Items are ["ClassName", { ...props, children }]. */
+/** paper.js's exported JSON without the on-screen helpers (handles, guideline overlays), what's
+ * selected or what's hidden with its layer: none is a change to the pattern (a hidden piece is, and
+ * is kept by name, in hiddenPieceNames). Items are ["ClassName", { ...props, children }]. */
 function withoutHelpers(node: unknown): unknown {
   if (Array.isArray(node)) {
     if (node.length === 2 && typeof node[0] === "string" && node[1] && typeof node[1] === "object" && !Array.isArray(node[1])) {
       const props = { ...(node[1] as Record<string, unknown>) };
       delete props.selected;
       delete props.fullySelected;
+      delete props.visible;
       if (Array.isArray(props.children)) {
         props.children = (props.children as unknown[])
           .filter((c) => !(Array.isArray(c) && (c[1] as any)?.data?.isHelper))
@@ -115,17 +118,17 @@ function withoutHelpers(node: unknown): unknown {
 }
 
 /**
- * The pattern's JSON without helpers or what's selected, as withoutHelpers gives it. Parsing and
+ * The pattern's JSON without helpers, what's selected or what's hidden, as withoutHelpers gives it. Parsing and
  * writing out a big pattern again is slow, and saving a step leaves its helpers out already
- * (snapshotProject): then only what's selected is taken out, from the text. paper.js writes its
- * JSON with JSON.stringify, so it's the same text; and in it `"selected":` is only ever a key
- * (in a string its quotes would be escaped), of an item, as nothing's data has one.
+ * (snapshotProject): then only the rest is taken out, from the text. paper.js writes its
+ * JSON with JSON.stringify, so it's the same text; and in it `"selected":` and `"visible":` are only ever
+ * keys (in a string their quotes would be escaped), of an item, as nothing's data has one.
  */
 export function patternText(paper: string): string {
   if (!paper.includes('"isHelper":true')) {
     return paper
-      .replace(/,"(?:selected|fullySelected)":(?:true|false)/g, "")
-      .replace(/\{"(?:selected|fullySelected)":(?:true|false),?/g, "{");
+      .replace(/,"(?:selected|fullySelected|visible)":(?:true|false)/g, "")
+      .replace(/\{"(?:selected|fullySelected|visible)":(?:true|false),?/g, "{");
   }
   try {
     return JSON.stringify(withoutHelpers(JSON.parse(paper)));
@@ -330,7 +333,10 @@ export function setPendingHistoryLabel(label: string) {
 function restoreFromSnapshot(entry: HistoryEntry) {
   const snapshot = JSON.parse(entry.rest);
   for (const k of KEPT_ON_RESTORE) delete snapshot[k];
+  // Which layers show isn't part of a step: those there before and after stay as they are.
+  const shown = new Map((settings.patternLayers ?? []).map((l) => [l.id, l.visible]));
   Object.assign(settings, snapshot);
+  for (const l of settings.patternLayers ?? []) l.visible = shown.get(l.id) ?? l.visible;
   // A line being drawn was in the pattern that's replaced: start the next one afresh.
   setActiveTracePath(null);
   settings.currentTracePoints = [];
@@ -339,6 +345,7 @@ function restoreFromSnapshot(entry: HistoryEntry) {
     if (json !== undefined) settings.paperJSON = json;
     if (settings.paperJSON) importPatternJSON(settings.paperJSON);
   }
+  showPatternLayers();
   // The piece that was being worked on then.
   paperScope?.project.layers.find((l) => l.name === settings.activeLayerName && l.name !== "Background")?.activate();
   hooks.onRestored?.();

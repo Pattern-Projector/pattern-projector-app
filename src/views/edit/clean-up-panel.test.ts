@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
-import { canRedoCleanUpFix, canUndoCleanUpFix, cancelCleaningUp, handleCleanUpTap, isCleaningUp, redoCleanUpFix, renderCleanUpPreview, renderCleanUpTab, startCleaningUp, undoCleanUpFix } from "./clean-up-panel";
+import { canRedoCleanUp, cancelCleaningUp, handleCleanUpTap, isCleaningUp, redoCleanUp, renderCleanUpPreview, renderCleanUpTab, startCleaningUp, undoCleanUp } from "./clean-up-panel";
 
 describe("Clean up outlines in the Layers tab", () => {
   let scope: paper.PaperScope;
@@ -20,6 +20,7 @@ describe("Clean up outlines in the Layers tab", () => {
   };
   const rows = () => Array.from(body().querySelectorAll<HTMLElement>(".edit-clean-up-row"));
   const names = () => rows().map((r) => r.querySelector(".edit-clean-up-piece > span")!.textContent);
+  const ticked = (row: number) => rows()[row].querySelector<HTMLInputElement>(".edit-clean-up-tick input")!.checked;
   const press = (el: Element | null) => (el as HTMLElement).click();
   const preview = () => scope.project.layers.find((l) => l.data?.isCleanUpPreview);
   const lines = (name: string) =>
@@ -73,8 +74,8 @@ describe("Clean up outlines in the Layers tab", () => {
 
   it("cleans up only the pieces and sizes ticked, in one step", () => {
     startCleaningUp(actions);
-    press(rows()[0].querySelector(".edit-clean-up-tick"));
-    expect(rows()[0].querySelector(".edit-clean-up-tick")!.getAttribute("aria-checked")).toBe("false");
+    press(rows()[0].querySelector(".edit-clean-up-tick input"));
+    expect(ticked(0)).toBe(false);
     press(body().querySelectorAll(".edit-clean-up-sizes button")[1]);
     press(tab().actions[1]);
     expect(isCleaningUp()).toBe(false);
@@ -93,7 +94,7 @@ describe("Clean up outlines in the Layers tab", () => {
     startCleaningUp(actions);
     const applyButton = () => tab().actions[1] as HTMLButtonElement;
     expect(applyButton().disabled).toBe(false);
-    for (let i = 0; i < 2; i++) press(rows()[i].querySelector(".edit-clean-up-tick"));
+    for (let i = 0; i < 2; i++) press(rows()[i].querySelector(".edit-clean-up-tick input"));
     expect(applyButton().disabled).toBe(true);
   });
 
@@ -102,7 +103,7 @@ describe("Clean up outlines in the Layers tab", () => {
     press(rows()[1].querySelector(".edit-clean-up-piece"));
     expect(actions.showRect).toHaveBeenCalledTimes(1);
     expect(rows()[1].className).toContain("active");
-    expect(rows()[1].querySelector(".edit-clean-up-tick")!.getAttribute("aria-checked")).toBe("true");
+    expect(ticked(1)).toBe(true);
     handleCleanUpTap(new scope.Point(900, 400), 10);
     expect(rows().map((r) => r.className.includes("active"))).toEqual([true, false]);
     handleCleanUpTap(new scope.Point(5, 5), 10);
@@ -114,7 +115,28 @@ describe("Clean up outlines in the Layers tab", () => {
     startCleaningUp(actions);
     expect(names()).toEqual(["Front", "Back"]);
     expect(rows()[1].textContent).toContain("already altered");
-    expect(rows()[1].querySelector<HTMLButtonElement>(".edit-clean-up-tick")!.disabled).toBe(true);
+    expect(rows()[1].querySelector<HTMLButtonElement>(".edit-clean-up-tick input")!.disabled).toBe(true);
+  });
+
+  it("undoes ticks one at a time, then closes, and leaves the steps before it alone", () => {
+    lines("Back")[0].position.x += 1;
+    Engine.pushHistory("Moved");
+    startCleaningUp(actions);
+    const sizeOn = () => body().querySelectorAll(".edit-clean-up-sizes button")[1].getAttribute("aria-pressed");
+    press(rows()[0].querySelector(".edit-clean-up-tick input"));
+    press(body().querySelectorAll(".edit-clean-up-sizes button")[1]);
+    expect([ticked(0), sizeOn()]).toEqual([false, "false"]);
+    undoCleanUp();
+    expect([ticked(0), sizeOn()]).toEqual([false, "true"]);
+    undoCleanUp();
+    expect([ticked(0), sizeOn()]).toEqual([true, "true"]);
+    redoCleanUp();
+    expect([ticked(0), sizeOn(), canRedoCleanUp()]).toEqual([false, "true", true]);
+    undoCleanUp();
+    expect(undoCleanUp()).toBe(true);
+    expect(isCleaningUp()).toBe(false);
+    expect(Engine.getHistoryList().find((h) => h.isCurrent)!.label).toBe("Moved");
+    expect(undoCleanUp()).toBe(false);
   });
 
   it("looks again when the pattern has changed since", () => {
@@ -140,7 +162,7 @@ describe("Clean up outlines in the Layers tab", () => {
     startCleaningUp(actions);
     expect(names().sort()).toEqual(["Back", "Front"]);
     expect(body().textContent).not.toContain("Couldn't close");
-    press(rows().find((r) => r.textContent!.includes("Front"))!.querySelector(".edit-clean-up-tick"));
+    press(rows().find((r) => r.textContent!.includes("Front"))!.querySelector(".edit-clean-up-tick input"));
     press(tab().actions[1]);
     expect(lines("Front").every((l) => !l.closed)).toBe(true);
     expect(lines("Back").filter((l) => l.closed)).toHaveLength(2);
@@ -174,18 +196,16 @@ describe("Clean up outlines in the Layers tab", () => {
         return Math.max(...all.map((c) => Math.round(c.bounds.bottom)));
       };
       expect(bottom()).toBe(780);
-      expect(canUndoCleanUpFix()).toBe(false);
       tapAt(300, 780);
       expect(bottom()).toBe(700);
       tapAt(300, 780);
       expect(bottom()).toBe(780);
-      expect(step(undoCleanUpFix)).toBe(true);
+      expect(step(undoCleanUp)).toBe(true);
       expect(bottom()).toBe(700);
-      expect(step(undoCleanUpFix)).toBe(true);
+      expect(step(undoCleanUp)).toBe(true);
       expect(bottom()).toBe(780);
-      expect(step(undoCleanUpFix)).toBe(false);
-      expect(step(redoCleanUpFix)).toBe(true);
-      expect(canRedoCleanUpFix()).toBe(true);
+      expect(step(redoCleanUp)).toBe(true);
+      expect(canRedoCleanUp()).toBe(true);
       expect(bottom()).toBe(700);
 
       press(tab().actions[1]);
@@ -204,10 +224,10 @@ describe("Clean up outlines in the Layers tab", () => {
       tapAt(398, 699);
       expect(rowOf("Front").textContent).not.toContain("Couldn't close");
       expect(rings()).toHaveLength(0);
-      expect(step(undoCleanUpFix)).toBe(true);
+      expect(step(undoCleanUp)).toBe(true);
       expect(rings()).toHaveLength(2);
       expect(rowOf("Front").textContent).toContain("Couldn't close 8");
-      step(redoCleanUpFix);
+      step(redoCleanUp);
 
       press(tab().actions[1]);
       const { bounds, area } = newLine("Front", "a")!;
@@ -220,8 +240,8 @@ describe("Clean up outlines in the Layers tab", () => {
       startCleaningUp(actions);
       handleCleanUpTap(new scope.Point(262, 700), 100);
       handleCleanUpTap(new scope.Point(338, 700), 100);
-      expect(canUndoCleanUpFix()).toBe(true);
       expect(rowOf("Front").textContent).not.toContain("Couldn't close");
+      expect(undoCleanUp() && isCleaningUp()).toBe(true);
     });
 
     it("lets go of a loose end tapped again", () => {
@@ -230,7 +250,8 @@ describe("Clean up outlines in the Layers tab", () => {
       tapAt(200, 700);
       tapAt(200, 700);
       expect(body().textContent).toContain("Red rings are loose ends");
-      expect(canUndoCleanUpFix()).toBe(false);
+      // Nothing was joined: Undo only closes it.
+      expect(undoCleanUp() && isCleaningUp()).toBe(false);
     });
 
     it("points out the loose ends of a piece no size closes, and lists it once they're joined", () => {
@@ -246,13 +267,13 @@ describe("Clean up outlines in the Layers tab", () => {
     it("gets a size that stops at the lengthen line back to the whole piece, keeping what's ticked", () => {
       redraw([["M100 400V100H500V400", "a"], ["M100 400H500", "a"], ["M100 400V700H200", "a"], ["M400 700H500V400", "a"], ["M510 90H90V710H510V90", "b"]]);
       startCleaningUp(actions);
-      press(rowOf("Back").querySelector(".edit-clean-up-tick"));
+      press(rowOf("Back").querySelector(".edit-clean-up-tick input"));
       tapAt(300, 400);
       expect(rings()).toHaveLength(2);
       tapAt(200, 700);
       tapAt(400, 700);
       expect(names().filter((n) => n !== "Back")).toHaveLength(1);
-      expect(rowOf("Back").querySelector(".edit-clean-up-tick")!.getAttribute("aria-checked")).toBe("false");
+      expect(rowOf("Back").querySelector<HTMLInputElement>(".edit-clean-up-tick input")!.checked).toBe(false);
       press(tab().actions[1]);
       expect(newLine("Front", "a")!.bounds.height).toBeCloseTo(600, 0);
       expect(lines("Front").filter((l) => !l.closed).map((l) => Math.round(l.bounds.top))).toEqual([400]);

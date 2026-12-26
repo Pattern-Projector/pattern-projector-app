@@ -211,6 +211,30 @@ describe("cleaning up a pattern's outlines", () => {
       expect(originalLayer().visible).toBe(false);
     });
 
+    it("is undone in one step after layers are shown and hidden to compare, which stay as they are", () => {
+      Engine.snapshotProject();
+      Engine.resetHistory("Opened");
+      const before = lines().length;
+      Engine.pushHistory("Cleaned up outlines");
+      cleanUpOutlines();
+      Engine.snapshotProject();
+      Engine.commitHistory();
+      Engine.setPatternLayersVisible([ORIGINAL_LINES_LAYER], true);
+      Engine.setPatternLayersVisible(["b"], false);
+      Engine.snapshotProject();
+      expect(Engine.commitHistory()).toBe(false);
+
+      Engine.undo();
+      expect(lines()).toHaveLength(before);
+      expect(originals()).toHaveLength(0);
+      expect(Engine.settings.patternLayers!.map((l) => l.visible)).toEqual([true, false, true]);
+      expect(onLayer("b").some((l) => l.visible)).toBe(false);
+      expect(onLayer("a").every((l) => l.visible)).toBe(true);
+      Engine.redo();
+      expect(originals()).toHaveLength(7);
+      expect(onLayer("b").some((l) => l.visible)).toBe(false);
+    });
+
     it("comes back the same when it's saved and opened again", async () => {
       cleanUpOutlines();
       const before = [lines().length, originals().length];

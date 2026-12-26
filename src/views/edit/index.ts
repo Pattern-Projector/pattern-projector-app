@@ -18,7 +18,7 @@ import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, selectDrawerTab, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { canRedo, canUndo } from "@/views/edit/undo-redo";
-import { cancelCleaningUp, redoCleanUpFix, startCleaningUp, undoCleanUpFix } from "@/views/edit/clean-up-panel";
+import { cancelCleaningUp, redoCleanUp, startCleaningUp, undoCleanUp } from "@/views/edit/clean-up-panel";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes, startPickingSizes } from "@/views/edit/pick-sizes";
@@ -305,12 +305,12 @@ export async function renderEditView(): Promise<ViewResult> {
       if (AlterEngine.alterState.mode !== "none") {
         AlterEngine.cancelAlteration();
         afterChange();
-      } else if (undoCleanUpFix() || Engine.undo()) {
+      } else if (undoCleanUp() || Engine.undo()) {
         afterChange();
       }
     },
     redo: () => {
-      if (redoCleanUpFix() || Engine.redo()) afterChange();
+      if (redoCleanUp() || Engine.redo()) afterChange();
     },
     flipH: () => {
       // A copy picked on a fabric: it's turned over.
