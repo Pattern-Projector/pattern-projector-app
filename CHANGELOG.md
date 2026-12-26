@@ -12,12 +12,6 @@ when that matters.
 
 ### Added
 
-- Clean up, in the Layers tab, redraws each piece's outline as one solid line. Check the new outlines on the pattern first, and choose which sizes and pieces to change.
-- While cleaning up, select a line to leave it out of an outline.
-- Edit points, on a piece in the Clean up list, lets you reshape its new outline before you apply it, one size at a time.
-- Red marks the parts of a new outline to look at. Edit them, or press Looks right.
-- An unfinished Clean up is saved with your pattern. Press Continue in the Layers tab to go back to it.
-- If sizes don't line up when you grade or blend them, you're offered Clean up.
 - New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
 - Add a seam can split a piece down or across its centre with one tap: press Centre V or Centre H.
 - Add a seam shows how far the seam is from the piece's edges. Type a distance in the toolbar to move the seam, or select a distance on the pattern to type that one.
@@ -33,16 +27,13 @@ when that matters.
 - The toolbar in Edit stays in one row, so more of the pattern shows on a phone. Drag it sideways to reach the rest.
 - Sizes drawn in different dashes are found on more patterns.
 - When one piece is drawn over another, like a side panel on a front, both are found in more sizes.
-- Sizes and pieces that share most of their edge with a bigger one are no longer missed, including after Clean up.
+- Sizes and pieces that share most of their edge with a bigger one are no longer missed.
 - A piece with a line down its centre is found whole in every size, not just half of it.
 - Auto stitch finds the page overlap on more patterns with many sizes.
-- A small picture of the layout printed on a pattern isn't listed as extra pieces in Clean up.
 - Long straight pieces that come in pairs, like facings, are now found.
 - Pieces with notches drawn in dashed lines are found whole in more sizes.
-- Showing or hiding a layer no longer takes up an Undo, so Undo takes back Clean up right away.
-- Undo and Redo work for each step of Clean up, and Undo brings it back after you apply or cancel it.
+- Showing or hiding a layer no longer takes up an Undo.
 - Sizes that get layers of their own are named after the layer they came from, like "Dress / Size 1".
-- The pieces in Clean up have proper checkboxes.
 - Patterns whose pages are a little out of line no longer show lines and labels two or three times in Edit.
 - Opening Edit no longer shows an error on patterns with a great many lines, or lines that cross each other a great many times.
 - Drawing, moving points and calibrating with an Apple Pencil keep up with it, as they do with a finger.

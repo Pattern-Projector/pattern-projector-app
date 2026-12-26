@@ -231,9 +231,15 @@ export function alteredPieces(): paper.Layer[] {
   return getLayoutPieces().filter((l) => !canClean.has(l));
 }
 
+/**
+ * Whether Clean up can be started. It's hidden until it's easier to use (plans/clean-up-outline.md). One already
+ * under way in a pattern can still be finished or cancelled.
+ */
+export const canStartCleanUp = (): boolean => false;
+
 /** Whether any piece could still be cleaned up, to offer it when the sizes don't match up. */
 export function worthCleaningUp(): boolean {
-  return gradablePieces().some((l) => l.getItems({ match: isSizeLine }).length > 0 && !l.getItem({ match: (i: paper.Item) => !!i.data?.cleanedUp && !isSetAside(i) }));
+  return canStartCleanUp() && gradablePieces().some((l) => l.getItems({ match: isSizeLine }).length > 0 && !l.getItem({ match: (i: paper.Item) => !!i.data?.cleanedUp && !isSetAside(i) }));
 }
 
 /**

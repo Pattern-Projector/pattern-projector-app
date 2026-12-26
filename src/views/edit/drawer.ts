@@ -962,9 +962,9 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
     { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
 }
 
-/** Clean up outlines, in the Layers tab: off for a pattern with no lines, like a photo. */
+/** Clean up outlines, in the Layers tab, when it can be started: off for a pattern with no lines, like a photo. */
 const cleanUpButton = (actions: DrawerActions) =>
-  smallButton("cleaning_services", t("Edit.cleanUpTitle"), () => actions.cleanUp?.(), { label: t("Edit.cleanUp"), className: "edit-clean-up-btn", row: false, disabled: !Engine.hasVectorLineWork() });
+  !Engine.canStartCleanUp() ? [] : [smallButton("cleaning_services", t("Edit.cleanUpTitle"), () => actions.cleanUp?.(), { label: t("Edit.cleanUp"), className: "edit-clean-up-btn", row: false, disabled: !Engine.hasVectorLineWork() })];
 
 /**
  * Layers, in the drawer: the pattern's layers, and its sizes told apart by line style (as if each
@@ -977,7 +977,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
   // The sizes by line style, shown with the layers until they have layers of their own.
   const bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
   if (layers.length === 0 && bySize.length === 0) {
-    return { id: "layers", label: t("Core.layers"), actions: [...newSizeButton(actions), cleanUpButton(actions)], body: [...cleanUpPausedNote(() => actions.cleanUp?.()), el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
+    return { id: "layers", label: t("Core.layers"), actions: [...newSizeButton(actions), ...cleanUpButton(actions)], body: [...cleanUpPausedNote(() => actions.cleanUp?.()), el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
   }
   const changed = () => {
     // A size by line style hidden: the sizes get layers (a step), and it's the one hidden.
@@ -1014,7 +1014,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     label: t("Core.layers"),
     actions: [
       ...newSizeButton(actions),
-      cleanUpButton(actions),
+      ...cleanUpButton(actions),
       smallButton(
         allVisible ? "visibility" : "visibility_off",
         allVisible ? t("Common.hideAll") : t("Common.showAll"),
