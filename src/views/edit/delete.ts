@@ -5,6 +5,7 @@
  * allowance or stamp, the point picked on a seam being added, and otherwise what's selected.
  * Each is one step to undo (a point of the line being drawn, or of a seam, isn't).
  */
+import { pieceWaitsForCleanUp } from "@/views/edit/clean-up-wait";
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "./engine";
@@ -16,6 +17,7 @@ function selectedItems(): paper.Item[] {
 
 /** Deletes a piece layer and shows a toast with an Undo action. */
 export function deletePieceLayer(piece: paper.Layer, opts?: { redraw?: () => void; undo?: () => void }): void {
+  if (pieceWaitsForCleanUp(piece)) return;
   const name = piece.name;
   Engine.pushHistory(t("Edit.historyDeletePiece"));
   // The piece it was altered from goes too, unless another piece was altered from it.

@@ -7,7 +7,7 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes } from "@/views/edit/pick-sizes";
 import { deleteForTool } from "@/views/edit/delete";
-import { cancelCleaningUp, redoCleanUp, undoCleanUp } from "@/views/edit/clean-up-panel";
+import { pauseCleaningUp, undoUnfinishedCleanUp } from "@/views/edit/clean-up-panel";
 import { closeFindPiecesWizard, isFindPiecesWizardActive, stopJoiningPieces } from "@/views/edit/find-pieces";
 import { cancelPickingLine } from "../cutting";
 import type { EditGestureDeps } from "./context";
@@ -43,14 +43,14 @@ export function createGestureKeyboard(
     if (AlterEngine.alterState.mode !== "none") {
       gesture.dropBustHandle();
       AlterEngine.cancelAlteration();
-    } else if (!undoCleanUp() && !Engine.undo()) {
+    } else if (!undoUnfinishedCleanUp() && !Engine.undo()) {
       return;
     }
     redraw();
   };
 
   const redo = () => {
-    if (!redoCleanUp() && !Engine.redo()) return;
+    if (!Engine.redo()) return;
     redraw();
   };
 
@@ -90,7 +90,7 @@ export function createGestureKeyboard(
       redraw();
       return true;
     }
-    if (cancelJoiningPieces() || cancelPickingSizes() || cancelCleaningUp()) {
+    if (cancelJoiningPieces() || cancelPickingSizes() || pauseCleaningUp()) {
       redraw();
       return true;
     }

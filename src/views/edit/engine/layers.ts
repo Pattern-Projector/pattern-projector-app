@@ -3,7 +3,8 @@
  * group, so a piece can hold every size and a size can run through every piece. Pieces are the
  * paper.js layers; these are the pattern's layers (sizes, views) as the PDF or SVG had them.
  */
-import { readLayers, applyLayerVisibility, ORIGINAL_LINES_LAYER, type PatternLayer } from "@/lib/pattern-layers";
+import { readLayers, applyLayerVisibility, CLEAN_UP_DRAFT_LAYER, isSetAsideLayer, ORIGINAL_LINES_LAYER, type PatternLayer } from "@/lib/pattern-layers";
+import { t } from "@/lib/i18n";
 import { isLayoutCopy, paperScope, settings } from "./state";
 
 const LAYER_GROUP_KEEPS = new Set(["id", "style", "transform", "display"]);
@@ -42,6 +43,8 @@ export function liftLayers(svg: Element, existing: PatternLayer[] = []): Pattern
   const added: PatternLayer[] = [];
   let next = 0;
   for (const layer of found) {
+    // An unfinished clean-up's lines are known by the id, and aren't a layer of the pattern's.
+    if (layer.id === CLEAN_UP_DRAFT_LAYER) continue;
     // The old outlines are one layer, whatever each file calls it.
     const same = (layer.id === ORIGINAL_LINES_LAYER && existing.find((l) => l.id === layer.id)) || byName.get(layer.name);
     if (same) {
@@ -65,7 +68,7 @@ export function liftLayers(svg: Element, existing: PatternLayer[] = []): Pattern
     const id = remap.get(g.getAttribute("data-layer")!) ?? g.getAttribute("data-layer")!;
     g.querySelectorAll("*").forEach((el) => {
       // A piece is a piece in every layer: only what's in it is tagged.
-      if (!el.matches("g[data-piece]")) setPaperData(el, { layer: id });
+      if (!el.matches("g[data-piece]")) setPaperData(el, id === CLEAN_UP_DRAFT_LAYER ? { layer: id, isHelper: undefined } : { layer: id });
     });
   }
   // Inner layers first, so each group's children are moved out before its parent's.
@@ -124,11 +127,11 @@ export function showPatternLayers() {
   const hidden = new Set((settings.patternLayers || []).filter((l) => !l.visible).map((l) => l.id));
   project.getItems({ match: (i: paper.Item) => typeof i.data?.layer === "string" }).forEach((item) => {
     // A line hidden on its own (the one a seam allowance is made from) stays hidden.
-    const visible = !hidden.has(item.data.layer) && !item.data.seamHidden;
+    const visible = !hidden.has(item.data.layer) && item.data.layer !== CLEAN_UP_DRAFT_LAYER && !item.data.seamHidden;
     if (!visible) item.selected = false;
     item.visible = visible;
     // Only to look at, not to pick.
-    if (item.data.layer === ORIGINAL_LINES_LAYER) item.locked = true;
+    if (isSetAsideLayer(item.data.layer)) item.locked = true;
   });
 }
 
@@ -291,9 +294,11 @@ function splitByLayer(el: Element, layerGroups: Map<string, Element>): Map<strin
  * Writes the layers the way vector editors show them: one Inkscape layer for each, holding a
  * group for each piece's part on that layer (data-piece, so opening the file again makes each
  * piece whole). What's on no layer stays in the piece's own group. Hidden layers are hidden
- * with the layer style, so they can be shown again.
+ * with the layer style, so they can be shown again. The lines of an unfinished clean-up are a hidden
+ * layer too.
  */
-export function putLayersOutside(svg: Element, layers: PatternLayer[]) {
+export function putLayersOutside(svg: Element, patternLayers: PatternLayer[]) {
+  const layers = settings.cleanUp ? [...patternLayers, draftLayer(patternLayers)] : patternLayers;
   if (layers.length === 0) return;
   const doc = svg.ownerDocument;
   const ns = svg.namespaceURI || "http://www.w3.org/2000/svg";
@@ -335,5 +340,15 @@ export function putLayersOutside(svg: Element, layers: PatternLayer[]) {
   for (const g of layerGroups.values()) {
     if (g.children.length > 0) svg.append(g);
   }
+  // Versions of the app from before clean-ups were saved leave helpers alone, and out of what they save.
+  layerGroups.get(CLEAN_UP_DRAFT_LAYER)?.querySelectorAll("[data-paper-data]").forEach((el) => setPaperData(el, { isHelper: true }));
   applyLayerVisibility(svg, layers);
+}
+
+/** The layer an unfinished clean-up's lines are saved on. Two layers with one name would be opened as one, so it has its own. */
+function draftLayer(others: readonly PatternLayer[]): PatternLayer {
+  const base = t("Edit.cleanUpUnfinished");
+  let name = base;
+  for (let n = 2; others.some((l) => l.name === name); n++) name = `${base} ${n}`;
+  return { id: CLEAN_UP_DRAFT_LAYER, name, visible: false };
 }

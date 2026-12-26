@@ -1,4 +1,5 @@
 /** The panel Add alteration opens: every alteration a piece can start, in groups, all on screen at once. */
+import { waitForCleanUp } from "@/views/edit/clean-up-wait";
 import { createModal } from "@/components/modal";
 import { renderButton } from "@/components/button";
 import { el } from "@/lib/dom";
@@ -12,6 +13,7 @@ import "@/views/edit/alteration-panel.css";
 const GROUP_TITLES = { fit: "Edit.alterationsFit", darts: "Edit.alterationsDarts", cuts: "Edit.alterationsCuts" } as const;
 
 export function openAlterationPanel(layer: paper.Layer, redraw: () => void): void {
+  if (waitForCleanUp()) return;
   const start = (mode: AlterEngine.AlterMode, label: string, preset?: string) => {
     if (layer !== Engine.getActiveLayer()) {
       layer.activate();

@@ -80,6 +80,7 @@ export async function importInitialSvg(
         // The copies on the fabrics, where the file has them.
         Engine.takeImportedPlacements();
         Engine.updateStyleSizes();
+        Engine.checkCleanUpDraft();
         Engine.getPatternLayers().forEach((l) => (l.visible = Engine.isLayerVisible(l)));
         Engine.showPatternLayers();
         unclipPieces();
@@ -120,6 +121,7 @@ export async function openKeptPattern(
     Object.assign(Engine.settings, kept.settings);
     Engine.importPatternJSON(kept.paperJSON);
     Engine.updateStyleSizes();
+    Engine.checkCleanUpDraft();
     // Each layer read in is made the active one in turn: the one that was, is again.
     const active = Engine.settings.activeLayerName;
     scope.project.layers.find((l) => l.name === active && l.name !== "Background")?.activate();

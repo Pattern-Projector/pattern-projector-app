@@ -3,6 +3,7 @@
  * (on the canvas or in the drawer) picks it too or lets it go, and Join makes them one piece.
  * A drag still pans. Taken from the Split wizard's Join, with the same toolbar.
  */
+import { waitForCleanUp } from "@/views/edit/clean-up-wait";
 import * as Engine from "./engine";
 import { layoutLayerAt } from "./layout-pieces";
 import { renderJoinToolbar } from "./join-toolbar";
@@ -25,6 +26,7 @@ export function isPickedToJoin(layer: paper.Layer): boolean {
 
 /** Starts joining, with this piece picked. */
 export function startJoiningPieces(layer: paper.Layer): void {
+  if (waitForCleanUp()) return;
   Engine.paperScope?.project.deselectAll();
   Engine.setPiecePicked(false);
   picked = [layer];

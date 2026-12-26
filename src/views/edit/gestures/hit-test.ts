@@ -28,7 +28,7 @@ export function isBendable(item: paper.Item | null): boolean {
   if (!item || item.className !== "Path" || item.name === "fabricBoundary") return false;
   const d = item.data || {};
   if (d.isHelper || d.isGrainline || d.isSeamAllowance || d.isArrowHead || d.isCenterLine || d.isMirrorLine) return false;
-  if (item === Engine.activeTracePath || Engine.notchOf(item)) return false;
+  if (item === Engine.activeTracePath || Engine.notchOf(item) || Engine.isHeldLine(item)) return false;
   const parent = item.parent;
   if (parent && (parent.data?.isGrainline || parent.data?.isArrowGroup || parent.data?.isStamp)) return false;
   return !Engine.isLayoutCopy(item.layer);

@@ -1,4 +1,5 @@
 /** The seam allowance tool: a tap on a line adds one, or picks a side of the one it has. */
+import { lineWaitsForCleanUp } from "@/views/edit/clean-up-wait";
 import * as Engine from "@/views/edit/engine";
 import type { ToolContext } from "../drag";
 
@@ -60,7 +61,7 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
           !i.data?.isCenterLine &&
           !i.data?.isMirrorLine &&
           !i.data?.isHelper &&
-          !Engine.isOriginalLine(i) &&
+          !Engine.isSetAside(i) &&
           !i.data?.isSeamAllowance
       })[0];
       if (piece) {
@@ -88,7 +89,7 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
         !item.data?.isCenterLine &&
         !item.data?.isMirrorLine &&
         !item.data?.isHelper &&
-        !Engine.isOriginalLine(item) &&
+        !Engine.isSetAside(item) &&
         !item.data?.isSeamAllowance
     }) as paper.Path[];
     let minDist = Infinity;
@@ -129,6 +130,8 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
     if (nearestLoc) {
       clickedCurveIdx = nearestLoc.index;
     }
+
+    if (lineWaitsForCleanUp(actualPath)) return;
 
     const hasSiblingSA = actualPath.parent && actualPath.parent.className === 'Group' &&
       actualPath.parent.children.some(c => !!c.data?.isSeamAllowance);

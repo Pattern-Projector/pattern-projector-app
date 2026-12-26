@@ -2,12 +2,12 @@
  * Fixing the outlines of a clean-up by hand (clean-up.ts): lines left out, and gaps joined that are
  * too wide to be filled in by themselves. Also finds what a tap on the pattern is on.
  */
-import type { LooseEnd } from "@/lib/pattern-geometry/loose-ends";
 import { endDirection } from "@/lib/pattern-geometry/loops";
 import { bboxOf, pointToSegment, polylineLength, samplePolyline, type BBox } from "@/lib/pattern-geometry/polygon";
 import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import type { CleanUpPlan, PlannedLayer } from "./clean-up";
 import { EDIT_PIECE_OPTIONS } from "./piece-plan";
+import type { OutlineSearch } from "./size-order";
 
 /** A gap joined by hand. */
 export interface JoinedGap {
@@ -27,22 +27,24 @@ export interface CleanUpFixes {
 
 export const NO_FIXES: CleanUpFixes = { leftOut: new Set(), joined: [] };
 
-/** The sizes to look for again in a layer, going from one lot of fixes to another. */
-export function sizesToRedo(layer: PlannedLayer, place: number, from: CleanUpFixes, to: CleanUpFixes): number[] {
+const sameJoin = (a: JoinedGap, b: JoinedGap) => a.layer === b.layer && a.size === b.size && distance(a.a, b.a) < 1 && distance(a.b, b.b) < 1;
+
+/** The sizes to look for again in a layer, going from the fixes a plan has to others. */
+export function sizesToRedo(layer: PlannedLayer, place: number, { fixes: from, outAtFirst }: CleanUpPlan, to: CleanUpFixes): number[] {
   const { strokes, keys } = layer.found.search;
   const all = keys.length > 0 ? keys.map((_, i) => i) : [0];
   const sizes = new Set<number>();
   for (const s of strokes) {
     if (from.leftOut.has(s.id) === to.leftOut.has(s.id)) continue;
     const own = keys.indexOf(s.styleKey);
-    // A line every size shares can be in any of their outlines.
-    if (own < 0) return all;
+    // A line every size shares can be in any of their outlines, and so can one that's never been looked at.
+    if (own < 0 || outAtFirst.has(s.id)) return all;
     sizes.add(own);
     // One size's line can close another's outline too.
     for (const o of [...layer.outlines, ...layer.atFirst]) if (o.loop.strokeIds.includes(s.id)) sizes.add(o.size);
   }
   for (const [some, others] of [[from.joined, to.joined], [to.joined, from.joined]]) {
-    for (const j of some) if (j.layer === place && !others.includes(j)) sizes.add(j.size);
+    for (const j of some) if (j.layer === place && !others.some((o) => sameJoin(j, o))) sizes.add(j.size);
   }
   return [...sizes];
 }
@@ -146,27 +148,28 @@ function withStacked(line: WholeLine, strokes: readonly Stroke[]): string[] {
   return [...taken];
 }
 
+/** A layer's lines, and the ids of those that can be picked: an outline's drawn from them, or they're left out. */
+interface LinesToPick {
+  search: OutlineSearch;
+  canPick: ReadonlySet<string>;
+}
+
 /**
- * The line at a point, of those an outline is drawn from or that are left out: the ids of all of it,
- * and of the lines on top of it. `skip` rules out sizes that aren't shown, and pieces that are left alone.
+ * The line at a point, of those that can be picked: the ids of all of it, and of the lines on top of
+ * it. Not those of the sizes `skip` says, which aren't shown.
  */
-export function cleanUpLineAt(plan: CleanUpPlan, at: Point2D, within: number, skip: { sizes: ReadonlySet<number>; pieces: ReadonlySet<string> }): string[] | null {
-  let best: { stroke: Stroke; layer: PlannedLayer; off: number } | null = null;
-  for (const layer of plan.layers) {
-    const inUse = new Set(plan.fixes.leftOut);
-    for (const piece of layer.pieces) {
-      if (skip.pieces.has(piece.id)) continue;
-      for (const { outline } of piece.outlines) if (!skip.sizes.has(outline.size)) outline.loop.strokeIds.forEach((id) => inUse.add(id));
-    }
-    for (const stroke of layer.found.search.strokes) {
-      if (!inUse.has(stroke.id)) continue;
+export function pickLineAt(layers: readonly LinesToPick[], at: Point2D, within: number, skip: ReadonlySet<number>): string[] | null {
+  let best: { stroke: Stroke; search: OutlineSearch; off: number } | null = null;
+  for (const { search, canPick } of layers) {
+    for (const stroke of search.strokes) {
+      if (!canPick.has(stroke.id)) continue;
       const off = distanceToLines(at, stroke.polylines);
-      if (off <= within && (!best || off < best.off)) best = { stroke, layer, off };
+      if (off <= within && (!best || off < best.off)) best = { stroke, search, off };
     }
   }
   if (!best) return null;
-  const { strokes, keys } = best.layer.found.search;
-  return withStacked(wholeLine(best.stroke, strokes), strokes.filter((s) => !skip.sizes.has(keys.indexOf(s.styleKey))));
+  const { strokes, keys } = best.search;
+  return withStacked(wholeLine(best.stroke, strokes), strokes.filter((s) => !skip.has(keys.indexOf(s.styleKey))));
 }
 
 /** The nearest of the ends to a point, if it's close. */
@@ -176,8 +179,7 @@ export function nearestEnd<T extends { at: Point2D }>(ends: readonly T[], at: Po
 }
 
 /** The ends of the lines that a loose end could be joined to: any of its own size's, or of the lines every size shares. */
-export function endsToJoin(layer: PlannedLayer, { size, at }: LooseEnd): { at: Point2D }[] {
-  const { strokes, keys } = layer.found.search;
+export function endsToJoin({ strokes, keys }: OutlineSearch, { size, at }: { size: number; at: Point2D }): { at: Point2D }[] {
   return strokes
     .filter((s) => keys.length === 0 || s.styleKey === keys[size] || !keys.includes(s.styleKey))
     .flatMap((s) => s.polylines.flatMap((l) => (l.closed ? [] : [{ at: l.points[0] }, { at: l.points[l.points.length - 1] }])))

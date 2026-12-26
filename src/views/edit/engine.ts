@@ -2,6 +2,7 @@ import { state } from "@/state";
 import { fabricsFromSaved } from "@/lib/cutting";
 import { getProject, getProjectWithContent, updateProjectView } from "@/lib/storage";
 import { readPatternBlock } from "@/lib/pattern-block";
+import { readCleanUpDraft } from "@/lib/clean-up-draft";
 import { readMeasurementSizes } from "@/lib/pattern-geometry/sizes";
 
 export * from "./engine/state";
@@ -18,6 +19,7 @@ export * from "./engine/grade-size";
 export * from "./engine/original-lines";
 export * from "./engine/clean-up";
 export * from "./engine/clean-up-fixes";
+export * from "./engine/clean-up-draft";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/fabrics";
@@ -92,7 +94,8 @@ import {
   lassoContains,
   isItemShown,
 } from "./engine/tools";
-import { isOriginalLine } from "./engine/original-lines";
+import { isHeldLine } from "./engine/clean-up-draft";
+import { isSetAside } from "./engine/original-lines";
 
 
 function getWorkspaceCenter(): paper.Point {
@@ -442,6 +445,7 @@ export async function loadSettings(fileName: string) {
     if (Array.isArray(block.layers)) settings.patternLayers = block.layers;
     settings.measurementSizes = readMeasurementSizes(block.measurementSizes) ?? null;
     settings.styleSizes = Array.isArray(block.styleSizes) ? block.styleSizes.filter((k): k is string => typeof k === "string") : null;
+    settings.cleanUp = readCleanUpDraft(block.cleanUp);
     if (block.edit) {
       if (block.edit.fabrics || block.edit.fabricDimensions) settings.fabrics = fabricsFromSaved(block.edit);
       if (Array.isArray(block.edit.hiddenPieceNames)) settings.hiddenPieceNames = block.edit.hiddenPieceNames;
@@ -487,7 +491,7 @@ export function selectItemsInPath(selectionPath: paper.Path, append = false): pa
       curr = curr.parent;
     }
     // Hidden (a size that's switched off) isn't picked by a box or loop round it.
-    if (!isItemShown(item) || isOriginalLine(item)) return false;
+    if (!isItemShown(item) || isSetAside(item) || isHeldLine(item)) return false;
 
     return isLassoLayerEligible(item.layer);
   };

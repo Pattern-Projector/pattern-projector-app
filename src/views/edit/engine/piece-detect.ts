@@ -26,7 +26,7 @@ import { isMadeByHand, paperSafeName, uniquePieceName } from "./io";
 import { dropOrphanedOriginals, keepLayer } from "./layers";
 import { adoptPrintedSeamAllowance, forgetPrintedSeamAllowance } from "./seam";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
-import { isOriginalLine } from "./original-lines";
+import { isSetAside } from "./original-lines";
 
 export type { PieceDetectionPlan } from "./piece-plan";
 
@@ -73,7 +73,7 @@ function isAtomicGroup(item: paper.Item): boolean {
  */
 export function collectLeafItems(root: paper.Item, out: paper.Item[], keepLayerHidden = false) {
   const hiddenByLayer = keepLayerHidden && typeof root.data?.layer === "string" && !root.data.seamHidden;
-  if ((root.visible === false && !hiddenByLayer) || root.data?.isHelper || root.name === "fabricBoundary" || isOriginalLine(root)) return;
+  if ((root.visible === false && !hiddenByLayer) || root.data?.isHelper || root.name === "fabricBoundary" || isSetAside(root)) return;
   if (isAtomicGroup(root)) {
     out.push(root);
     return;
@@ -582,7 +582,7 @@ function hiddenLayerItems(layers: paper.Layer[]): paper.Item[] {
   const visit = (item: paper.Item) => {
     if (item.data?.isHelper || item.name === "fabricBoundary") return;
     // Old outlines kept to compare aren't looked at either, even when they're shown.
-    if (item.visible === false || isOriginalLine(item)) {
+    if (item.visible === false || isSetAside(item)) {
       if (typeof item.data?.layer === "string") out.push(item);
       return;
     }
@@ -810,7 +810,7 @@ function applyPlan(plan: PieceDetectionPlan): paper.Layer[] {
   const pieceLayers = createdLayers.slice(0, enabledPieces.length);
   for (const item of hiddenLayerItems(sourceLayers)) {
     const c = getAncestorMatrixToLayer(item).transform(item.bounds.center);
-    const piece = isOriginalLine(item) ? pieceAlong(item, enabledPieces) : smallestPieceAt({ x: c.x, y: c.y }, enabledPieces);
+    const piece = isSetAside(item) ? pieceAlong(item, enabledPieces) : smallestPieceAt({ x: c.x, y: c.y }, enabledPieces);
     if (piece >= 0) detachItemToLayer(item, pieceLayers[piece]);
     else remainingItems.push(item);
   }

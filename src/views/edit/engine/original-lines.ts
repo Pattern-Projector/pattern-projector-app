@@ -4,13 +4,19 @@
  * with the piece and can be shown to compare. They're only to look at: nothing else in the
  * app counts them as lines of the piece, hidden or shown.
  */
-import { ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
+import { isSetAsideLayer, ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
 import { t } from "@/lib/i18n";
 import { settings } from "./state";
 
 /** Whether an item is an old outline kept to compare, or part of one. */
 export function isOriginalLine(item: paper.Item | null | undefined): boolean {
   for (let at = item; at; at = at.parent) if (at.data?.layer === ORIGINAL_LINES_LAYER) return true;
+  return false;
+}
+
+/** Whether an item is on (or in something on) a layer that isn't the pattern's: its old outlines, or the new ones of an unfinished clean-up. */
+export function isSetAside(item: paper.Item | null | undefined): boolean {
+  for (let at = item; at; at = at.parent) if (isSetAsideLayer(at.data?.layer)) return true;
   return false;
 }
 

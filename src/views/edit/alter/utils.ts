@@ -85,7 +85,7 @@ export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
   if (!scope || !layer) return null;
 
   const rawPaths = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !isGrainPart(i) && !Engine.isOriginalLine(i),
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !isGrainPart(i) && !Engine.isSetAside(i),
   }) as paper.Path[];
 
   if (rawPaths.length === 0) return null;
@@ -133,7 +133,7 @@ export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
   }
 
   const allPaths = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !isGrainPart(i) && !Engine.isOriginalLine(i),
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !isGrainPart(i) && !Engine.isSetAside(i),
   }) as paper.Path[];
 
   allPaths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
@@ -150,7 +150,7 @@ type CentreFrontSide = "left" | "right" | "top" | "bottom";
  */
 export function findCentreFrontSide(layer: paper.Layer): CentreFrontSide {
   const paths = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !Engine.isOriginalLine(i),
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !Engine.isSetAside(i),
   }) as paper.Path[];
   let pieceBounds: paper.Rectangle | null = null;
   for (const p of paths) pieceBounds = pieceBounds ? pieceBounds.unite(p.bounds) : p.bounds.clone();
@@ -302,7 +302,7 @@ export function outlinesOf(layer: paper.Layer, shownOnly = false): paper.PathIte
     return true;
   };
   const paths = layer.getItems({
-    match: (i: paper.Item) => (i.className === "Path" || i.className === "CompoundPath") && !i.data?.isHelper && i.name !== "fabricBoundary" && i.parent?.className !== "CompoundPath" && !Engine.isOriginalLine(i) && (!shownOnly || isShown(i)),
+    match: (i: paper.Item) => (i.className === "Path" || i.className === "CompoundPath") && !i.data?.isHelper && i.name !== "fabricBoundary" && i.parent?.className !== "CompoundPath" && !Engine.isSetAside(i) && (!shownOnly || isShown(i)),
   }) as paper.PathItem[];
   const closed = paths.filter((p) => p.className === "CompoundPath" || (p as paper.Path).closed);
   const joined = joinedOutline(paths.filter((p): p is paper.Path => p.className === "Path"))?.outline;
@@ -344,7 +344,7 @@ export function resetAlteredLayer(
   if (origLayer && alteredLayer) {
     alteredLayer.removeChildren();
     for (const item of origLayer.children) {
-      if (!item.data?.isHelper && item.name !== "fabricBoundary" && !Engine.isOriginalLine(item)) {
+      if (!item.data?.isHelper && item.name !== "fabricBoundary" && !Engine.isSetAside(item)) {
         alteredLayer.addChild(item.clone({ insert: false, deep: true }));
       }
     }
@@ -408,7 +408,7 @@ export function isClosedShape(item: paper.Item): item is paper.PathItem {
 
 /** Whether a line is a size that's turned off in the Layers tab, or an old outline kept to compare: alterations leave those alone. */
 export function isHiddenSize(item: paper.Item): boolean {
-  if (Engine.isOriginalLine(item)) return true;
+  if (Engine.isSetAside(item)) return true;
   const hidden = (Engine.settings.patternLayers ?? []).filter((l) => !l.visible).map((l) => l.id);
   for (let at: paper.Item | null = item; at; at = at.parent) if (hidden.includes(at.data?.layer)) return true;
   return false;

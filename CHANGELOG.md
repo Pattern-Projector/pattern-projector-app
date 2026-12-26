@@ -14,6 +14,7 @@ when that matters.
 
 - Clean up, in the Layers tab, redraws each piece's outline as one solid line. Check the new outlines on the pattern first, and choose which sizes and pieces to change.
 - While cleaning up, select a line to leave it out of an outline, or two loose ends to join them.
+- An unfinished Clean up is saved with your pattern. Press Continue in the Layers tab to go back to it.
 - If sizes don't line up when you grade or blend them, you're offered Clean up.
 - New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
 - Add a seam can split a piece down or across its centre with one tap: press Centre V or Centre H.
@@ -37,7 +38,7 @@ when that matters.
 - Long straight pieces that come in pairs, like facings, are now found.
 - Pieces with notches drawn in dashed lines are found whole in more sizes.
 - Showing or hiding a layer no longer takes up an Undo, so Undo takes back Clean up right away.
-- While cleaning up, Undo and Redo work for the pieces and sizes you tick, too.
+- Undo and Redo work for each step of Clean up, and Undo brings it back after you apply or cancel it.
 - Sizes that get layers of their own are named after the layer they came from, like "Dress / Size 1".
 - The pieces in Clean up have proper checkboxes.
 - Patterns whose pages are a little out of line no longer show lines and labels two or three times in Edit.

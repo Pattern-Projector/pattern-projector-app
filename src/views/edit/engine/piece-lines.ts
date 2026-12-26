@@ -6,7 +6,7 @@ import { renderGrainlineContent } from "./tools/grainline";
 import { confirmCutting, getCutting, getStraightLines, isFoldPicked, keepGuessedFold } from "./layout-copies";
 import { getLayerGrainInfo } from "./layout";
 import { paperScope } from "./state";
-import { isOriginalLine } from "./original-lines";
+import { isSetAside } from "./original-lines";
 
 // ---- Grainline ----
 
@@ -29,7 +29,7 @@ export function setGrainlineAt(layer: paper.Layer, a: paper.Point, b: paper.Poin
   const own = layer.getItems({
     match: (i: paper.Item) =>
       i.className === "Path" &&
-      !isOriginalLine(i) &&
+      !isSetAside(i) &&
       !i.data?.isGrainline &&
       !i.parent?.data?.isGrainline &&
       (i as paper.Path).segments.length === 2 &&

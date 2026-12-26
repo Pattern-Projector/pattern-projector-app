@@ -18,7 +18,8 @@ import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, selectDrawerTab, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { canRedo, canUndo } from "@/views/edit/undo-redo";
-import { cancelCleaningUp, redoCleanUp, startCleaningUp, undoCleanUp } from "@/views/edit/clean-up-panel";
+import { waitForCleanUp } from "@/views/edit/clean-up-wait";
+import { leaveCleaningUp, pauseCleaningUp, startCleaningUp, undoUnfinishedCleanUp } from "@/views/edit/clean-up-panel";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes, startPickingSizes } from "@/views/edit/pick-sizes";
@@ -249,7 +250,7 @@ export async function renderEditView(): Promise<ViewResult> {
   Engine.syncLayoutCopies();
   if (historyFile !== fileName) {
     closeFindPiecesWizard();
-    cancelCleaningUp();
+    leaveCleaningUp();
     resetDiscoveryCache(fileName);
     // Measurements saved before they followed their piece are put on its lines, as part of opening it.
     Engine.settleMeasurements();
@@ -273,7 +274,7 @@ export async function renderEditView(): Promise<ViewResult> {
     if (isFindPiecesWizardActive()) closeFindPiecesWizard();
     cancelJoiningPieces();
     cancelPickingSizes();
-    cancelCleaningUp();
+    pauseCleaningUp();
     setOpenCuttingPiece(null);
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
@@ -305,12 +306,12 @@ export async function renderEditView(): Promise<ViewResult> {
       if (AlterEngine.alterState.mode !== "none") {
         AlterEngine.cancelAlteration();
         afterChange();
-      } else if (undoCleanUp() || Engine.undo()) {
+      } else if (undoUnfinishedCleanUp() || Engine.undo()) {
         afterChange();
       }
     },
     redo: () => {
-      if (redoCleanUp() || Engine.redo()) afterChange();
+      if (Engine.redo()) afterChange();
     },
     flipH: () => {
       // A copy picked on a fabric: it's turned over.
@@ -397,6 +398,7 @@ export async function renderEditView(): Promise<ViewResult> {
             showRect: (rect) => actions.showRect?.(rect),
             cleanUp: () => actions.cleanUp?.(),
             pickSizes: () => {
+              if (waitForCleanUp()) return;
               // Whatever else was under way is put away first.
               setTool("select");
               startPickingSizes();
@@ -529,7 +531,7 @@ export async function renderEditView(): Promise<ViewResult> {
       closeFindPiecesWizard();
       cancelJoiningPieces();
       cancelPickingSizes();
-    cancelCleaningUp();
+      leaveCleaningUp();
       setCuttingOpener(null);
       setOpenCuttingPiece(null);
       if (pendingRefresh) cancelAnimationFrame(pendingRefresh);

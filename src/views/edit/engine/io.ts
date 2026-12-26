@@ -7,7 +7,8 @@ import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy,
 import { INK_KEY } from "./ink";
 import { embedAlterationOriginals, liftAlterationOriginals } from "./alteration-originals";
 import { alterationOriginalPairs, putAwayPieceNames, liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
-import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
+import { applyPieceVisibility, CLEAN_UP_DRAFT_LAYER, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
+import { isSetAside } from "./original-lines";
 import { addLayoutForSaving } from "./layout-copies";
 import { unnoted } from "./pattern-snapshot";
 import { lineUpPages, type DrawnShape } from "./page-line-up";
@@ -74,6 +75,7 @@ function exportWithLayout(): string {
       layers: settings.patternLayers,
       measurementSizes: settings.measurementSizes ?? undefined,
       styleSizes: settings.styleSizes ?? undefined,
+      cleanUp: settings.cleanUp ?? undefined,
       edit: {
         fabrics: fabricsWorthSaving(settings.fabrics) ? settings.fabrics : undefined,
         // The pieces alterations started from are put away too, as the piece styles say.
@@ -110,7 +112,7 @@ function exportPatternSvg(): string {
   const project = paperScope.project;
   const isExcluded = (item: paper.Item) => item.name === 'fabricBoundary' || !!item.data?.isHelper;
   // A line with no colour is black, as it's drawn (for good, not just in the file).
-  project.getItems({ match: (item: paper.Item) => !isExcluded(item) && (item.className === 'Path' || item.className === 'CompoundPath' || item.className === 'Shape') }).forEach((item: paper.Item) => {
+  project.getItems({ match: (item: paper.Item) => !isExcluded(item) && !isSetAside(item) && (item.className === 'Path' || item.className === 'CompoundPath' || item.className === 'Shape') }).forEach((item: paper.Item) => {
     if (!item.strokeColor && !item.fillColor) {
       item.strokeColor = new paperScope!.Color('black');
       item.strokeWidth = 1;
@@ -306,6 +308,7 @@ function copyTargets(svg: Element, ids: Set<string>): Map<string, { id: string; 
     const name = g.getAttribute("data-piece")!;
     const layerGroup = g.parentElement?.closest("g[data-layer]");
     const layer = layerGroup?.getAttribute("data-layer") ?? null;
+    if (layer === CLEAN_UP_DRAFT_LAYER) continue;
     if (!g.id) g.setAttribute("id", svgId(`${name} ${layerGroup?.getAttribute("inkscape:label") ?? layer}`, ids));
     const list = targets.get(name) ?? [];
     list.push({ id: g.id, layer });
@@ -1524,8 +1527,9 @@ export function prepareSvgForPaperImport(
     nestedSvg.parentNode?.replaceChild(g, nestedSvg);
   });
 
-  // 10b. Paths that draw nothing, or draw what's drawn again above.
-  if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) {
+  // 10b. Paths that draw nothing, or draw what's drawn again above. Not with an unfinished clean-up:
+  // this has been done already, and it needs its lines as they were.
+  if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS && !svgText.includes(CLEAN_UP_DRAFT_LAYER)) {
     // A grid drawn as boxes: its lines.
     mergeGridRectangles(doc);
     removeRedundantPaths(doc);
@@ -1734,6 +1738,7 @@ export function normalizeImportedStrokes(item: paper.Item, scope: paper.PaperSco
   item.getItems({ match: () => true }).forEach((p: paper.Item) => {
     if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
       if (!p.strokeColor && !p.fillColor) {
+        if (isSetAside(p)) return;
         p.strokeColor = new scope.Color("black");
         p.strokeWidth = 1;
       }

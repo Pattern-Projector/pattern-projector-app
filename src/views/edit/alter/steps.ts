@@ -60,7 +60,7 @@ export function replayStep(baseName: string, step: SavedAlteration): paper.Layer
   const active = scope.project.activeLayer;
   const result = new scope.Layer({ name });
   for (const item of base.children) {
-    if (!item.data?.isHelper && item.name !== "fabricBoundary" && !Engine.isOriginalLine(item)) result.addChild(item.clone({ insert: false, deep: true }));
+    if (!item.data?.isHelper && item.name !== "fabricBoundary" && !Engine.isSetAside(item)) result.addChild(item.clone({ insert: false, deep: true }));
   }
 
   const kept = { ...alterState };

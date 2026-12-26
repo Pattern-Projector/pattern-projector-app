@@ -1,6 +1,8 @@
 import { paperScope, settings, getTopLevelItems } from "./state";
 import { pushHistory } from "./history";
 import { isPiecePicked, setPiecePicked } from "./tools/handles";
+import { withoutDraftLines } from "./clean-up-draft";
+import { isSetAside } from "./original-lines";
 import { markMadeByHand, renamePiece, uniquePieceName } from "./io";
 
 interface TransformHooks {
@@ -156,7 +158,7 @@ let internalClipboard: string[] = [];
 
 export function copySelection(): boolean {
   if (!paperScope || !paperScope.project) return false;
-  const items = getSelectedOrActiveItems();
+  const items = getSelectedOrActiveItems().filter((item) => !isSetAside(item));
   if (items.length === 0) return false;
 
   internalClipboard = items.map(item => item.exportJSON({ asString: true }));
@@ -175,6 +177,7 @@ export function pasteClipboard(): paper.Item[] {
     try {
       const item = paperScope!.project.importJSON(jsonStr);
       if (item) {
+        withoutDraftLines(item);
         targetLayer.addChild(item);
         item.translate(new paperScope!.Point(20, 20));
         item.selected = true;
@@ -216,6 +219,8 @@ export function duplicateSelection(): paper.Item[] {
       newLayer.addChild(clone);
       return clone;
     });
+    // The copy isn't part of an unfinished clean-up.
+    withoutDraftLines(newLayer);
     newLayer.activate();
     settings.activeLayerName = newLayer.name;
     renamePiece(newLayer, copyName);

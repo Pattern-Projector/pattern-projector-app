@@ -55,7 +55,7 @@ function outlineOf(layer: paper.Layer): paper.Path | null {
   const area = (p: paper.Path) => p.bounds.width * p.bounds.height;
   const parts = (line ? (line.className === "Path" ? [line] : line.children) : []) as paper.Path[];
   const closed = [...parts].sort((a, b) => area(b) - area(a))[0] ?? null;
-  const lines = layer.getItems({ class: scope.Path, match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !Engine.isOriginalLine(i) }) as paper.Path[];
+  const lines = layer.getItems({ class: scope.Path, match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !Engine.isSetAside(i) }) as paper.Path[];
   const joined = joinedOutline(lines)?.outline ?? null;
   const best = [closed, joined].filter((p): p is paper.Path => !!p).sort((a, b) => area(b) - area(a))[0];
   return best ?? null;
@@ -291,7 +291,7 @@ function refresh() {
 function linesOf(layer: paper.Layer): paper.Path[] {
   return layer.getItems({
     class: Engine.paperScope!.Path,
-    match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !isGrainPart(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && !Engine.isOriginalLine(i) && (i as paper.Path).length > 1,
+    match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !isGrainPart(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && !Engine.isSetAside(i) && (i as paper.Path).length > 1,
   }) as paper.Path[];
 }
 

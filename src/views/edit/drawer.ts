@@ -32,8 +32,10 @@ import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { withShortcut } from "@/lib/shortcuts";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
 import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
+import { withoutCleanUpDraft } from "@/lib/clean-up-draft";
 import { ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
-import { isCleaningUp, renderCleanUpTab } from "./clean-up-panel";
+import { waitForCleanUp } from "@/views/edit/clean-up-wait";
+import { cleanUpPausedNote, isCleaningUp, renderCleanUpTab } from "./clean-up-panel";
 
 type DrawerTabId = "pieces" | "fabrics" | "layers";
 
@@ -932,6 +934,7 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
     return [smallButton("add", t("Edit.newSizeTitle"), () => actions.pickSizes?.(), { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
   }
   const add = (size: Engine.NewSize) => {
+    if (waitForCleanUp()) return;
     Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
     const { graded, failed } = Engine.addGradedSize(size);
     Engine.syncLayoutCopies();
@@ -972,7 +975,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
   // The sizes by line style, shown with the layers until they have layers of their own.
   const bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
   if (layers.length === 0 && bySize.length === 0) {
-    return { id: "layers", label: t("Core.layers"), actions: [...newSizeButton(actions), cleanUpButton(actions)], body: [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
+    return { id: "layers", label: t("Core.layers"), actions: [...newSizeButton(actions), cleanUpButton(actions)], body: [...cleanUpPausedNote(() => actions.cleanUp?.()), el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
   }
   const changed = () => {
     // A size by line style hidden: the sizes get layers (a step), and it's the one hidden.
@@ -1017,7 +1020,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
         { label: allVisible ? t("Common.hideAll") : t("Common.showAll"), className: "edit-drawer-action-trailing" },
       ),
     ],
-    body: [el("div", { class: "edit-drawer-layers" }, [list.container])],
+    body: [...cleanUpPausedNote(() => actions.cleanUp?.()), el("div", { class: "edit-drawer-layers" }, [list.container])],
   };
 }
 
@@ -1164,7 +1167,7 @@ function dragGrip(end: "top" | "bottom"): HTMLElement {
 async function importSvgAsPiece(file: File): Promise<void> {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
-  const svgText = await file.text();
+  const svgText = withoutCleanUpDraft(await file.text());
   const { svg: prepared, wPx, hPx, viewBoxStr, layers } = Engine.prepareSvgForPaperImport(svgText, Engine.settings.patternLayers, { cleanUp: true });
   Engine.settings.patternLayers = layers;
   const { inlineStyles } = await import("@/worker/svg-processor");

@@ -2,11 +2,11 @@ import { renderButton } from "@/components/button";
 import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import * as Engine from "@/views/edit/engine";
-import { canRedoCleanUp, isCleaningUp } from "./clean-up-panel";
+import { hasUnfinishedCleanUp } from "./clean-up-panel";
 
-/** Whether there's anything to undo or redo: while cleaning up outlines, that's what's been done there (Undo closes it when there's nothing left). */
-export const canUndo = () => isCleaningUp() || Engine.canUndo();
-export const canRedo = () => (isCleaningUp() ? canRedoCleanUp() : Engine.canRedo());
+/** Whether there's anything to undo or redo. Undo stops a clean-up that's still being worked out. */
+export const canUndo = () => hasUnfinishedCleanUp() || Engine.canUndo();
+export const canRedo = () => Engine.canRedo();
 
 /**
  * Undo, Redo and Save, in the drawer's header and beside the button that opens the drawer, so

@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
 import { historyStamp } from "./history";
 import { showPatternLayers } from "./layers";
 import { getLayoutPieces } from "./layout-copies";
-import { isOriginalLine } from "./original-lines";
+import { isSetAside } from "./original-lines";
 import { collectLeafItems, findPatternStrokeAtPoint } from "./piece-detect";
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { isSizeLine, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyBefore, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
@@ -331,7 +331,7 @@ function layersForStyleSizes(styles: readonly string[]) {
   const left = new Set<string>();
   for (const piece of pieces) {
     for (const item of piece.getItems({ match: (i: paper.Item) => i.className === "Path" || i.className === "CompoundPath" || i.className === "Shape" })) {
-      if (item.parent?.className === "CompoundPath" || isOriginalLine(item)) continue;
+      if (item.parent?.className === "CompoundPath" || isSetAside(item)) continue;
       const style = sizeStyleKeyOf(item);
       const layer = style ? layerOf.get(style) : undefined;
       if (!layer) continue;
@@ -342,6 +342,8 @@ function layersForStyleSizes(styles: readonly string[]) {
   for (const piece of pieces) for (const item of piece.getItems({ match: (i: paper.Item) => left.has(i.data?.layer) })) left.delete(item.data.layer);
   settings.patternLayers = settings.patternLayers!.filter((l) => !left.has(l.id));
   renameSizes(pieces, layerOf);
+  // An unfinished clean-up has the sizes too.
+  if (settings.cleanUp) settings.cleanUp = { ...settings.cleanUp, sizes: settings.cleanUp.sizes.map(({ name, layer, style }) => ({ name, layer: layer ?? layerOf.get(style!) })) };
   return added;
 }
 

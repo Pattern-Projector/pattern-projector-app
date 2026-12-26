@@ -1,6 +1,6 @@
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { readPages, showAllPages } from "@/lib/svg-pages";
-import { applyLayerVisibility, mayHaveLayers, ORIGINAL_LINES_LAYER, readLayers, readPieces, type PatternLayer } from "@/lib/pattern-layers";
+import { applyLayerVisibility, isSetAsideLayer, mayHaveLayers, readLayers, readPieces, type PatternLayer } from "@/lib/pattern-layers";
 import { mayHaveMarkings, readMarkingsFromSvgEl, tagSvgForEditing, type MarkingsData } from "./edits";
 
 /** A pattern's size in pixels, from its width and height, or its viewBox when they're missing. */
@@ -79,10 +79,10 @@ export function placePatternSvg(text: string, host: HTMLElement, unit: "in" | "c
     });
   }
   const layers = readLayers(shown);
-  // Old outlines kept to compare in the edit view: never projected.
-  const oldOutlines = layers.find((l) => l.id === ORIGINAL_LINES_LAYER);
-  if (oldOutlines?.visible) {
-    oldOutlines.visible = false;
+  // Old outlines kept to compare in the edit view, and an unfinished clean-up's new ones: never projected.
+  const setAside = layers.filter((l) => l.visible && isSetAsideLayer(l.id));
+  if (setAside.length > 0) {
+    setAside.forEach((l) => (l.visible = false));
     applyLayerVisibility(shown, layers);
   }
   const pieces = readPieces(shown);

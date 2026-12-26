@@ -3268,6 +3268,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
 
       const parsedPatternRest = JSON.parse(step.patternRest);
       expect(Object.keys(parsedPatternRest).sort()).toEqual([
+        "cleanUp",
         "fabrics",
         "groups",
         "guidelines",

@@ -1,3 +1,4 @@
+import { waitForCleanUp } from "@/views/edit/clean-up-wait";
 import * as Engine from "@/views/edit/engine";
 import { showToast } from "@/lib/dom";
 import { renameOpenCuttingPiece } from "@/views/edit/cutting";
@@ -38,7 +39,7 @@ function openWorkingCopy(base: paper.Layer, nameFrom: string): paper.Layer {
   const working = new scope.Layer();
   working.name = alteredName(nameFrom);
   for (const item of base.children) {
-    if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary" && !Engine.isOriginalLine(item)) {
+    if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary" && !Engine.isSetAside(item)) {
       const cloned = item.clone({ insert: false, deep: true });
       cloned.selected = false;
       working.addChild(cloned);
@@ -58,6 +59,7 @@ function openWorkingCopy(base: paper.Layer, nameFrom: string): paper.Layer {
  * slash and spread as a level cut spread evenly, a piece made longer or shorter.
  */
 export function startAlteration(mode: AlterMode, preset?: string) {
+  if (waitForCleanUp()) return;
   cancelAlteration();
   if (!Engine.paperScope || !Engine.paperScope.project) return;
 
@@ -326,6 +328,7 @@ function alteredPieces(layer: paper.Layer): paper.Layer[] {
 
 
 export function revertAlteration(targetLayer?: paper.Layer) {
+  if (waitForCleanUp()) return;
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
   const layer = targetLayer || Engine.getActiveLayer();
@@ -355,6 +358,7 @@ export function revertAlteration(targetLayer?: paper.Layer) {
 }
 
 export function reopenAlteration(targetLayer?: paper.Layer) {
+  if (waitForCleanUp()) return;
   cancelAlteration();
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
@@ -417,6 +421,7 @@ function withSteps(original: paper.Layer, steps: SavedAlteration[]): paper.Layer
  * (repeat.ts), to place and apply.
  */
 export function repeatStep(piece: paper.Layer, index: number, onto: paper.Layer) {
+  if (waitForCleanUp()) return;
   cancelAlteration();
   const steps = alterationSteps(piece);
   const step = steps[index];
@@ -469,6 +474,7 @@ function openStep(piece: paper.Layer, id: AlterationId, before: SavedAlteration[
  * again on the result when it's finished.
  */
 export function changeStep(target: paper.Layer, index: number) {
+  if (waitForCleanUp()) return;
   // Picked from the step list while another step is open: the list is the copy's, standing in for the piece.
   const pieceName = alterState.stepPieceName && target.name === alterState.alteredLayerName ? alterState.stepPieceName : target.name;
   cancelAlteration();
@@ -492,6 +498,7 @@ export function changeStep(target: paper.Layer, index: number) {
  * step can't be taken off, so the steps after it are still as they were made.
  */
 export function deleteAlterationStep(piece: paper.Layer, index: number) {
+  if (waitForCleanUp()) return;
   cancelAlteration();
   if (index !== alterationSteps(piece).length - 1) return;
   if (alterationSteps(piece).length < 2) {

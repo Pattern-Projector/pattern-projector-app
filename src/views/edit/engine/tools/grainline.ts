@@ -3,7 +3,7 @@ import { paperScope, settings, EDIT_ANNOTATION_COLOR, type GrainlineArrowMode } 
 import { pushHistory } from "../history";
 import { savedPoint } from "../layout";
 import { selectedPathForHandles, updatePathHandles, setHandlesHooks } from "./handles";
-import { isOriginalLine } from "../original-lines";
+import { isSetAside } from "../original-lines";
 
 interface GrainlineHooks {
   saveSettings?: () => void;
@@ -335,7 +335,7 @@ export function getActiveNodeOpenPath(): ActiveNodeOpenPathInfo | null {
 
   if (!path) {
     const checkPaths = paperScope.project.getItems({
-      match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper && !i.data?.isArrowHead && i.parent?.data?.isHelper !== true && !isOriginalLine(i),
+      match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper && !i.data?.isArrowHead && i.parent?.data?.isHelper !== true && !isSetAside(i),
     }) as paper.Path[];
     // Fall back to target with handles if present
     const handlesGroup = paperScope.project.getItem({

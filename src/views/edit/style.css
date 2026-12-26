@@ -715,6 +715,15 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 .view-edit .edit-drawer-layers {
   padding: 0.35rem 0.25rem;
 }
+/* An unfinished clean-up, put aside: a note and Continue, at the top of the Layers tab. */
+.view-edit .edit-clean-up-paused {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.25rem;
+  font-size: 0.85rem;
+}
 /* Clean up outlines: the sizes, then a row for each piece. */
 .view-edit .edit-clean-up-sizes {
   display: flex;

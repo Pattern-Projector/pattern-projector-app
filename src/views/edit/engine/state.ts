@@ -1,6 +1,7 @@
 
 import type { MeasuredEnd, MeasuredLine } from "./tools/measure-follow";
 import type { EditLine } from "@/lib/math/geometry";
+import type { CleanUpDraft } from "@/lib/clean-up-draft";
 import type { PatternLayer } from "@/lib/pattern-layers";
 import type { MeasurementSizes } from "@/lib/pattern-geometry/sizes";
 import { PATH_COLOR } from "./ink";
@@ -133,6 +134,8 @@ export interface EditSettings {
   measurementSizes: MeasurementSizes | null;
   /** The line styles picked as a size each, when a pattern's sizes weren't found (see blend sizes). Null until one is picked. */
   styleSizes: string[] | null;
+  /** An unfinished clean-up of the outlines (see clean-up-draft.ts). Null when there's none. */
+  cleanUp: CleanUpDraft | null;
 
   activeTool: "select" | "trace" | "node" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter";
   selectTool?: "pointer" | "rect" | "lasso" | "style";
@@ -212,6 +215,7 @@ export const defaultSettings: EditSettings = {
   patternLayers: [],
   measurementSizes: null,
   styleSizes: null,
+  cleanUp: null,
   
   activeTool: "select",
   selectTool: "pointer",
