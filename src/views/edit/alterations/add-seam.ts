@@ -10,7 +10,7 @@ import type { Drag, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import { handleTolerance, snapTolerance } from "@/views/edit/gestures/hit-test";
 import type { AlterationUi } from "./index";
-import { seamAllowanceStepper } from "./controls";
+import { seamAllowanceStepper, seamAllowanceUnit } from "./controls";
 
 /** A drag on the seam being added: `follow` as it moves, `tapped` if it's let go where it was. */
 function seamDrag(ctx: ToolContext, follow: (pt: paper.Point, e: PointerEvent) => void, tapped: () => void): Drag {
@@ -57,11 +57,11 @@ function seamLineDrag(ctx: ToolContext, curve: number, pressed: paper.Point): Dr
 function centreButtons(actions: EditActions): HTMLElement[] {
   if (!AlterEngine.canCentreSeam()) return [];
   const centred = AlterEngine.seamCentred();
-  const button = (way: "upright" | "level", icon: "centre_upright" | "centre_level", title: string) =>
+  const button = (way: "upright" | "level", icon: "centre_upright" | "centre_level", label: string, title: string) =>
     iconButton({
       icon,
       title,
-      label: t("Edit.centre"),
+      label,
       className: `edit-seam-centre-${way}`,
       active: centred === way,
       onclick: () => {
@@ -70,18 +70,23 @@ function centreButtons(actions: EditActions): HTMLElement[] {
         actions.refreshCanvas();
       },
     });
-  return [button("upright", "centre_upright", t("Edit.centreSeamUpright")), button("level", "centre_level", t("Edit.centreSeamLevel"))];
+  return [button("upright", "centre_upright", t("Edit.centreV"), t("Edit.centreSeamUpright")), button("level", "centre_level", t("Edit.centreH"), t("Edit.centreSeamLevel"))];
 }
 
-/** How far a straight seam is from an edge of the piece, to type. */
-function distanceStepper(actions: EditActions): HTMLElement[] {
+/** A share of the piece as it's written: to two decimals at most. */
+const formatPercent = (percent: number) => String(Number(percent.toFixed(2)));
+
+/**
+ * How far a straight seam is from an edge of the piece, to type: as a length, and as a percentage
+ * of the way across. Changing either one moves the seam and updates the other.
+ */
+function distanceBoxes(actions: EditActions): HTMLElement[] {
   const distance = AlterEngine.seamDistance();
   if (!distance) return [];
   const { edge, way, value, most } = distance;
   const near = edge === "near";
   const name = way === "upright" ? (near ? t("Edit.foldLeftEdge") : t("Edit.foldRightEdge")) : near ? t("Edit.foldTopEdge") : t("Edit.foldBottomEdge");
-  const unit = AlterEngine.getSeamAllowanceUnit();
-  const stepper = renderStepper(value, 0, most, (val) => {
+  const move = (val: number) => {
     AlterEngine.setSeamDistance(val);
     actions.refreshCanvas();
     // Set here, not by drawing the toolbar again, so the field being typed in stays as it is.
@@ -93,12 +98,24 @@ function distanceStepper(actions: EditActions): HTMLElement[] {
       button?.classList.toggle("active", centred === w);
       button?.setAttribute("aria-pressed", String(centred === w));
     }
-  }, unit === "cm" ? 0.5 : 0.125, false, AlterEngine.formatSeamDistance, { unit, prefix: name });
-  stepper.classList.add("edit-seam-distance");
-  const title = t("Edit.seamDistance").replace("{edge}", name.toLocaleLowerCase());
-  stepper.title = title;
-  stepper.querySelector("input")?.setAttribute("aria-label", title);
-  return [stepper];
+  };
+  const length = renderStepper(value, 0, most, (val) => {
+    move(val);
+    percent.setValue(toPercent(val));
+  }, AlterEngine.getSeamAllowanceUnit() === "cm" ? 0.5 : 0.125, false, AlterEngine.formatSeamDistance, { prefix: name });
+  const toPercent = (val: number) => (val / most) * 100;
+  const percent = renderStepper(toPercent(value), 0, 100, (val) => {
+    move((val / 100) * most);
+    length.setValue((val / 100) * most);
+  }, 1, false, formatPercent, { unit: "%" });
+  const describe = (box: HTMLElement, className: string, title: string) => {
+    box.classList.add(className);
+    box.title = title.replace("{edge}", name.toLocaleLowerCase());
+    box.querySelector("input")?.setAttribute("aria-label", box.title);
+  };
+  describe(length, "edit-seam-distance", t("Edit.seamDistance"));
+  describe(percent, "edit-seam-percent", way === "upright" ? t("Edit.seamPercentWidth") : t("Edit.seamPercentHeight"));
+  return [length, percent];
 }
 
 export const addSeamUi: AlterationUi = {
@@ -109,9 +126,11 @@ export const addSeamUi: AlterationUi = {
   ],
   controls: (actions) => [
     ...centreButtons(actions),
-    ...distanceStepper(actions),
+    ...distanceBoxes(actions),
     // Adding a seam adds this much on each side of it.
-    seamAllowanceStepper(t("Edit.addSeamAllowance"), actions),
+    seamAllowanceStepper(t("Edit.addSeamAllowance"), actions, AlterEngine.getSeamAllowanceUnit()),
+    // The distance and the seam allowance are both in it.
+    seamAllowanceUnit(actions),
     iconButton({
       icon: "delete",
       title: withShortcut(t("Edit.deleteSeamPoint"), "delete"),

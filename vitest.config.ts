@@ -15,6 +15,9 @@ export default mergeConfig(
       environment: "jsdom",
       globals: true,
       setupFiles: ["./tests/setup.ts"],
+      // The tests that try hundreds of random shapes take seconds alone, and several times that when
+      // the whole suite is running: longer than the 5 seconds a test gets by default.
+      testTimeout: 30_000,
       poolOptions: { forks: { execArgv } },
       // .claude holds git worktrees: other branches' tests, whose "@" imports would load this checkout's code.
       exclude: ["**/node_modules/**", "**/dist/**", "**/*.spec.ts", ".claude/**"],

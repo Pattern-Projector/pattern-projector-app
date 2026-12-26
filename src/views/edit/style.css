@@ -919,27 +919,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   box-shadow: 0 0 0 3px rgba(var(--color-purple-rgb), 0.18);
 }
 
-/* It has more on it than fits across a narrow screen: it wraps instead of running off the side.
-   Slash and spread never wraps: its bar slides along, like the other tools'. */
-html .view-edit .edit-panel-strip:has(.edit-toolbar[data-alter]:not([data-alter="slash_spread"])) {
-  height: auto;
-  max-width: calc(100% - var(--floating-left) - 8px);
-  padding-block: 5px;
-}
-
-.view-edit .edit-toolbar[data-alter]:not([data-alter="slash_spread"]),
-.view-edit .edit-toolbar[data-alter]:not([data-alter="slash_spread"]) :is(.edit-toolbar-tools, .toolbar-menu-content) {
-  flex: 1 1 auto;
-  min-width: 0;
-  width: auto;
-}
-
-.view-edit .edit-toolbar[data-alter]:not([data-alter="slash_spread"]) .toolbar-menu-content {
-  flex-wrap: wrap;
-  /* Room for the rows' touch areas, which reach past the controls. */
-  row-gap: 0.65rem;
-}
-
 /* Auto-splitting into pieces: highlight the top toolbar so the mode switch is unmistakable. */
 .view-edit .edit-panel-strip:has(.edit-find-pieces-wizard) {
   border-color: var(--primary-contrast);
@@ -1554,17 +1533,11 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
 /* Split, along the top: Cancel and Cut lines on the left, Split on the right. */
 .view-edit .edit-find-pieces-spacer { flex: 1; }
 .view-edit .edit-toolbar .edit-find-pieces-wizard { flex-wrap: nowrap; width: 100%; }
-/* Picking a line of each size, on a phone: Cancel and Use in one row, with what to do and the lines picked under them. */
+/* Picking a line of each size, on a phone: Cancel and Use first, so they're on screen, then the lines picked and what to do. */
 @media (max-width: 719px) {
-  .view-edit .edit-toolbar .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) {
-    flex-wrap: wrap;
-    max-width: calc(100vw - 170px);
-  }
   .view-edit .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) > .edit-find-pieces-spacer { display: none; }
-  .view-edit .edit-pick-sizes-apply { margin-left: auto; }
   .view-edit .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) > :is(.edit-drawer-note, .edit-size-picks) {
     order: 1;
-    width: 100%;
   }
 }
 .edit-cut-lines-menu,
@@ -1677,11 +1650,11 @@ html[data-show-labels="true"] .view-edit .edit-panel-strip .edit-piece-choice .d
 
 
 /* A seam's distance from an edge: room for the edge's name and a number like 12 15/16. */
-.edit-seam-distance.stepper.has-prefix.has-inside-unit {
+.edit-seam-distance.stepper.has-prefix {
   max-width: none;
 }
 
-.edit-seam-distance.stepper.has-inside-unit .stepper-input {
+.edit-seam-distance.stepper .stepper-input {
   width: 72px;
   max-width: 72px;
   padding-right: 4px;

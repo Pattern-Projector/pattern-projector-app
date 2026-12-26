@@ -18,15 +18,23 @@ export function toggleAmountUnit(onChange: () => void, redraw: () => void) {
   redraw();
 }
 
-/** The amount's unit on its own, after the boxes when more than one is measured in it. */
-export function amountUnit(onChange: () => void, redraw: () => void): HTMLElement {
-  const unit = AlterEngine.alterState.spreadUnit === "cm" ? "cm" : "in";
-  const dropdown = renderUnitDropdown(["in", "cm"], unit, () => toggleAmountUnit(onChange, redraw), {
-    label: t("Common.unit"),
-    title: t("Common.unit"),
-  });
+/** One unit for the boxes before it. */
+function unitAfterBoxes(unit: "in" | "cm", toggle: () => void): HTMLElement {
+  const dropdown = renderUnitDropdown(["in", "cm"], unit, toggle, { label: t("Common.unit"), title: t("Common.unit") });
   dropdown.classList.add("edit-pair-unit");
   return dropdown;
+}
+
+/**
+ * The amount's unit on its own, after the boxes when more than one is measured in it. With
+ * `seamAllowance`, that's one of them.
+ */
+export function amountUnit(onChange: () => void, redraw: () => void, seamAllowance = false): HTMLElement {
+  const unit = AlterEngine.alterState.spreadUnit === "cm" ? "cm" : "in";
+  return unitAfterBoxes(unit, () => {
+    if (seamAllowance) convertSeamAllowance(unit === "cm" ? "in" : "cm");
+    toggleAmountUnit(onChange, redraw);
+  });
 }
 
 /**
@@ -55,26 +63,43 @@ export function alterAmount(onChange: () => void, redraw: () => void, parts?: nu
   return stepper;
 }
 
-/** The seam allowance, in its own unit. `title` says what it's for. */
-export function seamAllowanceStepper(title: string, actions: EditActions): HTMLElement {
-  const unit = AlterEngine.getSeamAllowanceUnit() === "cm" ? "cm" : "in";
-  const sa = renderStepper(AlterEngine.getSeamAllowanceValue(), 0, 20, (val) => {
-    AlterEngine.setSeamAllowance(`${val} ${unit}`);
+/** The seam allowance in inches or cm, rounded as it'd be written in that unit. */
+function convertSeamAllowance(unit: "in" | "cm") {
+  if (AlterEngine.getSeamAllowanceUnit() === unit) return;
+  const v = AlterEngine.getSeamAllowanceValue();
+  AlterEngine.useSeamAllowance(unit === "cm" ? `${Number((v * 2.54).toFixed(1))} cm` : `${Number((v / 2.54).toFixed(3))} in`, unit);
+}
+
+/** The seam allowance's unit on its own, after the boxes, for an added seam: its distance is in it too. */
+export function seamAllowanceUnit(actions: EditActions): HTMLElement {
+  const unit = AlterEngine.getSeamAllowanceUnit();
+  return unitAfterBoxes(unit, () => {
+    convertSeamAllowance(unit === "cm" ? "in" : "cm");
+    AlterEngine.refreshAlteration();
+    actions.refresh();
     actions.refreshCanvas();
-  }, unit === "cm" ? 0.25 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit), {
-    unit,
-    prefix: "SA",
-    onToggleUnit: () => {
-      const v = AlterEngine.getSeamAllowanceValue();
-      AlterEngine.setSeamAllowanceUnit(unit === "in" ? "cm" : "in");
-      AlterEngine.setSeamAllowance(unit === "in" ? `${Number((v * 2.54).toFixed(1))} cm` : `${Number((v / 2.54).toFixed(3))} in`);
-      actions.refresh();
-      actions.refreshCanvas();
-    },
   });
+}
+
+/**
+ * The seam allowance, shown in `unit`, with no unit of its own: the toolbar's one unit follows the
+ * boxes. `title` says what it's for.
+ */
+export function seamAllowanceStepper(title: string, actions: EditActions, unit: "in" | "cm"): HTMLElement {
+  // Set in the other unit before (in a saved step, say), it's shown in this one, the same size.
+  const value = AlterEngine.getSeamAllowanceValue(unit);
+  const sa = renderStepper(value, 0, 20, (val) => {
+    AlterEngine.setSeamAllowance(`${val} ${unit}`, unit);
+    actions.refreshCanvas();
+  }, unit === "cm" ? 0.25 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit), { prefix: "SA" });
   sa.querySelector("input")?.setAttribute("aria-label", title);
   sa.title = title;
   return sa;
+}
+
+/** The seam allowance an alteration's cuts hinge in, in the amount's unit. */
+export function hingeAllowance(actions: EditActions): HTMLElement {
+  return seamAllowanceStepper(t("Edit.bustSeamAllowance"), actions, AlterEngine.alterState.spreadUnit === "cm" ? "cm" : "in");
 }
 
 /** Add or take out: spread or overlap, or a full or small bust or bicep. */

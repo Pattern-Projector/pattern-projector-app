@@ -157,4 +157,44 @@ describe("Placing a seam", () => {
     AlterEngine.startAlteration("add_seam", "darts");
     expect(buttons()).toHaveLength(0);
   });
+
+  it("shows the distance as a length and a percentage, and changing either updates the other", () => {
+    uneven();
+    const actions = { refresh: () => {}, refreshCanvas: () => {} } as unknown as EditActions;
+    AlterEngine.startAlteration("add_seam");
+    AlterEngine.centreSeam("upright");
+    const controls = alterationUi("add_seam").controls(actions);
+    const field = (name: string) => controls.find((e) => e.classList.contains(name))!.querySelector("input")!;
+    const [length, percent] = [field("edit-seam-distance"), field("edit-seam-percent")];
+    const type = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event("input"));
+      input.dispatchEvent(new Event("change"));
+    };
+    expect([length.value, percent.value]).toEqual(["1 1/16", "50"]);
+    type(percent, "100/4");
+    expect(ends()[0].x).toBeCloseTo(150);
+    expect([length.value, percent.value]).toEqual(["1/2", "25"]);
+    type(length, "1.5625");
+    expect(ends()[0].x).toBeCloseTo(250);
+    expect(percent.value).toBe("75");
+    type(percent, "50");
+    expect(AlterEngine.seamCentred()).toBe("upright");
+  });
+
+  it("has one unit for the distance and the seam allowance", () => {
+    uneven();
+    const actions = { refresh: () => {}, refreshCanvas: () => {} } as unknown as EditActions;
+    AlterEngine.useSeamAllowance("1 in", "in");
+    AlterEngine.startAlteration("add_seam");
+    AlterEngine.centreSeam("upright");
+    const controls = () => alterationUi("add_seam").controls(actions);
+    const units = controls().flatMap((e) => [...(e.matches(".unit-dropdown") ? [e] : []), ...e.querySelectorAll<HTMLElement>(".unit-dropdown")]);
+    expect(units).toHaveLength(1);
+    document.body.append(units[0]);
+    units[0].querySelector<HTMLElement>(".dropdown-trigger")!.click();
+    [...document.querySelectorAll<HTMLElement>(".dropdown-item")].find((i) => i.textContent?.trim() === "cm")!.click();
+    units[0].remove();
+    expect(controls().flatMap((e) => [...e.querySelectorAll("input")].map((i) => i.value))).toEqual(["2.65", "50", "2.5"]);
+  });
 });

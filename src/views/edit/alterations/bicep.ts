@@ -3,7 +3,7 @@ import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { textButton } from "@/views/edit/toolbar-buttons";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, seamAllowanceStepper } from "./controls";
+import { alterAmount, alterDirection, amountUnit, hingeAllowance } from "./controls";
 
 export const bicepAdjustmentUi: AlterationUi = {
   label: () => t("Edit.bicepAdjustment"),
@@ -26,7 +26,9 @@ export const bicepAdjustmentUi: AlterationUi = {
           actions.refresh();
         },
       ),
-      alterAmount(apply, redraw),
+      alterAmount(apply, redraw, undefined, true),
+      hingeAllowance(actions),
+      amountUnit(apply, redraw, true),
       textButton({
         text: t("Bicep.keepCapHeight"),
         active: AlterEngine.bicepKeepsCapHeight(),
@@ -36,7 +38,6 @@ export const bicepAdjustmentUi: AlterationUi = {
           redraw();
         },
       }),
-      seamAllowanceStepper(t("Edit.bustSeamAllowance"), actions),
     ];
   },
 };

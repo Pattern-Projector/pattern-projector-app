@@ -371,5 +371,5 @@ export function renderStepper(
     show(newVal);
   };
 
-  return container;
+  return container as typeof container & { setValue: (value: number) => void };
 }

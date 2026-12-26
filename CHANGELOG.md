@@ -16,8 +16,10 @@ when that matters.
 - While cleaning up, select a line to leave it out of an outline, or two loose ends to join them.
 - If sizes don't line up when you grade or blend them, you're offered Clean up.
 - New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
-- Add a seam can split a piece down or across its centre with one tap: press either Centre button.
+- Add a seam can split a piece down or across its centre with one tap: press Centre V or Centre H.
 - Add a seam shows how far the seam is from the piece's edges. Type a distance in the toolbar to move the seam, or select a distance on the pattern to type that one.
+- Add a seam also shows the distance as a percentage you can type, like 50% or 33.33%, and one in/cm menu changes the distance and the seam allowance.
+- Alterations with a seam allowance have one in/cm menu for all their measurements.
 - The ends of a seam settle on corners, notches, the middle of an edge and the centre of the piece as you drag them, and level or upright with each other.
 - Measure has a Keep showing button. With it on, measurements stay on the pattern while you use the other tools, and each new one is added to the rest. Line lengths stay too, and update as you alter a piece.
 - With several measurements, select one to move or delete it, or press Clear all.
@@ -25,6 +27,7 @@ when that matters.
 
 ### Fixed
 
+- The toolbar in Edit stays in one row, so more of the pattern shows on a phone. Drag it sideways to reach the rest.
 - Sizes drawn in different dashes are found on more patterns.
 - When one piece is drawn over another, like a side panel on a front, both are found in more sizes.
 - Patterns whose pages are a little out of line no longer show lines and labels two or three times in Edit.

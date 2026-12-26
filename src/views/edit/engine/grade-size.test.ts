@@ -268,7 +268,8 @@ describe("sizes told apart by line style, found in the background", () => {
 
   const square = (side: number, width: number) =>
     new scope.Path.Rectangle({ point: [400 - side / 2, 400 - side / 2], size: [side, side], strokeColor: "black", strokeWidth: width });
-  const settle = () => new Promise((r) => setTimeout(r, 400));
+  /** Past the wait for changes to stop, and the worker's. On a pretend clock, so a busy computer can't make it look too soon. */
+  const settle = () => vi.advanceTimersByTimeAsync(400);
 
   beforeEach(() => {
     Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
@@ -279,9 +280,11 @@ describe("sizes told apart by line style, found in the background", () => {
     new scope.Layer({ name: "Front" });
     posted.length = 0;
     vi.stubGlobal("Worker", FakeWorker);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   });
   afterEach(() => {
     setSizesFoundHook(null);
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
