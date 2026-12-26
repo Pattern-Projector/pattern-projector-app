@@ -43,6 +43,9 @@ export function isBendable(item: paper.Item | null): boolean {
 export function pathAt(pt: paper.Point, tolerance: number): paper.Path | null {
   const project = Engine.paperScope?.project;
   if (!project) return null;
+  // A clean-up's line being edited is the only one there is.
+  const edited = Engine.editedOutline()?.line;
+  if (edited) return distanceTo(edited, pt) <= tolerance ? edited : null;
   const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l));
   let best: { path: paper.Path; layer: paper.Layer; dist: number } | null = null;
   for (let i = layers.length - 1; i >= 0; i--) {
@@ -189,6 +192,17 @@ export function mayReach(path: paper.Path, pt: paper.Point, tolerance: number): 
 
 /** The line (between two points of a path) under pt, or null; near a point, the point is what's grabbed. */
 export function bendableCurveAt(pt: paper.Point, tolerance: number): Bend | null {
+  const bend = nearestCurve(pt, tolerance);
+  // Near one of its points (the user's, not those made between a line's cubics), it's the point that's pressed.
+  if (!bend || Engine.userSegments(bend.path).some((seg) => bend.path.localToGlobal(seg.point).getDistance(pt) <= tolerance * 1.5)) return null;
+  return bend;
+}
+
+/** The nearest curve within reach, of the lines that can be bent. */
+function nearestCurve(pt: paper.Point, tolerance: number): Bend | null {
+  // A clean-up's line being edited is the only one there is. It's hidden, so paper.js doesn't find it.
+  const edited = Engine.editedOutline()?.line;
+  if (edited) return distanceTo(edited, pt) <= tolerance ? { path: edited, curve: edited.getNearestLocation(edited.globalToLocal(pt)).curve } : null;
   const project = Engine.paperScope?.project;
   if (!project) return null;
   const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l));
@@ -218,11 +232,7 @@ export function bendableCurveAt(pt: paper.Point, tolerance: number): Bend | null
       if (dist <= tolerance && (!best || dist < best.dist)) best = { bend: { curve, path: c.path }, dist };
     }
   }
-  if (!best) return null;
-  const path = best.bend.path;
-  // Near one of its points (the user's, not those made between a line's cubics), it's the point that's pressed.
-  if (Engine.userSegments(path).some((seg) => path.localToGlobal(seg.point).getDistance(pt) <= tolerance * 1.5)) return null;
-  return best.bend;
+  return best?.bend ?? null;
 }
 
 export function findStampAtPoint(pt: paper.Point, tolerance: number): paper.Item | null {

@@ -335,7 +335,10 @@ function restoreFromSnapshot(entry: HistoryEntry) {
   for (const k of KEPT_ON_RESTORE) delete snapshot[k];
   // Which layers show isn't part of a step: those there before and after stay as they are.
   const shown = new Map((settings.patternLayers ?? []).map((l) => [l.id, l.visible]));
+  // Nor is the tool, in a clean-up: its list and its points each need theirs.
+  const tool = settings.cleanUp ? settings.activeTool : "select";
   Object.assign(settings, snapshot);
+  if (settings.cleanUp) settings.activeTool = tool;
   for (const l of settings.patternLayers ?? []) l.visible = shown.get(l.id) ?? l.visible;
   // A line being drawn was in the pattern that's replaced: start the next one afresh.
   setActiveTracePath(null);

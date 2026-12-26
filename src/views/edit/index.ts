@@ -344,11 +344,8 @@ export async function renderEditView(): Promise<ViewResult> {
       // Whatever else was under way is put away first.
       setTool("select");
       selectDrawerTab("layers");
-      if (!drawerOpen) {
-        drawerOpen = true;
-        savePatternDrawerOpen(drawerOpen, fileName);
-      }
-      startCleaningUp({ refresh: () => refreshUI(), refreshCanvas: () => canvas.renderDrawings(), showRect: (rect) => fitToScreen(rect) });
+      showDrawer(true);
+      startCleaningUp({ refresh: () => refreshUI(), refreshCanvas: () => canvas.renderDrawings(), showRect: (rect) => fitToScreen(rect), showDrawer });
       afterChange();
     },
     isDirty: false,
@@ -367,6 +364,13 @@ export async function renderEditView(): Promise<ViewResult> {
     // All of it in view, with its row: what's under it can be cut off at the bottom of the drawer.
     requestAnimationFrame(() => drawerSlot.querySelector(".edit-piece-open")?.scrollIntoView({ block: "nearest" }));
   });
+
+  function showDrawer(open: boolean) {
+    if (drawerOpen === open) return;
+    drawerOpen = open;
+    savePatternDrawerOpen(drawerOpen, fileName);
+    refreshUI();
+  }
 
   // ---- Drawing the rail, toolbar and drawer ----
   /** The tool's options along the top; hidden for a tool with none. */
@@ -397,6 +401,7 @@ export async function renderEditView(): Promise<ViewResult> {
             selectPenTool: () => setTool("trace"),
             showRect: (rect) => actions.showRect?.(rect),
             cleanUp: () => actions.cleanUp?.(),
+            showDrawer,
             pickSizes: () => {
               if (waitForCleanUp()) return;
               // Whatever else was under way is put away first.

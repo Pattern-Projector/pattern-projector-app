@@ -5,10 +5,8 @@
  */
 import { guessCutStyles, type StyleInfo } from "@/lib/pattern-geometry/pieces";
 import { bboxOf } from "@/lib/pattern-geometry/polygon";
-import type { BridgedGap } from "@/lib/pattern-geometry/loops";
-import { looseEndsOf, type LooseEnd } from "@/lib/pattern-geometry/loose-ends";
 import { outlinesOfSize, piecesOfOutlines, sizeOutlines, type SizedPiece, type SizeOutline } from "@/lib/pattern-geometry/size-outlines";
-import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
+import type { Stroke } from "@/lib/pattern-geometry/types";
 import { EDIT_PIECE_OPTIONS } from "./piece-plan";
 
 /** A piece's lines, for finding its sizes: each line with its style, and what each style is like. */
@@ -35,47 +33,21 @@ export interface OutlineRequest extends OutlineSearch {
   only?: number[];
   /** Lines to look past, by id. */
   leftOut?: string[];
-  /** Gaps joined by hand. */
-  joined?: { size: number; a: Point2D; b: Point2D }[];
 }
 
-/** The outlines found in a layer, each size's on its own, and the ends its lines are left with. */
+/** The outlines found in a layer, each size's on its own. */
 export interface OutlinesFound {
   outlines: SizeOutline[];
-  loose: LooseEnd[];
-}
-
-/** An outline with the gaps joined by hand as gaps filled in, which is all they are: they aren't lines of the pattern. */
-function joinsAsGaps(outline: SizeOutline, joins: ReadonlyMap<string, BridgedGap>): SizeOutline {
-  const { loop } = outline;
-  const used = loop.strokeIds.filter((id) => joins.has(id));
-  if (used.length === 0) return outline;
-  return {
-    ...outline,
-    loop: {
-      ...loop,
-      strokeIds: loop.strokeIds.filter((id) => !joins.has(id)),
-      bridgedGaps: [...loop.bridgedGaps, ...used.map((id) => joins.get(id)!)],
-      runs: loop.runs?.map((r) => (r.strokeId !== null && joins.has(r.strokeId) ? { ...r, strokeId: null } : r)),
-    },
-  };
 }
 
 /** Each layer's outlines, of each size: no paper.js, so it can be done in a worker (outline-worker.ts). */
 export function searchForOutlines(requests: readonly OutlineRequest[]): OutlinesFound[] {
-  return requests.map(({ strokes, styles, keys, only, leftOut = [], joined = [] }) => {
+  return requests.map(({ strokes, styles, keys, only, leftOut = [] }) => {
     const own = keys.length > 0 ? keys : cutStylesOf(strokes, styles).slice(0, 1);
     const out = new Set(leftOut);
-    const joins = new Map(joined.map(({ a, b }, i) => [`join:${i}`, { a, b, length: Math.hypot(b.x - a.x, b.y - a.y) }]));
-    const lines: Stroke[] = [
-      ...strokes.filter((s) => !out.has(s.id)),
-      ...joined.map(({ size, a, b }, i) => ({ id: `join:${i}`, styleKey: own[size], polylines: [{ points: [a, b], closed: false }] })),
-    ];
+    const lines = strokes.filter((s) => !out.has(s.id));
     const sizes = own.map((key, size) => ({ key, size })).filter(({ size }) => !only || only.includes(size));
-    return {
-      outlines: sizes.flatMap(({ key, size }) => outlinesOfSize(lines, key, size, EDIT_PIECE_OPTIONS)).map((o) => joinsAsGaps(o, joins)),
-      loose: sizes.flatMap(({ key, size }) => looseEndsOf(lines, key, size, own, EDIT_PIECE_OPTIONS.loop)),
-    };
+    return { outlines: sizes.flatMap(({ key, size }) => outlinesOfSize(lines, key, size, EDIT_PIECE_OPTIONS)) };
   });
 }
 

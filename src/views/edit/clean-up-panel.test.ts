@@ -185,7 +185,6 @@ describe("Clean up outlines in the Layers tab", () => {
   describe("fixed by hand", () => {
     const tapAt = (x: number, y: number) => handleCleanUpTap(new scope.Point(x, y), 10);
     const rowOf = (name: string) => rows().find((r) => r.textContent!.includes(name))!;
-    const rings = () => preview()!.children.filter((c) => c.className === "Path" && (c as paper.Path).segments.length === 4 && c.bounds.width < 20);
     /** Undo or Redo, drawn again after as the app does. */
     const step = (go: () => boolean) => {
       const went = go();
@@ -199,9 +198,6 @@ describe("Clean up outlines in the Layers tab", () => {
       front().activate();
       for (const [d, layer] of paths) line(d, layer);
     };
-    /** Front in size 10 as before, and size 8 with a gap `wide` across its hem. */
-    const withGap = (wide: number) => redraw([[`M${300 - wide / 2} 700H100V100H500V700H${300 + wide / 2}`, "a"], ["M510 90H90V710H510V90", "b"]]);
-
     it("leaves a line out of the outline and puts it back, with Undo and Redo for each tap", () => {
       redraw([["M100 700V100H500V700H100", "a"], ["M90 710V90H510V710H90", "b"], ["M100 700V780H500V700", "a"]]);
       startCleaningUp(actions);
@@ -228,64 +224,19 @@ describe("Clean up outlines in the Layers tab", () => {
       expect(lines("Front").some((l) => !l.closed && Math.round(l.bounds.bottom) === 780)).toBe(true);
     });
 
-    it("joins a gap too wide to fill by itself, from one loose end to the other", () => {
-      withGap(200);
+    it("says which size couldn't be closed, and leaves its lines", () => {
+      redraw([["M200 700H100V100H500V700H400", "a"], ["M510 90H90V710H510V90", "b"]]);
       startCleaningUp(actions);
-      expect(rowOf("Front").textContent).toContain("Couldn't close 8");
-      expect(rings()).toHaveLength(2);
-      tapAt(203, 702);
-      expect(body().textContent).toContain("Now select the end");
-      tapAt(398, 699);
-      expect(rowOf("Front").textContent).not.toContain("Couldn't close");
-      expect(rings()).toHaveLength(0);
-      expect(step(Engine.undo)).toBe(true);
-      expect(rings()).toHaveLength(2);
-      expect(rowOf("Front").textContent).toContain("Couldn't close 8");
-      step(Engine.redo);
-
+      expect(rowOf("Front").textContent).toContain("Couldn't close 8, so the old lines stay");
       press(tab().actions[1]);
-      const { bounds, area } = newLine("Front", "a")!;
-      expect([bounds.x, bounds.y, bounds.width, bounds.height].map(Math.round)).toEqual([100, 100, 400, 600]);
-      expect(Math.abs(area)).toBeCloseTo(240000, -2);
-    });
-
-    it("joins two ends that are both under a finger", () => {
-      withGap(80);
-      startCleaningUp(actions);
-      handleCleanUpTap(new scope.Point(262, 700), 100);
-      handleCleanUpTap(new scope.Point(338, 700), 100);
-      expect(rowOf("Front").textContent).not.toContain("Couldn't close");
-      expect(Engine.undo() && isCleaningUp()).toBe(true);
-    });
-
-    it("lets go of a loose end tapped again", () => {
-      withGap(200);
-      startCleaningUp(actions);
-      tapAt(200, 700);
-      tapAt(200, 700);
-      expect(body().textContent).toContain("Red rings are loose ends");
-      // Nothing was joined: Undo only closes it.
-      expect(Engine.undo() && isCleaningUp()).toBe(false);
-    });
-
-    it("points out the loose ends of a piece no size closes, and lists it once they're joined", () => {
-      redraw([["M200 700H100V100H500V700H400", "a"]]);
-      startCleaningUp(actions);
-      expect(names()).toEqual(["Back"]);
-      expect(rings()).toHaveLength(2);
-      tapAt(200, 700);
-      tapAt(400, 700);
-      expect(names().sort()).toEqual(["Back", "Piece 1"]);
+      expect(lines("Front").map((l) => [l.data.layer, l.closed])).toEqual([["a", false], ["b", true]]);
     });
 
     it("gets a size that stops at the lengthen line back to the whole piece, keeping what's ticked", () => {
-      redraw([["M100 400V100H500V400", "a"], ["M100 400H500", "a"], ["M100 400V700H200", "a"], ["M400 700H500V400", "a"], ["M510 90H90V710H510V90", "b"]]);
+      redraw([["M100 400V100H500V400", "a"], ["M100 400H500", "a"], ["M100 400V700H500V400", "a"], ["M510 90H90V710H510V90", "b"]]);
       startCleaningUp(actions);
       press(rowOf("Back").querySelector(".edit-clean-up-tick input"));
       tapAt(300, 400);
-      expect(rings()).toHaveLength(2);
-      tapAt(200, 700);
-      tapAt(400, 700);
       expect(names().filter((n) => n !== "Back")).toHaveLength(1);
       expect(rowOf("Back").querySelector<HTMLInputElement>(".edit-clean-up-tick input")!.checked).toBe(false);
       press(tab().actions[1]);
@@ -306,15 +257,14 @@ describe("Clean up outlines in the Layers tab", () => {
     it("leaves out the copies of a line on top of each other too, in every size", () => {
       withCopies();
       startCleaningUp(actions);
-      const before = [names(), rings().length, body().textContent];
+      const before = [names(), body().textContent];
       tapAt(300, 400);
       expect(leftOutLines()).toBe(4);
       // No copy is used in its place: size 8 is open now, at its hem.
       expect(body().textContent).toContain("Couldn't close 8");
-      expect(rings()).toHaveLength(2);
       tapAt(300, 400);
       expect(leftOutLines()).toBe(0);
-      expect([names(), rings().length, body().textContent]).toEqual(before);
+      expect([names(), body().textContent]).toEqual(before);
     });
 
     it("leaves the copies alone in sizes that are hidden", () => {

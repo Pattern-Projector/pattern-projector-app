@@ -243,7 +243,7 @@ const unit = (p: Pt): Pt => {
  * nearest the points; only how long its handles are is found. Null when the points can't be
  * reached that way (a handle would point backwards).
  */
-function fitWithDirections(p0: Pt, p3: Pt, t0: Pt, t1: Pt, pts: WeightedPt[]): Cubic | null {
+export function fitWithDirections(p0: Pt, p3: Pt, t0: Pt, t1: Pt, pts: WeightedPt[]): Cubic | null {
   const chain = [p0, ...pts, p3];
   const lengths = [0];
   for (let k = 1; k < chain.length; k++) lengths.push(lengths[k - 1] + dist(chain[k - 1], chain[k]));
@@ -273,7 +273,7 @@ function fitWithDirections(p0: Pt, p3: Pt, t0: Pt, t1: Pt, pts: WeightedPt[]): C
 }
 
 /** How far a point is from the curve. */
-const distanceTo = (c: Cubic, p: Pt) => dist(cubicPoint(c, nearestT(c, p)), p);
+export const distanceTo = (c: Cubic, p: Pt) => dist(cubicPoint(c, nearestT(c, p)), p);
 
 /**
  * Hobby's curve through the knots, as few cubics as keep within `tolerance` of it: where one

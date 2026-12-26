@@ -173,8 +173,8 @@ function exportPatternSvg(): string {
     });
     drawn.forEach((i, k) => (i.strokeWidth = drawnWidths[k]));
 
-    // Restore excluded items
-    excludedItems.forEach(record => {
+    // Restore excluded items, last first: each index is where it was with the ones before it gone
+    excludedItems.reverse().forEach(record => {
       if (record.parent) {
         if (record.index !== -1 && record.index <= record.parent.children.length) {
           record.parent.insertChild(record.index, record.item);

@@ -7,7 +7,7 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes } from "@/views/edit/pick-sizes";
 import { deleteForTool } from "@/views/edit/delete";
-import { pauseCleaningUp, undoUnfinishedCleanUp } from "@/views/edit/clean-up-panel";
+import { doneWithPoints, pauseCleaningUp, undoUnfinishedCleanUp } from "@/views/edit/clean-up-panel";
 import { closeFindPiecesWizard, isFindPiecesWizardActive, stopJoiningPieces } from "@/views/edit/find-pieces";
 import { cancelPickingLine } from "../cutting";
 import type { EditGestureDeps } from "./context";
@@ -74,10 +74,14 @@ export function createGestureKeyboard(
     if (gesture.cancelShape()) return true;
     // Lines: lets go of the points picked, then of the line. It stays in the mode it's in.
     if (key === "Escape" && Engine.isLinesTool(Engine.settings.activeTool) && (Engine.selectedPathForHandles || Engine.getSelectedWaypoints().length > 0)) {
+      const hadWaypoints = Engine.getSelectedWaypoints().length > 0;
       Engine.setSelectedWaypoint(null);
       if (Engine.getSelectedSegmentsForHandles().length > 0) {
         Engine.clearSelectedSegmentsForHandles();
         Engine.updatePathHandles(Engine.selectedPathForHandles);
+      } else if (!hadWaypoints && doneWithPoints()) {
+        // A clean-up's line: back to the list of pieces.
+        return true;
       } else {
         Engine.paperScope?.project.deselectAll();
         Engine.clearPathHandles();

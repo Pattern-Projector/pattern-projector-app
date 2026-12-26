@@ -26,6 +26,7 @@ import { renderSelectionChip } from "@/components/selection-chip";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { isPickingSizes, renderPickSizesToolbar } from "@/views/edit/pick-sizes";
+import { cleanUpPointsControls } from "@/views/edit/clean-up-panel";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
@@ -561,7 +562,10 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   if (s.activeTool !== "select" && s.activeTool !== "trace" && s.activeTool !== "node") newPieceName = null;
 
   // Lines: which mode, before the mode's own options.
-  if (Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
+  // Editing a clean-up's new line, there's only the one: Done, and its size.
+  const editsCleanUp = Engine.editedOutline() !== null;
+  if (editsCleanUp) content.push(...cleanUpPointsControls());
+  else if (Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
 
   if (isFindPiecesWizardActive()) {
     // Splitting into pieces: its choices and Cancel and Split, along the top like any tool's.
@@ -666,7 +670,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     if (openPath) {
       renderOpenPathControls(openPath, actions, content);
     }
-    renderPieceAssignmentControls(selectedItems(), actions, content);
+    // A clean-up's line stays in its piece.
+    if (!editsCleanUp) renderPieceAssignmentControls(selectedItems(), actions, content);
     renderNodePositionControls(actions, content);
   } else if (s.activeTool === "trace") {
     content.push(snapAngleButton(actions));

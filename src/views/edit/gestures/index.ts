@@ -235,8 +235,9 @@ export function setupEditGestures(
         return;
       }
 
-      // Cleaning up outlines: a tap leaves a line out, joins loose ends or picks a piece out in the list. A drag pans.
-      if (isCleaningUp()) {
+      // Cleaning up outlines: a tap leaves a line out or picks a piece out in the list. A drag pans. (The points of
+      // one of its lines are edited with the Points tool, as any line's are.)
+      if (isCleaningUp() && !Engine.editedOutline()) {
         startDrag(panDrag(ctx, e, (at) => handleCleanUpTap(at, handleTolerance(e))));
         return;
       }

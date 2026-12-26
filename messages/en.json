@@ -313,7 +313,7 @@
     "historyCleanUpTick": "Changed what to clean up",
     "historyCleanUpLeaveOut": "Left a line out",
     "historyCleanUpPutBack": "Put a line back",
-    "historyCleanUpJoin": "Joined two ends",
+    "historyCleanUpChecked": "Checked an outline",
     "historyCleanUpCancel": "Cancelled Clean up",
     "cleanUpUnfinished": "Unfinished clean up",
     "cleanUpPaused": "Clean up isn't finished.",
@@ -324,18 +324,30 @@
     "cleanUpNone": "There are no outlines to clean up. Each one found is already a single line.",
     "cleanUpNoneClosed": "Couldn't find an outline that closes.",
     "cleanUpLineHint": "Select a line to leave it out, or again to put it back.",
-    "cleanUpJoinHint": "Red rings are loose ends. Select two to join them.",
-    "cleanUpJoinNext": "Now select the end to join it to.",
+    "cleanUpPieceHint": "Select a piece to edit its points.",
+    "cleanUpEditPoints": "Edit points",
+    "cleanUpPointsHint": "Drag a point to move it, or the line between two to bend it. Double-click the line to add a point.",
+    "cleanUpBack": "Back to the list of pieces",
+    "cleanUpOutline": "Outline",
+    "cleanUpLooksRight": "Looks right",
+    "cleanUpToCheck": {
+      "one": "1 red part to check",
+      "other": "{n} red parts to check"
+    },
+    "cleanUpUnchecked": {
+      "one": "1 red part hasn't been checked.",
+      "other": "{n} red parts haven't been checked."
+    },
     "cleanUpOffer": "Clean up outlines",
     "cleanUpSizes": "Sizes",
     "cleanUpInclude": "Clean up {piece}",
     "cleanUpGap": "Filled a gap of {width}",
-    "cleanUpUnclosed": "Couldn't close {sizes}",
+    "cleanUpUnclosed": "Couldn't close {sizes}, so the old lines stay",
     "cleanUpAttached": "Left as is: has a seam allowance or marks on its outline",
     "cleanUpAltered": "Left as is: already altered",
     "cleanedUp": {
-      "one": "Cleaned up 1 piece",
-      "other": "Cleaned up {n} pieces"
+      "one": "Cleaned up 1 piece.",
+      "other": "Cleaned up {n} pieces."
     },
     "historyAddSize": "Added size {size}",
     "sizeGraded": {

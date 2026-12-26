@@ -17,7 +17,7 @@ const MOST_STRAY_ON_STRAIGHT_PIECES = 1;
 /** How closely the fitting follows the points it's fitted to (paper.js's simplify): tighter than the stray allowed. */
 const FIT_ERROR = 0.1;
 /** A line turning more than this (degrees) where two pieces meet has a corner there. */
-const CORNER_TURN = 20;
+export const CORNER_TURN = 20;
 /** A straight piece longer than this is a straight line of its own, not part of a curve drawn in pieces. */
 const LONG_STRAIGHT = 12;
 /** Fewer pieces than this in a row aren't worth fitting again. */
@@ -37,7 +37,7 @@ interface Seg {
 const segOf = (s: paper.Segment): Seg => ({ point: s.point.clone(), handleIn: s.handleIn.clone(), handleOut: s.handleOut.clone() });
 
 /** How many degrees the line turns from one direction to the next (0 when either has no direction). */
-function turn(a: paper.Point, b: paper.Point): number {
+export function turn(a: paper.Point, b: paper.Point): number {
   if (a.length === 0 || b.length === 0) return 0;
   return Math.abs(a.getDirectedAngle(b));
 }
@@ -54,7 +54,7 @@ const turnBetween = (a: paper.Curve, b: paper.Curve) => turn(a.getTangentAtTime(
  * piece beside it (a curve drawn as long straight pieces). A long straight line running into
  * short pieces is a line of its own, as a side seam running into a curve drawn in tiny pieces.
  */
-function fittableCurves(curves: paper.Curve[], closed: boolean): boolean[] {
+export function fittableCurves(curves: paper.Curve[], closed: boolean): boolean[] {
   const n = curves.length;
   const neighbour = (i: number) => (closed ? curves[(i + n) % n] : curves[i]);
   return curves.map((c, i) => {

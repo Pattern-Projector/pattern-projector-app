@@ -55,7 +55,9 @@ function styleOutline(path: paper.Path, strokeIds: readonly string[], items: Lay
   path.fillColor = drawnWith.length === 1 && onePath(like)?.closed ? like.fillColor : null;
   const layer = layerId ?? like.data?.layer;
   const splitSource = like.data?.splitSource;
-  path.data = { cleanedUp: true, ...(layer ? { layer } : {}), ...(splitSource ? { splitSource } : {}) };
+  // Waypoints put on it by hand can still be moved after. The rest of the draft's data goes.
+  const { waypoints, waypointRuns } = path.data;
+  path.data = { cleanedUp: true, ...(layer ? { layer } : {}), ...(splitSource ? { splitSource } : {}), ...(waypoints ? { waypoints } : {}), ...(waypointRuns ? { waypointRuns } : {}) };
 }
 
 /** A part of a line that's still in the piece, drawn as the line was. */

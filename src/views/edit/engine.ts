@@ -94,7 +94,7 @@ import {
   lassoContains,
   isItemShown,
 } from "./engine/tools";
-import { isHeldLine } from "./engine/clean-up-draft";
+import { checkEditedOutline, isHeldLine } from "./engine/clean-up-draft";
 import { isSetAside } from "./engine/original-lines";
 
 
@@ -280,6 +280,7 @@ setHistoryHooks({
     setActiveNotch(null);
     setActiveSeamAllowancePath(null);
     clearGuidelinesOverlay();
+    checkEditedOutline();
     // Layers shown or hidden since then stay as they are now.
     showPatternLayers();
     syncLayoutCopies();

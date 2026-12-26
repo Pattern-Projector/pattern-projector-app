@@ -106,6 +106,8 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
         };
       }
       if (Engine.getSelectedSegmentsForHandles().length > 0) return () => void Engine.deleteSelectedNodes();
+      // A clean-up's line being edited: its points can go, but not the line.
+      if (Engine.editedOutline()) return null;
       const grainline = Engine.getActiveOrSelectedGrainline();
       if (grainline) {
         return () => {

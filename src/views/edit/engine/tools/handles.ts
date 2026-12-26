@@ -4,7 +4,7 @@ import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import { deletePoints, getSelectedWaypoints, holdWaypoints, isSameWaypoint, lineCurves, selectedWaypointPoints, setSelectedWaypoint, setSelectedWaypoints, splitLineAt, userSegments, waypointLines, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
 import { getLayerContentBounds } from "../layout";
-import { isHeldLine } from "../clean-up-draft";
+import { editedOutline, isHeldLine } from "../clean-up-draft";
 import { isSetAside } from "../original-lines";
 
 interface HandlesHooks {
@@ -829,7 +829,8 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     return;
   }
 
-  let path = targetPath;
+  // While a clean-up's line is edited, its points are the only ones shown.
+  let path = editedOutline()?.line ?? targetPath;
   if (!path) {
     const selected = paperScope.project.selectedItems.filter(
       item => item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper

@@ -7,22 +7,24 @@ import { CLEAN_UP_LINE } from "@/lib/clean-up-draft";
 import { t } from "@/lib/i18n";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import { bboxContainsPoint, bboxOf, bboxOfRuns, polylineLength, type BBox } from "@/lib/pattern-geometry/polygon";
-import type { LooseEnd } from "@/lib/pattern-geometry/loose-ends";
 import type { SizedPiece, SizeOutline } from "@/lib/pattern-geometry/size-outlines";
 import { cleanOutline, flatPoints, type CleanOutline } from "./clean-outline";
 import { getLayoutPieces } from "./layout-copies";
 import { gradablePieces, styleSizes, whenSizesFound } from "./grade-size";
 import { isSetAside } from "./original-lines";
-import { settings } from "./state";
+import { paperScope, settings } from "./state";
 import { NO_FIXES, sizesToRedo, type CleanUpFixes } from "./clean-up-fixes";
 import { piecesFound, searchForOutlines, type OutlineRequest, type OutlinesFound } from "./size-order";
 import { isSizeLine, outlinesToClean, sizesToClean, type OutlinesToClean, type SizeToClean } from "./size-outlines";
+import { withFewerPoints } from "./thin-points";
 
 /** An outline of a piece, and the line it would be drawn again as. */
 interface PlannedOutline {
   outline: SizeOutline;
   /** The new line, or null when it's clean already, or can't be drawn again. */
   clean: CleanOutline | null;
+  /** The new line with fewer points, to edit by hand, when it can do with fewer. */
+  toEdit: paper.Path | null;
   /** The one clean line it is already, if it is. */
   already: paper.Path | null;
   /** Something's made from it, so it can't be swapped. */
@@ -48,7 +50,6 @@ export interface PlannedLayer {
   /** The outlines found, before they're grouped into pieces, and those found before anything was fixed by hand. */
   outlines: SizeOutline[];
   atFirst: SizeOutline[];
-  loose: LooseEnd[];
   /** The pieces found. Several share an id where each of their sizes was found as a piece. */
   pieces: PlannedPiece[];
 }
@@ -177,7 +178,7 @@ function unclosedIn({ outlines, missing }: SizedPiece, { search }: OutlinesToCle
 }
 
 /** What's found in a layer, before it's drawn. */
-type FoundLayer = Pick<PlannedLayer, "layer" | "found" | "outlines" | "atFirst" | "loose">;
+type FoundLayer = Pick<PlannedLayer, "layer" | "found" | "outlines" | "atFirst">;
 
 /** What to fix by hand in a clean-up. */
 export interface Fixing {
@@ -212,7 +213,8 @@ function* draw(sizes: SizeToClean[], layers: readonly FoundLayer[], fixing?: Fix
         // Next to a piece that isn't closed, a line drawn here before can be found joined to the other's: it stays as it is.
         const drawnBefore = ids.some((s) => found.items.get(s)!.data?.cleanedUp);
         const attached = !already && !drawnBefore && ids.some((s) => isAttached(found.items.get(s)!));
-        outlines.push({ outline, already, attached, clean: already || drawnBefore || attached ? null : cleanOutline(outline.loop, found.items) });
+        const clean = already || drawnBefore || attached ? null : cleanOutline(outline.loop, found.items);
+        outlines.push({ outline, already, attached, clean, toEdit: clean && withFewerPoints(paperScope!, clean.path) });
         yield;
       }
       pieces.push({ id: "", name: "", box: piece.outlines[0].loop.bbox, outlines, unclosed: unclosedIn(piece, found, used) });
@@ -240,28 +242,27 @@ export function worthCleaningUp(): boolean {
  */
 function search(fixing?: Fixing): { requests: OutlineRequest[]; drawFound: (found: readonly OutlinesFound[]) => Generator<void, CleanUpPlan> } {
   const fixes = fixing?.fixes ?? NO_FIXES;
-  const fixed = (layer: number) => ({ leftOut: [...fixes.leftOut], joined: fixes.joined.filter((j) => j.layer === layer) });
+  const leftOut = [...fixes.leftOut];
   if (!fixing?.from) {
     const sizes = fixing?.sizes ?? sizesToClean(styleSizes);
     const layers = gradablePieces().map((layer) => ({ layer, found: outlinesToClean(layer, sizes) }));
     return {
-      requests: layers.map((l, i) => ({ ...l.found.search, ...fixed(i) })),
+      requests: layers.map((l) => ({ ...l.found.search, leftOut })),
       drawFound: (found) => draw(sizes, layers.map((l, i) => ({ ...l, ...found[i], atFirst: found[i].outlines })), fixing),
     };
   }
   const { from } = fixing;
-  const redo = from.layers.map((l, i) => sizesToRedo(l, i, from, fixes));
+  const redo = from.layers.map((l) => sizesToRedo(l, from, fixes));
   const again = from.layers.flatMap((l, i) => (redo[i].length > 0 ? [i] : []));
   return {
-    requests: again.map((i) => ({ ...from.layers[i].found.search, only: redo[i], ...fixed(i) })),
+    requests: again.map((i) => ({ ...from.layers[i].found.search, only: redo[i], leftOut })),
     drawFound: (found) =>
       draw(
         from.sizes,
         from.layers.map((l, i) => {
           const now = found[again.indexOf(i)];
           if (!now) return l;
-          const kept = <T extends { size: number }>(all: T[]) => all.filter((o) => !redo[i].includes(o.size));
-          return { ...l, outlines: [...kept(l.outlines), ...now.outlines], loose: [...kept(l.loose), ...now.loose] };
+          return { ...l, outlines: [...l.outlines.filter((o) => !redo[i].includes(o.size)), ...now.outlines] };
         }),
         fixing,
       ),
@@ -276,31 +277,6 @@ export function planCleanUp(fixing?: Fixing): CleanUpPlan {
     const step = steps.next();
     if (step.done) return step.value;
   }
-}
-
-/** Loose ends of lines shorter than this (3 in) aren't pointed out where there's no piece: they're marks, not an outline. */
-const LEAST_RUN = 288;
-/** ...nor are those of lines this straight (1 in across): grainlines and rulers. */
-const LEAST_ACROSS = 96;
-
-/** Runs shorter than this (1/2 in) are notches and ticks, which always have loose ends. */
-const LEAST_JOINED = 48;
-
-/** The loose ends worth joining: of sizes that couldn't be closed in a piece, and of lines where no piece was found. */
-export function endsToPointOut(plan: CleanUpPlan): { end: LooseEnd; layer: number }[] {
-  return plan.layers.flatMap(({ loose, pieces }, layer) =>
-    loose
-      .filter(({ size, run, length }) => {
-        if (length < LEAST_JOINED) return false;
-        const middle = { x: (run.minX + run.maxX) / 2, y: (run.minY + run.maxY) / 2 };
-        // Where several share an id, which of its sizes has no outline can't be told (see groupSizes).
-        const listed = pieces.filter((p, i) => pieces.findIndex((o) => o.id === p.id) === i);
-        const inside = listed.filter((p) => bboxContainsPoint(p.box, middle));
-        if (inside.length > 0) return inside.some((l) => l.unclosed.includes(size) && pieces.filter((p) => p.id === l.id).length === 1);
-        return length >= LEAST_RUN && Math.min(run.maxX - run.minX, run.maxY - run.minY) >= LEAST_ACROSS;
-      })
-      .map((end) => ({ end, layer })),
-  );
 }
 
 /** Longest the outlines may take to be found before it's given up. */

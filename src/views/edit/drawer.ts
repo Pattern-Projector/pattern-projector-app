@@ -133,6 +133,8 @@ export interface DrawerActions {
   pickSizes?: () => void;
   /** Opens Clean up outlines, in the Layers tab. */
   cleanUp?: () => void;
+  /** Opens or closes the drawer. */
+  showDrawer?: (open: boolean) => void;
   /** Brings part of the pattern into view, clear of the drawer. */
   showRect?: (rect: paper.Rectangle) => void;
   /** Picks a fabric on the canvas (Select, with its settings in the top bar) and shows its page. */

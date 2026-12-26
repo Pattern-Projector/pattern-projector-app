@@ -22,6 +22,8 @@ export interface DraftOutline {
   state: "drawn" | "already" | "attached" | "left";
   /** The number of the one line it is already. */
   already?: number;
+  /** Someone's said its filled gaps look right, so they're not marked any more. */
+  checked?: boolean;
 }
 
 export interface DraftPiece {
@@ -57,7 +59,7 @@ export function readCleanUpDraft(saved: unknown): CleanUpDraft | null {
   if (!Array.isArray(sizes) || !sizes.every((s) => isObject(s) && typeof s.name === "string" && textOrNone(s.layer) && textOrNone(s.style))) return null;
   const isSize = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n < Math.max(1, sizes.length);
   const isOutline = (o: unknown) =>
-    isObject(o) && Number.isInteger(o.id) && isSize(o.size) && numbers(o.lines) && ["drawn", "already", "attached", "left"].includes(o.state as string) && (o.state === "already") === Number.isInteger(o.already);
+    isObject(o) && Number.isInteger(o.id) && isSize(o.size) && numbers(o.lines) && ["drawn", "already", "attached", "left"].includes(o.state as string) && (o.state === "already") === Number.isInteger(o.already) && (o.checked === undefined || typeof o.checked === "boolean");
   const isPiece = (p: unknown) => isObject(p) && typeof p.id === "string" && textOrNone(p.name) && Array.isArray(p.outlines) && p.outlines.every(isOutline) && numbers(p.unclosed) && p.unclosed.every(isSize);
   if (!Array.isArray(pieces) || !pieces.every(isPiece) || !strings(piecesOff) || !numbers(sizesOff) || !numbers(leftOut)) return null;
   return { sizes, pieces, piecesOff, sizesOff, leftOut } as CleanUpDraft;
