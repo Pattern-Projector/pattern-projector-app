@@ -12,7 +12,7 @@ import type { EditActions } from "@/views/edit/toolbar";
 import type { Drag, Press, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, amountUnit, seamAllowanceStepper } from "./controls";
+import { alterAmount, alterDirection, amountUnit, hingeAllowance } from "./controls";
 
 /** A princess seam's centre front, chosen from the pieces to alter with the side front. */
 function centreFrontControls(redraw: () => void): HTMLElement[] {
@@ -69,9 +69,6 @@ function controls(actions: EditActions): HTMLElement[] {
     actions.refreshCanvas();
   };
 
-  // Its cuts hinge inside the seam allowance.
-  const sa = seamAllowanceStepper(t("Edit.bustSeamAllowance"), actions);
-
   const variant = AlterEngine.getBustVariant(alter.bustPatternType);
   const style = renderDropdown(
     Object.values(AlterEngine.BUST_VARIANTS).map((v) => ({ label: t(`Bust.variants.${v.id}`), value: v.id })),
@@ -112,11 +109,11 @@ function controls(actions: EditActions): HTMLElement[] {
         actions.refresh();
       },
     ),
-    // A princess seam's small bust has two boxes in the one unit, which follows them.
-    ...(princess && alter.spreadDirection === "remove"
-      ? [alterAmount(applyBust, redraw, undefined, true), princessOverlap(applyBust), amountUnit(applyBust, redraw)]
-      : [alterAmount(applyBust, redraw)]),
-    sa,
+    alterAmount(applyBust, redraw, undefined, true),
+    ...(princess && alter.spreadDirection === "remove" ? [princessOverlap(applyBust)] : []),
+    // Its cuts hinge inside the seam allowance.
+    hingeAllowance(actions),
+    amountUnit(applyBust, redraw, true),
   );
   return content;
 }

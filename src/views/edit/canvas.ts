@@ -5,6 +5,8 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter";
 import { getOpenCuttingPiece, renderCuttingChoices, syncCutLabels } from "./cutting";
 import { renderJoinChoices } from "./join-pieces";
+import { renderSizePicks } from "./pick-sizes";
+import { renderCleanUpPreview } from "./clean-up-panel";
 import { drawFabricPages, fabricPagesKey, tabInkColour } from "./fabric-pages";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
@@ -156,11 +158,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     Engine.updateLayoutSelectionBoxes();
     Engine.updateNotchRing();
     notchCount?.sync();
-    if (Engine.settings.activeTool === "guideline") {
-      Engine.updateGuidelinesOverlay();
-    } else {
-      Engine.clearGuidelinesOverlay();
-    }
+    Engine.updateGuidelinesOverlay();
     updateCursor();
   };
 
@@ -285,10 +283,16 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     renderCuttingChoices();
     // Picking pieces to join: the ones picked, on top.
     renderJoinChoices();
+    // Picking the sizes by their lines: the lines picked.
+    renderSizePicks();
+    // Cleaning up outlines: the new ones, over the pattern.
+    renderCleanUpPreview();
     // A traced piece's label says how to cut it, under its name.
     syncCutLabels();
     // A copy picked on a fabric: its box, round the copy as made again.
     if (Engine.getSelectedCopy()) Engine.updateLayoutSelectionBoxes();
+    // Measurements kept showing follow what the other tools change. Measure draws its own.
+    if (Engine.settings.activeTool !== "guideline") Engine.updateGuidelinesOverlay();
     updateCursor();
     if (scope.view) {
       // Changed: drawn properly, not as a moved picture.

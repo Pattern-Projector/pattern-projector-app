@@ -25,6 +25,8 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
+import { isPickingSizes, renderPickSizesToolbar } from "@/views/edit/pick-sizes";
+import { cleanUpPointsControls } from "@/views/edit/clean-up-panel";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
@@ -60,6 +62,8 @@ export interface EditActions {
   refreshCanvas: () => void;
   /** Pans and zooms to show this part of the canvas. */
   showRect?: (rect: paper.Rectangle) => void;
+  /** Opens Clean up outlines, in the Layers tab. */
+  cleanUp?: () => void;
   /** Whether there are unsaved edits to the pattern. */
   isDirty?: boolean;
 }
@@ -439,9 +443,40 @@ function lineLengthsButton(actions: EditActions): HTMLElement {
     active,
     className: "edit-line-lengths",
     onclick: () => {
-      Engine.settings.lineLengths = !active;
+      Engine.setLineLengths(!active);
       // Redrawing the pattern leaves the measure overlay as it was: it's drawn again here.
       Engine.updateGuidelinesOverlay();
+      actions.refresh();
+      actions.refreshCanvas();
+    },
+  });
+}
+
+/** Measure: keeps the measurements showing with the other tools, and adds new ones to them. */
+function keepMeasurementsButton(actions: EditActions): HTMLElement {
+  const active = Engine.settings.keepMeasurements;
+  return textButton({
+    icon: "keep_showing",
+    text: t("Edit.keepMeasurements"),
+    title: t("Edit.keepMeasurementsTitle"),
+    active,
+    className: "edit-keep-measurements",
+    onclick: () => {
+      Engine.setKeepMeasurements(!active);
+      actions.refresh();
+    },
+  });
+}
+
+/** Measure: deletes every measurement, when there's more than the one Delete takes away. */
+function clearMeasurementsButton(actions: EditActions): HTMLElement {
+  return textButton({
+    icon: "delete",
+    text: t("Edit.clearMeasurements"),
+    title: t("Edit.clearMeasurementsTitle"),
+    className: "edit-clear-measurements",
+    onclick: () => {
+      Engine.clearMeasurements();
       actions.refresh();
       actions.refreshCanvas();
     },
@@ -527,7 +562,10 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   if (s.activeTool !== "select" && s.activeTool !== "trace" && s.activeTool !== "node") newPieceName = null;
 
   // Lines: which mode, before the mode's own options.
-  if (Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
+  // Editing a clean-up's new line, there's only the one: Done, and its size.
+  const editsCleanUp = Engine.editedOutline() !== null;
+  if (editsCleanUp) content.push(...cleanUpPointsControls());
+  else if (Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
 
   if (isFindPiecesWizardActive()) {
     // Splitting into pieces: its choices and Cancel and Split, along the top like any tool's.
@@ -535,6 +573,9 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   } else if (isJoiningPieces()) {
     // Joining pieces from a piece's menu: Cancel, and Join with how many are picked.
     content.push(renderJoinPiecesToolbar(actions));
+  } else if (isPickingSizes()) {
+    // Picking a line of each size, for New size: Cancel, and Use with how many are picked.
+    content.push(renderPickSizesToolbar(actions));
   } else if (s.activeTool === "select" && Engine.getSelectedCopy()) {
     renderCopyControls(Engine.getSelectedCopy()!, actions, content);
   } else if (s.activeTool === "select") {
@@ -629,7 +670,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     if (openPath) {
       renderOpenPathControls(openPath, actions, content);
     }
-    renderPieceAssignmentControls(selectedItems(), actions, content);
+    // A clean-up's line stays in its piece.
+    if (!editsCleanUp) renderPieceAssignmentControls(selectedItems(), actions, content);
     renderNodePositionControls(actions, content);
   } else if (s.activeTool === "trace") {
     content.push(snapAngleButton(actions));
@@ -642,7 +684,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       renderNodePositionControls(actions, content);
     }
   } else if (s.activeTool === "guideline" || s.activeTool === "measure") {
-    content.push(lineLengthsButton(actions));
+    content.push(lineLengthsButton(actions), keepMeasurementsButton(actions));
+    if (s.guidelines.length > 1) content.push(clearMeasurementsButton(actions));
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);
   } else if (currentPatternTool()) {

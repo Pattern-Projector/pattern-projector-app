@@ -20,17 +20,19 @@ interface Sheet {
   /** How far inside its edges each page stops drawing. */
   inset?: number;
   seed?: number;
+  /** The lines on the sheet, in place of lines drawn anywhere. */
+  lines?: { x0: number; y0: number; x1: number; y1: number }[];
 }
 
 /**
  * The pages of a pattern cut into a grid, in reading order: straight lines drawn across the
  * whole sheet, and where each one runs off each page.
  */
-function tiles({ cols, rows, overlap = 0, inset = 0, seed = 1 }: Sheet): PageOutline[] {
+function tiles({ cols, rows, overlap = 0, inset = 0, seed = 1, lines: drawn }: Sheet): PageOutline[] {
   const next = random(seed);
   const stepX = W - overlap, stepY = H - overlap;
   const sheetW = stepX * (cols - 1) + W, sheetH = stepY * (rows - 1) + H;
-  const lines = Array.from({ length: 8 * cols * rows }, () => {
+  const lines = drawn ?? Array.from({ length: 8 * cols * rows }, () => {
     const x = next() * sheetW, y = next() * sheetH, angle = next() * Math.PI, length = 300 + next() * 900;
     return { x0: x, y0: y, x1: x + Math.cos(angle) * length, y1: y + Math.sin(angle) * length };
   });
@@ -88,6 +90,17 @@ describe("detectStitching", () => {
 
   it("overlaps pages that repeat a strip of the pattern", () => {
     expect(detectStitching(tiles({ cols: 4, rows: 3, overlap: 36 }))).toMatchObject({ pageRange: "1-12", lineCount: 4, horizontalMargin: 36, verticalMargin: 36 });
+  });
+
+  it("isn't misled by sizes spaced so that they meet the next size's lines without the overlap", () => {
+    const overlap = 57, slope = 0.3;
+    // Where the first two pages meet, each size is as far below the last as it drops over the overlap.
+    const shoulders = Array.from({ length: 7 }, (_, i) => ({ x0: 300, y0: 200 + i * overlap * slope, x1: 640, y1: 200 + i * overlap * slope + 340 * slope }));
+    // A few hems slope gently, and the sides run square to the pages' tops and bottoms.
+    const hems = Array.from({ length: 3 }, (_, i) => ({ x0: 520, y0: 900 + i * 40, x1: 1300, y1: 900 + i * 40 + 780 * 0.12 }));
+    const sides = Array.from({ length: 6 }, (_, i) => ({ x0: 120 + i * 37, y0: 300, x1: 120 + i * 37, y1: 1200 }));
+    const pages = tiles({ cols: 3, rows: 2, overlap, lines: [...shoulders, ...hems, ...sides] });
+    expect(detectStitching(pages)).toMatchObject({ pageRange: "1-6", lineCount: 3, horizontalMargin: overlap, verticalMargin: overlap });
   });
 
   it("finds rows that run from the bottom up", () => {

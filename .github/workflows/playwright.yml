@@ -34,8 +34,11 @@ jobs:
       - run: npx vitest run
 
   e2e:
+    # Browser tests. The saved screenshots are made on a Mac, so they are compared there
+    # (npm run test:screenshots) and not here. The Ubuntu version is one Playwright has browsers
+    # for: ubuntu-latest can be newer than it supports.
     timeout-minutes: 60
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,8 +51,8 @@ jobs:
       - name: Install Playwright Browsers
         run: npx playwright install chromium webkit --with-deps
 
-      - name: Run Playwright tests (Visual/UI)
-        run: npx playwright test
+      - name: Run Playwright tests
+        run: npx playwright test --ignore-snapshots
         continue-on-error: true
 
       - uses: actions/upload-artifact@v4

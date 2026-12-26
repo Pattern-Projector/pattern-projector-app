@@ -7,9 +7,11 @@ import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy,
 import { INK_KEY } from "./ink";
 import { embedAlterationOriginals, liftAlterationOriginals } from "./alteration-originals";
 import { alterationOriginalPairs, putAwayPieceNames, liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
-import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
+import { applyPieceVisibility, CLEAN_UP_DRAFT_LAYER, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
+import { isSetAside } from "./original-lines";
 import { addLayoutForSaving } from "./layout-copies";
 import { unnoted } from "./pattern-snapshot";
+import { lineUpPages, type DrawnShape } from "./page-line-up";
 import { exportProjectSVG, layerStrokeBounds } from "./svg-parts";
 import { PATTERN_BLOCK_VERSION, readPatternBlock, writePatternBlock } from "@/lib/pattern-block";
 import { fabricsWorthSaving } from "@/lib/cutting";
@@ -73,6 +75,7 @@ function exportWithLayout(): string {
       layers: settings.patternLayers,
       measurementSizes: settings.measurementSizes ?? undefined,
       styleSizes: settings.styleSizes ?? undefined,
+      cleanUp: settings.cleanUp ?? undefined,
       edit: {
         fabrics: fabricsWorthSaving(settings.fabrics) ? settings.fabrics : undefined,
         // The pieces alterations started from are put away too, as the piece styles say.
@@ -109,7 +112,7 @@ function exportPatternSvg(): string {
   const project = paperScope.project;
   const isExcluded = (item: paper.Item) => item.name === 'fabricBoundary' || !!item.data?.isHelper;
   // A line with no colour is black, as it's drawn (for good, not just in the file).
-  project.getItems({ match: (item: paper.Item) => !isExcluded(item) && (item.className === 'Path' || item.className === 'CompoundPath' || item.className === 'Shape') }).forEach((item: paper.Item) => {
+  project.getItems({ match: (item: paper.Item) => !isExcluded(item) && !isSetAside(item) && (item.className === 'Path' || item.className === 'CompoundPath' || item.className === 'Shape') }).forEach((item: paper.Item) => {
     if (!item.strokeColor && !item.fillColor) {
       item.strokeColor = new paperScope!.Color('black');
       item.strokeWidth = 1;
@@ -170,8 +173,8 @@ function exportPatternSvg(): string {
     });
     drawn.forEach((i, k) => (i.strokeWidth = drawnWidths[k]));
 
-    // Restore excluded items
-    excludedItems.forEach(record => {
+    // Restore excluded items, last first: each index is where it was with the ones before it gone
+    excludedItems.reverse().forEach(record => {
       if (record.parent) {
         if (record.index !== -1 && record.index <= record.parent.children.length) {
           record.parent.insertChild(record.index, record.item);
@@ -305,6 +308,7 @@ function copyTargets(svg: Element, ids: Set<string>): Map<string, { id: string; 
     const name = g.getAttribute("data-piece")!;
     const layerGroup = g.parentElement?.closest("g[data-layer]");
     const layer = layerGroup?.getAttribute("data-layer") ?? null;
+    if (layer === CLEAN_UP_DRAFT_LAYER) continue;
     if (!g.id) g.setAttribute("id", svgId(`${name} ${layerGroup?.getAttribute("inkscape:label") ?? layer}`, ids));
     const list = targets.get(name) ?? [];
     list.push({ id: g.id, layer });
@@ -693,8 +697,18 @@ function matrixInDrawing(el: Element): Matrix2D {
   for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
     const transform = e.getAttribute("transform");
     if (transform) matrix = multiplyMatrix(parseSvgTransformAttr(transform), matrix);
+    // A stitched page is an <svg> at its own place, until it's made a group.
+    if (e.localName === "svg" && e.parentElement) matrix = multiplyMatrix([1, 0, 0, 1, ...nestedSvgPlace(e)], matrix);
   }
   return matrix;
+}
+
+/** Where an <svg> inside the drawing is placed. */
+function nestedSvgPlace(svg: Element): [number, number] {
+  return [
+    numberAttribute(svg, svg.getAttribute("data-x") ? "data-x" : "x"),
+    numberAttribute(svg, svg.getAttribute("data-y") ? "data-y" : "y"),
+  ];
 }
 
 /** The part of a matrix that sizes and turns (a line's width too), without where it puts things. */
@@ -804,6 +818,21 @@ function lookKey(el: Element, skip: string[]): string {
   }
   return parts.join("|");
 }
+
+/** A path or label to compare with its copies on other pages (see lineUpPages), or null for one that can't be. */
+function shapeOnPage(el: Element): DrawnShape | null {
+  const clips = ["clip-path", "mask"];
+  if (el.localName === "path") {
+    const { commands, numbers } = pathShape(el);
+    // An arc's numbers aren't all points.
+    return /^[^/]*a/i.test(commands) ? null : { key: `${commands}|${lookKey(el, ["d", ...clips])}`, numbers };
+  }
+  const matrix = matrixInDrawing(el);
+  const at = applyMatrix(matrix, numberAttribute(el, "x"), numberAttribute(el, "y"));
+  return { key: `${el.innerHTML}|${sizeAndTurn(matrix)}|${lookKey(el, ["x", "y", ...clips])}`, numbers: [at.x, at.y] };
+}
+
+const numberAttribute = (el: Element, name: string) => parseFloat(el.getAttribute(name) || "0") || 0;
 
 /** Of things drawn again the same (key) in about the same place (numbers), takes out all but the last. */
 function sameAgain() {
@@ -1375,6 +1404,16 @@ export function prepareSvgForPaperImport(
     }
   });
 
+  // 4b. Pages put together a little out of place: lined up, while their clips still say what's on each.
+  if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) {
+    lineUpPages(doc, {
+      unitsPerInch: unitsPerInchOf(widthStr, viewBoxStr),
+      tolerance: SAME_PATH_TOLERANCE,
+      shapeOf: shapeOnPage,
+      matrixOf: matrixInDrawing,
+    });
+  }
+
   // 5. Strip all clip-path and mask attributes, elements, and styles to prevent Paper.js clipping bugs
   // We were previously removing clipMasks after import, but Paper.js has bugs where un-clipping groups
   // or removing clip masks can cause the remaining items (like lines) to become invisible or used as masks.
@@ -1478,15 +1517,9 @@ export function prepareSvgForPaperImport(
   // 10. Convert nested <svg> elements into <g> groups with translation
   const nestedSvgs = Array.from(doc.querySelectorAll("svg svg, svg.pattern-page"));
   nestedSvgs.forEach((nestedSvg) => {
-    const x = nestedSvg.getAttribute("data-x") || nestedSvg.getAttribute("x") || "0";
-    const y = nestedSvg.getAttribute("data-y") || nestedSvg.getAttribute("y") || "0";
-    
+    const [x, y] = nestedSvgPlace(nestedSvg);
     const g = doc.createElementNS("http://www.w3.org/2000/svg", "g");
-    const numX = parseFloat(x);
-    const numY = parseFloat(y);
-    if ((numX && !isNaN(numX)) || (numY && !isNaN(numY))) {
-      g.setAttribute("transform", `translate(${numX || 0}, ${numY || 0})`);
-    }
+    if (x || y) g.setAttribute("transform", `translate(${x}, ${y})`);
     
     while (nestedSvg.firstChild) {
       g.appendChild(nestedSvg.firstChild);
@@ -1494,8 +1527,9 @@ export function prepareSvgForPaperImport(
     nestedSvg.parentNode?.replaceChild(g, nestedSvg);
   });
 
-  // 10b. Paths that draw nothing, or draw what's drawn again above.
-  if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) {
+  // 10b. Paths that draw nothing, or draw what's drawn again above. Not with an unfinished clean-up:
+  // this has been done already, and it needs its lines as they were.
+  if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS && !svgText.includes(CLEAN_UP_DRAFT_LAYER)) {
     // A grid drawn as boxes: its lines.
     mergeGridRectangles(doc);
     removeRedundantPaths(doc);
@@ -1704,6 +1738,7 @@ export function normalizeImportedStrokes(item: paper.Item, scope: paper.PaperSco
   item.getItems({ match: () => true }).forEach((p: paper.Item) => {
     if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
       if (!p.strokeColor && !p.fillColor) {
+        if (isSetAside(p)) return;
         p.strokeColor = new scope.Color("black");
         p.strokeWidth = 1;
       }

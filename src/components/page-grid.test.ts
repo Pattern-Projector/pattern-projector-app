@@ -96,7 +96,7 @@ describe("createPageGrid overlap", () => {
     // 72pt by 144pt pages, less the overlap; nothing left from column order.
     expect(grid.element.style.gridTemplateRows).toBe("repeat(2, 124pt)");
     expect(grid.element.style.gridAutoColumns).toBe("62pt");
-    expect(grid.element.style.gridTemplateColumns).toBe("");
+    expect(grid.element.style.gridTemplateColumns).toBe("none");
     expect(grid.element.style.gridAutoRows).toBe("");
   });
 

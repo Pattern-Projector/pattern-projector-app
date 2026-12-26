@@ -53,6 +53,12 @@ export interface BridgedGap {
   length: number;
 }
 
+/** A stretch of an outline that follows one line of the pattern, or (with no line) fills a gap. */
+export interface OutlineRun {
+  strokeId: string | null;
+  points: Point2D[];
+}
+
 export interface Loop {
   /** The outline, not repeating the first point at the end. */
   points: Point2D[];
@@ -62,6 +68,8 @@ export interface Loop {
   bridgedGaps: BridgedGap[];
   area: number;
   bbox: BBox;
+  /** The lines it follows, in order round it. Not known for an outline closed along another, or from lines that cross. */
+  runs?: OutlineRun[];
 }
 
 export interface OpenChain {
@@ -135,6 +143,20 @@ export function isCornerGap(dotA: number, dotB: number, perpA: number, perpB: nu
   if (dotA >= 0.3 && dotB >= 0.3) return true;
   if (dotA >= 0.85 && perpA <= options.perpTolerance && dotB >= 0) return true;
   return dotB >= 0.85 && perpB <= options.perpTolerance && dotA >= 0;
+}
+
+/**
+ * Whether two lines, carried straight on from their ends, meet within `reach` of both: the tip of a
+ * notch, too sharp for either line to point at the other's end. `a` and `b` are the ends, and
+ * `dirA` and `dirB` the way each line is heading there.
+ */
+export function meetJustAhead(a: Point2D, dirA: Point2D, b: Point2D, dirB: Point2D, reach: number): boolean {
+  const cross = dirA.x * dirB.y - dirA.y * dirB.x;
+  if (Math.abs(cross) < 1e-6) return false;
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const fromA = (dx * dirB.y - dy * dirB.x) / cross;
+  const fromB = (dx * dirA.y - dy * dirA.x) / cross;
+  return fromA >= 0 && fromA <= reach && fromB >= 0 && fromB <= reach;
 }
 
 /**

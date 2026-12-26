@@ -30,9 +30,13 @@ const ICONS = {
   bug_report: "bug",
   build: "wrench",
   call_split: "arrows-split:regular",
+  // A seam down, or across, the middle of a piece.
+  centre_level: "square-split-vertical",
+  centre_upright: "square-split-horizontal",
   check: "check:regular",
   chevron_left: "caret-left:regular",
   chevron_right: "caret-right:regular",
+  cleaning_services: "broom",
   close: "x:regular",
   content_copy: "copy",
   crop: "crop",
@@ -92,6 +96,8 @@ const ICONS = {
   open_with: "arrows-out-cardinal:regular",
   pan_tool_alt: "hand-pointing",
   paypal: "paypal-logo",
+  // Measurements kept showing.
+  keep_showing: "push-pin",
   pen: "pen-nib",
   perspective: "perspective",
   picture_in_picture: "picture-in-picture",

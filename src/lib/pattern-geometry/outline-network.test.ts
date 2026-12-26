@@ -192,6 +192,32 @@ describe("findOutlines, where following one line at a time goes wrong", () => {
     expect(loops[0].area).toBeCloseTo(80000);
   });
 
+  describe("a line down the middle drawn twice, each half's hem turning up it", () => {
+    /** Two halves meeting at x = 0, `left` and `right` wide, with their tops at these heights at the middle and the sides. */
+    const halves = (left: number, right: number, [middleLeft, middleRight]: [number, number], side = 0) => [
+      line("leftTop", [P(-left, side), P(0, middleLeft)]),
+      line("rightTop", [P(0, middleRight), P(right, side)]),
+      line("leftHem", [P(0, middleLeft), P(0, 400), P(-left, 400)]),
+      line("rightHem", [P(right, 400), P(0, 400), P(0, middleRight)]),
+      line("leftSide", [P(-left, side), P(-left, 400)]),
+      line("rightSide", [P(right, side), P(right, 400)]),
+    ];
+
+    it.each([
+      ["left", 220, 200],
+      ["right", 200, 220],
+    ])("keeps the piece whole when the %s half is longer", (_, left, right) => {
+      const { loops } = findOutlines(halves(left, right, [0, 0]));
+      expect(loops.map((l) => Math.round(l.area))).toEqual([(left + right) * 400]);
+    });
+
+    it("doesn't join two pieces drawn edge to edge, with corners where they meet", () => {
+      const strokes = halves(200, 220, [0, 0], 150);
+      const { loops } = findOutlines(strokes);
+      expect(loops.every((l) => l.bbox.minX >= -1 || l.bbox.maxX <= 1)).toBe(true);
+    });
+  });
+
   it("closes the outline when its sides run on past the corners", () => {
     const { loops, openChains } = findOutlines([
       line("top", [P(-20, 0), P(220, 0)]),
@@ -243,6 +269,49 @@ describe("findOutlines, where following one line at a time goes wrong", () => {
     expect(loops[0].area).toBeCloseTo(90000);
   });
 
+  describe("where notches break an outline drawn in dashes", () => {
+    /**
+     * A square with two notches down its right side, and a line across it lower down that the outline
+     * mustn't stop at. `notch` has the lines at a notch from where it is on the side, and the side
+     * has a gap there from `above` to `below` it.
+     */
+    const whole = (above: number, below: number, notch: [number, number][][]) => {
+      const ys = [100, 200];
+      const stops = [0, ...ys.flatMap((y) => [y + above, y + below]), 400];
+      const { loops } = findOutlines([
+        line("top", [P(300, 0), P(0, 0), P(0, 400), P(300, 400)]),
+        line("across", [P(0, 300), P(300, 300)]),
+        ...[0, 2, 4].map((i) => line(`side${i}`, [P(300, stops[i]), P(300, stops[i + 1])])),
+        ...ys.flatMap((y) => notch.map((pts, n) => line(`notch${y}-${n}`, pts.map(([dx, dy]) => P(300 + dx, y + dy))))),
+      ]);
+      return Math.max(...loops.map((l) => l.area)) / (300 * 400);
+    };
+
+    it("finds the whole outline past a notch line in dashes", () => {
+      const dash = [[0, -1.2], [0, -0.2], [-1, -0.1], [0, -0.2], [0, 0.8]] as [number, number][];
+      expect(whole(-2.2, 6.9, [dash, [[-4.2, -0.1], [-7.9, 0]], [[-13.8, 0.1], [-10, 0]], [[-8.4, 0], [-16.4, 0.1]], [[-9.5, 0], [-1.5, -0.1]]])).toBeGreaterThan(0.95);
+    });
+
+    it("finds it where the side runs in along the notch and back", () => {
+      const strokes = [
+        [[-5.3, -14.3], [-3.4, -8.4]],
+        [[-2.8, -6.4], [-2.3, -4.8], [-1.7, -3.4], [0, 0], [-6.5, 2.7], [0, 0], [4, 5.8]],
+        [[-7, 2.8], [-9.4, 3.8]],
+        [[-9.7, 4], [-7.3, 3]],
+        [[6.3, 9.2], [8.7, 12.6], [21.2, 25]],
+        [[0, 0], [-16.7, 6.8]],
+        // The rest of the piece.
+        [[-5.6, -15.4], [-5.6, -300], [-300, -300], [-300, 300], [21.2, 300], [21.2, 25]],
+      ].map((pts, i) => line(`${i}`, pts.map(([x, y]) => P(x, y))));
+      const { loops } = findOutlines(strokes);
+      expect(Math.max(...loops.map((l) => l.area))).toBeGreaterThan(0.95 * 300 * 600);
+    });
+
+    it("finds it round a V-shaped notch whose lines stop short of the tip", () => {
+      expect(whole(0, 24.4, [[[-5.8, 3.2], [-18.2, 5.2]], [[-17.1, 9.1], [-8, 17.8]]])).toBeGreaterThan(0.95);
+    });
+  });
+
   it("leaves a notch drawn across the outline out of it", () => {
     const { loops } = findOutlines([
       line("box", [P(0, 0), P(200, 0), P(200, 200), P(0, 200), P(0, 0)]),
@@ -250,5 +319,41 @@ describe("findOutlines, where following one line at a time goes wrong", () => {
     ]);
     expect(loops).toHaveLength(1);
     expect(loops[0].area).toBeCloseTo(40000);
+  });
+
+  describe("a narrow dart", () => {
+    // Open at the top edge, 20 wide and 300 deep: its sides are as close as a line drawn twice for the last 90.
+    const point = P(150, 300);
+    const at = (x: number, y: number) => P(point.x + (x * (300 - y)) / 300, y);
+    const body = line("body", [P(140, 0), P(0, 0), P(0, 500), P(300, 500), P(300, 0), P(160, 0)]);
+    const reaches = (points: readonly Point2D[]) => Math.max(...points.filter((p) => p.x > 100 && p.x < 200 && p.y < 400).map((p) => p.y));
+
+    it("is followed right to its point, not cut short where its sides get close", () => {
+      const { loops } = findOutlines([body, line("left", [P(140, 0), point]), line("right", [P(160, 0), point])]);
+      expect(loops).toHaveLength(1);
+      expect(reaches(loops[0].points)).toBeCloseTo(300);
+      expect(loops[0].strokeIds.sort()).toEqual(["body", "left", "right"]);
+    });
+
+    it("is followed round its tip when that's drawn on its own", () => {
+      const { loops } = findOutlines([
+        body,
+        line("left", [P(140, 0), at(-10, 258)]),
+        line("right", [P(160, 0), at(10, 258)]),
+        line("tip", [at(-10, 262), point, at(10, 262)]),
+      ]);
+      const [outline] = [...loops].sort((a, b) => b.area - a.area);
+      expect(reaches(outline.points)).toBeCloseTo(300);
+      expect(outline.strokeIds.sort()).toEqual(["body", "left", "right", "tip"]);
+    });
+
+    it("still counts a line drawn twice, a hair apart, once", () => {
+      const { loops } = findOutlines([
+        line("square", [P(0, 0), P(300, 0), P(300, 300), P(0, 300), P(0, 0)]),
+        line("again", [P(3, 100), P(4, 250)]),
+      ]);
+      expect(loops).toHaveLength(1);
+      expect(loops[0].strokeIds).toEqual(["square"]);
+    });
   });
 });

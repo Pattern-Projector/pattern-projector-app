@@ -1,3 +1,4 @@
+import { isHeldLine } from "./clean-up-draft";
 import { collectLeafItems, getStrokeStyleKeyAndSummary, getTextStyleKeyAndSummary } from "./piece-detect";
 
 /** Marks of the app's own (seam allowance, notches, grainlines, stamps…), which aren't in a style. */
@@ -32,9 +33,11 @@ export function pickStyleOf(layers: paper.Layer[], item: paper.Item, additive: b
     const leaves: paper.Item[] = [];
     collectLeafItems(layer, leaves);
     for (const leaf of leaves) {
-      if (styleKeyOf(leaf) === key) same.push(leaf);
+      if (styleKeyOf(leaf) === key && !isHeldLine(leaf)) same.push(leaf);
     }
   }
+  // All of them are an unfinished clean-up's: what's picked stays.
+  if (same.length === 0) return;
   const letGo = additive && same.every((i) => i.selected);
   if (!additive) item.project.deselectAll();
   for (const i of same) i.selected = !letGo;

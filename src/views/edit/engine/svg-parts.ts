@@ -10,6 +10,7 @@
  * name and data), as they depend on the layer it's in.
  */
 import paper from "paper";
+import { CLEAN_UP_DRAFT_LAYER } from "@/lib/pattern-layers";
 import { partMemo } from "./pattern-snapshot";
 
 /** The parts of paper.js this needs (not in its types). */
@@ -67,8 +68,8 @@ function unite(all: Iterable<[number, number, number, number]>): paper.Rectangle
   return isFinite(x1) ? new paper.Rectangle(x1, y1, x2 - x1, y2 - y1) : new paper.Rectangle(0, 0, 0, 0);
 }
 
-/** Drawn, and with something to draw: what paper.js adds to bounds. */
-const counts = (item: paper.Item) => internals(item)._visible && !internals(item).isEmpty(true);
+/** Drawn, and with something to draw: what paper.js adds to bounds. An unfinished clean-up's lines aren't the pattern's, so they don't change how big it is. */
+const counts = (item: paper.Item) => internals(item)._visible && internals(item)._data?.layer !== CLEAN_UP_DRAFT_LAYER && !internals(item).isEmpty(true);
 
 function* edgesOfChildren(project: paper.Project, layer: paper.Item): Generator<[number, number, number, number]> {
   for (const child of internals(layer)._children ?? []) if (counts(child)) yield edgesOf(project, child);

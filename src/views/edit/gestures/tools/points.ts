@@ -2,6 +2,7 @@
  * Points, and what Pen shares with it: dragging points and waypoints, and bending a line by
  * dragging it between its points.
  */
+import { lineWaitsForCleanUp } from "@/views/edit/clean-up-wait";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import type { BendHover } from "../bend-hover";
@@ -29,7 +30,7 @@ export function shownPointAt(pt: paper.Point, e: PointerEvent, anyPath = false):
     : anyPath
       ? (Engine.paperScope?.project.layers ?? [])
           .filter((l) => l.name !== "Background" && Engine.isLayerVisible(l))
-          .flatMap((l) => l.getItems({ match: (i: paper.Item) => i.className === "Path" && i.name !== "fabricBoundary" && !i.data?.isHelper }) as paper.Path[])
+          .flatMap((l) => l.getItems({ match: (i: paper.Item) => i.className === "Path" && i.name !== "fabricBoundary" && !i.data?.isHelper && !Engine.isSetAside(i) && !Engine.isHeldLine(i) }) as paper.Path[])
       : [];
   for (const path of paths) {
     const segment = Engine.userSegments(path).find((seg) => pt.getDistance(path.localToGlobal(seg.point)) <= tolerance);
@@ -238,6 +239,7 @@ export function addPointOnDoubleClick(ctx: ToolContext, e: PointerEvent, pt: pap
   if (!Engine.paperScope) return false;
   const path = pathAt(pt, lineTolerance(e));
   if (path) {
+    if (lineWaitsForCleanUp(path)) return true;
     Engine.paperScope.project.deselectAll();
     Engine.setSelectedWaypoint(null);
     if (Engine.addPointAt(path, pt)) {
@@ -280,6 +282,7 @@ export function pressPoints(ctx: ToolContext, hover: BendHover, e: PointerEvent,
   if (s.nodeSelectTool === "lasso") return lassoDrag(ctx, e, pt);
   if (s.nodeSelectTool === "rect") return boxDrag(ctx, e, pt);
   return panDrag(ctx, e, () => {
+    lineWaitsForCleanUp(pathAt(pt, lineTolerance(e)));
     Engine.setSelectedWaypoint(null);
     Engine.clearSelectedSegmentsForHandles();
     Engine.setSelectMore(false);

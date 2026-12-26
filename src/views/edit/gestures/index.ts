@@ -1,7 +1,11 @@
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
+import { handlePickSizesTap, isPickingSizes } from "@/views/edit/pick-sizes";
+import { handleCleanUpTap, isCleaningUp } from "@/views/edit/clean-up-panel";
+import { handleTolerance } from "./hit-test";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
+import { pacePenMoves } from "@/lib/pen-moves";
 import { finishTextEditing } from "../text-editor";
 import { handleCuttingLinePickTap, isPickingLine } from "../cutting";
 import { createBendHover } from "./bend-hover";
@@ -155,6 +159,7 @@ export function setupEditGestures(
   };
 
   const onPointerDown = (e: PointerEvent) => {
+    penMoves.flush();
     pointers.set(e.pointerId, e);
     pointerStartPos.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
     isDragThresholdExceeded = false;
@@ -221,6 +226,22 @@ export function setupEditGestures(
         return;
       }
 
+      // Picking a line of each size: a tap picks a line's style or lets it go. A drag pans.
+      if (isPickingSizes()) {
+        startDrag(panDrag(ctx, e, (at) => {
+          handlePickSizesTap(at, handleTolerance(e));
+          ctx.redraw();
+        }));
+        return;
+      }
+
+      // Cleaning up outlines: a tap leaves a line out or picks a piece out in the list. A drag pans. (The points of
+      // one of its lines are edited with the Points tool, as any line's are.)
+      if (isCleaningUp() && !Engine.editedOutline()) {
+        startDrag(panDrag(ctx, e, (at) => handleCleanUpTap(at, handleTolerance(e))));
+        return;
+      }
+
       // --- FIND PIECES WIZARD / PICKER: a tap picks. A drag pans. ---
       if (isFindPiecesWizardActive()) {
         startDrag(panDrag(ctx, e, (at) => {
@@ -263,7 +284,7 @@ export function setupEditGestures(
     return null;
   };
 
-  const onPointerMove = (e: PointerEvent) => {
+  const followPointer = (e: PointerEvent) => {
     if (!pointers.has(e.pointerId)) {
       // A stylus near the screen (an Apple Pencil hovering) sends these many times a second, and
       // following it drew the pattern again for each: tracing lagged. Like a finger, it shows the
@@ -357,7 +378,12 @@ export function setupEditGestures(
     }
   };
 
+  /** Each move draws the view again: too much to do for every one a stylus sends. */
+  const penMoves = pacePenMoves(followPointer);
+  const onPointerMove = penMoves.move;
+
   const onPointerUp = (e: PointerEvent) => {
+    penMoves.flush();
     const pt = toPattern(e.clientX, e.clientY);
 
     const ending = takeDrag();
@@ -389,16 +415,26 @@ export function setupEditGestures(
   /** A pointer let go anywhere: the gesture ends with the last finger (so a two- or three-finger tap is seen whole). */
   const onWindowPointerUp = (e: PointerEvent) => {
     if (pointers.size > 0 && e.target instanceof Node && wrapper.contains(e.target)) return;
+    penMoves.flush();
     stopDragging();
   };
 
   // A finger lifted off a touch screen leaves too, after it's let go: that mustn't end a gesture
   // the other fingers are still making (a two-finger tap to undo). A mouse leaving ends it.
   const onPointerLeave = (e: PointerEvent) => {
-    if (e.pointerType === "mouse" || pointers.has(e.pointerId)) stopDragging();
+    if (e.pointerType === "mouse" || pointers.has(e.pointerId)) {
+      penMoves.flush();
+      stopDragging();
+    }
+  };
+
+  const onPointerCancel = () => {
+    penMoves.flush();
+    stopDragging();
   };
 
   const stopDragging = () => {
+    penMoves.drop();
     hideMagnifier();
     takeDrag()?.cancel();
     endTwist();
@@ -452,7 +488,7 @@ export function setupEditGestures(
   wrapper.addEventListener("pointerdown", onPointerDown);
   wrapper.addEventListener("pointermove", onPointerMove);
   wrapper.addEventListener("pointerup", onPointerUp);
-  wrapper.addEventListener("pointercancel", stopDragging);
+  wrapper.addEventListener("pointercancel", onPointerCancel);
   wrapper.addEventListener("pointerleave", onPointerLeave);
   window.addEventListener("pointerup", onWindowPointerUp);
   wrapper.addEventListener("dragover", onDragOver);
@@ -466,7 +502,7 @@ export function setupEditGestures(
     wrapper.removeEventListener("pointerdown", onPointerDown);
     wrapper.removeEventListener("pointermove", onPointerMove);
     wrapper.removeEventListener("pointerup", onPointerUp);
-    wrapper.removeEventListener("pointercancel", stopDragging);
+    wrapper.removeEventListener("pointercancel", onPointerCancel);
     wrapper.removeEventListener("pointerleave", onPointerLeave);
     window.removeEventListener("pointerup", onWindowPointerUp);
     wrapper.removeEventListener("dragover", onDragOver);

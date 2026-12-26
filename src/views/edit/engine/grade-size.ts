@@ -1,7 +1,7 @@
 /**
  * Grading a size the pattern doesn't have: each piece is drawn again in a new size, carried on from
  * the sizes it's drawn in (see `gradePiece`), on a layer of its own named for the size. A pattern
- * whose sizes are told apart by line style first gets a layer for each of them ("Size 1"…), so the
+ * whose sizes are told apart by line style first gets a layer for each of them (see `styleSizeLayers`), so the
  * new size can be shown and hidden with the others.
  */
 import { directionAt, type SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
@@ -14,8 +14,10 @@ import { t } from "@/lib/i18n";
 import { historyStamp } from "./history";
 import { showPatternLayers } from "./layers";
 import { getLayoutPieces } from "./layout-copies";
+import { isSetAside } from "./original-lines";
+import { collectLeafItems, findPatternStrokeAtPoint } from "./piece-detect";
 import { isLayoutCopy, paperScope, settings } from "./state";
-import { sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
+import { isSizeLine, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyBefore, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
 import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 
 /** A size that can be graded: its name, as its layer will be named, and whether it's the size below the smallest (-1) or above the largest (1). */
@@ -25,7 +27,7 @@ export interface NewSize {
 }
 
 /** The pieces sizes are graded in: not a copy laid out, not one put away, and not one that's been altered (it's made again from its steps). */
-function gradablePieces(): paper.Layer[] {
+export function gradablePieces(): paper.Layer[] {
   return getLayoutPieces().filter((l) => !l.data?.isAlteredLayer && !l.data?.alterationRecord);
 }
 
@@ -35,15 +37,35 @@ function sizeLayers(): PatternLayer[] {
   return guessSizes(layers).map((s) => layers.find((l) => l.id === s.id)!);
 }
 
-/** What a size told apart by line style is named once it has a layer. */
-const styleSizeName = (n: number) => t("Edit.sizeNumbered").replace("{n}", String(n));
+/** The layer most of these lines are on, if any. */
+function layerOfMost(lines: readonly paper.Item[]): PatternLayer | undefined {
+  const counts = new Map<PatternLayer, number>();
+  for (const line of lines) {
+    const layer = settings.patternLayers?.find((l) => l.id === line.data?.layer);
+    if (layer) counts.set(layer, (counts.get(layer) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/**
+ * What sizes told apart by line style are named once they have layers, smallest first, and whether
+ * they show: as in the layer their lines are on ("Dress / Size 1"), or "Size 1" for lines on none.
+ */
+function styleSizeLayers(styles: readonly string[]): Pick<PatternLayer, "name" | "visible">[] {
+  const lines = linesInStyles(styles);
+  return styles.map((style, i) => {
+    const name = t("Edit.sizeNumbered").replace("{n}", String(i + 1));
+    const from = layerOfMost(lines.get(style) ?? []);
+    return from ? { name: `${from.name} / ${name}`, visible: from.visible } : { name, visible: true };
+  });
+}
 
 /** What the pattern's sizes depend on: changes whenever they might have. */
 function sizesStamp(): string {
   // The pieces' lines too: a pattern still loading has none yet, and isn't a step. Not the app's
   // own marks (a line's handles, the pen's points), which come and go with the tools.
   const pieces = gradablePieces().map((l) => `${l.id}.${l.children.filter((c) => !c.data?.isHelper).length}`).join(",");
-  return `${historyStamp()}:${pieces}:${(settings.patternLayers ?? []).map((l) => l.name).join("|")}`;
+  return `${historyStamp()}:${pieces}:${(settings.patternLayers ?? []).map((l) => l.name).join("|")}:${(settings.styleSizes ?? []).join("|")}`;
 }
 
 /** The pieces' lines as plain data, for putting the sizes told apart by line style in order. */
@@ -60,13 +82,13 @@ interface Found {
 /** The sizes as last worked out, and what they were worked out from. */
 let known: Found | null = null;
 
-const byStyle = (stamp: string, styles: string[]): Found => ({ stamp, names: styles.map((_, i) => styleSizeName(i + 1)), byStyle: true, styles });
+const byStyle = (stamp: string, styles: string[]): Found => ({ stamp, names: styleSizeLayers(styles).map((l) => l.name), byStyle: true, styles });
 
 /**
  * The line styles that are the pattern's sizes, when it has no layers for them, smallest first
  * (see `styleSizeOrder`). Worked out now if what's known is from before the last change.
  */
-function styleSizes(): string[] {
+export function styleSizes(): string[] {
   const stamp = sizesStamp();
   if (known?.stamp === stamp && known.byStyle) return known.styles;
   return styleSizeOrder(sizeOrderRequest());
@@ -76,6 +98,54 @@ function styleSizes(): string[] {
 let onSizesFound: (() => void) | null = null;
 export function setSizesFoundHook(hook: (() => void) | null) {
   onSizesFound = hook;
+  if (!hook) waiting = null;
+}
+
+/** Told, once, how many sizes the pattern has when that's next known. */
+let waiting: ((count: number) => void) | null = null;
+
+/** Says how many sizes there are to whoever's waiting to know. */
+function tellWaiting(count: number) {
+  const tell = waiting;
+  waiting = null;
+  tell?.(count);
+}
+
+/** Calls `tell` with how many sizes the pattern has now, once they're worked out: none if they couldn't be. */
+export function whenSizesFound(tell: (count: number) => void) {
+  waiting = tell;
+  const found = sizesFound();
+  if (known?.stamp === sizesStamp()) tellWaiting(found.names.length);
+}
+
+/** The line styles taken for sizes: those picked or, without them, those found (none while they're still being found), less any with no lines left. */
+export function knownStyleSizes(): string[] {
+  sizesFound();
+  const found = known?.byStyle && known.stamp === sizesStamp() ? known.styles : [];
+  return [...linesInStyles(settings.styleSizes ?? found).keys()];
+}
+
+/** The lines drawn in each of these line styles, in every piece: a style nothing's drawn in is left out. */
+export function linesInStyles(styles: readonly string[]): Map<string, paper.Item[]> {
+  const lines = new Map<string, paper.Item[]>();
+  if (styles.length === 0) return lines;
+  const leaves: paper.Item[] = [];
+  for (const piece of gradablePieces()) collectLeafItems(piece, leaves);
+  for (const item of leaves) {
+    if (!isSizeLine(item)) continue;
+    const style = sizeStyleKeyOf(item)!;
+    if (!styles.includes(style)) continue;
+    const alike = lines.get(style);
+    if (alike) alike.push(item);
+    else lines.set(style, [item]);
+  }
+  return new Map(styles.flatMap((s) => (lines.has(s) ? [[s, lines.get(s)!] as const] : [])));
+}
+
+/** The line at a point that can be picked as a size's, in the pieces showing that sizes are graded in. */
+export function findSizeLineAtPoint(pt: paper.Point, tolerance: number): paper.Item | null {
+  const line = findPatternStrokeAtPoint(pt, tolerance, gradablePieces().filter((l) => l.visible));
+  return line && isSizeLine(line) ? line : null;
 }
 
 let sizeWorker: Worker | null = null;
@@ -103,7 +173,12 @@ function findSizesInBackground(stamp: string) {
   sizeTimer = setTimeout(() => {
     sizeTimer = null;
     // Changed again while waiting: the next look at the sizes starts again.
-    if (finding !== stamp || sizesStamp() !== stamp) return stopFindingSizes();
+    if (finding !== stamp || sizesStamp() !== stamp) {
+      stopFindingSizes();
+      // Someone's waiting to know: it isn't left for the next look.
+      if (waiting) whenSizesFound(waiting);
+      return;
+    }
     let worker: Worker;
     try {
       worker = new Worker(new URL("../../../worker/size-worker.ts", import.meta.url), { type: "module" });
@@ -118,10 +193,16 @@ function findSizesInBackground(stamp: string) {
         // Failed or took too long: what was known stays, for this pattern as it is.
         if (known) known = { ...known, stamp };
         stopFindingSizes();
+        tellWaiting(0);
       }
     };
     worker.onmessage = (e: MessageEvent<string[]>) => done(e.data);
-    worker.onerror = () => done(null);
+    worker.onerror = (e) => {
+      // Carried on without: not an error to show the person, which the page would do otherwise.
+      e.preventDefault();
+      console.error("Finding sizes failed:", e.message);
+      done(null);
+    };
     sizeTimer = setTimeout(() => done(null), SIZES_TIMEOUT_MS);
     worker.postMessage(sizeOrderRequest());
   }, SIZES_SETTLE_MS);
@@ -133,11 +214,12 @@ function settle(stamp: string, styles: string[]) {
   stopFindingSizes();
   known = byStyle(stamp, styles);
   if (known.names.join("|") !== before) onSizesFound?.();
+  tellWaiting(known.names.length);
 }
 
 /**
  * The pattern's sizes, smallest first, by name: its layers named like sizes or, without two of
- * those, its sizes told apart by line style, named for their place ("Size 1"…; `byStyle`). Those
+ * those, its sizes told apart by line style, named for their place (`styleSizeLayers`; `byStyle`). Those
  * take a while to find, so they're found in the background after a change: until then, the sizes
  * known before are given (see `setSizesFoundHook`). Without workers (tests), they're found now.
  */
@@ -152,7 +234,7 @@ function sizesFound(): { names: string[]; byStyle: boolean } {
   return known ?? { names: [], byStyle: true };
 }
 
-/** The sizes told apart by line style, by name ("Size 1"…), for a pattern without size layers: none when it has them, or no such sizes. */
+/** The sizes told apart by line style, by name (see `styleSizeLayers`), for a pattern without size layers: none when it has them, or no such sizes. */
 export function styleSizeNames(): string[] {
   const found = sizesFound();
   return found.byStyle && found.names.length >= 2 ? found.names : [];
@@ -160,11 +242,12 @@ export function styleSizeNames(): string[] {
 
 /**
  * Gives the sizes told apart by line style a layer each, named as `styleSizeNames` names them, so
- * they can be shown and hidden. Doesn't record the step: the caller does, before.
+ * they can be shown and hidden. Doesn't record the step: the caller does, before. `found` is for
+ * when the styles are known already, as finding them can be slow.
  */
-export function giveStyleSizesLayers(): PatternLayer[] {
+export function giveStyleSizesLayers(found?: readonly string[]): PatternLayer[] {
   if (sizeLayers().length >= 2) return [];
-  const styles = styleSizes();
+  const styles = found ?? styleSizes();
   return styles.length >= 2 ? layersForStyleSizes(styles) : [];
 }
 
@@ -201,34 +284,66 @@ function renamed(value: unknown, map: ReadonlyMap<string, string>): unknown {
   return value;
 }
 
+/** Changes the sizes that a piece's alterations, and the sizes picked by measurements, were saved with. */
+function renameSizes(pieces: readonly paper.Layer[], names: ReadonlyMap<string, string>) {
+  for (const piece of pieces) {
+    for (const key of ["alterationSteps", "alterationRecord"]) {
+      if (piece.data?.[key]) piece.data = { ...piece.data, [key]: renamed(piece.data[key], names) };
+    }
+  }
+  if (settings.measurementSizes) settings.measurementSizes = renamed(settings.measurementSizes, names) as typeof settings.measurementSizes;
+}
+
+/** Sizes picked by their line style in a pattern saved before are changed to what those styles are called now (`sizeStyleKeyOf`). */
+export function updateStyleSizes() {
+  const { layers } = paperScope!.project;
+  const names = new Map<string, string>();
+  for (const layer of layers) {
+    for (const item of layer.getItems({ match: isSizeLine })) {
+      const before = sizeStyleKeyBefore(item)!;
+      const now = sizeStyleKeyOf(item)!;
+      if (before !== now && !names.has(before)) names.set(before, now);
+    }
+  }
+  if (names.size === 0) return;
+  if (settings.styleSizes) settings.styleSizes = [...new Set(renamed(settings.styleSizes, names) as string[])];
+  renameSizes(layers, names);
+}
+
 /**
  * Gives each size told apart by line style a layer of its own, with its lines on it. The sizes
- * picked for a blend are picked by style, so they're changed to the layers.
+ * picked for a blend are picked by style, so they're changed to the layers. A layer left with
+ * nothing on it goes, as the new ones are named after it.
  */
 function layersForStyleSizes(styles: readonly string[]) {
   const project = paperScope!.project;
   const layerOf = new Map<string, string>();
   const added: PatternLayer[] = [];
+  const named = styleSizeLayers(styles);
   for (const [i, style] of styles.entries()) {
-    const layer: PatternLayer = { id: newLayerId(), name: styleSizeName(i + 1), visible: true };
+    const layer: PatternLayer = { id: newLayerId(), ...named[i] };
     settings.patternLayers = [...(settings.patternLayers ?? []), layer];
     added.push(layer);
     layerOf.set(style, layer.id);
   }
   // Every piece's lines, those put away and hidden too, but not the copies laid out (they're made from the pieces).
-  for (const piece of project.layers) {
-    if (isLayoutCopy(piece)) continue;
+  const pieces = project.layers.filter((l) => !isLayoutCopy(l));
+  const left = new Set<string>();
+  for (const piece of pieces) {
     for (const item of piece.getItems({ match: (i: paper.Item) => i.className === "Path" || i.className === "CompoundPath" || i.className === "Shape" })) {
-      if (item.parent?.className === "CompoundPath") continue;
+      if (item.parent?.className === "CompoundPath" || isSetAside(item)) continue;
       const style = sizeStyleKeyOf(item);
       const layer = style ? layerOf.get(style) : undefined;
-      if (layer) item.data = { ...item.data, layer };
-    }
-    for (const key of ["alterationSteps", "alterationRecord"]) {
-      if (piece.data?.[key]) piece.data = { ...piece.data, [key]: renamed(piece.data[key], layerOf) };
+      if (!layer) continue;
+      if (item.data?.layer) left.add(item.data.layer);
+      item.data = { ...item.data, layer };
     }
   }
-  if (settings.measurementSizes) settings.measurementSizes = renamed(settings.measurementSizes, layerOf) as typeof settings.measurementSizes;
+  for (const piece of pieces) for (const item of piece.getItems({ match: (i: paper.Item) => left.has(i.data?.layer) })) left.delete(item.data.layer);
+  settings.patternLayers = settings.patternLayers!.filter((l) => !left.has(l.id));
+  renameSizes(pieces, layerOf);
+  // An unfinished clean-up has the sizes too.
+  if (settings.cleanUp) settings.cleanUp = { ...settings.cleanUp, sizes: settings.cleanUp.sizes.map(({ name, layer, style }) => ({ name, layer: layer ?? layerOf.get(style!) })) };
   return added;
 }
 

@@ -25,6 +25,8 @@ export interface MatchOptions {
   notchMin: number;
   /** How close a mark must come to the outline to be on it. */
   touch: number;
+  /** A dart's legs can stop this far short of each other at the tip (to leave room for a label), and of the outline. */
+  dartGap: number;
   /** A notch runs across the outline, not along it: its far end is at least this much of its size away. */
   notchAcross: number;
 }
@@ -39,6 +41,7 @@ export const DEFAULT_MATCH_OPTIONS: MatchOptions = {
   notchMax: 54,
   notchMin: 3,
   touch: 3,
+  dartGap: 18,
   notchAcross: 0.4,
 };
 
@@ -207,7 +210,7 @@ export interface Mark {
 
 /** The options with every distance multiplied by `k` (the defaults are in points: 96/72 for edit-view units). */
 export function scaleMatchOptions(o: MatchOptions, k: number): MatchOptions {
-  return { ...o, cornerReach: o.cornerReach * k, stepSide: o.stepSide * k, cornerShift: o.cornerShift * k, clipMax: o.clipMax * k, notchMax: o.notchMax * k, notchMin: o.notchMin * k, touch: o.touch * k };
+  return { ...o, cornerReach: o.cornerReach * k, stepSide: o.stepSide * k, cornerShift: o.cornerShift * k, clipMax: o.clipMax * k, notchMax: o.notchMax * k, notchMin: o.notchMin * k, touch: o.touch * k, dartGap: o.dartGap * k };
 }
 
 /**

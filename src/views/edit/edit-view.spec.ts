@@ -254,8 +254,7 @@ test.describe("Edit view", () => {
     // Project: the pattern loads (leaving Edit saves it once, not again after Project has it).
     await switchMode(page, "project");
     await expect(page.locator(".pattern-page use")).toHaveCount(2);
-    // Calibrated (the default corners), then projecting.
-    await page.locator(".btn-save-project-calibrate").click();
+    // Projecting: calibrated (the default corners) on the way to Edit.
     await expect(page.locator(".full-page-loader")).toBeHidden({ timeout: 20000 });
     const show = page.locator('.btn-appearance[data-label="Show"]').first();
     await expect(show).toBeVisible();

@@ -1,10 +1,11 @@
 /**
  * Delete, for whatever tool is on: the rail's trash button and the Delete key. It deletes the
  * last point of the line being drawn, the points or waypoint picked, or the line shown (Pen), the
- * measurement (Measure), the piece (picked whole in Select), the picked grainline, rectangle, notch, seam
+ * measurement picked (Measure), the piece (picked whole in Select), the picked grainline, rectangle, notch, seam
  * allowance or stamp, the point picked on a seam being added, and otherwise what's selected.
  * Each is one step to undo (a point of the line being drawn, or of a seam, isn't).
  */
+import { pieceWaitsForCleanUp } from "@/views/edit/clean-up-wait";
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "./engine";
@@ -16,6 +17,7 @@ function selectedItems(): paper.Item[] {
 
 /** Deletes a piece layer and shows a toast with an Undo action. */
 export function deletePieceLayer(piece: paper.Layer, opts?: { redraw?: () => void; undo?: () => void }): void {
+  if (pieceWaitsForCleanUp(piece)) return;
   const name = piece.name;
   Engine.pushHistory(t("Edit.historyDeletePiece"));
   // The piece it was altered from goes too, unless another piece was altered from it.
@@ -54,7 +56,7 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
   const s = Engine.settings;
   switch (s.activeTool) {
     case "guideline":
-      return s.guidelines.length > 0 ? () => Engine.clearMeasurement() : null;
+      return s.guidelines.length > 0 ? () => Engine.deleteMeasurement() : null;
 
     case "select":
       // A whole piece picked: the piece.
@@ -104,6 +106,8 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
         };
       }
       if (Engine.getSelectedSegmentsForHandles().length > 0) return () => void Engine.deleteSelectedNodes();
+      // A clean-up's line being edited: its points can go, but not the line.
+      if (Engine.editedOutline()) return null;
       const grainline = Engine.getActiveOrSelectedGrainline();
       if (grainline) {
         return () => {

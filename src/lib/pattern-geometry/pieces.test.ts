@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assignItemsToPieces, detectPieces, guessCutStyles } from "./pieces";
+import { assignItemsToPieces, DEFAULT_PIECE_OPTIONS, detectPieces, guessCutStyles, scalePieceOptions } from "./pieces";
 import {
   detectGrainlineForPiece,
   findGrainlineCandidates,
@@ -50,6 +50,35 @@ describe("detectPieces", () => {
     expect(pieces).toHaveLength(0);
   });
 
+  it("drops two page borders side by side, but keeps two facings alike, whatever the units", () => {
+    const IN = 96;
+    const options = scalePieceOptions(DEFAULT_PIECE_OPTIONS, IN / 72);
+    const pair = (w: number, h: number) =>
+      detectPieces([...rect("a", "cut", 0, 0, w * IN, h * IN), ...rect("b", "cut", (w + 1) * IN, 3 * IN, w * IN, h * IN)], ["cut"], options).pieces;
+    expect(pair(7.5, 10)).toHaveLength(0);
+    expect(pair(5.5, 52)).toHaveLength(2);
+    expect(pair(7.5, 50)).toHaveLength(2);
+  });
+
+  it("drops tall strips a pattern is printed in, with wider ones at the ends", () => {
+    const widths = [7.25, 7, 7, 7, 7.25].map((w) => w * 72);
+    let x = 0;
+    const strokes = widths.flatMap((w, i) => {
+      x += w + 18;
+      return rect(`p${i}`, "cut", x - w, 0, w, 86 * 72);
+    });
+    expect(detectPieces(strokes, ["cut"]).pieces).toHaveLength(0);
+  });
+
+  it("keeps a straight band whose sizes are drawn over each other in one style", () => {
+    // Five sizes, each a little longer than the last at both ends.
+    const strokes = [0, 1, 2, 3, 4].map((k): Stroke => {
+      const [x0, x1] = [-12 * k, 1290 + 12 * k];
+      return { id: `s${k}`, styleKey: "cut", polylines: [{ points: [P(x0, 0), P(x1, 0), P(x1, 144), P(x0, 144)], closed: true }] };
+    });
+    expect(detectPieces(strokes, ["cut"]).pieces.length).toBeGreaterThan(0);
+  });
+
   it("drops grid squares and 1 in test squares, but keeps long thin strips", () => {
     const strokes = [
       // A 1 in grid square and a 1 in test square (in points).
@@ -88,6 +117,21 @@ describe("pieces drawn over each other", () => {
       ["cut"],
     );
     expect(pieces.map((p) => Math.round(p.boundary.area)).sort()).toEqual([60000, 60000]);
+  });
+
+  describe("with a front drawn on a back it shares its sides and hem with", () => {
+    const closed = (id: string, pts: Point2D[]): Stroke => ({ id, styleKey: "cut", polylines: [{ points: pts, closed: true }] });
+    const back = closed("back", [P(0, 0), P(400, 0), P(400, 600), P(0, 600)]);
+
+    it("finds both when each is one closed line", () => {
+      const front = closed("front", [P(0, 120), P(400, 120), P(400, 600), P(0, 600)]);
+      expect(detectPieces([back, front], ["cut"]).pieces.map((p) => p.boundary.strokeIds)).toEqual([["back"], ["front"]]);
+    });
+
+    it("finds one when it's nearly the same line drawn again", () => {
+      const again = closed("again", [P(0, 0), P(390, 0), P(400, 10), P(400, 600), P(0, 600)]);
+      expect(detectPieces([back, again], ["cut"]).pieces).toHaveLength(1);
+    });
   });
 
   it("leaves out a strip between two lines along a bigger piece's edge", () => {
@@ -248,6 +292,25 @@ describe("guessCutStyles", () => {
       { key: "stitch", dashed: true },
     ]);
     expect(guess.styleKeys).toEqual(["sizeL", "sizeM"]);
+  });
+
+  it("takes the dashed styles that match each other for sizes, when the solid lines draw only other pieces", () => {
+    const sizes = ["dots", "short", "long"];
+    const strokes = [
+      ...rect("pocket", "solid", 900, 0, 500, 500),
+      ...rect("band", "solid", 900, 600, 500, 200),
+      ...sizes.flatMap((key, i) => rect(key, key, 10 * i, 10 * i, 300 - 20 * i, 300 - 20 * i)),
+      // A small picture of the pattern, with its sizes in thinner lines.
+      ...sizes.flatMap((key, i) => rect(`${key}-small`, `${key}-thin`, 1500 + 4 * i, 4 * i, 130 - 8 * i, 130 - 8 * i)),
+    ];
+    const styles = [{ key: "solid", dashed: false }, ...sizes.flatMap((key) => [{ key, dashed: true }, { key: `${key}-thin`, dashed: true }])];
+    expect(guessCutStyles(strokes, styles, undefined, true).styleKeys.sort()).toEqual([...sizes].sort());
+    // Not when a style draws several sizes: then they can't be told apart.
+    const mixed = styles.map((s) => (s.key === "dots" ? { ...s, mixedDashes: true } : s)).filter((s) => !s.key.endsWith("-thin"));
+    expect(guessCutStyles(strokes.filter((s) => !s.styleKey.endsWith("-thin")), mixed, undefined, true).styleKeys).toEqual(["solid"]);
+    // Not when it's one cut line that's wanted, nor for two styles: those can be stitching lines.
+    expect(guessCutStyles(strokes, styles).styleKeys).toEqual(["solid"]);
+    expect(guessCutStyles(strokes.filter((s) => !s.styleKey.startsWith("long")), styles, undefined, true).styleKeys).toEqual(["solid"]);
   });
 
   it("ignores a frame round the whole drawing", () => {
@@ -427,4 +490,20 @@ describe("naming and grainline detection", () => {
     // Removing the joined line removes both halves
     expect(detectGrainlineForPiece(piece, splitStrokes, [], new Set(), { chosen: [], removed: ["half1", "half2"] })).toBeNull();
   });
+});
+
+describe("a pattern with a very large number of lines", () => {
+  // More lines than a function call can take arguments, which used to overflow the stack.
+  const count = 130_000;
+  const dashes: Stroke[] = Array.from({ length: count }, (_, i) => {
+    const x = (i % 500) * 40;
+    const y = Math.floor(i / 500) * 40;
+    return { id: `dash${i}`, styleKey: "cut", polylines: [{ points: [{ x, y }, { x: x + 10, y: y + 3 }], closed: false }] };
+  });
+
+  it("is searched for pieces without an error", () => {
+    const { pieces, openChains } = detectPieces(dashes, ["cut"]);
+    expect(pieces).toHaveLength(0);
+    expect(openChains).toHaveLength(count);
+  }, 60_000);
 });

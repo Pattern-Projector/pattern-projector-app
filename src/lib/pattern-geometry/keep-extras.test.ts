@@ -31,6 +31,24 @@ describe("what's kept along with a size", () => {
     expect(findExtrasToKeep([size, otherOpen, edge], ["size 8"]).sharedEdgeIds).toEqual(["edge"]);
   });
 
+  it("doesn't take the strip between the size and another size's line for a piece", () => {
+    // Part of a real front with a panel line down it, and the next sizes' side beside its own.
+    const at = (id: string, points: number[][], styleKey: string) => line(id, points.map(([x, y]) => P(x, y)), styleKey);
+    const strokes = [
+      at("next1", [[1709, 3], [1709, 5]], "size 10"),
+      at("next2", [[1709, 5], [1691, 506], [1678, 545], [1653, 598], [1569, 775], [1567, 795], [1564, 854]], "size 10"),
+      at("top", [[0, 0], [1706, 0]], "size 8"),
+      at("corner", [[1708, 0], [1709, 2]], "size 8"),
+      at("side1", [[1709, 8], [1709, 18]], "size 8"),
+      at("side2", [[1709, 19], [1687, 478], [1650, 563], [1569, 726], [1563, 798]], "size 8"),
+      at("hem", [[1543, 801], [853, 817], [814, 974]], "size 8"),
+      at("panel1", [[1349, 801], [1349, 799]], "size 8"),
+      at("panel2", [[1349, 782], [1376, 653], [1493, 3]], "size 8"),
+      at("panel3", [[1493, 2], [1493, 0]], "size 8"),
+    ];
+    expect(findExtrasToKeep(strokes, ["size 8"]).pieceCount).toBe(1);
+  });
+
   it("finds an edge the size only meets partway along it", () => {
     const short = line("short", [P(0, 60), P(300, 60), P(300, 340), P(0, 340)], "size 8");
     const found = findExtrasToKeep([short, edge], ["size 8"]);
@@ -67,5 +85,30 @@ describe("what's kept along with a size", () => {
     const wrong = line("wrong", [P(30, 60), P(270, 340)], "other");
     const real = line("real", [P(60, 100), P(80, 300)], "other");
     expect(findExtrasToKeep([closed, arc, wrong, real], ["size 8"]).grainlineIds).toEqual(["real"]);
+  });
+
+  describe("with a line from its side to its hem", () => {
+    /** A front, open at its shared edge, with a line inside it that ends on its side and its hem. */
+    const front = (inside: Point2D[]) => [
+      line("top", [P(0, 0), P(600, 0), P(600, 500)], "size 8"),
+      line("inside", inside, "size 8"),
+      line("side", [P(600, 500), P(650, 1200)], "size 8"),
+      line("hem", [P(650, 1200), P(0, 1200)], "size 8"),
+      line("edge", [P(0, 0), P(0, 1200)], "shared"),
+    ];
+    const linesOf = (strokes: Stroke[]) => findExtrasToKeep(strokes, ["size 8"]).pieces.map((p) => [...p.boundary.strokeIds].sort());
+
+    it("finds both the front and a panel drawn over it, sharing its side and hem", () => {
+      const strokes = front([P(600, 500), P(450, 520), P(360, 620), P(330, 800), P(300, 1200)]);
+      const found = linesOf(strokes);
+      expect(found).toHaveLength(2);
+      expect(found).toContainEqual(["hem", "inside", "side"]);
+      expect(found).toContainEqual(["edge", "hem", "side", "top"]);
+      expect(findExtrasToKeep(strokes, ["size 8"]).sharedEdgeIds).toEqual(["edge"]);
+    });
+
+    it("doesn't take a straight line for the edge of a second piece", () => {
+      expect(linesOf(front([P(600, 500), P(300, 1200)]))).toHaveLength(1);
+    });
   });
 });

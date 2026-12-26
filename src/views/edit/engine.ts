@@ -2,6 +2,7 @@ import { state } from "@/state";
 import { fabricsFromSaved } from "@/lib/cutting";
 import { getProject, getProjectWithContent, updateProjectView } from "@/lib/storage";
 import { readPatternBlock } from "@/lib/pattern-block";
+import { readCleanUpDraft } from "@/lib/clean-up-draft";
 import { readMeasurementSizes } from "@/lib/pattern-geometry/sizes";
 
 export * from "./engine/state";
@@ -15,6 +16,10 @@ export * from "./engine/piece-detect";
 export * from "./engine/style-select";
 export * from "./engine/size-outlines";
 export * from "./engine/grade-size";
+export * from "./engine/original-lines";
+export * from "./engine/clean-up";
+export * from "./engine/clean-up-fixes";
+export * from "./engine/clean-up-draft";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/fabrics";
@@ -72,6 +77,9 @@ import {
   setSelectMore,
   updateLayoutSelectionBoxes,
   setHandlesHooks,
+  clearGuidelinesOverlay,
+  loadKeptMeasuring,
+  settleMeasurements,
   setGuidelineHooks,
   setRectangleHooks,
   setActiveRectangleItem,
@@ -86,6 +94,8 @@ import {
   lassoContains,
   isItemShown,
 } from "./engine/tools";
+import { checkEditedOutline, isHeldLine } from "./engine/clean-up-draft";
+import { isSetAside } from "./engine/original-lines";
 
 
 function getWorkspaceCenter(): paper.Point {
@@ -182,7 +192,7 @@ export function getSelectedLayers(): paper.Layer[] {
 
 export function getPatternLayers(): paper.Layer[] {
   if (!paperScope || !paperScope.project) return [];
-  return paperScope.project.layers.filter(l => l.name !== "Background" && !isLayoutCopy(l));
+  return paperScope.project.layers.filter(l => l.name !== "Background" && !isLayoutCopy(l) && !l.data?.isCleanUpPreview);
 }
 
 export function setAllLayersVisible(visible: boolean) {
@@ -269,6 +279,8 @@ setHistoryHooks({
     setActiveStampItem(null);
     setActiveNotch(null);
     setActiveSeamAllowancePath(null);
+    clearGuidelinesOverlay();
+    checkEditedOutline();
     // Layers shown or hidden since then stay as they are now.
     showPatternLayers();
     syncLayoutCopies();
@@ -281,7 +293,10 @@ setHistoryHooks({
   isLayerVisible,
 });
 
-setBeforeSnapshot(recordLayoutCopyPlacements);
+setBeforeSnapshot(() => {
+  recordLayoutCopyPlacements();
+  settleMeasurements();
+});
 
 setSeamHooks({
   saveSettings,
@@ -406,6 +421,7 @@ export async function saveSettings(alreadySnapshotted = false) {
 export async function loadSettings(fileName: string) {
   Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
   delete (settings as any).linesMode;
+  loadKeptMeasuring();
   let svgText = state.currentSvg || "";
   if (state.currentProjectId) {
     const project = await getProject(state.currentProjectId);
@@ -430,6 +446,7 @@ export async function loadSettings(fileName: string) {
     if (Array.isArray(block.layers)) settings.patternLayers = block.layers;
     settings.measurementSizes = readMeasurementSizes(block.measurementSizes) ?? null;
     settings.styleSizes = Array.isArray(block.styleSizes) ? block.styleSizes.filter((k): k is string => typeof k === "string") : null;
+    settings.cleanUp = readCleanUpDraft(block.cleanUp);
     if (block.edit) {
       if (block.edit.fabrics || block.edit.fabricDimensions) settings.fabrics = fabricsFromSaved(block.edit);
       if (Array.isArray(block.edit.hiddenPieceNames)) settings.hiddenPieceNames = block.edit.hiddenPieceNames;
@@ -475,7 +492,7 @@ export function selectItemsInPath(selectionPath: paper.Path, append = false): pa
       curr = curr.parent;
     }
     // Hidden (a size that's switched off) isn't picked by a box or loop round it.
-    if (!isItemShown(item)) return false;
+    if (!isItemShown(item) || isSetAside(item) || isHeldLine(item)) return false;
 
     return isLassoLayerEligible(item.layer);
   };

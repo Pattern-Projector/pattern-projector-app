@@ -1,6 +1,7 @@
 import { paperScope, settings, activeFabric, layoutCopies, type FabricUnit, type GrainlineArrowMode } from "./state";
 import { pushHistory } from "./history";
 import type { CutRow, Fabric } from "@/lib/cutting";
+import { isSetAside } from "./original-lines";
 
 interface LayoutHooks {
   /** How a piece is cut from the fabric being laid out (null: not at all), and its fold line (layout-copies.ts, which uses this module). */
@@ -132,6 +133,7 @@ export function getPieceShapes(root: paper.Item): { item: paper.Item; path: pape
       (item.className === "Path" || item.className === "CompoundPath" || item.className === "Shape") &&
       item.name !== "fabricBoundary" &&
       !item.data?.isHelper &&
+      !isSetAside(item) &&
       !isInGrainline(item),
   });
   return items.map((item) => ({ item, path: item.className === "Shape" ? shapeAsPath(item as paper.Shape) : (item as paper.PathItem) }));
@@ -422,7 +424,7 @@ function shapeAsPath(shape: paper.Shape): paper.Path {
 
 export function getLayerContentBounds(layer: paper.Group, includeHidden = false): paper.Rectangle | null {
   if (!paperScope || (!includeHidden && layer.visible === false)) return null;
-  const realChildren = layer.children.filter(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false);
+  const realChildren = layer.children.filter(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && !isSetAside(c) && c.visible !== false);
   if (realChildren.length === 0) return null;
   let bounds: paper.Rectangle | null = null;
   for (let i = 0; i < realChildren.length; i++) {

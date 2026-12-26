@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import paper from "paper";
 import * as Engine from "../engine";
+import { blendSizesUi } from "../alterations/blend-sizes";
 import * as AlterEngine from "../alter-engine";
 import "../alterations/blend-sizes";
 
@@ -191,6 +192,11 @@ describe("Blending between sizes", () => {
     AlterEngine.startAlteration("blend_sizes");
     expect(AlterEngine.blendProblem()).toMatch(/Couldn't match the sizes of Front/);
     expect(AlterEngine.isAlterationReady()).toBe(false);
+
+    // Clean up is hidden for now, so it isn't offered.
+    const controls = blendSizesUi.controls({ cleanUp: () => {}, refresh: () => {}, refreshCanvas: () => {} } as never);
+    expect(controls.length).toBeGreaterThan(0);
+    expect(controls.some((c) => c.matches(".edit-blend-clean-up") || c.querySelector(".edit-blend-clean-up"))).toBe(false);
   });
 
   it("blends a piece whose largest size has a ledge in its side, as the same corners", () => {

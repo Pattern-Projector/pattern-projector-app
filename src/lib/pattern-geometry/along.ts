@@ -18,13 +18,17 @@ export interface AlongLine {
   weight?: number;
 }
 
-/** The pattern's line through a point, joined up from the paths it's drawn as. */
-export interface Chain {
+/** A whole line: its points (a closed one without its first again at the end). */
+export interface Line {
   points: Point2D[];
   closed: boolean;
   /** How far along it each point is; a closed one has one more, for the whole way round. */
   at: number[];
   total: number;
+}
+
+/** The pattern's line through a point, joined up from the paths it's drawn as. */
+export interface Chain extends Line {
   /** Where an end of a measurement catches (as how far along): its corners, its notches and an open line's ends. */
   catches: number[];
   /** The paths it's joined from, and any drawn over it where it was found, by their place in the lines it was found in. */
@@ -110,11 +114,90 @@ function turnOf(inward: Point2D, out: Point2D): number {
   return (Math.acos(dot) * 180) / Math.PI;
 }
 
-function arcAt(points: readonly Point2D[], closed: boolean): number[] {
+export function lineOf(points: Point2D[], closed: boolean): Line {
   const at = [0];
   const count = closed ? points.length : points.length - 1;
   for (let i = 1; i <= count; i++) at.push(at[i - 1] + dist(points[i - 1], points[i % points.length]));
-  return at;
+  return { points, closed, at, total: at[at.length - 1] };
+}
+
+/**
+ * Joins the paths lines are drawn as into whole lines: `joinFrom` gives the one a path (by its place
+ * in `lines`) is part of, and which paths it's made of.
+ */
+export function joinerOf(lines: readonly AlongLine[], options: ChainOptions = DEFAULT_CHAIN_OPTIONS) {
+  const own = lines.map(ownPoints);
+  const lengths = own.map((pts, i) => lengthOf(pts) + (lines[i].closed && pts.length > 1 ? dist(pts[pts.length - 1], pts[0]) : 0));
+  // The ends of the open paths, in cells a join across.
+  const cell = Math.max(options.join, 1e-6);
+  const ends = new Map<string, { line: number; first: boolean }[]>();
+  const cellOf = (q: Point2D) => [Math.floor(q.x / cell), Math.floor(q.y / cell)];
+  own.forEach((pts, i) => {
+    if (lines[i].closed || pts.length < 2 || lengths[i] === 0) return;
+    for (const first of [true, false]) {
+      const [cx, cy] = cellOf(first ? pts[0] : pts[pts.length - 1]);
+      const k = `${cx},${cy}`;
+      if (!ends.has(k)) ends.set(k, []);
+      ends.get(k)!.push({ line: i, first });
+    }
+  });
+  const near = (q: Point2D, used: ReadonlySet<number>) => {
+    const [cx, cy] = cellOf(q);
+    const out: { line: number; first: boolean }[] = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const e of ends.get(`${cx + dx},${cy + dy}`) ?? []) {
+          const pts = own[e.line];
+          if (!used.has(e.line) && dist(q, e.first ? pts[0] : pts[pts.length - 1]) <= options.join) out.push(e);
+        }
+      }
+    }
+    return out;
+  };
+  const joinFrom = (picked: number): Line & { used: Set<number> } => {
+    let points: Point2D[];
+    let closed = lines[picked].closed;
+    const used = new Set([picked]);
+    if (closed) {
+      points = own[picked];
+    } else {
+      points = own[picked];
+      const key = lines[picked].key;
+      /** Goes on from the end of `run` (its last point) as far as it goes, adding to it, or till it's back at `start`. */
+      const grow = (run: Point2D[], start: Point2D) => {
+        for (let guard = 0; guard < lines.length; guard++) {
+          const end = run[run.length - 1];
+          const back = leaving([...run].reverse(), options.reach);
+          const inward = { x: -back.x, y: -back.y };
+          const choices = near(end, used)
+            .map((e) => {
+              const pts = e.first ? own[e.line] : [...own[e.line]].reverse();
+              return { e, pts, turn: turnOf(inward, leaving(pts, options.reach)), same: lines[e.line].key === key };
+            })
+            .filter((c) => c.turn <= options.most && (c.turn <= options.bend || lengths[c.e.line] >= options.shortest))
+            .sort((a, b) => Number(a.turn > options.bend) - Number(b.turn > options.bend) || Number(b.same) - Number(a.same) || a.turn - b.turn);
+          const next = choices[0];
+          if (!next) return;
+          used.add(next.e.line);
+          run.push(...next.pts.slice(1));
+          // Back round to where it began: it's a closed line.
+          if (dist(run[run.length - 1], start) <= options.join) return;
+        }
+      };
+      const forward = [...points];
+      grow(forward, points[0]);
+      if (dist(forward[forward.length - 1], forward[0]) <= options.join && forward.length > 2) {
+        points = forward.slice(0, -1);
+        closed = true;
+      } else {
+        const backward = [...points].reverse();
+        grow(backward, forward[forward.length - 1]);
+        points = [...backward.reverse(), ...forward.slice(points.length)];
+      }
+    }
+    return { ...lineOf(points, closed), used };
+  };
+  return { own, lengths, joinFrom };
 }
 
 /**
@@ -129,8 +212,7 @@ export function chainAt(
   options: ChainOptions = DEFAULT_CHAIN_OPTIONS,
   passOver: ReadonlySet<number> = new Set(),
 ): Chain | null {
-  const own = lines.map(ownPoints);
-  const lengths = own.map((pts, i) => lengthOf(pts) + (lines[i].closed && pts.length > 1 ? dist(pts[pts.length - 1], pts[0]) : 0));
+  const { own, lengths, joinFrom } = joinerOf(lines, options);
 
   // The line picked: the nearest; of lines as near, the boldest (an outline over a faint
   // construction line), then the longest (not a notch drawn on it). Not one of `passOver`'s, while
@@ -146,75 +228,8 @@ export function chainAt(
   const picked = (near.find((c) => !passOver.has(c.i)) ?? near[0])?.i ?? -1;
   if (picked < 0) return null;
 
-  let points: Point2D[];
-  let closed = lines[picked].closed;
-  const used = new Set([picked]);
-  if (closed) {
-    points = own[picked];
-  } else {
-    points = own[picked];
-    const key = lines[picked].key;
-    // The ends of the other open paths, in cells a join across.
-    const cell = Math.max(options.join, 1e-6);
-    const ends = new Map<string, { line: number; first: boolean }[]>();
-    const cellOf = (q: Point2D) => [Math.floor(q.x / cell), Math.floor(q.y / cell)];
-    own.forEach((pts, i) => {
-      if (i === picked || lines[i].closed || pts.length < 2 || lengths[i] === 0) return;
-      for (const first of [true, false]) {
-        const [cx, cy] = cellOf(first ? pts[0] : pts[pts.length - 1]);
-        const k = `${cx},${cy}`;
-        if (!ends.has(k)) ends.set(k, []);
-        ends.get(k)!.push({ line: i, first });
-      }
-    });
-    const near = (q: Point2D) => {
-      const [cx, cy] = cellOf(q);
-      const out: { line: number; first: boolean }[] = [];
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          for (const e of ends.get(`${cx + dx},${cy + dy}`) ?? []) {
-            const pts = own[e.line];
-            if (!used.has(e.line) && dist(q, e.first ? pts[0] : pts[pts.length - 1]) <= options.join) out.push(e);
-          }
-        }
-      }
-      return out;
-    };
-    /** Goes on from the end of `run` (its last point) as far as it goes, adding to it, or till it's back at `start`. */
-    const grow = (run: Point2D[], start: Point2D) => {
-      for (let guard = 0; guard < lines.length; guard++) {
-        const end = run[run.length - 1];
-        const back = leaving([...run].reverse(), options.reach);
-        const inward = { x: -back.x, y: -back.y };
-        const choices = near(end)
-          .map((e) => {
-            const pts = e.first ? own[e.line] : [...own[e.line]].reverse();
-            return { e, pts, turn: turnOf(inward, leaving(pts, options.reach)), same: lines[e.line].key === key };
-          })
-          .filter((c) => c.turn <= options.most && (c.turn <= options.bend || lengths[c.e.line] >= options.shortest))
-          .sort((a, b) => Number(a.turn > options.bend) - Number(b.turn > options.bend) || Number(b.same) - Number(a.same) || a.turn - b.turn);
-        const next = choices[0];
-        if (!next) return;
-        used.add(next.e.line);
-        run.push(...next.pts.slice(1));
-        // Back round to where it began: it's a closed line.
-        if (dist(run[run.length - 1], start) <= options.join) return;
-      }
-    };
-    const forward = [...points];
-    grow(forward, points[0]);
-    if (dist(forward[forward.length - 1], forward[0]) <= options.join && forward.length > 2) {
-      points = forward.slice(0, -1);
-      closed = true;
-    } else {
-      const backward = [...points].reverse();
-      grow(backward, forward[forward.length - 1]);
-      points = [...backward.reverse(), ...forward.slice(points.length)];
-    }
-  }
-
-  const at = arcAt(points, closed);
-  const total = at[at.length - 1];
+  const { used, ...line } = joinFrom(picked);
+  const { points, closed, at, total } = line;
   if (total === 0) return null;
   const catches = new Set<number>();
   if (!closed) {
@@ -223,7 +238,7 @@ export function chainAt(
   }
   for (const c of cornersOf(points, options.corners)) catches.add(at[points.indexOf(c)]);
   // A notch: a short line, not part of this one, with an end on it.
-  const chain: Chain = { points, closed, at, total, catches: [], paths: [...used] };
+  const chain: Chain = { ...line, catches: [], paths: [...used] };
   // A path drawn over it there (the same line drawn twice) is it too.
   for (const { i } of near) {
     if (!used.has(i) && own[i].every((q) => positionOn(chain, q).distance <= options.join)) chain.paths.push(i);
@@ -241,7 +256,7 @@ export function chainAt(
 }
 
 /** How far along the chain the point nearest `p` is, and how far `p` is from it. */
-export function positionOn(chain: Chain, p: Point2D): { at: number; distance: number } {
+export function positionOn(chain: Line, p: Point2D): { at: number; distance: number } {
   const { points, closed, at } = chain;
   let best = { at: 0, distance: Infinity };
   const count = closed ? points.length : points.length - 1;
@@ -253,11 +268,16 @@ export function positionOn(chain: Chain, p: Point2D): { at: number; distance: nu
 }
 
 /** The point that far along the chain (any distance, round and round on a closed one). */
-function pointOn(chain: Chain, s: number): Point2D {
+export function pointOn(chain: Line, s: number): Point2D {
   const { points, at, total, closed } = chain;
   const w = closed ? ((s % total) + total) % total : Math.max(0, Math.min(total, s));
   let k = 0;
-  while (k < at.length - 2 && at[k + 1] < w) k++;
+  let last = at.length - 2;
+  while (k < last) {
+    const mid = (k + last + 1) >> 1;
+    if (at[mid] < w) k = mid;
+    else last = mid - 1;
+  }
   const a = points[k];
   const b = points[(k + 1) % points.length];
   const span = at[k + 1] - at[k];
@@ -301,7 +321,7 @@ export function wayRound(chain: Chain, from: number, to: number, near?: number):
 }
 
 /** The chain's points from `from` to `to` (as far along each; `to` may be less), and how long that is. */
-export function stretchOf(chain: Chain, from: number, to: number): { points: Point2D[]; length: number } {
+export function stretchOf(chain: Line, from: number, to: number): { points: Point2D[]; length: number } {
   const lo = Math.min(from, to);
   const hi = Math.max(from, to);
   const out: Point2D[] = [pointOn(chain, lo)];

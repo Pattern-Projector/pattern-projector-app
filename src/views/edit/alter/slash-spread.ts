@@ -17,7 +17,7 @@ export function cornersInside(): boolean {
   const layer = layerNamed(alterState.originalLayerName);
   if (!alterState.slashCorners.length || !layer) return true;
   const outlines = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && (i.className === "CompoundPath" || (i.className === "Path" && (i as paper.Path).closed)),
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && !Engine.isSetAside(i) && (i.className === "CompoundPath" || (i.className === "Path" && (i as paper.Path).closed)),
   }) as paper.PathItem[];
   return alterState.slashCorners.every((c) => outlines.some((o) => o.contains(c)));
 }
@@ -443,7 +443,7 @@ function clearScreenSpan(canvas: DOMRect, aimY: number): { y: number; left: numb
 }
 
 /** How far a new cut reaches past the piece at each end, and the least it spans, in screen pixels. */
-const REACH = 32;
+export const CUT_REACH = 32;
 const MIN_SPAN = 80;
 
 /**
@@ -469,7 +469,7 @@ export function defaultSlashLine(piece?: paper.Rectangle | null): { start: paper
     const b = view.bounds;
     const inset = b.width * 0.1;
     const zoom = view.zoom || 1;
-    const span = acrossPiece(b.left + inset, b.right - inset, piece ? [piece.left, piece.right] : null, REACH / zoom, MIN_SPAN / zoom);
+    const span = acrossPiece(b.left + inset, b.right - inset, piece ? [piece.left, piece.right] : null, CUT_REACH / zoom, MIN_SPAN / zoom);
     return {
       start: new paper.Point(span.from, b.center.y),
       end: new paper.Point(span.to, b.center.y),
@@ -479,7 +479,7 @@ export function defaultSlashLine(piece?: paper.Rectangle | null): { start: paper
   const { y, left, right } = clearScreenSpan(canvas, pieceMiddle ?? canvas.top + canvas.height / 2);
   const inset = Math.min(60, (right - left) * 0.15);
   const edges = piece ? [piece.leftCenter, piece.rightCenter].map((p) => view.projectToView(p).x + canvas.left) : null;
-  const { from, to } = acrossPiece(left + inset, right - inset, edges, REACH, MIN_SPAN);
+  const { from, to } = acrossPiece(left + inset, right - inset, edges, CUT_REACH, MIN_SPAN);
   const toPattern = (x: number) => view.viewToProject(new paper.Point(x - canvas.left, y - canvas.top));
   return { start: toPattern(from), end: toPattern(to) };
 }

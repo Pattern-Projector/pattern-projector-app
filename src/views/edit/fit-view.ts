@@ -42,8 +42,19 @@ export function createFitToScreen(o: {
     const b = bounds as paper.Rectangle | null;
     // Clear of the rail, the top toolbar and the drawer.
     const insetLeft = railInset();
-    const insetTop = strip.getBoundingClientRect().height || 0;
-    const insetRight = o.isDrawerOpen() ? drawerSlot.getBoundingClientRect().width : 0;
+    let insetTop = strip.getBoundingClientRect().height || 0;
+    let insetRight = 0;
+    if (o.isDrawerOpen()) {
+      const drawer = (drawerSlot.firstElementChild ?? drawerSlot).getBoundingClientRect();
+      insetRight = drawerSlot.getBoundingClientRect().width;
+      // On a phone there's next to no room beside the drawer, but there is under it.
+      const below = drawer.bottom - ws.getBoundingClientRect().top;
+      const room = (w: number, h: number) => Math.max(0, w) * Math.max(0, h);
+      if (room(vw - insetLeft, vh - below) > room(vw - insetLeft - insetRight, vh - insetTop)) {
+        insetRight = 0;
+        insetTop = below;
+      }
+    }
     const availW = Math.max(100, vw - insetLeft - insetRight);
     const availH = Math.max(100, vh - insetTop);
     const targetW = b ? Math.max(100, b.width) : 100;

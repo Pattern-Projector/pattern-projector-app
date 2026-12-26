@@ -6,6 +6,12 @@ import * as storage from "@/lib/storage";
 import * as Engine from "@/views/project/engine";
 import * as thumbnail from "@/lib/thumbnail";
 
+/** Waits until `check` passes, however busy the computer is, rather than for a set time. */
+const until = (check: () => void) => vi.waitFor(check, { timeout: 10_000, interval: 10 });
+/** Waits for the patterns to be read and their cards shown, after the Add pattern card. */
+const cardsShown = (view: () => { element: HTMLElement }) =>
+  until(() => expect(view().element.querySelectorAll(".recent-card").length).toBeGreaterThan(1));
+
 describe("Load View", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
@@ -35,8 +41,7 @@ describe("Load View", () => {
         view = renderLoadView();
       });
 
-      // Allow lazy loading of recents to complete
-      await new Promise((r) => setTimeout(r, 50));
+      await until(() => expect(view.element.querySelector(".add-pattern-card.is-hero")).not.toBeNull());
 
       const card = view.element.querySelector(".add-pattern-card");
       expect(card).not.toBeNull();
@@ -90,7 +95,7 @@ describe("Load View", () => {
         view = renderLoadView();
       });
 
-      await new Promise((r) => setTimeout(r, 50));
+      await cardsShown(() => view);
 
       // Add pattern first (normal size), then the 11 most recent patterns = 12 cards total.
       const cards = view.element.querySelectorAll(".recent-card");
@@ -142,7 +147,7 @@ describe("Load View", () => {
       const unsub = state.onViewChange(() => {
         view = renderLoadView();
       });
-      await new Promise((r) => setTimeout(r, 50));
+      await cardsShown(() => view);
 
       const cards = Array.from(view.element.querySelectorAll(".recent-card")).slice(1);
       expect(cards).toHaveLength(2);
@@ -183,14 +188,12 @@ describe("Load View", () => {
       const unsub = state.onViewChange(() => {
         view = renderLoadView();
       });
-      await new Promise((r) => setTimeout(r, 50));
+      await cardsShown(() => view);
 
       (view.element.querySelectorAll(".recent-card")[1] as HTMLElement).click();
-      await new Promise((r) => setTimeout(r, 50));
-
+      await until(() => expect(state.view).toBe("project"));
       expect(state.currentFileName).toBe("dress.svg");
       expect(state.currentProjectId).toBe("1");
-      expect(state.view).toBe("project");
 
       unsub();
       view.destroy();
@@ -216,7 +219,7 @@ describe("Load View", () => {
         view = renderLoadView();
       });
 
-      await new Promise((r) => setTimeout(r, 50));
+      await cardsShown(() => view);
 
       const menuBtn = view.element.querySelector(".btn-card-menu") as HTMLButtonElement;
       expect(menuBtn).not.toBeNull();
@@ -245,15 +248,14 @@ describe("Load View", () => {
       const unsub = state.onViewChange(() => {
         view = renderLoadView();
       });
-      await new Promise((r) => setTimeout(r, 50));
+      await cardsShown(() => view);
 
       const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
       const editTab = fileCard.querySelector(".card-mode-tab.is-edit") as HTMLButtonElement;
       expect(editTab.getAttribute("aria-label")).toBe("Edit");
       expect(editTab.getAttribute("title")).toBe("Edit");
       editTab.click();
-      await new Promise((r) => setTimeout(r, 50));
-      expect(state.view).toBe("edit");
+      await until(() => expect(state.view).toBe("edit"));
       expect(editTab.classList.contains("is-active")).toBe(true);
       expect(JSON.parse(localStorage.getItem("pattern-last-mode") ?? "{}")["1"]).toBe("edit");
       // The card takes its lit tab's colour.
@@ -263,8 +265,7 @@ describe("Load View", () => {
       // The lit tab goes to its own mode too.
       state.view = "load";
       editTab.click();
-      await new Promise((r) => setTimeout(r, 50));
-      expect(state.view).toBe("edit");
+      await until(() => expect(state.view).toBe("edit"));
       expect(fileCard.classList.contains("is-mode-edit")).toBe(true);
 
       unsub();
@@ -292,7 +293,7 @@ describe("Load View", () => {
         view = renderLoadView();
       });
 
-      await new Promise((r) => setTimeout(r, 50));
+      await cardsShown(() => view);
 
       const card = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
       expect(card).not.toBeNull();
@@ -324,7 +325,7 @@ describe("Load View", () => {
       const unsub = state.onViewChange(() => {
         view = renderLoadView();
       });
-      await new Promise((r) => setTimeout(r, 50));
+      await cardsShown(() => view);
 
       const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
       expect(fileCard.getAttribute("tabindex")).toBe("0");
@@ -332,8 +333,7 @@ describe("Load View", () => {
       expect(fileCard.querySelector(".thumbnail-preview")).not.toBeNull();
 
       fileCard.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      await new Promise((r) => setTimeout(r, 50));
-      expect(state.view).toBe("project");
+      await until(() => expect(state.view).toBe("project"));
       expect(state.currentProjectId).toBe("1");
 
       unsub();
@@ -369,7 +369,7 @@ describe("Load View", () => {
         view = renderLoadView();
       });
 
-      await new Promise((r) => setTimeout(r, 50));
+      await cardsShown(() => view);
 
       const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
       expect(fileCard.querySelector(".btn-card-menu")).not.toBeNull();
@@ -378,17 +378,14 @@ describe("Load View", () => {
       expect(removeBtn.title).toBe("Remove");
 
       removeBtn.click();
-      await new Promise((r) => setTimeout(r, 50));
-
-      expect(remove).toHaveBeenCalledWith("1");
+      await until(() => expect(remove).toHaveBeenCalledWith("1"));
+      await until(() => expect(state.currentFileName).toBe(""));
       expect(document.querySelector(".modal-overlay")).toBeNull();
-      expect(state.currentFileName).toBe("");
       expect(state.view).toBe("load");
 
       // Wait for card fade-out and re-render
-      await new Promise((r) => setTimeout(r, 250));
-      expect(fileCard.classList.contains("is-finishing")).toBe(true);
-      await new Promise((r) => setTimeout(r, 260));
+      await until(() => expect(fileCard.classList.contains("is-finishing")).toBe(true));
+      await until(() => expect(view.element.querySelector(".add-pattern-card.is-hero")).not.toBeNull());
 
       unsub();
       view.destroy();
@@ -510,6 +507,8 @@ describe("Load View", () => {
         document.body.replaceChildren(view.element);
       });
 
+      await cardsShown(() => view);
+      // A moment in which a redraw would have started.
       await new Promise((r) => setTimeout(r, 50));
 
       const img = document.querySelector('.recent-card[data-id="proj-up-to-date"] .thumbnail-preview img') as HTMLImageElement | null;

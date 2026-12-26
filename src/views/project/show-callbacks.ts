@@ -2,7 +2,7 @@ import * as Engine from "@/views/project/engine";
 import * as PrepEngine from "@/views/import/engine";
 import { state } from "@/state";
 import { uniqueLayers } from "@/components/layer-list";
-import { applyLayerVisibility, applyPieceVisibility, setHiddenInSvgText } from "@/lib/pattern-layers";
+import { applyLayerVisibility, applyPieceVisibility, isSetAsideLayer, setHiddenInSvgText } from "@/lib/pattern-layers";
 import { patternPages, shownPage, updateTransform } from "./rendering";
 import {
   applyPieceMoves,
@@ -30,9 +30,12 @@ export function createShowCallbacks(opts: {
 }) {
   const { ctx, patternLayer, webglRenderer, copies } = opts;
 
+  /** The pattern's layers that can be shown: not its old outlines or an unfinished clean-up's, which are never projected. */
+  const shownLayers = () => (PrepEngine.cachedPrepData?.layers || []).filter((l) => !isSetAsideLayer(l.id));
+
   /** Whether there's anything for the Show toolbar: layers, pieces from the edit view, or pages (fabrics laid out). */
   const hasShowList = () =>
-    (PrepEngine.cachedPrepData?.layers?.length || 0) > 0 || (PrepEngine.cachedPrepData?.pieces?.length || 0) > 0 ||
+    shownLayers().length > 0 || (PrepEngine.cachedPrepData?.pieces?.length || 0) > 0 ||
     patternPages(patternLayer).length > 1;
 
   const patternPieces = () => PrepEngine.cachedPrepData?.pieces || [];
@@ -100,10 +103,10 @@ export function createShowCallbacks(opts: {
 
   const callbacks = {
     layers: {
-      getItems: () => uniqueLayers(PrepEngine.cachedPrepData?.layers || []),
+      getItems: () => uniqueLayers(shownLayers()),
       onChange: onLayerChange,
       onToggleAll: (targetVisible: boolean) => {
-        (PrepEngine.cachedPrepData?.layers || []).forEach((l) => (l.visible = targetVisible));
+        shownLayers().forEach((l) => (l.visible = targetVisible));
         onLayerChange();
       },
     },

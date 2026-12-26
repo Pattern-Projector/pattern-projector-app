@@ -15,7 +15,7 @@ import type { Drag, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import { frameDrag } from "@/views/edit/gestures/tools/frame-drag";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, amountUnit, seamAllowanceStepper } from "./controls";
+import { alterAmount, alterDirection, amountUnit, hingeAllowance } from "./controls";
 
 function controls(actions: EditActions): HTMLElement[] {
   const alter = AlterEngine.alterState;
@@ -28,10 +28,12 @@ function controls(actions: EditActions): HTMLElement[] {
     AlterEngine.applySpread();
     actions.refreshCanvas();
   };
-  // A pivot hinges inside the seam allowance.
-  const sa = seamAllowanceStepper(t("Edit.bustSeamAllowance"), actions);
+  // A pivot hinges inside the seam allowance; a parallel spread moves the whole side.
+  const hinges = alter.spreadType !== "parallel";
+  // With more than the amount to measure, the one unit follows the boxes.
+  const sharedUnit = hinges || !!alter.slashSeveral;
   content.push(
-    alterAmount(applySlash, redraw, undefined, !!alter.slashSeveral),
+    alterAmount(applySlash, redraw, undefined, sharedUnit),
     alterDirection(
       { text: t("Edit.spread"), label: t("Edit.spread") },
       { text: t("Common.overlap"), label: t("Common.overlap") },
@@ -108,11 +110,9 @@ function controls(actions: EditActions): HTMLElement[] {
       },
     }));
   }
-  // Only a pivot turns about the seam line; a parallel spread moves the whole side.
-  if (alter.spreadType !== "parallel") content.push(sa);
+  if (hinges) content.push(hingeAllowance(actions));
   content.push(...severalSteppers(actions));
-  // With several cuts, how much and how far apart are in the one unit, which follows them.
-  if (alter.slashSeveral) content.push(amountUnit(applySlash, redraw));
+  if (sharedUnit) content.push(amountUnit(applySlash, redraw, hinges));
   // A lengthen or shorten is always straight across, with nothing more to choose.
   if (!alter.lengthen) content.push(moreButton(actions));
   return content;

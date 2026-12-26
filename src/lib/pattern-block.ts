@@ -1,4 +1,5 @@
 import type { Fabric } from "@/lib/cutting";
+import type { CleanUpDraft } from "@/lib/clean-up-draft";
 import type { PatternLayer } from "@/lib/pattern-layers";
 import type { MeasurementSizes } from "@/lib/pattern-geometry/sizes";
 import type { EditGuideline, GrainlineArrowMode } from "@/views/edit/engine/state";
@@ -48,6 +49,8 @@ interface PatternBlock {
   measurementSizes?: MeasurementSizes;
   /** The line styles picked as a size each, in a pattern whose sizes aren't in layers and couldn't be found. */
   styleSizes?: string[];
+  /** An unfinished clean-up of the outlines (see clean-up-draft.ts). */
+  cleanUp?: CleanUpDraft;
   lineStyles?: unknown[];
   edit?: PatternBlockEdit;
   project?: PatternBlockProject;

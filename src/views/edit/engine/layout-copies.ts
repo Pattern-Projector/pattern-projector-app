@@ -202,7 +202,7 @@ function openLines(layer: paper.Layer): paper.Path[] {
   return (layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed }) as paper.Path[]).filter((path) => {
     if (path.segments.length < 3 || isInHalf(path, layer)) return false;
     for (let cur: paper.Item | null = path; cur && cur !== layer; cur = cur.parent) {
-      if (cur.data?.isGrainline || cur.data?.isHelper) return false;
+      if (cur.data?.isGrainline || cur.data?.isHelper || isSetAside(cur)) return false;
     }
     return true;
   });
@@ -447,7 +447,7 @@ export function setFoldEdgeAt(layer: paper.Layer, pt: paper.Point, tolerance: nu
 
 /** What a copy is made of: the piece's own items, and its other half if it's unfolded. */
 function copySource(layer: paper.Layer): paper.Item[] {
-  return layer.children.filter((c) => c.name !== "fabricBoundary" && !c.data?.isHelper);
+  return layer.children.filter((c) => c.name !== "fabricBoundary" && !c.data?.isHelper && !isSetAside(c));
 }
 
 /** Reflection across the line through a and b. */
@@ -597,6 +597,7 @@ function addFabricCopies(fabric: Fabric, into: paper.Group) {
 // ---- The layout in the saved pattern ----
 
 import { readPatternBlock } from "@/lib/pattern-block";
+import { isSetAside } from "./original-lines";
 
 /**
  * Gets the pattern ready to save with its layout: for each fabric laid out with a size, a layer

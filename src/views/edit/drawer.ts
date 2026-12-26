@@ -32,6 +32,10 @@ import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { withShortcut } from "@/lib/shortcuts";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
 import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
+import { withoutCleanUpDraft } from "@/lib/clean-up-draft";
+import { ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
+import { waitForCleanUp } from "@/views/edit/clean-up-wait";
+import { cleanUpPausedNote, isCleaningUp, renderCleanUpTab } from "./clean-up-panel";
 
 type DrawerTabId = "pieces" | "fabrics" | "layers";
 
@@ -125,6 +129,14 @@ export interface DrawerActions {
   zoomIn?: () => void;
   zoomOut?: () => void;
   selectPenTool?: () => void;
+  /** Starts picking a line of each size on the canvas, for New size. */
+  pickSizes?: () => void;
+  /** Opens Clean up outlines, in the Layers tab. */
+  cleanUp?: () => void;
+  /** Opens or closes the drawer. */
+  showDrawer?: (open: boolean) => void;
+  /** Brings part of the pattern into view, clear of the drawer. */
+  showRect?: (rect: paper.Rectangle) => void;
   /** Picks a fabric on the canvas (Select, with its settings in the top bar) and shows its page. */
   pickFabric?: (id: string) => void;
 }
@@ -914,15 +926,17 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
 
 /**
  * New size, in the Layers tab: a menu of the sizes that can be graded from the pattern's (see
- * `newSizeChoices`). Picking one draws it in every piece, on a layer of its own.
+ * `newSizeChoices`). Picking one draws it in every piece, on a layer of its own. Without sizes to
+ * grade from, it starts picking them by their lines (pick-sizes.ts).
  */
 function newSizeButton(actions: DrawerActions): HTMLElement[] {
   const choices = Engine.newSizeChoices();
-  // Nothing to offer: it says why, rather than not being there.
+  // No sizes found: a line of each is picked on the pattern first.
   if (choices.length === 0) {
-    return [smallButton("add", t("Edit.newSizeTitle"), () => showToast(t("Edit.newSizeNone"), 6000), { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
+    return [smallButton("add", t("Edit.newSizeTitle"), () => actions.pickSizes?.(), { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
   }
   const add = (size: Engine.NewSize) => {
+    if (waitForCleanUp()) return;
     Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
     const { graded, failed } = Engine.addGradedSize(size);
     Engine.syncLayoutCopies();
@@ -932,12 +946,25 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
     const said = graded === 0
       ? t("Edit.sizeNotGradedAny").replace("{size}", size.name)
       : [tCount("Edit.sizeGraded", graded).replace("{size}", size.name), ...(failed.length > 0 ? [t("Edit.sizeNotGraded").replace("{pieces}", failed.join(", "))] : [])].join(" ");
-    showToast(said, failed.length > 0 || graded === 0 ? 6000 : 3000);
+    const unmatched = failed.length > 0 || graded === 0;
+    // Outlines drawn again as one line each often match up after all.
+    const offer = unmatched && actions.cleanUp && Engine.worthCleaningUp();
+    showToast(said, { durationMs: unmatched ? (offer ? 10000 : 6000) : 3000, ...(offer ? { action: { label: t("Edit.cleanUpOffer"), onClick: () => actions.cleanUp?.() } } : {}) });
   };
   return [menuButton("add", t("Edit.newSizeTitle"), t("Edit.newSize"), "edit-new-size-menu",
-    choices.map((size) => ({ icon: "add" as const, label: size.name, className: "edit-new-size", run: () => add(size) })),
+    [
+      ...choices.map((size) => ({ icon: "add" as const, label: size.name, className: "edit-new-size", run: () => add(size) })),
+      // Sizes told apart by line style can be found wrong: they're picked by hand instead.
+      ...(Engine.styleSizeNames().length > 0
+        ? ["divider" as const, { icon: "edit" as const, label: t("Edit.changeSizes"), className: "edit-change-sizes", run: () => actions.pickSizes?.() }]
+        : []),
+    ],
     { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
 }
+
+/** Clean up outlines, in the Layers tab, when it can be started: off for a pattern with no lines, like a photo. */
+const cleanUpButton = (actions: DrawerActions) =>
+  !Engine.canStartCleanUp() ? [] : [smallButton("cleaning_services", t("Edit.cleanUpTitle"), () => actions.cleanUp?.(), { label: t("Edit.cleanUp"), className: "edit-clean-up-btn", row: false, disabled: !Engine.hasVectorLineWork() })];
 
 /**
  * Layers, in the drawer: the pattern's layers, and its sizes told apart by line style (as if each
@@ -945,11 +972,12 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
  * with neither says so.
  */
 function renderLayers(actions: DrawerActions): DrawerTabSpec {
+  if (isCleaningUp()) return { id: "layers", label: t("Core.layers"), ...renderCleanUpTab(actions) };
   const layers = Engine.settings.patternLayers || [];
   // The sizes by line style, shown with the layers until they have layers of their own.
   const bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
   if (layers.length === 0 && bySize.length === 0) {
-    return { id: "layers", label: t("Core.layers"), actions: [], body: [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
+    return { id: "layers", label: t("Core.layers"), actions: [...newSizeButton(actions), ...cleanUpButton(actions)], body: [...cleanUpPausedNote(() => actions.cleanUp?.()), el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
   }
   const changed = () => {
     // A size by line style hidden: the sizes get layers (a step), and it's the one hidden.
@@ -967,10 +995,11 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     actions.refresh();
     actions.refreshCanvas();
   };
-  const allVisible = layers.every((l) => l.visible !== false);
+  // The old outlines are turned on by themselves, not with the pattern's own layers.
+  const allVisible = layers.every((l) => l.visible !== false || l.id === ORIGINAL_LINES_LAYER);
   const toggleAllLayers = () => {
     if (allVisible) bySize.forEach((l) => (l.visible = false));
-    Engine.setPatternLayersVisible(layers.map((l) => l.id), !allVisible);
+    Engine.setPatternLayersVisible(layers.map((l) => l.id).filter((id) => allVisible || id !== ORIGINAL_LINES_LAYER), !allVisible);
     changed();
   };
   // Show all / Hide all is in the tab's action bar, not again above the sizes.
@@ -985,6 +1014,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     label: t("Core.layers"),
     actions: [
       ...newSizeButton(actions),
+      ...cleanUpButton(actions),
       smallButton(
         allVisible ? "visibility" : "visibility_off",
         allVisible ? t("Common.hideAll") : t("Common.showAll"),
@@ -992,7 +1022,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
         { label: allVisible ? t("Common.hideAll") : t("Common.showAll"), className: "edit-drawer-action-trailing" },
       ),
     ],
-    body: [el("div", { class: "edit-drawer-layers" }, [list.container])],
+    body: [...cleanUpPausedNote(() => actions.cleanUp?.()), el("div", { class: "edit-drawer-layers" }, [list.container])],
   };
 }
 
@@ -1139,7 +1169,7 @@ function dragGrip(end: "top" | "bottom"): HTMLElement {
 async function importSvgAsPiece(file: File): Promise<void> {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
-  const svgText = await file.text();
+  const svgText = withoutCleanUpDraft(await file.text());
   const { svg: prepared, wPx, hPx, viewBoxStr, layers } = Engine.prepareSvgForPaperImport(svgText, Engine.settings.patternLayers, { cleanUp: true });
   Engine.settings.patternLayers = layers;
   const { inlineStyles } = await import("@/worker/svg-processor");

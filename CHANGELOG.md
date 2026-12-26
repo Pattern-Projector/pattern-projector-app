@@ -10,6 +10,38 @@ when that matters.
 
 ## [Unreleased]
 
+### Added
+
+- New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
+- Add a seam can split a piece down or across its centre with one tap: press Centre V or Centre H.
+- Add a seam shows how far the seam is from the piece's edges. Type a distance in the toolbar to move the seam, or select a distance on the pattern to type that one.
+- Add a seam also shows the distance as a percentage you can type, like 50% or 33.33%, and one in/cm menu changes the distance and the seam allowance.
+- Alterations with a seam allowance have one in/cm menu for all their measurements.
+- The ends of a seam settle on corners, notches, the middle of an edge and the centre of the piece as you drag them, and level or upright with each other.
+- Measure has a Keep showing button. With it on, measurements stay on the pattern while you use the other tools, and each new one is added to the rest. Line lengths stay too, and update as you alter a piece.
+- With several measurements, select one to move or delete it, or press Clear all.
+- Measurements follow the piece they're on. Move, turn, flip, reshape or alter it, and each one moves with it and shows its new length. One is faint if what it measured is gone, and hidden while its piece is hidden.
+
+### Fixed
+
+- The toolbar in Edit stays in one row, so more of the pattern shows on a phone. Drag it sideways to reach the rest.
+- Sizes drawn in different dashes are found on more patterns.
+- When one piece is drawn over another, like a side panel on a front, both are found in more sizes.
+- Sizes and pieces that share most of their edge with a bigger one are no longer missed.
+- A piece with a line down its centre is found whole in every size, not just half of it.
+- Auto stitch finds the page overlap on more patterns with many sizes.
+- Long straight pieces that come in pairs, like facings, are now found.
+- Pieces with notches drawn in dashed lines are found whole in more sizes.
+- Showing or hiding a layer no longer takes up an Undo.
+- Sizes that get layers of their own are named after the layer they came from, like "Dress / Size 1".
+- Patterns whose pages are a little out of line no longer show lines and labels two or three times in Edit.
+- Opening Edit no longer shows an error on patterns with a great many lines, or lines that cross each other a great many times.
+- Drawing, moving points and calibrating with an Apple Pencil keep up with it, as they do with a finger.
+- Dragging a piece quickly in Edit no longer leaves bits of its old outline behind.
+- While importing a pattern with overlapping pages that run down the columns, the gap after the first column is no longer wider than the rest.
+- Grading between sizes no longer leaves a dart with one leg from one size and the other leg graded, on patterns where the legs stop short of each other at the tip.
+- Grading between sizes no longer stops at the lengthen or shorten line on some pieces.
+
 ## 2026-12-22
 
 ### Added

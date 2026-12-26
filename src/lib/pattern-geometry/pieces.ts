@@ -5,7 +5,7 @@
 import { closeAlongLoop, DEFAULT_LOOP_OPTIONS, scaleLoopOptions, type Loop, type LoopOptions, type OpenChain } from "./loops";
 import { loopsAtCrossings } from "./crossings";
 import { findOutlines } from "./outline-network";
-import { bboxOf, bboxContainsPoint, distanceToPolygon, fractionInside, pointInPolygon, polygonCentroid, polylineLength, samplePolyline, type BBox } from "./polygon";
+import { bboxOf, bboxContainsPoint, distanceToPolygon, fractionInside, pointInPolygon, polygonArea, polygonCentroid, polylineLength, samplePolyline, type BBox } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 
 export interface StyleInfo {
@@ -16,6 +16,8 @@ export interface StyleInfo {
    * line differ from path to path). Lines in dashes stop and start in a corner's gap, up to this far apart.
    */
   dashPeriod?: number;
+  /** Whether its lines' dashes aren't all about as long: several sizes can be drawn in it. */
+  mixedDashes?: boolean;
 }
 
 export interface PieceOptions {
@@ -24,17 +26,23 @@ export interface PieceOptions {
   minPieceArea: number;
   /** ...or whose longer side is shorter than this: grid squares, small test squares, notch boxes. */
   minPieceSize: number;
+  /** The shorter side of the smallest page printed on: two matching upright outlines smaller than this can be pieces. */
+  minPageSide: number;
   /** Two outlines are the same piece in different sizes if the smaller is at least this much of the larger. */
   sizeAreaRatio: number;
   /** ...or their boxes overlap at least this much (intersection over union). */
   sizeOverlapRatio: number;
 }
 
-/** In points (1/72 in): the smallest piece is about 1 in², and 1.5 in along its longer side. */
+/**
+ * In points (1/72 in): the smallest piece is about 1 in², and 1.5 in along its longer side. The
+ * smallest page is a letter or A4 sheet, less its margins: 6.5 in.
+ */
 export const DEFAULT_PIECE_OPTIONS: PieceOptions = {
   loop: DEFAULT_LOOP_OPTIONS,
   minPieceArea: 72 * 72,
   minPieceSize: 1.5 * 72,
+  minPageSide: 6.5 * 72,
   sizeAreaRatio: 0.6,
   sizeOverlapRatio: 0.75,
 };
@@ -44,6 +52,7 @@ export function scalePieceOptions(o: PieceOptions, k: number): PieceOptions {
     loop: scaleLoopOptions(o.loop, k),
     minPieceArea: o.minPieceArea * k * k,
     minPieceSize: o.minPieceSize * k,
+    minPageSide: o.minPageSide * k,
     sizeAreaRatio: o.sizeAreaRatio,
     sizeOverlapRatio: o.sizeOverlapRatio,
   };
@@ -101,12 +110,23 @@ function isInside(inner: Loop, outer: Loop, tolerance: number): boolean {
 
 /** A piece with this much of its outline along bigger pieces' outlines is a leftover between them. */
 const LEFTOVER_SHARE = 0.6;
+/** For an outline drawn as one closed line, which is a piece of its own (a front on a back it shares its sides with): with this much, it's the bigger one drawn again. */
+const DRAWN_AGAIN_SHARE = 0.95;
+/** An outline and a closed line this close in area can be the same. */
+const SAME_AREA = 0.98;
 
 /** How much of an outline (as a share of points round it) lies along any of the others. */
-function alongShare(l: Loop, others: readonly Loop[], tolerance: number): number {
+export function alongShare(l: Loop, others: readonly Loop[], tolerance: number): number {
   const pts = samplePolyline([...l.points, l.points[0]], 64);
   const along = pts.filter((pt) => others.some((o) => distanceToPolygon(pt, o.points) <= tolerance));
   return along.length / pts.length;
+}
+
+/** Whether an outline goes all the way round a closed line, and nowhere else. */
+function followsLine(l: Loop, line: readonly Point2D[], tolerance: number): boolean {
+  const area = polygonArea(line);
+  if (Math.min(area, l.area) < SAME_AREA * Math.max(area, l.area)) return false;
+  return samplePolyline([...l.points, l.points[0]], 64).every((pt) => distanceToPolygon(pt, line) <= tolerance);
 }
 
 /** Whether an outline is big enough to be a piece. */
@@ -173,7 +193,7 @@ function loopsForStyle(strokes: readonly Stroke[], options: PieceOptions, style?
     return l.bridgedGaps.some((g) => g.length > usual && g.length >= MAX_GAP_SHARE_OF_WIDTH * width);
   };
   // Nor are pages.
-  return { loops: withoutPages(loops.filter((l) => isPieceSized(l, options) && !(wide && isSliver(l)))), openChains };
+  return { loops: withoutPages(loops.filter((l) => isPieceSized(l, options) && !(wide && isSliver(l))), options), openChains };
 }
 
 /**
@@ -201,8 +221,9 @@ export function detectPieces(
   const infoOf = new Map(styleInfo.map((st) => [st.key, st]));
   for (const [key, list] of byStyle) {
     const r = loopsForStyle(list, options, infoOf.get(key));
-    loops.push(...r.loops);
-    leftover.push(...r.openChains);
+    // One at a time: a pattern can have more lines than a call can take arguments.
+    for (const l of r.loops) loops.push(l);
+    for (const c of r.openChains) leftover.push(c);
   }
   // Then what's left of all of them together: sizes often share a stretch (a fold, a centre front).
   if (leftover.length > 0 && byStyle.size > 1) {
@@ -222,6 +243,8 @@ export function detectPieces(
         ...l,
         strokeIds: [...new Set(src.flatMap((c) => c.strokeIds))],
         styleKeys: [...new Set(src.flatMap((c) => c.styleKeys))],
+        // They name the lines put together here, not the pattern's.
+        runs: undefined,
       });
     }
     const usedChains = new Set(own.flatMap((l) => l.strokeIds));
@@ -243,7 +266,7 @@ export function detectPieces(
   // Still open: lines that cross instead of meeting at a corner.
   if (leftover.length > 1) {
     const crossed = closeAtCrossings(leftover, loops, options);
-    loops.push(...crossed.loops);
+    for (const l of crossed.loops) loops.push(l);
     leftover = crossed.open;
   }
 
@@ -295,15 +318,19 @@ export function detectPieces(
     if (best) p.parentId = best.id;
   }
   // An outline that runs mostly along bigger pieces' outlines is a leftover between them (a strip
-  // between two sizes' lines, a sliver by a dart), not a piece of its own like a pocket.
+  // between two sizes' lines, a sliver by a dart), not a piece of its own like a pocket. One drawn
+  // as a single closed line isn't between lines.
+  const closedLines = new Map(strokes.flatMap((s) => (s.polylines.length === 1 && s.polylines[0].closed ? [[s.id, s.polylines[0].points] as const] : [])));
+  const isOneClosedLine = (l: Loop) => l.strokeIds.some((id) => closedLines.has(id) && followsLine(l, closedLines.get(id)!, options.loop.overlapTolerance));
   const bySize = [...pieces].sort((a, b) => b.boundary.area - a.boundary.area);
   const overlaps = (a: BBox, b: BBox) => a.minX <= b.maxX && b.minX <= a.maxX && a.minY <= b.maxY && b.minY <= a.maxY;
   const kept = pieces.filter((p) => {
     const bigger = bySize.filter((q) => q !== p && q.boundary.area > p.boundary.area && overlaps(q.boundary.bbox, p.boundary.bbox));
     const lines = bigger.flatMap((q) => q.outlines);
-    return lines.length === 0 || alongShare(p.boundary, lines, options.loop.overlapTolerance) < LEFTOVER_SHARE;
+    return lines.length === 0 || alongShare(p.boundary, lines, options.loop.overlapTolerance) < (isOneClosedLine(p.boundary) ? DRAWN_AGAIN_SHARE : LEFTOVER_SHARE);
   });
-  pieces.splice(0, pieces.length, ...kept);
+  pieces.length = 0;
+  for (const p of kept) pieces.push(p);
 
   // Reading order: top to bottom, left to right (rows about a piece's height apart).
   pieces.sort((a, b) => {
@@ -346,37 +373,58 @@ function isUpright(l: Loop): boolean {
 const UPRIGHT_SLANT = 0.01;
 /** ...and this much of an outline's length runs across or down for it to be upright. */
 const UPRIGHT_SHARE = 0.9;
-/** The shorter side of the smallest page printed on (a letter or A4 sheet, less its margins): 6.5 in. */
-const MIN_PAGE_SIDE = 6.5 * 72;
+/** A page is at most this many times as long as it is wide; a facing or a band can be much longer. */
+const MAX_PAGE_RATIO = 3;
 /** Two outlines this close in width and height (as a share) are the same size. */
 const SAME_SIZE = 0.02;
 
+/** Whether one outline lies mostly over another: one piece in two sizes, or a line drawn again. Pages lie side by side. */
+function isOver(a: Loop, b: Loop): boolean {
+  return bboxContainsPoint(a.bbox, bboxCentre(b.bbox)) && bboxContainsPoint(b.bbox, bboxCentre(a.bbox));
+}
+
+const bboxCentre = (b: BBox): Point2D => ({ x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 });
+
 /**
  * A style's outlines less any that are pages, not pieces: upright outlines all the same size (the
- * border printed on each page, or the squares of the grid a pattern is drawn on). Three alike are
- * a grid; two alike only if they're page-sized (two pieces drawn as the same rectangle can happen,
- * two sheets' worth of them hardly). Lines drawn twice are counted once by then.
+ * border printed on each page, or the squares of the grid a pattern is drawn on). Three alike side
+ * by side are a grid; two only if they're the size and shape of a page (two pieces can be the same
+ * rectangle, like a pair of facings). Outlines over each other count once. The pages at the ends
+ * of a row or column can be a little wider or taller than the rest: they line up with a page.
  */
-function withoutPages(loops: readonly Loop[]): Loop[] {
+function withoutPages(loops: readonly Loop[], options: PieceOptions): Loop[] {
   const upright = loops.filter(isUpright);
   const w = (l: Loop) => l.bbox.maxX - l.bbox.minX;
   const h = (l: Loop) => l.bbox.maxY - l.bbox.minY;
   const near = (a: number, b: number) => Math.abs(a - b) <= SAME_SIZE * Math.max(a, b);
+  const isPageSized = (l: Loop) => Math.min(w(l), h(l)) >= options.minPageSide;
+  const isPageShaped = (l: Loop) => isPageSized(l) && Math.max(w(l), h(l)) <= MAX_PAGE_RATIO * Math.min(w(l), h(l));
+  const same = (a: number, b: number) => Math.abs(a - b) <= options.loop.endpointTolerance;
+  const linesUp = (a: BBox, b: BBox) => (same(a.minY, b.minY) && same(a.maxY, b.maxY)) || (same(a.minX, b.minX) && same(a.maxX, b.maxX));
   const pages = new Set<Loop>();
   for (const a of upright) {
     if (pages.has(a)) continue;
     const alike = upright.filter((b) => near(w(a), w(b)) && near(h(a), h(b)));
-    if (alike.length >= 3 || (alike.length === 2 && Math.min(w(a), h(a)) >= MIN_PAGE_SIDE)) for (const b of alike) pages.add(b);
+    const places: Loop[] = [];
+    for (const b of alike) if (!places.some((p) => isOver(p, b))) places.push(b);
+    if (places.length >= 3 || (places.length === 2 && isPageShaped(a))) for (const b of alike) pages.add(b);
   }
+  const inGrid = [...pages].filter(isPageSized);
+  for (const l of upright) if (isPageSized(l) && inGrid.some((p) => linesUp(l.bbox, p.bbox))) pages.add(l);
   return pages.size === 0 ? [...loops] : loops.filter((l) => !pages.has(l));
 }
+
+/** This many dashed styles that draw the same piece are its sizes, though the likeliest cut line isn't one of them. */
+const DASHED_SIZES_AT_LEAST = 3;
 
 /**
  * Guesses the cut line style(s): the style whose lines close into the most (and largest) outlines,
  * then the styles whose outlines are mostly the same pieces in other sizes. Dashed styles aren't
  * taken as other sizes of a solid cut line (they're usually stitching lines), unless `dashedSizes`:
  * a pattern can draw its sizes in solid, long dashes, dots and so on, and it's one piece's, so one
- * matching outline is enough.
+ * matching outline is enough. The style with the most outlines can then be one the pieces with no
+ * sizes are drawn in, so when it has none the sizes are the styles that match each other,
+ * if each is one size's (not `mixedDashes`).
  */
 export function guessCutStyles(
   strokes: readonly Stroke[],
@@ -405,11 +453,13 @@ export function guessCutStyles(
   }
   const scored: Scored[] = [];
   const openChains: OpenChain[] = [];
+  const ownChains = new Map<string, OpenChain[]>();
   for (const [key, list] of byStyle) {
     const totalLen = list.reduce((s, st) => s + st.polylines.reduce((t, p) => t + polylineLength(p.points, p.closed), 0), 0);
     if (totalLen <= 0) continue;
     const r = loopsForStyle(list, options, infoOf.get(key));
-    openChains.push(...r.openChains);
+    for (const c of r.openChains) openChains.push(c);
+    ownChains.set(key, r.openChains);
     // A frame round the whole drawing isn't a piece.
     const loops = r.loops.filter((l) => !drawingArea || l.area < 0.8 * drawingArea);
     if (loops.length === 0) continue;
@@ -425,11 +475,33 @@ export function guessCutStyles(
   const keys = main ? [main.key] : [];
   const mainDashed = !!main && !!dashed.get(main.key);
   const mainLoops = main?.loops ?? [];
+  const isSizeOf = (of: readonly Loop[], other: Scored) => {
+    const matched = other.loops.filter((l) => of.some((m) => isSamePieceOtherSize(m, l, options))).length;
+    // One match is enough when looking at one piece's sizes (`dashedSizes`), where the main style can hold two of them.
+    return matched / other.loops.length >= 0.5 && matched >= (dashedSizes ? 1 : Math.min(2, of.length));
+  };
   for (const other of scored.slice(1)) {
     if (!dashedSizes && !mainDashed && dashed.get(other.key)) continue;
-    const matched = other.loops.filter((l) => mainLoops.some((m) => isSamePieceOtherSize(m, l, options))).length;
-    // One match is enough when looking at one piece's sizes (`dashedSizes`), where the main style can hold two of them.
-    if (matched / other.loops.length >= 0.5 && matched >= (dashedSizes ? 1 : Math.min(2, mainLoops.length))) keys.push(other.key);
+    if (isSizeOf(mainLoops, other)) keys.push(other.key);
+  }
+  if (dashedSizes && !keys.some((k) => dashed.get(k))) {
+    // Each dashed style's outlines, with those its lines close by crossing.
+    const others = [...ownChains].flatMap(([key, chains]): Scored[] => {
+      if (!dashed.get(key)) return [];
+      const closed = scored.find((s) => s.key === key) ?? { key, loops: [], score: 0, closedShare: 0 };
+      const loops = [...closed.loops, ...closeAtCrossings(chains, closed.loops, options).loops];
+      return loops.length > 0 ? [{ ...closed, loops }] : [];
+    });
+    // Each like any of those before it: the smallest size can be too far from the largest.
+    const alikeFrom = (first: Scored) => {
+      const family = [first];
+      for (const s of family) family.push(...others.filter((o) => !family.includes(o) && isSizeOf(s.loops, o)));
+      return family;
+    };
+    const areaOf = (family: readonly Scored[]) => family.reduce((sum, s) => sum + s.loops.reduce((a, l) => a + l.area, 0), 0);
+    // The one that draws the most: a small picture of the pattern can have its sizes too.
+    const alike = others.map(alikeFrom).filter((f) => f.length >= Math.max(DASHED_SIZES_AT_LEAST, keys.length + 1) && !f.some((s) => infoOf.get(s.key)?.mixedDashes)).sort((a, b) => areaOf(b) - areaOf(a))[0];
+    if (alike) return { styleKeys: alike.map((s) => s.key), confidence: Math.max(...alike.map((s) => s.closedShare)) };
   }
   // Pieces drawn in lines that cross instead of meeting, often in more than one style (a solid
   // outline closed by a dashed fold line): their styles are cut lines too. Mostly solid, so

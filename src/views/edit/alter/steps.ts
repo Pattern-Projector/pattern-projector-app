@@ -60,7 +60,7 @@ export function replayStep(baseName: string, step: SavedAlteration): paper.Layer
   const active = scope.project.activeLayer;
   const result = new scope.Layer({ name });
   for (const item of base.children) {
-    if (!item.data?.isHelper && item.name !== "fabricBoundary") result.addChild(item.clone({ insert: false, deep: true }));
+    if (!item.data?.isHelper && item.name !== "fabricBoundary" && !Engine.isSetAside(item)) result.addChild(item.clone({ insert: false, deep: true }));
   }
 
   const kept = { ...alterState };
@@ -77,6 +77,7 @@ export function replayStep(baseName: string, step: SavedAlteration): paper.Layer
     result.remove();
     return null;
   }
+  Engine.bringOriginalLines(base, result);
   result.visible = false;
   return result;
 }
@@ -104,6 +105,7 @@ export function finishStep(working: paper.Layer, id: AlterationId, settings: unk
   const layers = Engine.paperScope!.project.layers;
   const original = alterState.stepOriginalName ?? alterState.originalLayerName;
   const steps = [...alterState.stepsBefore.map((s) => asSaved(s, original)), savedRecord(id, original, [], settings)];
+  Engine.bringOriginalLines(layers.find((l) => l.name === alterState.originalLayerName), working);
   let result = working;
   for (const later of alterState.stepsAfter) {
     const next = replayStep(result.name, later);

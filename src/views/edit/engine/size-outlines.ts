@@ -14,7 +14,7 @@ import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import { t } from "@/lib/i18n";
 import { collectLeafItems, getStrokeStyleKeyAndSummary, itemToPolylines } from "./piece-detect";
 import { EDIT_PIECE_OPTIONS, PX_SCALE } from "./piece-plan";
-import { styleSizesOf, type SizeOrderPiece } from "./size-order";
+import { styleSizesOf, type OutlineSearch, type SizeOrderPiece } from "./size-order";
 import { settings } from "./state";
 import { styleKeyOf } from "./style-select";
 
@@ -29,9 +29,27 @@ const sizeKeyOf = (size: PatternSize) => `size:${sizeIdOf(size)}`;
  * counts every dashed line of a colour and width as one style, because the dashes of one printed
  * line come out a little different on each path. Sizes drawn with different dashes (long dashes,
  * dots, dash and dot) need telling apart, so a dashed line also has how many dashes and gaps
- * make its pattern, and how much of it is dash, which stay the same when it's stretched.
+ * make its pattern, how much of it is dash and, with more than one dash, how much the longest is,
+ * which stay the same when it's stretched. A dashed line's blacks that look the same are one
+ * colour. A solid line's aren't: page frames are often in another black than the pattern.
  */
 export function sizeStyleKeyOf(item: paper.Item): string | null {
+  const before = sizeStyleKeyBefore(item);
+  if (!before?.includes(":dashed")) return before;
+  const key = before.replace(/^stroke:(#[0-9a-f]{6}):/, (all, color: string) => (isBlack(color) ? "stroke:#000000:" : all));
+  const dashes = (item.dashArray ?? []).filter((n) => n > 0);
+  if (dashes.length < 4) return key;
+  const longest = Math.max(...dashes.filter((_, i) => i % 2 === 0)) / dashes.reduce((sum, n) => sum + n, 0);
+  // Moved up a little so that even patterns (two dashes in five, a half) aren't on the edge between two.
+  return `${key}:${Math.floor(longest * 5 + 0.2)}`;
+}
+
+/** The darkest greys, up to this in red, green and blue, are blacks: one page can be in one and the next in another. */
+const BLACK_UP_TO = 0x28;
+const isBlack = (color: string) => [1, 3, 5].every((i) => parseInt(color.slice(i, i + 2), 16) <= BLACK_UP_TO);
+
+/** The key `sizeStyleKeyOf` used to give, which patterns saved before have (see `updateStyleSizes`). */
+export function sizeStyleKeyBefore(item: paper.Item): string | null {
   const key = styleKeyOf(item);
   if (!key?.endsWith(":dashed")) return key;
   const dashes = (item.dashArray ?? []).filter((n) => n > 0);
@@ -48,6 +66,20 @@ export interface LineLook {
   dashes: number[];
 }
 
+/** How a line looks, and its colour. */
+export function lineLookOf(item: paper.Item): { look: LineLook; color: string } {
+  const summary = getStrokeStyleKeyAndSummary(item);
+  return { look: { width: summary.strokeWidth, dashes: summary.dashed ? summary.dashArray : [] }, color: summary.color };
+}
+
+/** Whether an item is a line that can be a size's: not text, an image, a mark of the app's own, or a fill with no outline. */
+export function isSizeLine(item: paper.Item): boolean {
+  return item.className !== "PointText" && item.className !== "Raster" && !!item.strokeColor && item.strokeWidth > 0 && sizeStyleKeyOf(item) !== null;
+}
+
+/** The dashes of one line come out this much longer on one path than another at most. */
+const SAME_DASHES = 1.15;
+
 /** A paper.js layer's lines as strokes for the geometry, each with the item it came from. */
 function linesOf(layer: paper.Layer) {
   const leaves: paper.Item[] = [];
@@ -57,18 +89,21 @@ function linesOf(layer: paper.Layer) {
   const styles = new Map<string, StyleInfo>();
   const looks = new Map<string, LineLook>();
   for (const item of leaves) {
-    // Text and images aren't lines, the app's own marks have no style, and a fill with no outline isn't a line either.
-    const style = sizeStyleKeyOf(item);
-    if (!style || item.className === "PointText" || item.className === "Raster" || !item.strokeColor || !(item.strokeWidth > 0)) continue;
+    if (!isSizeLine(item)) continue;
+    const style = sizeStyleKeyOf(item)!;
     const polylines = itemToPolylines(item);
     if (polylines.length === 0) continue;
     const id = String(item.id);
     strokes.push({ id, styleKey: style, polylines });
     items.set(id, item);
-    if (!styles.has(style)) {
-      const summary = getStrokeStyleKeyAndSummary(item);
+    const summary = getStrokeStyleKeyAndSummary(item);
+    const known = styles.get(style);
+    if (known) {
+      const [short, long] = [summary.dashPeriod * PX_SCALE, known.dashPeriod ?? 0].sort((a, b) => a - b);
+      if (long > short * SAME_DASHES) known.mixedDashes = true;
+    } else {
       styles.set(style, { key: style, dashed: summary.dashed, dashPeriod: summary.dashPeriod * PX_SCALE });
-      looks.set(style, { width: summary.strokeWidth, dashes: summary.dashed ? summary.dashArray : [] });
+      looks.set(style, lineLookOf(item).look);
     }
   }
   return { strokes, items, styles, looks };
@@ -119,6 +154,42 @@ function sizedStrokes(layer: paper.Layer) {
 export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   const { keys, strokes } = sizedStrokes(layer);
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
+}
+
+/** A size to clean up the outlines of: on a layer or, until it has one, in a line style. */
+export interface SizeToClean {
+  name: string;
+  layer?: string;
+  style?: string;
+}
+
+/** What there is to draw again in a layer. */
+export interface OutlinesToClean {
+  search: OutlineSearch;
+  items: ReadonlyMap<string, paper.Item>;
+}
+
+/**
+ * The sizes to clean up the outlines of: the pattern's size layers or, without them, those `findStyles` gives (the
+ * line styles that tell its sizes apart, slow to find). None for a pattern with one size.
+ */
+export function sizesToClean(findStyles: () => readonly string[]): SizeToClean[] {
+  const named = guessSizes(settings.patternLayers ?? []).map((s) => ({ name: s.name, layer: s.id }));
+  if (named.length >= 2) return named;
+  const styles = findStyles();
+  return styles.length >= 2 ? styles.map((style, i) => ({ name: numbered(i + 1), style })) : [];
+}
+
+/** A layer's lines, and the items they're drawn with, for finding its outlines and drawing them again (clean-up.ts). */
+export function outlinesToClean(layer: paper.Layer, sizes: readonly SizeToClean[]): OutlinesToClean {
+  const { strokes, items, styles } = linesOf(layer);
+  const keys = sizes.map((_, i) => `size:${i}`);
+  const own = (s: Stroke) => sizes.findIndex((size) => (size.layer ? items.get(s.id)!.data?.layer === size.layer : size.style === s.styleKey));
+  const sized = strokes.map((s) => {
+    const size = own(s);
+    return size < 0 ? s : { ...s, styleKey: keys[size] };
+  });
+  return { search: { strokes: sized, styles: [...styles.values()], keys }, items };
 }
 
 /** A marking inside a piece, drawn for one size. */

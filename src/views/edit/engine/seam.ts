@@ -6,6 +6,7 @@ import { inkKey } from "./ink";
 import { drawNotchMarks, notchPlacement } from "./tools/notch";
 import { joinOutlineRing } from "./outline-ring";
 import { cutOffsetLoops } from "./offset-loops";
+import { isSetAside } from "./original-lines";
 
 interface SeamHooks {
   saveSettings?: () => void;
@@ -687,6 +688,7 @@ export function applySeamAllowanceToSelection(): boolean {
           !item.data?.isCenterLine &&
           !item.data?.isMirrorLine &&
           !item.data?.isHelper &&
+          !isSetAside(item) &&
           !item.data?.isSeamAllowance
       })[0];
       if (piece) {

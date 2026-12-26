@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import paper from "paper";
 import * as Engine from "@/views/edit/engine";
+import * as AlterEngine from "@/views/edit/alter-engine";
 
 describe("Measure: the length of each line between corners", () => {
   let scope: paper.PaperScope;
@@ -144,5 +145,140 @@ describe("Measure: a tap where lines lie close together", () => {
     const second = tap();
     expect([first, second].sort()).toEqual(["1.00", "2.00"]);
     expect(tap()).toBe(first);
+  });
+});
+
+describe("Measure: keeping several", () => {
+  let scope: paper.PaperScope;
+  const at = (x: number, y: number) => new scope.Point(x, y);
+  const lengths = () => Engine.settings.guidelines.map((gl) => gl.distance);
+  const labels = () => (Engine.guidelinesGroup ? [...new Set(Engine.guidelinesGroup.getItems({ class: scope.PointText }).map((i) => (i as paper.PointText).content))] : []);
+  let side: paper.Path;
+
+  beforeEach(() => {
+    localStorage.clear();
+    Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 800));
+    Engine.setPaperScope(scope);
+    new scope.Layer({ name: "Front" });
+    side = new scope.Path.Line({ from: [100, 100], to: [100, 292], strokeColor: "black" });
+    new scope.Path.Line({ from: [100, 292], to: [388, 292], strokeColor: "black" });
+    Engine.settings.activeTool = "guideline";
+  });
+
+  const two = () => {
+    Engine.setKeepMeasurements(true);
+    Engine.addGuideline(at(400, 100), at(496, 100));
+    Engine.addGuideline(at(400, 200), at(592, 200));
+  };
+
+  it("adds to the measurements while they're kept, and replaces only the one picked when they aren't", () => {
+    two();
+    expect(lengths()).toEqual(["1.00", "2.00"]);
+    Engine.setKeepMeasurements(false);
+    Engine.addGuideline(at(400, 300), at(688, 300));
+    expect(lengths()).toEqual(["1.00", "3.00"]);
+  });
+
+  it("shows them with other tools only while they're kept", () => {
+    two();
+    Engine.settings.activeTool = "select";
+    Engine.updateGuidelinesOverlay();
+    expect(labels()).toEqual(["1.00in 0°", "2.00in 0°"]);
+    Engine.setKeepMeasurements(false);
+    Engine.updateGuidelinesOverlay();
+    expect(Engine.guidelinesGroup).toBeNull();
+    expect(lengths()).toHaveLength(2);
+  });
+
+  it("keeps line lengths up to date as a line changes with another tool", () => {
+    Engine.setKeepMeasurements(true);
+    Engine.setLineLengths(true);
+    Engine.settings.activeTool = "node";
+    Engine.updateGuidelinesOverlay();
+    expect(labels().sort()).toEqual(["2.00", "3.00"]);
+    const drawn = Engine.guidelinesGroup;
+    Engine.updateGuidelinesOverlay();
+    expect(Engine.guidelinesGroup).toBe(drawn);
+    side.firstSegment.point = at(100, 4);
+    Engine.updateGuidelinesOverlay();
+    expect(labels()).toEqual(["3.00"]);
+  });
+
+  it("picks one by its line or its end, to delete or move it", () => {
+    two();
+    expect(Engine.pickMeasurementAt(at(450, 102), 5)).toBe(true);
+    expect(Engine.activeMeasurement()!.distance).toBe("1.00");
+    // Not again: it's picked already.
+    expect(Engine.pickMeasurementAt(at(450, 102), 5)).toBe(false);
+    expect(Engine.pickMeasureEndAt(at(590, 201), 5)).toBe(1);
+    Engine.moveMeasureEnd(1, at(688, 200));
+    expect(Engine.activeMeasurement()!.points[1].x).toBe(688);
+    Engine.pickMeasurementAt(at(450, 102), 5);
+    Engine.deleteMeasurement();
+    expect(lengths()).toEqual(["3.00"]);
+  });
+
+  it("doesn't measure the same line twice, nor lose a kept one tapped again", () => {
+    Engine.setKeepMeasurements(true);
+    Engine.measureLineAt(at(100, 200), 6);
+    Engine.measureLineAt(at(200, 292), 6);
+    expect(lengths()).toEqual(["2.00", "3.00"]);
+    for (let i = 0; i < 4; i++) if (!Engine.pickMeasurementAt(at(100, 200), 6)) Engine.measureLineAt(at(100, 200), 6);
+    expect(lengths()).toEqual(["2.00", "3.00"]);
+    expect(Engine.activeMeasurement()!.distance).toBe("2.00");
+  });
+
+  it("clears them all in one step", () => {
+    two();
+    Engine.clearMeasurements();
+    expect(lengths()).toEqual([]);
+    expect(Engine.guidelinesGroup).toBeNull();
+  });
+
+  it("remembers what's kept showing for the next pattern", () => {
+    const reopen = () => {
+      Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+      Engine.loadKeptMeasuring();
+      return [Engine.settings.keepMeasurements, Engine.settings.lineLengths];
+    };
+    Engine.setKeepMeasurements(true);
+    Engine.setLineLengths(true);
+    expect(reopen()).toEqual([true, true]);
+    // Line lengths alone aren't: they start off, as before.
+    Engine.setKeepMeasurements(false);
+    expect(reopen()).toEqual([false, false]);
+  });
+
+  it("isn't mixed up with the pieces when an alteration is made with them showing", () => {
+    const front = scope.project.activeLayer;
+    front.removeChildren();
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black", parent: front });
+    Engine.settings.activeLayerName = "Front";
+    two();
+    AlterEngine.startAlteration("add_seam");
+    Engine.updateGuidelinesOverlay();
+    AlterEngine.centreSeam("upright");
+    Engine.updateGuidelinesOverlay();
+    AlterEngine.commitAlteration();
+    Engine.updateGuidelinesOverlay();
+    const overlays = scope.project.getItems({ match: (i: paper.Item) => typeof i.data?.measurement === "number" });
+    expect(overlays).toHaveLength(2);
+    expect(Engine.exportSVG()).not.toContain("1.00in");
+  });
+
+  it("has Clear all in the toolbar once there are two", async () => {
+    const { renderEditToolbar } = await import("@/views/edit/toolbar");
+    const none = () => {};
+    const actions = { setTool: none, undo: none, redo: none, flipH: none, flipV: none, rotate: none, toggleDrawer: none, save: none, refresh: none, refreshCanvas: none };
+    const button = (name: string) => renderEditToolbar(actions).querySelector<HTMLElement>(name);
+    button(".edit-keep-measurements")!.click();
+    expect(Engine.settings.keepMeasurements).toBe(true);
+    Engine.addGuideline(at(400, 100), at(496, 100));
+    expect(button(".edit-clear-measurements")).toBeNull();
+    Engine.addGuideline(at(400, 200), at(592, 200));
+    button(".edit-clear-measurements")!.click();
+    expect(lengths()).toEqual([]);
   });
 });

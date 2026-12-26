@@ -32,6 +32,7 @@
     "new-size-eval": "NEW_SIZE_EVAL=1 vitest run src/lib/pattern-geometry/new-size-eval.test.ts",
     "cut-eval": "CUT_EVAL=1 vitest run src/lib/pattern-geometry/cut-eval.test.ts",
     "grade-eval": "GRADE_EVAL=1 vitest run src/lib/pattern-geometry/grade-eval.test.ts",
+    "outline-eval": "OUTLINE_EVAL=1 vitest run src/views/edit/engine/clean-outline-eval.test.ts",
     "dart-eval": "DART_EVAL=1 vitest run src/lib/pattern-geometry/dart-eval.test.ts",
     "demo-pattern": "node marketing/demo-pattern/build.mjs",
     "feature-graphic": "node marketing/feature-graphic/build.mjs",

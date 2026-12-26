@@ -45,7 +45,8 @@ function rememberSelectedWithin(item: paper.Item, project: ProjectInternals) {
   while (stack.length) {
     const at = internals(stack.pop()!);
     if (at._selection) project._updateSelection(at as unknown as paper.Item);
-    if (at._children) stack.push(...at._children);
+    // One at a time: a pattern can have more lines than a call can take arguments.
+    if (at._children) for (const child of at._children) stack.push(child);
   }
 }
 

@@ -1,4 +1,5 @@
 /** Notch: a press on one picks it; anywhere else places one on the nearest line when let go. */
+import { lineWaitsForCleanUp } from "@/views/edit/clean-up-wait";
 import * as Engine from "@/views/edit/engine";
 import type { Drag, Press, ToolContext } from "../drag";
 import { reach } from "../hit-test";
@@ -6,7 +7,7 @@ import { reach } from "../hit-test";
 const isHelperItem = (item: paper.Item | null | undefined): boolean => {
   let curr: paper.Item | null | undefined = item;
   while (curr && curr.className !== "Layer") {
-    if (curr.data?.isHelper || curr.data?.isHandle) return true;
+    if (curr.data?.isHelper || curr.data?.isHandle || Engine.isSetAside(curr)) return true;
     curr = curr.parent;
   }
   return false;
@@ -157,7 +158,7 @@ function placeNotch(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Drag {
   const dropNotch = (pt: paper.Point) => {
     clearNotchPreview();
     const spot = findNotchSpot(pt);
-    if (!spot) return;
+    if (!spot || lineWaitsForCleanUp(spot.path)) return;
     Engine.pushHistory();
     const notchGroup = makeNotch(spot.path, spot.loc);
     Engine.getOrCreateGroupForPath(spot.path).addChild(notchGroup);

@@ -713,3 +713,36 @@ html[data-show-labels="true"] .app-rail [data-icon-only="true"][data-tooltip] {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* A checkbox: an empty box, filled and ticked when it's checked. */
+.checkbox-label input,
+.ui-checkbox {
+  appearance: none;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 2px solid var(--primary-contrast);
+  border-radius: 6px;
+  background: var(--bg-header);
+  cursor: pointer;
+  display: grid;
+  place-content: center;
+}
+.checkbox-label input:checked,
+.ui-checkbox:checked {
+  background: var(--primary-contrast);
+}
+.checkbox-label input:checked::before,
+.ui-checkbox:checked::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--bg-header);
+  clip-path: polygon(14% 44%, 0 60%, 38% 95%, 100% 20%, 84% 7%, 37% 65%);
+}
+.checkbox-label input:focus-visible,
+.ui-checkbox:focus-visible {
+  outline: 2px solid var(--primary-contrast);
+  outline-offset: 2px;
+}

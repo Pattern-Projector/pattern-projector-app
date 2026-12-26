@@ -59,6 +59,28 @@ test.describe("Import View", () => {
     await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
   });
 
+  test("columns are evenly spaced when overlapping pages run down them", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("#header-file-input").setInputFiles("tests/fixtures/tiled-skirt.pdf");
+    await expect(page.locator(".page-item")).toHaveCount(9, { timeout: 15000 });
+    const columns = page.locator("div.control-group").filter({ hasText: "Columns" }).locator("input.stepper-input");
+    await columns.fill("3");
+    await columns.press("Enter");
+    const overlap = page.locator(".overlap-group input.stepper-input");
+    await overlap.fill("36");
+    await overlap.press("Enter");
+    await page.locator("button.toggle-advanced").click();
+    await page.locator(".advanced-controls .dropdown-trigger").first().click();
+    await page.locator(".dropdown-item:visible").filter({ hasText: "Rows" }).click();
+
+    await expect(page.locator(".page-grid")).toHaveCSS("grid-auto-flow", "column");
+    // Pages 1, 4 and 7 start the three columns.
+    const [first, second, third] = await page.locator(".page-item").evaluateAll((items) =>
+      [0, 3, 6].map((i) => (items[i] as HTMLElement).offsetLeft));
+    expect(second).toBeGreaterThan(first);
+    expect(Math.abs((second - first) - (third - second))).toBeLessThanOrEqual(1);
+  });
+
   test("Show picks a line that the next page lies over once stitched", async ({ page }) => {
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/overlap-hidden-line.pdf");

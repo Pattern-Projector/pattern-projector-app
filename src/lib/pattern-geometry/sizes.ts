@@ -2,6 +2,7 @@
  * A pattern's sizes, smallest to largest, and which lines are each size's: a pattern layer, or
  * (in a pattern without size layers) one line style.
  */
+import { isSetAsideLayer } from "@/lib/pattern-layers";
 
 /** One size of a pattern: its name, and its lines, as a layer (by id) or a line style (by key). */
 export interface PatternSize {
@@ -52,7 +53,7 @@ const LETTER_RUN = 3;
  * layers named A, B, C… one after another are the sizes, in that order.
  */
 export function guessSizes(layers: readonly { id: string; name: string }[]): { id: string; name: string }[] {
-  const named = layers.map((l) => ({ id: l.id, name: ownName(l.name) }));
+  const named = layers.filter((l) => !isSetAsideLayer(l.id)).map((l) => ({ id: l.id, name: ownName(l.name) }));
   const sizes = named.filter((s) => SIZE_NAME.test(s.name));
   if (sizes.length < 2) {
     const letters = named.filter((s) => /^[A-Z]$/.test(s.name)).sort((a, b) => a.name.localeCompare(b.name));

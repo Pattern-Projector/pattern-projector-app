@@ -20,13 +20,14 @@ export function setSeamAllowanceUnit(unit: "in" | "cm") {
   alterState.seamAllowanceStr = `${getSeamAllowanceValue()} ${unit}`;
 }
 
-export function setSeamAllowance(val: string) {
-  useSeamAllowance(val);
+export function setSeamAllowance(val: string, unit = getSeamAllowanceUnit()) {
+  useSeamAllowance(val, unit);
   refreshAlteration();
 }
 
-export function getSeamAllowanceValue(): number {
+/** The seam allowance as a number, in its own unit unless another's asked for. */
+export function getSeamAllowanceValue(unit = getSeamAllowanceUnit()): number {
   const px = alterState.seamAllowancePx;
-  if (getSeamAllowanceUnit() === "cm") return Number(((px / 96) * 2.54).toFixed(2));
+  if (unit === "cm") return Number(((px / 96) * 2.54).toFixed(2));
   return Number((px / 96).toFixed(3));
 }

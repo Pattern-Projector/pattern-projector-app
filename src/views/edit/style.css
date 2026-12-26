@@ -715,6 +715,95 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 .view-edit .edit-drawer-layers {
   padding: 0.35rem 0.25rem;
 }
+/* An unfinished clean-up, put aside: a note and Continue, at the top of the Layers tab. */
+.view-edit .edit-clean-up-paused {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.25rem;
+  font-size: 0.85rem;
+}
+/* Clean up outlines: the sizes, then a row for each piece. */
+.view-edit .edit-clean-up-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 0.25rem;
+}
+/* On a phone the list scrolls in a shorter drawer, with the pattern in view under it. */
+@media (max-width: 600px) {
+  .view-edit .edit-drawer-slot:has(.edit-clean-up-list) {
+    max-height: 52%;
+  }
+}
+.view-edit .edit-clean-up-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  border-radius: var(--radius-sm, 6px);
+}
+.view-edit .edit-clean-up-row.active {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.view-edit .edit-clean-up-row > * {
+  min-height: 36px;
+}
+.view-edit .edit-clean-up-piece {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.view-edit .edit-clean-up-tick {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.view-edit .edit-clean-up-tick:has(:disabled) {
+  visibility: hidden;
+}
+.view-edit .edit-clean-up-piece {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.view-edit .edit-clean-up-reason {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+/* What can be done with the piece picked out, under its name. */
+.view-edit .edit-clean-up-tools {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.25rem 0.4rem 36px;
+}
+.view-edit .edit-clean-up-row.is-skipped {
+  color: var(--text-muted);
+}
+@media (pointer: coarse) {
+  .view-edit .edit-clean-up-row > * {
+    min-height: 44px;
+  }
+  .view-edit .edit-clean-up-tick {
+    width: 44px;
+  }
+  .view-edit .edit-clean-up-tools {
+    padding-left: 44px;
+  }
+}
 /* A pattern without layers, which gets them when a new size is added. */
 .view-edit .edit-drawer-hint {
   margin: 0;
@@ -812,10 +901,27 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   gap: 0.5rem;
 }
 
-.edit-blend-line-sample {
+.edit-line-sample {
   width: 40px;
   height: 8px;
   flex: none;
+}
+
+/* The sizes picked by their lines, in their own colours: on white, as on the pattern. */
+.view-edit .edit-size-picks {
+  display: flex;
+  gap: 0.3rem;
+  overflow-x: auto;
+}
+.view-edit .edit-size-picks .edit-size-pick {
+  flex: none;
+  width: auto;
+}
+.view-edit .edit-size-pick .edit-line-sample {
+  box-sizing: content-box;
+  padding: 8px 6px;
+  border-radius: 4px;
+  background: #fff;
 }
 
 .view-edit .edit-blend-problem {
@@ -836,27 +942,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 .view-edit .edit-panel-strip:has(.edit-toolbar[data-alter]) {
   border-color: var(--color-purple);
   box-shadow: 0 0 0 3px rgba(var(--color-purple-rgb), 0.18);
-}
-
-/* It has more on it than fits across a narrow screen: it wraps instead of running off the side.
-   Slash and spread never wraps: its bar slides along, like the other tools'. */
-html .view-edit .edit-panel-strip:has(.edit-toolbar[data-alter]:not([data-alter="slash_spread"])) {
-  height: auto;
-  max-width: calc(100% - var(--floating-left) - 8px);
-  padding-block: 5px;
-}
-
-.view-edit .edit-toolbar[data-alter]:not([data-alter="slash_spread"]),
-.view-edit .edit-toolbar[data-alter]:not([data-alter="slash_spread"]) :is(.edit-toolbar-tools, .toolbar-menu-content) {
-  flex: 1 1 auto;
-  min-width: 0;
-  width: auto;
-}
-
-.view-edit .edit-toolbar[data-alter]:not([data-alter="slash_spread"]) .toolbar-menu-content {
-  flex-wrap: wrap;
-  /* Room for the rows' touch areas, which reach past the controls. */
-  row-gap: 0.65rem;
 }
 
 /* Auto-splitting into pieces: highlight the top toolbar so the mode switch is unmistakable. */
@@ -1473,6 +1558,13 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
 /* Split, along the top: Cancel and Cut lines on the left, Split on the right. */
 .view-edit .edit-find-pieces-spacer { flex: 1; }
 .view-edit .edit-toolbar .edit-find-pieces-wizard { flex-wrap: nowrap; width: 100%; }
+/* Picking a line of each size, on a phone: Cancel and Use first, so they're on screen, then the lines picked and what to do. */
+@media (max-width: 719px) {
+  .view-edit .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) > .edit-find-pieces-spacer { display: none; }
+  .view-edit .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) > :is(.edit-drawer-note, .edit-size-picks) {
+    order: 1;
+  }
+}
 .edit-cut-lines-menu,
 .edit-fabric-options-menu { min-width: 220px; padding: 0.35rem; }
 .edit-cut-lines-item,
@@ -1581,3 +1673,14 @@ html[data-show-labels="true"] .view-edit .edit-panel-strip .edit-piece-choice .d
   padding-top: 0.15rem;
 }
 
+
+/* A seam's distance from an edge: room for the edge's name and a number like 12 15/16. */
+.edit-seam-distance.stepper.has-prefix {
+  max-width: none;
+}
+
+.edit-seam-distance.stepper .stepper-input {
+  width: 72px;
+  max-width: 72px;
+  padding-right: 4px;
+}

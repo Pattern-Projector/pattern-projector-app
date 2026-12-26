@@ -2,6 +2,7 @@
  * Interactive "Find pieces" wizard, canvas preview overlay, and non-intrusive discovery card for
  * splitting a vector pattern into pieces in the edit view.
  */
+import { waitForCleanUp } from "@/views/edit/clean-up-wait";
 import { el } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
@@ -378,6 +379,7 @@ function choicesOf(plan: Engine.PieceDetectionPlan): Engine.PieceDetectionOption
 }
 
 export function openFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
+  if (waitForCleanUp()) return;
   Engine.paperScope?.project?.deselectAll();
   Engine.clearLayoutSelectionBoxes();
   Engine.clearPathHandles();
@@ -470,7 +472,7 @@ export function autoOpenFindPiecesWizardIfEligible(
   actions: Pick<DrawerActions, "refresh" | "refreshCanvas">,
   isStillActive: () => boolean,
 ): void {
-  if (findPiecesState.active || isFindPiecesDiscoveryDismissed()) return;
+  if (findPiecesState.active || isFindPiecesDiscoveryDismissed() || Engine.settings.cleanUp) return;
   if (patternPieceLayers().length !== 1 || !Engine.hasVectorLineWork()) return;
   const cached = getCachedDiscoveryPieceCount();
   if (cached !== undefined) {
@@ -481,7 +483,7 @@ export function autoOpenFindPiecesWizardIfEligible(
     return;
   }
   scheduleFindPiecesDiscovery(() => {
-    if (!isStillActive() || findPiecesState.active || isFindPiecesDiscoveryDismissed()) return;
+    if (!isStillActive() || findPiecesState.active || isFindPiecesDiscoveryDismissed() || Engine.settings.cleanUp) return;
     openFindPiecesWizard(actions);
     actions.refresh();
   });

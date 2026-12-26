@@ -4,6 +4,7 @@ import { t, tCount } from "@/lib/i18n";
 import { renderButton } from "@/components/button";
 import { renderDropdown } from "@/components/dropdown";
 import type { LineLook } from "@/views/edit/engine/size-outlines";
+import { lineSample } from "@/views/edit/line-sample";
 import { iconButton } from "@/views/edit/toolbar-buttons";
 import * as Engine from "@/views/edit/engine";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
@@ -14,15 +15,7 @@ import type { AlterationUi } from "./index";
 /** A size's name, with a sample of how its lines are drawn when it's told apart by line style. */
 function sizeLabel(name: string, look?: LineLook): HTMLElement {
   if (!look) return el("span", { class: "edit-blend-size-name" }, [name]);
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "edit-blend-line-sample");
-  svg.setAttribute("viewBox", "0 0 40 8");
-  svg.setAttribute("aria-hidden", "true");
-  const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-  for (const [k, v] of Object.entries({ x1: "0", y1: "4", x2: "40", y2: "4", stroke: "currentColor", "stroke-width": String(Math.min(Math.max(look.width, 1.5), 3)) })) line.setAttribute(k, v);
-  if (look.dashes.length > 0) line.setAttribute("stroke-dasharray", look.dashes.map((d) => Math.max(1, d).toFixed(1)).join(" "));
-  svg.appendChild(line);
-  return el("span", { class: "edit-blend-size-name" }, [svg, name]);
+  return el("span", { class: "edit-blend-size-name" }, [lineSample(look), name]);
 }
 
 /** The view's way of drawing the toolbar and canvas again, from the last time its controls were drawn. */
@@ -148,6 +141,10 @@ export const blendSizesUi: AlterationUi = {
         },
       }),
       ...(problem ? [el("span", { class: "edit-blend-problem", role: "alert" }, [problem])] : []),
+      // Outlines drawn again as one line each often match up after all.
+      ...(problem && actions.cleanUp && Engine.worthCleaningUp()
+        ? [iconButton({ icon: "cleaning_services", title: t("Edit.cleanUpOffer"), label: t("Edit.cleanUp"), className: "edit-blend-clean-up", onclick: () => actions.cleanUp?.() })]
+        : []),
       ...(note && !problem ? [el("span", { class: "edit-blend-problem" }, [note])] : []),
     ];
   },

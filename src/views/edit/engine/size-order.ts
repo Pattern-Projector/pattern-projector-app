@@ -5,7 +5,7 @@
  */
 import { guessCutStyles, type StyleInfo } from "@/lib/pattern-geometry/pieces";
 import { bboxOf } from "@/lib/pattern-geometry/polygon";
-import { sizeOutlines } from "@/lib/pattern-geometry/size-outlines";
+import { outlinesOfSize, piecesOfOutlines, sizeOutlines, type SizedPiece, type SizeOutline } from "@/lib/pattern-geometry/size-outlines";
 import type { Stroke } from "@/lib/pattern-geometry/types";
 import { EDIT_PIECE_OPTIONS } from "./piece-plan";
 
@@ -22,6 +22,38 @@ export interface SizeOrderRequest {
   picked: string[];
 }
 
+/** A layer's lines, to find the outlines in that can be drawn again (see clean-up.ts). */
+export interface OutlineSearch extends SizeOrderPiece {
+  /** The line style each size's lines are in here, or none for a pattern with one size: its cut lines' style is guessed. */
+  keys: string[];
+}
+
+/** What to look for in a layer: all of it or, after a fix by hand (clean-up-fixes.ts), only the sizes it changes. */
+export interface OutlineRequest extends OutlineSearch {
+  only?: number[];
+  /** Lines to look past, by id. */
+  leftOut?: string[];
+}
+
+/** The outlines found in a layer, each size's on its own. */
+export interface OutlinesFound {
+  outlines: SizeOutline[];
+}
+
+/** Each layer's outlines, of each size: no paper.js, so it can be done in a worker (outline-worker.ts). */
+export function searchForOutlines(requests: readonly OutlineRequest[]): OutlinesFound[] {
+  return requests.map(({ strokes, styles, keys, only, leftOut = [] }) => {
+    const own = keys.length > 0 ? keys : cutStylesOf(strokes, styles).slice(0, 1);
+    const out = new Set(leftOut);
+    const lines = strokes.filter((s) => !out.has(s.id));
+    const sizes = own.map((key, size) => ({ key, size })).filter(({ size }) => !only || only.includes(size));
+    return { outlines: sizes.flatMap(({ key, size }) => outlinesOfSize(lines, key, size, EDIT_PIECE_OPTIONS)) };
+  });
+}
+
+/** A layer's outlines as pieces. A pattern with one size has it at place 0. */
+export const piecesFound = ({ keys }: OutlineSearch, outlines: readonly SizeOutline[]): SizedPiece[] => piecesOfOutlines(outlines, Math.max(1, keys.length), EDIT_PIECE_OPTIONS);
+
 /** What tells one size's lines from the others, for a size told apart by line style. */
 const styleSizeKey = (style: string) => `size:${style}`;
 
@@ -32,14 +64,19 @@ const styleSizeKey = (style: string) => `size:${style}`;
  */
 export function styleSizesOf(strokes: readonly Stroke[], styles: readonly StyleInfo[], picked: readonly string[]): string[] {
   if (picked.length >= 2) return [...picked];
+  const keys = cutStylesOf(strokes, styles);
+  return keys.length >= 2 ? keys : [];
+}
+
+/** The line styles a piece's cut line is drawn in, the likeliest first (see `guessCutStyles`), with each size's when it has more than one. */
+function cutStylesOf(strokes: readonly Stroke[], styles: readonly StyleInfo[]): string[] {
   // No lines (a piece not loaded yet, or emptied): no sizes, and no drawing to frame.
   if (strokes.length === 0) return [];
   // Guessing takes an outline round the whole drawing for a frame, and the biggest size of a piece on its own is that. A line far off keeps it from being one.
   const box = bboxOf(strokes.flatMap((s) => s.polylines.flatMap((pl) => pl.points)));
   const far = Math.max(box.maxX - box.minX, box.maxY - box.minY);
   const distant: Stroke = { id: "distant", styleKey: "distant", polylines: [{ points: [{ x: box.minX - far, y: box.minY - far }, { x: box.maxX + far, y: box.maxY + far }], closed: false }] };
-  const keys = guessCutStyles([...strokes, distant], [...styles], EDIT_PIECE_OPTIONS, true).styleKeys;
-  return keys.length >= 2 ? keys : [];
+  return guessCutStyles([...strokes, distant], [...styles], EDIT_PIECE_OPTIONS, true).styleKeys;
 }
 
 /** Each piece with outlines for two or more sizes: the line styles of its sizes, smallest outline first. */
@@ -48,9 +85,19 @@ function sizeStylesBySmallest(piece: SizeOrderPiece, picked: readonly string[]):
   if (sizes.length < 2) return [];
   const keyOf = new Map(sizes.map((style) => [style, styleSizeKey(style)]));
   const strokes = piece.strokes.map((s) => (keyOf.has(s.styleKey) ? { ...s, styleKey: keyOf.get(s.styleKey)! } : s));
-  return sizeOutlines(strokes, sizes.map(styleSizeKey), EDIT_PIECE_OPTIONS)
+  const found = sizeOutlines(strokes, sizes.map(styleSizeKey), EDIT_PIECE_OPTIONS)
     .pieces.filter((p) => p.outlines.length >= 2)
     .map((p) => [...p.outlines].sort((a, b) => a.loop.area - b.loop.area).map((o) => sizes[o.size]));
+  const dashed = new Set(piece.styles.filter((s) => s.dashed).map((s) => s.key));
+  if (sizes.length < STYLE_SIZES_AT_LEAST || found.some((s) => s.length === sizes.length) || !sizes.every((s) => dashed.has(s))) return found;
+  // No piece closes in every size, but styles that are all dashed are sizes all the same: a bigger one's lines reach further.
+  return [[...sizes].sort((a, b) => reachOf(piece.strokes, a) - reachOf(piece.strokes, b))];
+}
+
+/** How far across and down the lines of a style reach, together. */
+function reachOf(strokes: readonly Stroke[], style: string): number {
+  const box = bboxOf(strokes.filter((s) => s.styleKey === style).flatMap((s) => s.polylines.flatMap((l) => l.points)));
+  return box.maxX - box.minX + (box.maxY - box.minY);
 }
 
 /**

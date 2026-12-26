@@ -1,3 +1,5 @@
+import { withoutCleanUpDraft } from "@/lib/clean-up-draft";
+
 export type PdfPageSize = "a0" | "a4" | "letter" | "all";
 export type PdfTilingStyle = "trim" | "trimless";
 export type PdfOrientation = "portrait" | "landscape";
@@ -347,12 +349,14 @@ export async function exportSvgContent(
   loadAfterExport?: boolean,
   pdfOptions?: PdfExportOptions
 ) {
+  // The file's to share: the pattern as it is until an unfinished clean-up's applied.
+  const shared = withoutCleanUpDraft(svgContent);
   let blob: Blob;
   if (format === "svg") {
-    blob = new Blob([svgContent], { type: "image/svg+xml" });
+    blob = new Blob([shared], { type: "image/svg+xml" });
   } else {
     const parser = new DOMParser();
-    const doc = parser.parseFromString(svgContent, "image/svg+xml");
+    const doc = parser.parseFromString(shared, "image/svg+xml");
     const svgEl = doc.querySelector("svg");
     let width = 1000;
     let height = 1000;
@@ -376,7 +380,7 @@ export async function exportSvgContent(
     }
     
     try {
-      const pdfData = await convertSvgsToPdf(svgContent, width, height, fileName, pdfOptions);
+      const pdfData = await convertSvgsToPdf(shared, width, height, fileName, pdfOptions);
       blob = new Blob([pdfData as any], { type: "application/pdf" });
     } catch (err: any) {
       console.error("PDF Export failed:", err);
@@ -425,7 +429,7 @@ export async function exportSvgContent(
     const { savePattern } = await import("@/lib/save");
     const { invalidateLoadViewCache } = await import("@/views/load");
     await savePattern({
-      svg: svgContent,
+      svg: shared,
       name: fullFileName,
       silent: true,
       workingCopyOnly: true,

@@ -11,6 +11,22 @@ export interface PatternLayer {
 }
 
 /**
+ * The id of the layer a pattern's old outlines are kept on, once they're drawn again as clean lines
+ * (views/edit/engine/original-lines.ts). It's known by its id, not its name: it isn't a size, and
+ * it's never projected.
+ */
+export const ORIGINAL_LINES_LAYER = "pp-original-lines";
+
+/**
+ * The id of the layer an unfinished clean-up's new lines are on until they're applied
+ * (views/edit/engine/clean-up-draft.ts). It's hidden, and isn't listed with the pattern's layers.
+ */
+export const CLEAN_UP_DRAFT_LAYER = "pp-clean-up-draft";
+
+/** Whether a layer is one the app keeps lines on that aren't the pattern's: not a size, and never projected. */
+export const isSetAsideLayer = (id: unknown): boolean => id === ORIGINAL_LINES_LAYER || id === CLEAN_UP_DRAFT_LAYER;
+
+/**
  * Layers and pieces are each hidden with one <style> in the pattern SVG, which names what's
  * hidden (so it can be read back) and hides it by its attribute.
  */

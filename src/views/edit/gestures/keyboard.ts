@@ -5,7 +5,9 @@ import { findShortcut } from "@/lib/shortcuts";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
+import { cancelPickingSizes } from "@/views/edit/pick-sizes";
 import { deleteForTool } from "@/views/edit/delete";
+import { doneWithPoints, pauseCleaningUp, undoUnfinishedCleanUp } from "@/views/edit/clean-up-panel";
 import { closeFindPiecesWizard, isFindPiecesWizardActive, stopJoiningPieces } from "@/views/edit/find-pieces";
 import { cancelPickingLine } from "../cutting";
 import type { EditGestureDeps } from "./context";
@@ -41,7 +43,7 @@ export function createGestureKeyboard(
     if (AlterEngine.alterState.mode !== "none") {
       gesture.dropBustHandle();
       AlterEngine.cancelAlteration();
-    } else if (!Engine.undo()) {
+    } else if (!undoUnfinishedCleanUp() && !Engine.undo()) {
       return;
     }
     redraw();
@@ -72,10 +74,14 @@ export function createGestureKeyboard(
     if (gesture.cancelShape()) return true;
     // Lines: lets go of the points picked, then of the line. It stays in the mode it's in.
     if (key === "Escape" && Engine.isLinesTool(Engine.settings.activeTool) && (Engine.selectedPathForHandles || Engine.getSelectedWaypoints().length > 0)) {
+      const hadWaypoints = Engine.getSelectedWaypoints().length > 0;
       Engine.setSelectedWaypoint(null);
       if (Engine.getSelectedSegmentsForHandles().length > 0) {
         Engine.clearSelectedSegmentsForHandles();
         Engine.updatePathHandles(Engine.selectedPathForHandles);
+      } else if (!hadWaypoints && doneWithPoints()) {
+        // A clean-up's line: back to the list of pieces.
+        return true;
       } else {
         Engine.paperScope?.project.deselectAll();
         Engine.clearPathHandles();
@@ -88,7 +94,7 @@ export function createGestureKeyboard(
       redraw();
       return true;
     }
-    if (cancelJoiningPieces()) {
+    if (cancelJoiningPieces() || cancelPickingSizes() || pauseCleaningUp()) {
       redraw();
       return true;
     }
@@ -113,7 +119,10 @@ export function createGestureKeyboard(
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+    // A checkbox isn't typed in: only Space, which ticks it, is its own.
+    const onCheckbox = e.target instanceof HTMLInputElement && e.target.type === "checkbox";
+    if (onCheckbox && e.code === "Space") return;
+    if (!onCheckbox && (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
       if (e.key === "Escape" && e.target.closest(".edit-fabric-controls") && Engine.getSelectedFabric()) {
         e.target.blur();
         Engine.setSelectedCopy(null);

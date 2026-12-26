@@ -13,12 +13,13 @@ import { t } from "@/lib/i18n";
 import { offsetPath } from "@/lib/math/geometry";
 import type { SeamPoint } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { cuttingLine, isClosedShape, isHiddenSize, joinedOutline, piecesOf, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
+import { cuttingLine, formatFractionOrDecimal, isClosedShape, isHiddenSize, joinedOutline, piecesOf, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
 import type { AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
-import { defaultSlashLine } from "./slash-spread";
+import { CUT_REACH, defaultSlashLine } from "./slash-spread";
 import { dartsOn, linesOf, onLeg, PX_PER_IN, rayHit, toPoint, type FoundDart } from "./dart-geometry";
 import { replaceStretch } from "./true-up";
+import { centreLine, readPiece, seamDistances, seamWay, shiftToDistance, snapSeamPoint, type PieceFrame, type SeamDistance, type SeamEdge, type SeamSnap, type SeamWay } from "./seam-place";
 
 /** Which of the two new pieces something goes to. */
 type Side = 1 | 2;
@@ -37,6 +38,13 @@ const DART_REACH = 0.5 * PX_PER_IN;
 let takesDarts = false;
 /** The darts drawn on the piece, when it does. */
 let found: FoundDart[] = [];
+
+/** The piece as it was before the seam, to centre it and measure to its edges. */
+let piece: PieceFrame | null = null;
+/** What the point being dragged has settled on. */
+let snapped: SeamSnap | null = null;
+/** The edge the toolbar's distance is from. */
+let measuredEdge: SeamEdge = "near";
 
 /** The seam split the piece the last time it was worked out (so it can be applied). */
 let splitsPiece = false;
@@ -417,6 +425,128 @@ function addSeamNotches(layer: paper.Layer, stitch: paper.Path, middle: paper.Pa
   }
 }
 
+/** The seam's two ends while it's a straight line, or null once it's been shaped. */
+function straightSeam(): [paper.Point, paper.Point] | null {
+  const pts = alterState.seamPoints;
+  if (pts.length !== 2 || !pts.every((p) => p.handleIn.isZero() && p.handleOut.isZero())) return null;
+  return [pts[0].point, pts[1].point];
+}
+
+/** How far a straight seam is from the piece's edges. */
+function currentDistances(): SeamDistance[] {
+  const ends = straightSeam();
+  return piece && ends ? seamDistances(piece, ...ends) : [];
+}
+
+const pxPerUnit = () => (alterState.seamAllowanceUnit === "cm" ? PX_PER_IN / 2.54 : PX_PER_IN);
+
+/** A distance on the seam as it's written: to a sixteenth of an inch, or in cm. */
+export function formatSeamDistance(value: number): string {
+  return formatFractionOrDecimal(value, alterState.seamAllowanceUnit, 16);
+}
+
+/** The distance from the seam to an edge: a thin line with a tick at the edge, and how far beside it. */
+function drawDistance(group: paper.Group, { edge, length, from, to }: SeamDistance) {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
+  const across = to.subtract(from).normalize(6 / zoom).rotate(90, new scope.Point(0, 0));
+  for (const line of [new scope.Path.Line(from, to), new scope.Path.Line(to.subtract(across), to.add(across))]) {
+    line.strokeColor = new scope.Color(GUIDE_BLUE);
+    line.strokeWidth = 1;
+    line.strokeScaling = false;
+    line.data = { isHelper: true };
+    group.addChild(line);
+  }
+  const sideways = Math.abs(to.x - from.x) > Math.abs(to.y - from.y);
+  const middle = from.add(to).divide(2);
+  const text = `${formatSeamDistance(length / pxPerUnit())} ${alterState.seamAllowanceUnit}`;
+  const label = addHaloText(group, middle.add(sideways ? [0, -6 / zoom] : [8 / zoom, 4 / zoom]), text, 12, undefined, sideways ? "center" : "left");
+  label.data = { isHelper: true, seamEdge: edge };
+}
+
+/** What the dragged point settled on, named beside it, and the centre line if it's on that. */
+function drawSnap(group: paper.Group, { kind, at, line }: SeamSnap) {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
+  if (line) {
+    const guide = new scope.Path.Line(...line);
+    guide.strokeColor = new scope.Color(GUIDE_BLUE);
+    guide.strokeWidth = 1;
+    guide.strokeScaling = false;
+    guide.dashArray = [2, 4];
+    guide.data = { isHelper: true };
+    group.addChild(guide);
+  }
+  const names = {
+    corner: t("Edit.seamSnapCorner"),
+    notch: t("Edit.seamSnapNotch"),
+    halfway: t("Edit.seamSnapHalfway"),
+    centre: t("Edit.seamSnapCentre"),
+    upright: t("Edit.seamSnapUpright"),
+    level: t("Edit.seamSnapLevel"),
+  };
+  addHaloText(group, at.add([12 / zoom, -12 / zoom]), names[kind], 12, undefined, "left");
+}
+
+/** Reads the piece again, as it was before the seam (a size can be hidden meanwhile). */
+export function readSeamPiece() {
+  const layer = Engine.paperScope?.project.layers.find((l) => l.name === alterState.originalLayerName);
+  piece = layer ? readPiece(layer) : null;
+}
+
+/** Whether the seam can be centred. Darts into a seam goes by the darts instead. */
+export function canCentreSeam(): boolean {
+  return alterState.mode === "add_seam" && !takesDarts && !!piece;
+}
+
+/** Makes the seam a straight line through the centre of the piece, whatever shape it was. */
+export function centreSeam(way: SeamWay) {
+  readSeamPiece();
+  if (!piece) return;
+  const none = () => new Engine.paperScope!.Point(0, 0);
+  alterState.seamPoints = centreLine(piece, way, CUT_REACH / (Engine.settings.zoom || 1)).map((point) => ({ point, handleIn: none(), handleOut: none() }));
+  alterState.selectedSeamPoint = null;
+  refreshAddSeam();
+}
+
+/** Which way the seam's centred on the piece, or null if it isn't. */
+export function seamCentred(): SeamWay | null {
+  const ends = straightSeam();
+  const [near, far] = currentDistances();
+  if (!piece || !ends || !near || !far || Math.abs(near.length - far.length) > 0.1) return null;
+  const run = ends[1].subtract(ends[0]).normalize();
+  const way = seamWay(piece, ...ends);
+  return Math.abs(run.dot(way === "upright" ? piece.right : piece.down)) < 1e-3 ? way : null;
+}
+
+/** The distance the toolbar shows, in the seam allowance's unit: which edge it's from, and the most it can be. Null unless the seam's a straight line across the piece. */
+export function seamDistance(): { edge: SeamEdge; way: SeamWay; value: number; most: number } | null {
+  const ends = straightSeam();
+  const distances = currentDistances();
+  const shown = distances.find((d) => d.edge === measuredEdge);
+  if (!piece || !ends || !shown) return null;
+  return {
+    edge: measuredEdge,
+    way: seamWay(piece, ...ends),
+    value: shown.length / pxPerUnit(),
+    most: distances.reduce((sum, d) => sum + d.length, 0) / pxPerUnit(),
+  };
+}
+
+/** Moves the whole seam, at its angle, to be this far from the edge the toolbar's distance is from. */
+export function setSeamDistance(value: number) {
+  const ends = straightSeam();
+  if (!piece || !ends) return;
+  const shift = shiftToDistance(piece, ...ends, measuredEdge, value * pxPerUnit());
+  for (const p of alterState.seamPoints) p.point = p.point.add(shift);
+  refreshAddSeam();
+}
+
+/** Has the toolbar's distance be from this edge. */
+export function measureSeamFrom(edge: SeamEdge) {
+  measuredEdge = edge;
+}
+
 /** The seam's line and its points, to drag. The point picked is filled in. */
 function drawSeamHelpers() {
   const scope = Engine.paperScope!;
@@ -430,12 +560,15 @@ function drawSeamHelpers() {
   line.strokeScaling = false;
   line.data = { isHelper: true };
   group.addChild(line);
-  // Until it's been shaped: how to shape it, beside its middle.
-  const straight = alterState.seamPoints.length === 2 && alterState.seamPoints.every((p) => p.handleIn.isZero() && p.handleOut.isZero());
-  if (straight && line.length > 0) {
-    const half = line.length / 2;
-    addHaloText(group, line.getPointAt(half).add(line.getNormalAt(half).multiply(-14 / zoom)), t("Edit.seamLineHint"), 10);
+  const ends = straightSeam();
+  if (ends && line.length > 0) {
+    // Until it's been shaped: how to shape it. Beside the first part of it, clear of the distances.
+    const at = line.getPointAt(line.length / 4);
+    const upright = Math.abs(ends[1].y - ends[0].y) > Math.abs(ends[1].x - ends[0].x);
+    addHaloText(group, at.add(upright ? [10 / zoom, 0] : [0, -10 / zoom]), t("Edit.seamLineHint"), 10, undefined, upright ? "left" : "center");
+    for (const distance of currentDistances()) drawDistance(group, distance);
   }
+  if (snapped) drawSnap(group, snapped);
   alterState.seamPoints.forEach((p, i) => {
     const handle = new scope.Path.Circle(p.point, POINT_RADIUS / zoom);
     // Clear, so the line under it shows; nearly invisible, not none, so it can still be picked up.
@@ -504,11 +637,12 @@ function startAddSeam(points?: SeamPoint[]) {
   const zero = () => new scope.Point(0, 0);
   alterState.seamPoints = points ?? (line ? [line.start, line.end].map((point) => ({ point, handleIn: zero(), handleOut: zero() })) : []);
   alterState.selectedSeamPoint = null;
+  readSeamPiece();
   refreshAddSeam();
 }
 
-/** What's under `pt` on the seam: one of its points, or the line between two of them. */
-type SeamHit = { kind: "point"; index: number } | { kind: "line"; curve: number };
+/** What's under `pt` on the seam: one of its points, the line between two of them, or its distance from an edge. */
+type SeamHit = { kind: "point"; index: number } | { kind: "line"; curve: number } | { kind: "distance"; edge: SeamEdge };
 
 export function seamHitAt(pt: paper.Point, tolerance: number): SeamHit | null {
   let best = -1;
@@ -523,18 +657,39 @@ export function seamHitAt(pt: paper.Point, tolerance: number): SeamHit | null {
   if (best >= 0) return { kind: "point", index: best };
   if (alterState.seamPoints.length < 2) return null;
   const near = seamPath().getNearestLocation(pt);
-  return near?.curve && near.point.getDistance(pt) <= tolerance ? { kind: "line", curve: near.curve.index } : null;
+  if (near?.curve && near.point.getDistance(pt) <= tolerance) return { kind: "line", curve: near.curve.index };
+  const label = getHelperGroup().children.find((c) => c.data?.seamEdge && c.bounds.expand(tolerance).contains(pt));
+  return label ? { kind: "distance", edge: label.data.seamEdge } : null;
 }
 
-export function moveSeamPoint(index: number, pt: paper.Point) {
+/** Moves a point of the seam to `pt`, or to what it settles on within `tolerance` of there. */
+export function moveSeamPoint(index: number, pt: paper.Point, tolerance = 0) {
   const p = alterState.seamPoints[index];
   if (!p) return;
   const isEnd = index === 0 || index === alterState.seamPoints.length - 1;
   const dart = takesDarts && isEnd ? found.find((d) => mouthOf(d).getDistance(pt) < DART_REACH) : undefined;
-  p.point = dart ? mouthOf(dart) : pt.clone();
+  snapped = !dart && piece && tolerance > 0 ? snapSeamPoint(piece, pt, straightNeighbours(index), tolerance) : null;
+  p.point = dart ? mouthOf(dart) : (snapped?.at ?? pt).clone();
   // The line stays smooth through it, and through smooth points either side.
   for (const i of [index - 1, index, index + 1]) smoothSeamPoint(i);
   refreshAddSeam();
+}
+
+/** The points either side of one of the seam's that a straight line joins it to. */
+function straightNeighbours(index: number): paper.Point[] {
+  const path = seamPath();
+  const pts = alterState.seamPoints;
+  if (pts[index].smooth) return [];
+  return [index - 1, index + 1]
+    .filter((i) => pts[i] && !pts[i].smooth && !path.curves[Math.min(i, index)].hasHandles())
+    .map((i) => pts[i].point);
+}
+
+/** A point of the seam has been let go: what it settled on isn't shown any more. */
+export function dropSeamPoint() {
+  if (!snapped) return;
+  snapped = null;
+  drawSeamHelpers();
 }
 
 /** Bends the line between two of the seam's points (the `curve`th) so it goes through `pt`. */
@@ -706,6 +861,9 @@ export const addSeam: AlterationDef<SeamSettings> = {
   reset() {
     takesDarts = false;
     found = [];
+    piece = null;
+    snapped = null;
+    measuredEdge = "near";
     alterState.seamPoints = [];
     alterState.selectedSeamPoint = null;
   },
