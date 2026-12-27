@@ -23,9 +23,9 @@ import { isLayoutCopy, paperScope, settings } from "./state";
 /**
  * What a path on the draft's layer is: an outline's new line, which its points are edited on; its shape
  * as it was found; the line as it was before any editing, when that has fewer points than what was
- * found; a gap filled in in it; or where an outline is that has no new line.
+ * found; a gap filled in in it; a stretch that needs a look, as it's guessed or on the wrong line; or where an outline is that has no new line.
  */
-type DraftPath = "line" | "found" | "unedited" | "gap" | "box";
+type DraftPath = "line" | "found" | "unedited" | "gap" | "look" | "box";
 
 const isDraftItem = (item: paper.Item) => item.data?.layer === CLEAN_UP_DRAFT_LAYER;
 const lineNumber = (item: paper.Item): number | undefined => item.data?.[CLEAN_UP_LINE];
@@ -61,6 +61,8 @@ interface DraftedOutline extends DraftOutline {
   /** The line before any editing: nearly what was found, with fewer points where it can do with fewer. */
   unedited: paper.Path | null;
   gaps: paper.Path[];
+  /** The stretches to look at in one that's guessed or cut short (`look`). */
+  lookAt: paper.Path[];
   /** Something as big as it is, where it is. */
   shape: paper.Item;
 }
@@ -112,7 +114,7 @@ function drafted(): Drafted | null {
       const there = o.state === "already" ? (lines.get(o.already!) as paper.Item | undefined) : undefined;
       const line = there ? ((there.className === "CompoundPath" ? there.children[0] : there) as paper.Path) : part("line", o.id);
       const shape = line ?? part("box", o.id);
-      return shape ? [{ ...o, line, found: part("found", o.id), unedited: part("unedited", o.id) ?? part("found", o.id), gaps: parts.get(`gap ${o.id}`) ?? [], shape }] : [];
+      return shape ? [{ ...o, line, found: part("found", o.id), unedited: part("unedited", o.id) ?? part("found", o.id), gaps: parts.get(`gap ${o.id}`) ?? [], lookAt: parts.get(`look ${o.id}`) ?? [], shape }] : [];
     });
     const layer = outlines[0]?.shape.layer;
     return layer ? [{ ...piece, layer, name: piece.name ?? layer.name, outlines }] : [];
@@ -127,7 +129,7 @@ export interface ListedPiece {
   id: string;
   name: string;
   box: BBox;
-  outlines: Pick<DraftedOutline, "id" | "size" | "state" | "line" | "found" | "unedited" | "gaps" | "checked">[];
+  outlines: Pick<DraftedOutline, "id" | "size" | "state" | "line" | "found" | "unedited" | "gaps" | "lookAt" | "look" | "checked">[];
   unclosed: number[];
   /** Already altered: it's made again from its steps, so it's left as it is. */
   altered: boolean;
@@ -142,8 +144,7 @@ function groupedPieces(layer?: paper.Layer): ListedPiece[] {
     name: group[0].name,
     box: boxOf(group[0].outlines[0].shape),
     outlines: group.flatMap((p) => p.outlines),
-    // One style draws several sizes here, so which of them has no outline can't be told.
-    unclosed: group.length === 1 ? group[0].unclosed : [],
+    unclosed: group.flatMap((p) => p.unclosed),
     altered: false,
   }));
 }
@@ -155,8 +156,8 @@ function planned(plan: CleanUpPlan): ListedPiece[] {
     .filter((p, i) => all.findIndex((o) => o.id === p.id) === i)
     .map(({ id, name, box }) => {
       const group = all.filter((p) => p.id === id);
-      const outlines = group.flatMap((p) => p.outlines).map(({ outline, already, attached }, i) => ({ id: i, size: outline.size, state: already ? ("already" as const) : attached ? ("attached" as const) : ("left" as const), line: already, found: null, unedited: null, gaps: [] }));
-      return { id, name, box, outlines, unclosed: group.length === 1 ? group[0].unclosed : [], altered: false };
+      const outlines = group.flatMap((p) => p.outlines).map(({ outline, already, attached }, i) => ({ id: i, size: outline.size, state: already ? ("already" as const) : attached ? ("attached" as const) : ("left" as const), line: already, found: null, unedited: null, gaps: [], lookAt: [] }));
+      return { id, name, box, outlines, unclosed: group.flatMap((p) => p.unclosed), altered: false };
     });
 }
 
@@ -190,30 +191,38 @@ const isAt = (a: paper.Point, b: paper.Point) => Math.abs(a.x - b.x) <= EDITED &
 const isUnedited = (line: paper.Path, { segments }: paper.Path) =>
   line.segments.length === segments.length && line.segments.every((s, i) => isAt(s.point, segments[i].point) && isAt(s.handleIn, segments[i].handleIn) && isAt(s.handleOut, segments[i].handleOut));
 
-/**
- * The gaps filled in in an outline that still need a look: not once it's been said they look right,
- * or the line's been edited there. That's told from the line itself, so Undo marks them again.
- */
-export function gapsToCheck({ line, unedited, gaps, checked }: ListedPiece["outlines"][number]): paper.Path[] {
+/** How far apart the places looked at along a red part are, to see whether it's been edited. */
+const LOOK_EVERY = 24;
+
+/** Those of an outline's red parts where its line hasn't been edited. */
+function stillThere(parts: paper.Path[], { line, unedited, checked }: ListedPiece["outlines"][number]): paper.Path[] {
   if (checked || !line || !unedited) return [];
-  if (gaps.length === 0 || isUnedited(line, unedited)) return gaps;
-  return gaps.filter((gap) => {
-    const { x, y } = gap.firstSegment.point;
-    const across = gap.lastSegment.point.subtract([x, y]);
-    // Where the line went over the gap, which at a corner isn't straight across it.
-    return [0, 0.5, 1].every((t) => {
-      const was = unedited.getNearestPoint(across.multiply(t).add([x, y]));
+  if (parts.length === 0 || isUnedited(line, unedited)) return parts;
+  return parts.filter((part) => {
+    const count = Math.max(2, Math.ceil(part.length / LOOK_EVERY));
+    // Where the line went there: over a gap at a corner, that isn't straight across it.
+    return Array.from({ length: count + 1 }, (_, i) => part.getPointAt((part.length * i) / count)).every((p) => {
+      const was = unedited.getNearestPoint(p);
       return line.getNearestPoint(was).getDistance(was) <= EDITED;
     });
   });
 }
 
+/**
+ * The gaps filled in in an outline that still need a look: not once it's been said they look right,
+ * or the line's been edited there. That's told from the line itself, so Undo marks them again.
+ */
+export const gapsToCheck = (outline: ListedPiece["outlines"][number]) => stillThere(outline.gaps, outline);
+
+/** The same, for the stretches of one that's guessed or cut short. */
+export const stretchesToCheck = (outline: ListedPiece["outlines"][number]) => stillThere(outline.lookAt, outline);
+
 /** Gaps this close together (1/2 in) are one place to look at: they're mostly the same one in each size. */
 const SAME_PLACE = 48;
 
-/** How many places the gaps to check in a piece's outlines are at. */
+/** How many places the gaps and stretches to check in a piece's outlines are at. */
 export function placesToCheck(outlines: ListedPiece["outlines"]): number {
-  const left = outlines.flatMap(gapsToCheck).map((g) => g.bounds.center);
+  const left = outlines.flatMap((o) => [...gapsToCheck(o), ...stretchesToCheck(o)]).map((g) => g.bounds.center);
   let places = 0;
   for (let next = left.pop(); next; next = left.pop()) {
     places++;
@@ -226,7 +235,7 @@ export function placesToCheck(outlines: ListedPiece["outlines"]): number {
 /** The widest gap to check in any of these outlines, in pattern units. */
 export const widestGap = (outlines: ListedPiece["outlines"]) => Math.max(0, ...outlines.flatMap((o) => gapsToCheck(o).map((g) => g.length)));
 
-/** Notes that these outlines' gaps look right. Doesn't record the step: the caller does, before. */
+/** Notes that these outlines' red parts look right. Doesn't record the step: the caller does, before. */
 export function markChecked(outlines: ListedPiece["outlines"]) {
   const ids = new Set(outlines.map((o) => o.id));
   settings.cleanUp = { ...settings.cleanUp!, pieces: settings.cleanUp!.pieces.map((p) => ({ ...p, outlines: p.outlines.map((o) => (ids.has(o.id) ? { ...o, checked: true } : o)) })) };
@@ -372,6 +381,13 @@ function sameShape(a: paper.Path, b: paper.Path): boolean {
   return [p.x - q.x, p.y - q.y, p.width - q.width, p.height - q.height, a.length - b.length].every((d) => Math.abs(d) <= SAME_SHAPE);
 }
 
+/**
+ * Whether a drafted outline stays as it is when it's found again as `path`. One that's guessed can come out a little
+ * different as another size changes: if it's been edited by hand, that's kept.
+ */
+const keepsLine = ({ line, found, unedited, look }: DraftedOutline, path: paper.Path): boolean =>
+  !!found && (sameShape(found, path) || (look === "guessed" && !isUnedited(line!, unedited!)));
+
 /** Whether there's anything in a plan to make a draft of. */
 export const hasAnythingToDraft = (plan: CleanUpPlan) => plan.layers.some((l) => l.pieces.some((p) => p.outlines.some((o) => o.clean)));
 
@@ -405,14 +421,19 @@ export function draftCleanUp(plan: CleanUpPlan) {
       id,
       ...(name === layer.name ? {} : { name }),
       unclosed,
-      outlines: outlines.map(({ outline: { size, loop }, clean, toEdit, already, attached }): DraftOutline => {
+      outlines: outlines.map(({ outline: { size, loop }, clean, toEdit, already, attached, look }): DraftOutline => {
         const ids = [...new Set(loop.strokeIds)];
         const lines = ids.map(numberOf);
         const state = clean ? "drawn" : already ? "already" : attached ? "attached" : "left";
-        const was = [...left.values()].find((o) => o.size === size && o.state === state && o.lines.join() === lines.join() && (!clean || (!!o.found && sameShape(o.found, clean.path))));
+        const was = [...left.values()].find((o) => o.size === size && o.state === state && o.lines.join() === lines.join() && (o.look === "guessed") === (look?.why === "guessed") && (!clean || keepsLine(o, clean.path)));
         if (was) {
           left.delete(was.id);
-          return { id: was.id, size, lines, state, ...(was.already === undefined ? {} : { already: was.already }), ...(was.checked ? { checked: true } : {}) };
+          // The sizes next to it can have changed, and what's said about it with them.
+          if (was.look !== "guessed") {
+            was.lookAt.forEach((i) => i.remove());
+            for (const part of look?.at ?? []) add(layer, part.clone({ insert: false }), "look", was.id);
+          }
+          return { id: was.id, size, lines, state, ...(was.already === undefined ? {} : { already: was.already }), ...(look ? { look: look.why } : {}), ...(was.checked ? { checked: true } : {}) };
         }
         const outline = nextOutline++;
         if (clean) {
@@ -420,12 +441,13 @@ export function draftCleanUp(plan: CleanUpPlan) {
           if (toEdit) add(layer, toEdit.clone({ insert: false }), "unedited", outline);
           add(layer, clean.path.clone({ insert: false }), "found", outline);
           for (const { a, b } of clean.gaps) add(layer, line(a, b), "gap", outline);
+          for (const part of look?.at ?? []) add(layer, part.clone({ insert: false }), "look", outline);
         } else if (!already) {
           const { minX, minY, maxX, maxY } = loop.bbox;
           add(layer, new paperScope!.Path.Rectangle({ from: [minX, minY], to: [maxX, maxY], insert: false }), "box", outline);
         }
         const one = already && lines[ids.findIndex((s) => items.get(s) === already || items.get(s) === already.parent)];
-        return { id: outline, size, lines, state, ...(one === null ? {} : { already: one }) };
+        return { id: outline, size, lines, state, ...(one === null ? {} : { already: one }), ...(look ? { look: look.why } : {}) };
       }),
     })),
   );

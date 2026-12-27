@@ -36,6 +36,8 @@ export interface CleanOutline {
   gaps: BridgedGap[];
   /** How many stretches couldn't be copied from the pattern's lines, and are fitted to the outline found. */
   fitted: number;
+  /** The stretches of it no line of the pattern draws, only guessed from the other sizes, each from corner to corner. */
+  guessed: paper.Path[];
 }
 
 const pointOf = (p: Point2D) => new paperScope!.Point(p.x, p.y);
@@ -223,7 +225,7 @@ function straighten(path: paper.Path) {
 export function cleanOutline(loop: Loop, items: ReadonlyMap<string, paper.Item>): CleanOutline | null {
   const scope = paperScope;
   if (!scope || loop.points.length < 3) return null;
-  const drawn = (loop.runs ?? []).filter((r) => r.strokeId !== null && r.points.length >= 2);
+  const drawn = (loop.runs ?? []).filter((r) => (r.strokeId !== null || r.guessed) && r.points.length >= 2);
   const runs = drawn.length > 0 ? drawn : [{ strokeId: null, points: [...loop.points, loop.points[0]] }];
   let fitted = 0;
   const stretches = runs.map(withoutTicks).flatMap((run) => {
@@ -232,7 +234,7 @@ export function cleanOutline(loop: Loop, items: ReadonlyMap<string, paper.Item>)
     sources.forEach(takeTicks);
     return cutBetweenPaths(run, sources).map((r) => {
       const { part, copied } = partFor(r, sources);
-      if (!copied) fitted++;
+      if (!copied && !r.guessed) fitted++;
       return part;
     });
   });
@@ -282,7 +284,32 @@ export function cleanOutline(loop: Loop, items: ReadonlyMap<string, paper.Item>)
   takeTicks(path, ALONG_OUTLINE);
   straighten(path);
   refitPath(scope, path);
-  return { path, gaps, fitted };
+  return { path, gaps, fitted, guessed: runs.filter((r) => r.guessed).flatMap((r) => stretchesOn(path, r.points)) };
+}
+
+/** A stretch between corners shorter than this isn't one to point out on its own. */
+const LEAST_STRETCH = 12;
+
+/** Where a run of points goes along a closed line, cut at its corners. */
+export function stretchesOn(path: paper.Path, points: Point2D[]): paper.Path[] {
+  const along = stretchAlong(path, { strokeId: null, points });
+  if (!along) return [];
+  const parts: paper.Path[] = [];
+  let left = partOf(along.line, along.from, along.to);
+  for (let i = 1; i < left.segments.length - 1; ) {
+    const [before, after] = [left.curves[i - 1], left.curves[i]];
+    const turn = Math.abs(before.getTangentAtTime(1).getDirectedAngle(after.getTangentAtTime(0)));
+    const at = left.getOffsetOf(left.segments[i].point);
+    if (turn < CORNER_TURN || at < LEAST_STRETCH || left.length - at < LEAST_STRETCH) {
+      i++;
+      continue;
+    }
+    const rest = left.splitAt(at);
+    parts.push(left);
+    left = rest;
+    i = 1;
+  }
+  return [...parts, left];
 }
 
 /** A line has to run along the outline at least this far to be part of it: a shorter stretch only meets it or crosses it. */

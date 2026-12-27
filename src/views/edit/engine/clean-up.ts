@@ -5,11 +5,15 @@
  */
 import { CLEAN_UP_LINE } from "@/lib/clean-up-draft";
 import { t } from "@/lib/i18n";
+import { DEFAULT_GUESS_OPTIONS, guessOutline, scaleGuessOptions } from "@/lib/pattern-geometry/guess-outline";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import { bboxContainsPoint, bboxOf, bboxOfRuns, polylineLength, type BBox } from "@/lib/pattern-geometry/polygon";
+import { shortOutlines } from "@/lib/pattern-geometry/short-sizes";
 import type { SizedPiece, SizeOutline } from "@/lib/pattern-geometry/size-outlines";
-import { cleanOutline, flatPoints, type CleanOutline } from "./clean-outline";
+import type { Point2D } from "@/lib/pattern-geometry/types";
+import { cleanOutline, flatPoints, stretchesOn, type CleanOutline } from "./clean-outline";
 import { getLayoutPieces } from "./layout-copies";
+import { PX_SCALE } from "./piece-plan";
 import { gradablePieces, styleSizes, whenSizesFound } from "./grade-size";
 import { isSetAside } from "./original-lines";
 import { paperScope, settings } from "./state";
@@ -29,6 +33,8 @@ interface PlannedOutline {
   already: paper.Path | null;
   /** Something's made from it, so it can't be swapped. */
   attached: boolean;
+  /** Why it needs a look, when it's partly guessed from the other sizes or cut short, and where. */
+  look?: { why: "guessed" | "short"; at: paper.Path[] };
 }
 
 /** A piece found, as it would be cleaned up. */
@@ -116,13 +122,21 @@ function sharedPart(a: BBox, b: BBox): number {
  * Names the pieces found. Where several sizes are drawn in one line style, each of their outlines is
  * found as a piece of its own: they get one id and name, to be listed (and ticked) as the one piece they are.
  */
-function groupSizes(pieces: PlannedPiece[], naming: (groups: PlannedPiece[]) => { id: string; name: string }[]) {
+function groupSizes(pieces: PlannedPiece[], partOf: ReadonlyMap<PlannedPiece, PlannedPiece>, naming: (groups: PlannedPiece[]) => { id: string; name: string }[]) {
   const groups: PlannedPiece[][] = [];
-  for (const piece of pieces) {
+  for (const piece of pieces.filter((p) => !partOf.has(p))) {
     const group = groups.find((g) => g.some((p) => sharedPart(p.box, piece.box) >= SAME_PIECE_SHARE));
     if (group) group.push(piece);
     else groups.push([piece]);
   }
+  for (const group of groups) {
+    const has = group.flatMap((p) => [...new Set(p.outlines.map((o) => o.outline.size))]);
+    // Found several times in one size: which size has no outline can't be told.
+    const unclosed = new Set(has.length > new Set(has).size ? [] : group.flatMap((p) => p.unclosed).filter((size) => !has.includes(size)));
+    group.forEach((piece, i) => (piece.unclosed = i ? [] : [...unclosed]));
+  }
+  // A size that's cut short is of the piece it should have been.
+  for (const [piece, of] of partOf) groups.find((g) => g.includes(of))!.push(piece);
   const names = naming(groups.map((g) => g[0]));
   groups.forEach((group, i) => group.forEach((piece) => Object.assign(piece, names[i])));
 }
@@ -162,6 +176,58 @@ function nameThem(pieces: readonly PlannedPiece[], layerName: string, before: re
   return names.map((name) => name ?? { id: newId(), name: numbered(++n) });
 }
 
+const GUESS_OPTIONS = scaleGuessOptions(DEFAULT_GUESS_OPTIONS, PX_SCALE);
+
+/** Whether a piece is found several times in the same sizes, as one line style draws several there: which size an outline is can't be told. */
+export function severalInOne(piece: SizedPiece, pieces: readonly SizedPiece[]): boolean {
+  const boxOf = (p: SizedPiece) => p.outlines[0].loop.bbox;
+  return pieces.some((p) => p !== piece && p.outlines.some((o) => piece.outlines.some((q) => q.size === o.size)) && sharedPart(boxOf(p), boxOf(piece)) >= SAME_PIECE_SHARE);
+}
+
+/** A piece found, with what the sizes next to each other say about its outlines. */
+interface JudgedPiece {
+  piece: SizedPiece;
+  /** The piece its outlines are of, cut short, when it was found on its own. */
+  partOf: SizedPiece | null;
+  /** Its outlines that are cut short, and where. */
+  short: Map<SizeOutline, Point2D[][]>;
+  /** Outlines guessed for the sizes it has none for. */
+  guessed: SizeOutline[];
+  /** Sizes it has none for and too few lines to guess from, though enough to say so. */
+  tooLittle: number[];
+}
+
+/**
+ * Finds the outlines that are cut short, and guesses at those that didn't close. Neither is done where
+ * one line style draws several sizes.
+ */
+function* judge(pieces: readonly SizedPiece[], { search: { strokes, keys } }: OutlinesToClean, leftOut: ReadonlySet<string>): Generator<void, JudgedPiece[]> {
+  const short = shortOutlines(pieces).filter((s) => !severalInOne(s.piece, pieces));
+  const lines = strokes.filter((s) => !leftOut.has(s.id));
+  const judged: JudgedPiece[] = [];
+  for (const piece of pieces) {
+    const own = short.filter((s) => piece.outlines.includes(s.outline));
+    const partOf = own.find((s) => s.piece !== piece)?.piece ?? null;
+    const guessed: SizeOutline[] = [];
+    const tooLittle: number[] = [];
+    const whole = piece.outlines.filter((o) => !own.some((s) => s.outline === o));
+    if (keys.length > 0 && !partOf && whole.length >= 2 && !severalInOne(piece, pieces)) {
+      for (const size of piece.missing) {
+        if (short.some((s) => s.piece === piece && s.outline.size === size)) continue;
+        const guess = guessOutline(whole, size, lines, keys, GUESS_OPTIONS);
+        yield;
+        // It has one after all, found as a piece of its own.
+        const there = guess && pieces.some((p) => p.outlines.some((o) => o.size === size && sharedPart(o.loop.bbox, guess.loop.bbox) >= SAME_PIECE_SHARE));
+        if (!guess || there) continue;
+        if (guess.enough) guessed.push({ size, loop: guess.loop, shared: false });
+        else if (guess.own >= UNCLOSED_SHARE) tooLittle.push(size);
+      }
+    }
+    judged.push({ piece, partOf, short: new Map(own.map((s) => [s.outline, s.stray])), guessed, tooLittle });
+  }
+  return judged;
+}
+
 /** The sizes with lines in a piece that no outline has, enough to be most of the way round it. */
 function unclosedIn({ outlines, missing }: SizedPiece, { search }: OutlinesToClean, used: ReadonlySet<string>): number[] {
   const { bbox, points } = outlines[0].loop;
@@ -198,14 +264,19 @@ function* draw(sizes: SizeToClean[], layers: readonly FoundLayer[], fixing?: Fix
   const planned: PlannedLayer[] = [];
   for (const foundLayer of layers) {
     const { layer, found, outlines: all } = foundLayer;
-    const used = new Set([...fixes.leftOut, ...all.flatMap((o) => o.loop.strokeIds)]);
+    const judged = yield* judge(piecesFound(found.search, all), found, fixes.leftOut);
+    const used = new Set([...fixes.leftOut, ...[...all, ...judged.flatMap((j) => j.guessed)].flatMap((o) => o.loop.strokeIds)]);
     const pieces: PlannedPiece[] = [];
-    for (const piece of piecesFound(found.search, all)) {
+    for (const { piece, short, guessed, tooLittle } of judged) {
       const outlines: PlannedOutline[] = [];
-      for (const outline of piece.outlines) {
+      for (const outline of [...piece.outlines, ...guessed]) {
         const before = drawn.get(outline);
+        const stray = short.get(outline);
+        const shortAt = (path: paper.Path | null): Pick<PlannedOutline, "look"> => (stray && path ? { look: { why: "short", at: stray.flatMap((s) => stretchesOn(path, s)) } } : {});
         if (before) {
-          outlines.push(before);
+          // The sizes next to it can have changed.
+          const { look: _, ...same } = before;
+          outlines.push({ ...same, ...shortAt(before.clean?.path ?? null) });
           continue;
         }
         const ids = outline.loop.strokeIds;
@@ -214,12 +285,19 @@ function* draw(sizes: SizeToClean[], layers: readonly FoundLayer[], fixing?: Fix
         const drawnBefore = ids.some((s) => found.items.get(s)!.data?.cleanedUp);
         const attached = !already && !drawnBefore && ids.some((s) => isAttached(found.items.get(s)!));
         const clean = already || drawnBefore || attached ? null : cleanOutline(outline.loop, found.items);
-        outlines.push({ outline, already, attached, clean, toEdit: clean && withFewerPoints(paperScope!, clean.path) });
+        // One that's guessed is only for what can be drawn.
+        if (guessed.includes(outline) && !clean) continue;
+        const look = guessed.includes(outline) ? { look: { why: "guessed" as const, at: clean!.guessed } } : shortAt(clean?.path ?? null);
+        outlines.push({ outline, already, attached, clean, toEdit: clean && withFewerPoints(paperScope!, clean.path), ...look });
         yield;
       }
-      pieces.push({ id: "", name: "", box: piece.outlines[0].loop.bbox, outlines, unclosed: unclosedIn(piece, found, used) });
+      const has = new Set([...outlines.map((o) => o.outline.size), ...judged.filter((j) => j.partOf === piece).flatMap((j) => j.piece.outlines.map((o) => o.size))]);
+      pieces.push({ id: "", name: "", box: piece.outlines[0].loop.bbox, outlines, unclosed: [...new Set([...tooLittle, ...unclosedIn(piece, found, used)])].filter((size) => !has.has(size)) });
     }
-    groupSizes(pieces, (groups) => nameThem(groups, layer.name, fixing ? fixing.named(layer) : null));
+    const placeOf = new Map(judged.map((j, i) => [j.piece, pieces[i]]));
+    const partOf = new Map(judged.flatMap((j, i) => (j.partOf ? [[pieces[i], placeOf.get(j.partOf)!] as const] : [])));
+    for (const piece of partOf.keys()) piece.unclosed = [];
+    groupSizes(pieces, partOf, (groups) => nameThem(groups, layer.name, fixing ? fixing.named(layer) : null));
     planned.push({ ...foundLayer, pieces });
   }
   return { sizes, layers: planned, fixes, outAtFirst: fixing?.from?.outAtFirst ?? fixes.leftOut };

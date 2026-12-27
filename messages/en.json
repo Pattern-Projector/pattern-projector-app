@@ -343,6 +343,7 @@
     "cleanUpInclude": "Clean up {piece}",
     "cleanUpGap": "Filled a gap of {width}",
     "cleanUpUnclosed": "Couldn't close {sizes}, so the old lines stay",
+    "cleanUpCheck": "Check {sizes}",
     "cleanUpAttached": "Left as is: has a seam allowance or marks on its outline",
     "cleanUpAltered": "Left as is: already altered",
     "cleanedUp": {

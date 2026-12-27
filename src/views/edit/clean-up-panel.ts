@@ -253,18 +253,24 @@ function widthText(units: number): string {
 /** The sizes unticked, by their place in the draft's. */
 const sizesOff = (): ReadonlySet<number> => new Set(draft()?.sizesOff);
 
+/** The sizes of a piece that are partly guessed or cut short, and still need a look. */
+const sizesToCheck = (piece: Engine.ListedPiece): number[] =>
+  [...new Set(Engine.outlinesToSwap(piece).filter((o) => Engine.stretchesToCheck(o).length > 0).map((o) => o.size))].sort((a, b) => a - b);
+
 /** Why a piece needs a look, if it does. */
 function reasonsOf(piece: Engine.ListedPiece, sizes: readonly { name: string }[]): string[] {
   if (piece.altered) return [t("Edit.cleanUpAltered")];
   const off = sizesOff();
   const shown = piece.outlines.filter((o) => !off.has(o.size));
   const reasons: string[] = [];
+  const look = sizesToCheck(piece).map((size) => sizes[size].name);
+  if (look.length > 0) reasons.push(t("Edit.cleanUpCheck").replace("{sizes}", look.join(", ")));
   const unclosed = piece.unclosed.filter((size) => !off.has(size)).map((size) => sizes[size].name);
   if (unclosed.length > 0) reasons.push(t("Edit.cleanUpUnclosed").replace("{sizes}", unclosed.join(", ")));
   const gap = Engine.widestGap(shown);
   if (gap >= WIDE_GAP) reasons.push(t("Edit.cleanUpGap").replace("{width}", widthText(gap)));
   const places = Engine.placesToCheck(Engine.outlinesToSwap(piece));
-  if (places > 0) reasons.push(tCount("Edit.cleanUpToCheck", places));
+  if (places > 0 && look.length === 0) reasons.push(tCount("Edit.cleanUpToCheck", places));
   if (shown.some((o) => o.state === "attached")) reasons.push(t("Edit.cleanUpAttached"));
   return reasons;
 }
@@ -433,8 +439,8 @@ export function renderCleanUpTab(with_: CleanUpActions): { actions: HTMLElement[
   const foundAny = nothing ? nothing.layers.some((l) => l.outlines.length > 0) : Engine.foundOutlines();
   const hint = (text: string) => el("p", { class: "edit-drawer-note edit-clean-up-hint" }, [text]);
   const listed = pieces.map((piece) => ({ piece, reasons: reasonsOf(piece, sizes) }));
-  // The ones to look at first, and those it can't do anything for last.
-  const place = ({ piece, reasons }: (typeof listed)[number]) => (piece.altered ? 2 : reasons.length > 0 ? 0 : 1);
+  // The ones with a size to check first, then the others to look at, and those it can't do anything for last.
+  const place = ({ piece, reasons }: (typeof listed)[number]) => (piece.altered ? 3 : sizesToCheck(piece).length > 0 ? 0 : reasons.length > 0 ? 1 : 2);
   listed.sort((a, b) => place(a) - place(b));
   return {
     actions: bar,
@@ -578,12 +584,13 @@ function addHelper<T extends paper.Item>(to: paper.Item, item: T, style: object)
   return item;
 }
 
-/** Marks an outline's gaps that are still to be checked, with a ring round the wide ones. */
+/** Marks an outline's gaps and stretches that are still to be checked, with a ring round the wide gaps. */
 function markGaps(to: paper.Item, outline: Engine.ListedPiece["outlines"][number], zoom: number): void {
   for (const gap of Engine.gapsToCheck(outline)) {
     addHelper(to, gap.clone({ insert: false }), { ...SHOWN, strokeColor: GAP_MARK, strokeWidth: 3 });
     if (gap.length >= WIDE_GAP) addHelper(to, new Engine.paperScope!.Path.Circle(gap.bounds.center, gap.length / 2 + 8 / zoom), { strokeColor: GAP_MARK, strokeWidth: 2 });
   }
+  for (const part of Engine.stretchesToCheck(outline)) addHelper(to, part.clone({ insert: false }), { ...SHOWN, strokeColor: GAP_MARK, strokeWidth: 3 });
 }
 
 /** Draws the line being edited as it is now, under its points. */
@@ -594,7 +601,7 @@ function drawEdited({ id, line, piece }: NonNullable<ReturnType<typeof Engine.ed
   const outline = Engine.cleanUpPieces().find((p) => p.id === piece)?.outlines.find((o) => o.id === id);
   if (outline) {
     // A gap has a point at each end, which can cover it: this shows round them.
-    for (const gap of Engine.gapsToCheck(outline)) addHelper(group, gap.clone({ insert: false }), { ...SHOWN, strokeColor: tinted(GAP_MARK, 0.35), strokeWidth: GLOW, strokeCap: "round" });
+    for (const part of [...Engine.gapsToCheck(outline), ...Engine.stretchesToCheck(outline)]) addHelper(group, part.clone({ insert: false }), { ...SHOWN, strokeColor: tinted(GAP_MARK, 0.35), strokeWidth: GLOW, strokeCap: "round" });
     markGaps(group, outline, Math.max(0.05, Engine.settings.zoom || 1));
   }
   // Let go of (a press away from it, say): there's no other line to pick, so its points stay.
