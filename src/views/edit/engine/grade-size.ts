@@ -17,7 +17,7 @@ import { getLayoutPieces } from "./layout-copies";
 import { isSetAside } from "./original-lines";
 import { collectLeafItems, findPatternStrokeAtPoint } from "./piece-detect";
 import { isLayoutCopy, paperScope, settings } from "./state";
-import { isSizeLine, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyBefore, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
+import { isSizeLine, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeysBefore, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
 import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 
 /** A size that can be graded: its name, as its layer will be named, and whether it's the size below the smallest (-1) or above the largest (1). */
@@ -294,17 +294,25 @@ function renameSizes(pieces: readonly paper.Layer[], names: ReadonlyMap<string, 
   if (settings.measurementSizes) settings.measurementSizes = renamed(settings.measurementSizes, names) as typeof settings.measurementSizes;
 }
 
-/** Sizes picked by their line style in a pattern saved before are changed to what those styles are called now (`sizeStyleKeyOf`). */
+/**
+ * Sizes picked by their line style in a pattern saved before are changed to what those styles are
+ * called now (`sizeStyleKeyOf`). One that's several styles now is the one that draws the most.
+ */
 export function updateStyleSizes() {
   const { layers } = paperScope!.project;
-  const names = new Map<string, string>();
+  const drawn = new Map<string, Map<string, number>>();
   for (const layer of layers) {
     for (const item of layer.getItems({ match: isSizeLine })) {
-      const before = sizeStyleKeyBefore(item)!;
       const now = sizeStyleKeyOf(item)!;
-      if (before !== now && !names.has(before)) names.set(before, now);
+      for (const before of new Set(sizeStyleKeysBefore(item))) {
+        if (before === now) continue;
+        const lengths = drawn.get(before) ?? new Map<string, number>();
+        lengths.set(now, (lengths.get(now) ?? 0) + ((item as paper.Path).length ?? 0));
+        drawn.set(before, lengths);
+      }
     }
   }
+  const names = new Map([...drawn].map(([before, lengths]) => [before, [...lengths].sort((a, b) => b[1] - a[1])[0][0]]));
   if (names.size === 0) return;
   if (settings.styleSizes) settings.styleSizes = [...new Set(renamed(settings.styleSizes, names) as string[])];
   renameSizes(layers, names);

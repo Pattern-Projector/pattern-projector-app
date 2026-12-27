@@ -26,6 +26,7 @@ when that matters.
 
 - The toolbar in Edit stays in one row, so more of the pattern shows on a phone. Drag it sideways to reach the rest.
 - Sizes drawn in different dashes are found on more patterns.
+- Sizes drawn in dashes that look alike each get their own layer, instead of two sharing one.
 - When one piece is drawn over another, like a side panel on a front, both are found in more sizes.
 - Sizes and pieces that share most of their edge with a bigger one are no longer missed.
 - A piece with a line down its centre is found whole in every size, not just half of it.

@@ -8,6 +8,7 @@
 import type { SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
 import { DEFAULT_MATCH_OPTIONS, notchHits, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import type { StyleInfo } from "@/lib/pattern-geometry/pieces";
+import { polylineLength } from "@/lib/pattern-geometry/polygon";
 import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
 import { sizeMarks, sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
 import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
@@ -29,34 +30,53 @@ const sizeKeyOf = (size: PatternSize) => `size:${sizeIdOf(size)}`;
  * counts every dashed line of a colour and width as one style, because the dashes of one printed
  * line come out a little different on each path. Sizes drawn with different dashes (long dashes,
  * dots, dash and dot) need telling apart, so a dashed line also has how many dashes and gaps
- * make its pattern, how much of it is dash and, with more than one dash, how much the longest is,
- * which stay the same when it's stretched. A dashed line's blacks that look the same are one
- * colour. A solid line's aren't: page frames are often in another black than the pattern.
+ * make its pattern, how much of it is dash, and how many times longer its longest dash is than its
+ * gaps and than its next dash, which stay the same when it's stretched. A dashed line's blacks that
+ * look the same are one colour. A solid line's aren't: page frames are often in another black than
+ * the pattern.
  */
 export function sizeStyleKeyOf(item: paper.Item): string | null {
-  const before = sizeStyleKeyBefore(item);
-  if (!before?.includes(":dashed")) return before;
-  const key = before.replace(/^stroke:(#[0-9a-f]{6}):/, (all, color: string) => (isBlack(color) ? "stroke:#000000:" : all));
-  const dashes = (item.dashArray ?? []).filter((n) => n > 0);
-  if (dashes.length < 4) return key;
-  const longest = Math.max(...dashes.filter((_, i) => i % 2 === 0)) / dashes.reduce((sum, n) => sum + n, 0);
-  // Moved up a little so that even patterns (two dashes in five, a half) aren't on the edge between two.
-  return `${key}:${Math.floor(longest * 5 + 0.2)}`;
+  const [first] = sizeStyleKeysBefore(item);
+  if (!first?.includes(":dashed")) return first ?? null;
+  const key = inOneBlack(first);
+  const { dashes, gaps } = dashesOf(item);
+  if (dashes.length === 0 || gaps.length === 0) return key;
+  const [longest, next] = [...dashes].sort((a, b) => b - a);
+  const ratios = [longest / (gaps.reduce((sum, n) => sum + n, 0) / gaps.length), ...(next ? [longest / next] : [])];
+  return `${key}:x${ratios.map(ratioStep).join("x")}`;
+}
+
+/**
+ * Which step a ratio of dash lengths is on, each about a fifth more than the last: one line's come
+ * out within a hundredth of each other. The simple ratios dashes are drawn in (2, 3, 4 to 1 and so
+ * on) are all well inside a step.
+ */
+const ratioStep = (ratio: number) => Math.round(Math.log2(ratio) * 4);
+
+/** A line's dashes, and the gaps between them. */
+function dashesOf(item: paper.Item) {
+  const lengths = (item.dashArray ?? []).filter((n) => n > 0);
+  return { dashes: lengths.filter((_, i) => i % 2 === 0), gaps: lengths.filter((_, i) => i % 2 === 1) };
 }
 
 /** The darkest greys, up to this in red, green and blue, are blacks: one page can be in one and the next in another. */
 const BLACK_UP_TO = 0x28;
 const isBlack = (color: string) => [1, 3, 5].every((i) => parseInt(color.slice(i, i + 2), 16) <= BLACK_UP_TO);
 
-/** The key `sizeStyleKeyOf` used to give, which patterns saved before have (see `updateStyleSizes`). */
-export function sizeStyleKeyBefore(item: paper.Item): string | null {
+/** A dashed line's key, with its black as the one all of them count as. */
+const inOneBlack = (key: string) => key.replace(/^stroke:(#[0-9a-f]{6}):/, (all, color: string) => (isBlack(color) ? "stroke:#000000:" : all));
+
+/** The keys `sizeStyleKeyOf` used to give a line, the oldest first, which patterns saved before have (see `updateStyleSizes`). */
+export function sizeStyleKeysBefore(item: paper.Item): string[] {
   const key = styleKeyOf(item);
-  if (!key?.endsWith(":dashed")) return key;
-  const dashes = (item.dashArray ?? []).filter((n) => n > 0);
-  const total = dashes.reduce((sum, n) => sum + n, 0);
-  if (dashes.length === 0 || total === 0) return key;
-  const dash = dashes.reduce((sum, n, i) => (i % 2 === 0 ? sum + n : sum), 0);
-  return `${key}:${dashes.length}:${Math.floor((dash / total) * 5)}`;
+  if (!key) return [];
+  const { dashes, gaps } = dashesOf(item);
+  if (!key.endsWith(":dashed") || dashes.length === 0) return [key];
+  const dash = dashes.reduce((sum, n) => sum + n, 0);
+  const total = gaps.reduce((sum, n) => sum + n, dash);
+  const count = dashes.length + gaps.length;
+  const oldest = `${key}:${count}:${Math.floor((dash / total) * 5)}`;
+  return [oldest, `${inOneBlack(oldest)}${count < 4 ? "" : `:${Math.floor((Math.max(...dashes) / total) * 5 + 0.2)}`}`];
 }
 
 /** How a size's lines look: for showing which one is which. */
@@ -77,8 +97,14 @@ export function isSizeLine(item: paper.Item): boolean {
   return item.className !== "PointText" && item.className !== "Raster" && !!item.strokeColor && item.strokeWidth > 0 && sizeStyleKeyOf(item) !== null;
 }
 
-/** The dashes of one line come out this much longer on one path than another at most. */
+/** The dashes of one line come out this much longer on one path than another at most, on paths long enough to tell. */
 const SAME_DASHES = 1.15;
+
+/**
+ * How many times over a line has its dash pattern before its dashes' length says anything: they're
+ * stretched to end where the line does, and a short one's (a sample in the size key) by the most.
+ */
+const DASHES_TO_TELL = 4;
 
 /** A paper.js layer's lines as strokes for the geometry, each with the item it came from. */
 function linesOf(layer: paper.Layer) {
@@ -88,6 +114,8 @@ function linesOf(layer: paper.Layer) {
   const items = new Map<string, paper.Item>();
   const styles = new Map<string, StyleInfo>();
   const looks = new Map<string, LineLook>();
+  // How long each style's dash pattern is, on the first line long enough to tell.
+  const periods = new Map<string, number>();
   for (const item of leaves) {
     if (!isSizeLine(item)) continue;
     const style = sizeStyleKeyOf(item)!;
@@ -97,14 +125,15 @@ function linesOf(layer: paper.Layer) {
     strokes.push({ id, styleKey: style, polylines });
     items.set(id, item);
     const summary = getStrokeStyleKeyAndSummary(item);
-    const known = styles.get(style);
-    if (known) {
-      const [short, long] = [summary.dashPeriod * PX_SCALE, known.dashPeriod ?? 0].sort((a, b) => a - b);
-      if (long > short * SAME_DASHES) known.mixedDashes = true;
-    } else {
-      styles.set(style, { key: style, dashed: summary.dashed, dashPeriod: summary.dashPeriod * PX_SCALE });
+    const period = summary.dashPeriod * PX_SCALE;
+    if (!styles.has(style)) {
+      styles.set(style, { key: style, dashed: summary.dashed, dashPeriod: period });
       looks.set(style, lineLookOf(item).look);
     }
+    if (!polylines.some((l) => polylineLength(l.points, l.closed) >= period * DASHES_TO_TELL)) continue;
+    const [short, long] = [period, periods.get(style) ?? period].sort((a, b) => a - b);
+    if (long > short * SAME_DASHES) styles.get(style)!.mixedDashes = true;
+    if (!periods.has(style)) periods.set(style, period);
   }
   return { strokes, items, styles, looks };
 }

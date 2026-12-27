@@ -313,6 +313,19 @@ describe("guessCutStyles", () => {
     expect(guessCutStyles(strokes.filter((s) => !s.styleKey.startsWith("long")), styles, undefined, true).styleKeys).toEqual(["solid"]);
   });
 
+  it("takes the dashed styles that match each other for sizes, not the pages' edges in a solid and a dashed line", () => {
+    const sizes = ["dots", "short", "long"];
+    const strokes = [
+      ...rect("edges", "page", 0, 0, 3000, 3000),
+      ...rect("grid", "page-dashes", 5, 5, 2990, 2990),
+      ...sizes.flatMap((key, i) => rect(key, key, 100 + 10 * i, 100 + 10 * i, 600 - 20 * i, 600 - 20 * i)),
+      // Something far off, which keeps the pages from being a frame round the whole drawing.
+      open("far", "far", [P(9000, 0), P(9000, 9000)]),
+    ];
+    const styles = ["page", "page-dashes", ...sizes, "far"].map((key) => ({ key, dashed: key !== "page" && key !== "far" }));
+    expect(guessCutStyles(strokes, styles, undefined, true).styleKeys.sort()).toEqual([...sizes].sort());
+  });
+
   it("ignores a frame round the whole drawing", () => {
     const strokes = [...rect("frame", "border", -10, -10, 820, 420), ...rect("a", "cut", 0, 0, 300, 300), ...rect("b", "cut", 400, 0, 300, 300)];
     const guess = guessCutStyles(strokes, [
