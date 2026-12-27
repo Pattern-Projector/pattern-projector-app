@@ -36,6 +36,8 @@ export interface DraftPiece {
   outlines: DraftOutline[];
   /** Sizes with lines in the piece but no outline that closes. */
   unclosed: number[];
+  /** It has lines of sizes that weren't found. */
+  missed?: boolean;
 }
 
 export interface CleanUpDraft {
@@ -56,7 +58,7 @@ export function readCleanUpDraft(saved: unknown): CleanUpDraft | null {
   const isSize = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n < Math.max(1, sizes.length);
   const isOutline = (o: unknown) =>
     isObject(o) && Number.isInteger(o.id) && isSize(o.size) && numbers(o.lines) && ["drawn", "already", "attached", "left"].includes(o.state as string) && (o.state === "already") === Number.isInteger(o.already) && [undefined, "guessed", "short"].includes(o.look as undefined) && (o.darts === undefined || (Array.isArray(o.darts) && o.darts.every(numbers)));
-  const isPiece = (p: unknown) => isObject(p) && typeof p.id === "string" && textOrNone(p.name) && Array.isArray(p.outlines) && p.outlines.every(isOutline) && numbers(p.unclosed) && p.unclosed.every(isSize);
+  const isPiece = (p: unknown) => isObject(p) && typeof p.id === "string" && textOrNone(p.name) && Array.isArray(p.outlines) && p.outlines.every(isOutline) && numbers(p.unclosed) && p.unclosed.every(isSize) && [undefined, true, false].includes(p.missed as undefined);
   if (!Array.isArray(pieces) || !pieces.every(isPiece)) return null;
   return { sizes, pieces } as CleanUpDraft;
 }

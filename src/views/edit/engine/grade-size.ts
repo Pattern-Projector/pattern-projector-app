@@ -17,7 +17,7 @@ import { getLayoutPieces } from "./layout-copies";
 import { isSetAside } from "./original-lines";
 import { collectLeafItems, findPatternStrokeAtPoint } from "./piece-detect";
 import { isLayoutCopy, paperScope, settings } from "./state";
-import { isSizeLine, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeysBefore, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
+import { isSizeLine, missedLinesOf, ownStyleKeyOf, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeysBefore, sizeStyles, type BlendablePiece } from "./size-outlines";
 import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 
 /** A size that can be graded: its name, as its layer will be named, and whether it's the size below the smallest (-1) or above the largest (1). */
@@ -131,9 +131,10 @@ export function linesInStyles(styles: readonly string[]): Map<string, paper.Item
   if (styles.length === 0) return lines;
   const leaves: paper.Item[] = [];
   for (const piece of gradablePieces()) collectLeafItems(piece, leaves);
+  const styleOf = sizeStyles();
   for (const item of leaves) {
     if (!isSizeLine(item)) continue;
-    const style = sizeStyleKeyOf(item)!;
+    const style = styleOf(item)!;
     if (!styles.includes(style)) continue;
     const alike = lines.get(style);
     if (alike) alike.push(item);
@@ -301,11 +302,16 @@ function renameSizes(pieces: readonly paper.Layer[], names: ReadonlyMap<string, 
 export function updateStyleSizes() {
   const { layers } = paperScope!.project;
   const drawn = new Map<string, Map<string, number>>();
+  const styleOf = sizeStyles();
+  // The styles lines still have: a corner piece's own can be another size's.
+  const current = new Set<string>();
+  for (const layer of layers) for (const item of layer.getItems({ match: isSizeLine })) current.add(styleOf(item)!);
   for (const layer of layers) {
     for (const item of layer.getItems({ match: isSizeLine })) {
-      const now = sizeStyleKeyOf(item)!;
-      for (const before of new Set(sizeStyleKeysBefore(item))) {
-        if (before === now) continue;
+      const now = styleOf(item)!;
+      const own = ownStyleKeyOf(item)!;
+      for (const before of new Set([...sizeStyleKeysBefore(item), own])) {
+        if (before === now || (before === own && current.has(own))) continue;
         const lengths = drawn.get(before) ?? new Map<string, number>();
         lengths.set(now, (lengths.get(now) ?? 0) + ((item as paper.Path).length ?? 0));
         drawn.set(before, lengths);
@@ -325,6 +331,8 @@ export function updateStyleSizes() {
  */
 function layersForStyleSizes(styles: readonly string[]) {
   const project = paperScope!.project;
+  // Before the layers are added: with them, corner pieces go by their own dashes.
+  const styleOf = sizeStyles();
   const layerOf = new Map<string, string>();
   const added: PatternLayer[] = [];
   const named = styleSizeLayers(styles);
@@ -340,7 +348,7 @@ function layersForStyleSizes(styles: readonly string[]) {
   for (const piece of pieces) {
     for (const item of piece.getItems({ match: (i: paper.Item) => i.className === "Path" || i.className === "CompoundPath" || i.className === "Shape" })) {
       if (item.parent?.className === "CompoundPath" || isSetAside(item)) continue;
-      const style = sizeStyleKeyOf(item);
+      const style = styleOf(item);
       const layer = style ? layerOf.get(style) : undefined;
       if (!layer) continue;
       if (item.data?.layer) left.add(item.data.layer);
@@ -447,6 +455,17 @@ function gradeOne(piece: BlendablePiece, into: paper.Layer, value: number, layer
     placeLine(mark, result.marks[i] ?? linePoints(m.item).map(result.move));
   });
   return "graded";
+}
+
+/**
+ * The lines of sizes that weren't found between the ones a new size would be graded from. With any,
+ * its step would be several sizes' worth, so it shouldn't be graded.
+ */
+export function missedForSize({ dir }: NewSize): paper.Item[] {
+  const layers = sizeLayers();
+  const order = layers.length >= 2 ? layers.map((l) => l.id) : [...styleSizes()];
+  if (dir > 0) order.reverse();
+  return gradablePieces().flatMap((piece) => missedLinesOf(piece, order));
 }
 
 /** What grading a size did: how many pieces have it now, and the pieces whose sizes couldn't be matched. */

@@ -135,6 +135,8 @@ export interface ListedPiece {
   box: BBox;
   outlines: Pick<DraftedOutline, "id" | "size" | "state" | "line" | "unedited" | "gaps" | "lookAt" | "look" | "darts">[];
   unclosed: number[];
+  /** Whether it has lines of sizes that weren't found. */
+  missed: boolean;
 }
 
 /** The pieces to list, each once. One whose outlines are all clean already is left out. */
@@ -149,6 +151,7 @@ export function cleanUpPieces(): ListedPiece[] {
       box: boxOf(group[0].outlines[0].shape),
       outlines: group.flatMap((p) => p.outlines),
       unclosed: group.flatMap((p) => p.unclosed),
+      missed: group.some((p) => p.missed),
     }))
     .filter((p) => p.unclosed.length > 0 || p.outlines.some((o) => o.state === "drawn" || o.state === "attached"));
 }
@@ -269,10 +272,11 @@ export function draftCleanUp(plan: CleanUpPlan) {
   const line = (a: Point2D, b: Point2D) => new paperScope!.Path({ segments: [[a.x, a.y], [b.x, b.y]], insert: false });
   let lastOutline = 0;
   const pieces: DraftPiece[] = plan.layers.flatMap(({ layer, pieces }) =>
-    pieces.map(({ id, name, outlines, unclosed }) => ({
+    pieces.map(({ id, name, outlines, unclosed, missed }) => ({
       id,
       ...(name === layer.name ? {} : { name }),
       unclosed,
+      ...(missed ? { missed } : {}),
       outlines: outlines.map(({ outline: { size, loop }, clean, toEdit, already, attached, look, darts }): DraftOutline => {
         const ids = [...new Set(loop.strokeIds)];
         const lines = ids.map(numberOf);

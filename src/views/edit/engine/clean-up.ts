@@ -6,6 +6,7 @@
 import { CLEAN_UP_LINE } from "@/lib/clean-up-draft";
 import { t } from "@/lib/i18n";
 import { DEFAULT_GUESS_OPTIONS, guessOutline, scaleGuessOptions } from "@/lib/pattern-geometry/guess-outline";
+import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import { dartsInPiece } from "@/lib/pattern-geometry/piece-darts";
 import { bboxContainsPoint, bboxOf, bboxOfRuns, polylineLength, type BBox } from "@/lib/pattern-geometry/polygon";
@@ -49,6 +50,8 @@ interface PlannedPiece {
   outlines: PlannedOutline[];
   /** Sizes, by their place in the plan's, with lines in the piece but no outline that closes. */
   unclosed: number[];
+  /** Whether there are lines of sizes that weren't found between its outlines. */
+  missed: boolean;
 }
 
 /** A piece's layer (or a whole pattern not split yet), and the pieces found in it. */
@@ -209,6 +212,12 @@ function unclosedIn({ outlines, missing }: SizedPiece, { search }: OutlinesToCle
   });
 }
 
+/** Whether a piece has lines of sizes that weren't found: ones between its outlines that no outline has. */
+function hasMissed({ outlines }: SizedPiece, { search: { strokes, keys } }: OutlinesToClean, used: ReadonlySet<string>): boolean {
+  const bySize = [...outlines].sort((a, b) => a.loop.area - b.loop.area);
+  return missedBetween(bySize, strokes.filter((s) => !used.has(s.id)), keys).length > 0;
+}
+
 /**
  * An outline's darts drawn inside it, each again as one solid line from the outline round its point and back.
  * Only from lines of its own size (`used` ones are an outline's). One that's drawn like that already is left out.
@@ -251,11 +260,11 @@ function* draw(sizes: SizeToClean[], layers: readonly { layer: paper.Layer; foun
         yield;
       }
       const has = new Set([...outlines.map((o) => o.outline.size), ...judged.filter((j) => j.partOf === piece).flatMap((j) => j.piece.outlines.map((o) => o.size))]);
-      pieces.push({ id: "", name: "", box: piece.outlines[0].loop.bbox, outlines, unclosed: [...new Set([...tooLittle, ...unclosedIn(piece, found, used)])].filter((size) => !has.has(size)) });
+      pieces.push({ id: "", name: "", box: piece.outlines[0].loop.bbox, outlines, unclosed: [...new Set([...tooLittle, ...unclosedIn(piece, found, used)])].filter((size) => !has.has(size)), missed: hasMissed(piece, found, used) });
     }
     const placeOf = new Map(judged.map((j, i) => [j.piece, pieces[i]]));
     const partOf = new Map(judged.flatMap((j, i) => (j.partOf ? [[pieces[i], placeOf.get(j.partOf)!] as const] : [])));
-    for (const piece of partOf.keys()) piece.unclosed = [];
+    for (const piece of partOf.keys()) Object.assign(piece, { unclosed: [], missed: false });
     groupSizes(pieces, partOf, layer.name, () => String(++lastId));
     planned.push({ layer, found, pieces });
   }

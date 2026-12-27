@@ -30,7 +30,7 @@ import { selfCrosses } from "./polygon";
 import type { Point2D } from "./types";
 
 /** How many sizes at an end a new size past it is graded from, at most. */
-const FIT_SIZES = 3;
+export const FIT_SIZES = 3;
 /** How far along the outline the difference between sizes is smoothed over, as a share of `cornerReach` (1/4 in). */
 const SMOOTH_REACH = 2;
 /** How near the outline a line's end is when it's drawn to the outline (1/32 in). */

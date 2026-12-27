@@ -27,6 +27,9 @@ when that matters.
 
 ### Fixed
 
+- New size finds more of the sizes in patterns without size layers whose lines are dashed.
+- New size no longer makes a size with the wrong step when some of the pattern's sizes weren't found. It highlights the lines it missed instead.
+- After you pick a line of each size for New size, it says how many were found and highlights the rest.
 - Lines that are hidden in a PDF no longer show up as extra or double lines in Edit.
 - Notches and other shapes filled with dots or stripes keep their outlines in Edit.
 - The toolbar in Edit stays in one row, so more of the pattern shows on a phone. Drag it sideways to reach the rest.

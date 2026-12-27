@@ -36,6 +36,7 @@ import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
 import { withoutCleanUpDraft } from "@/lib/clean-up-draft";
 import { ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
 import { waitForCleanUp } from "@/views/edit/clean-up-wait";
+import { showMissedSizes } from "@/views/edit/pick-sizes";
 import { closeLayerPieces, layerChoices, layerPieceMenu } from "@/views/edit/layer-pieces";
 import { cleanUpBar, cleanUpNote, cleanUpRow, isCleaningUp } from "./clean-up-panel";
 
@@ -922,6 +923,15 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
   }
   const add = (size: Engine.NewSize) => {
     if (waitForCleanUp()) return;
+    const missed = Engine.missedForSize(size);
+    if (missed.length > 0) {
+      showMissedSizes(missed);
+      actions.refreshCanvas();
+      // Only sizes told apart by line style can be picked again.
+      const canPick = Engine.styleSizeNames().length > 0 && actions.pickSizes;
+      showToast(t("Edit.sizeNotGradedMissed").replace("{size}", size.name), { durationMs: 10000, ...(canPick ? { action: { label: t("Edit.changeSizes"), onClick: () => actions.pickSizes?.() } } : {}) });
+      return;
+    }
     Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
     const { graded, failed } = Engine.addGradedSize(size);
     Engine.syncLayoutCopies();

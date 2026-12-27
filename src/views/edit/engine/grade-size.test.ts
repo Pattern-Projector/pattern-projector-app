@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import paper from "paper";
 import { defaultSettings, setPaperScope, settings } from "./state";
-import { addGradedSize, giveStyleSizesLayers, newSizeChoices, setSizesFoundHook, styleSizeNames, updateStyleSizes } from "./grade-size";
+import { addGradedSize, giveStyleSizesLayers, linesInStyles, missedForSize, newSizeChoices, setSizesFoundHook, styleSizeNames, updateStyleSizes } from "./grade-size";
 import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
-import { sizeStyleKeysBefore, sizeStyleKeyOf } from "./size-outlines";
+import { ownStyleKeyOf, sizeStyleKeysBefore, sizeStyleKeyOf } from "./size-outlines";
 
 describe("grading a new size in the edit view", () => {
   let scope: paper.PaperScope;
@@ -43,6 +43,16 @@ describe("grading a new size in the edit view", () => {
     expect(outline.bounds.width).toBeCloseTo(400);
     expect(outline.bounds.center.x).toBeCloseTo(400);
     expect(outline.strokeScaling).toBe(false);
+  });
+
+  it("finds the lines of sizes missed between the ones a new size is graded from", () => {
+    settings.patternLayers = ["6", "8", "10", "12", "14", "Info"].map((name) => ({ id: `layer-${name}`, name, visible: true }));
+    for (const [i, name] of ["6", "8", "10", "12", "14"].entries()) square(240 + 40 * i, { layer: `layer-${name}` });
+    expect(missedForSize({ dir: 1, name: "16" })).toEqual([]);
+    // A size that doesn't close, between the two smallest: it's only in the way at that end.
+    const open = new scope.Path({ segments: [[270, 530], [270, 270], [530, 270], [530, 530]], strokeColor: "red", data: { layer: "layer-Info" } });
+    expect(missedForSize({ dir: -1, name: "4" })).toEqual([open]);
+    expect(missedForSize({ dir: 1, name: "16" })).toEqual([]);
   });
 
   it("stays hidden on a piece that shows its own sizes", () => {
@@ -227,6 +237,33 @@ describe("grading a new size in the edit view", () => {
     settings.styleSizes = [small, other].map((l) => sizeStyleKeysBefore(l).at(-1)!);
     updateStyleSizes();
     expect(settings.styleSizes).toEqual([large, other].map((l) => sizeStyleKeyOf(l)!));
+  });
+
+  describe("with corner pieces", () => {
+    const short = (at: number, dashes: number[], length: number) => new scope.Path({ segments: [[0, at], [length, at]], strokeColor: "#000000", strokeWidth: 1, dashArray: dashes });
+
+    it("counts them as part of the line they're cut from", () => {
+      settings.patternLayers = [];
+      const large = dashedSquare(400, [2, 8, 8, 2, 8, 8]);
+      const corner = short(900, [8, 2, 8, 8], 30);
+      expect(sizeStyleKeyOf(corner)).toBe(sizeStyleKeyOf(large));
+      expect(linesInStyles([sizeStyleKeyOf(large)!]).get(sizeStyleKeyOf(large)!)).toEqual([large, corner]);
+      // With size layers, lines go by those.
+      settings.patternLayers = [{ id: "a", name: "0", visible: true }, { id: "b", name: "2", visible: true }];
+      expect(sizeStyleKeyOf(corner)).toBe(ownStyleKeyOf(corner));
+    });
+
+    it("puts them on their size's layer, and changes one picked before to its size", () => {
+      settings.patternLayers = [];
+      const [small, large] = [dashedSquare(320, [14, 3]), dashedSquare(400, [2, 8, 8, 2, 8, 8])];
+      const corner = short(900, [8, 2, 8, 8], 30);
+      settings.styleSizes = [sizeStyleKeyOf(small)!, ownStyleKeyOf(corner)!];
+      updateStyleSizes();
+      expect(settings.styleSizes).toEqual([small, large].map((l) => sizeStyleKeyOf(l)!));
+      giveStyleSizesLayers();
+      expect(large.data.layer).toBeTruthy();
+      expect(corner.data.layer).toBe(large.data.layer);
+    });
   });
 
   it("names a size there's no telling the name of by the size it's past", () => {

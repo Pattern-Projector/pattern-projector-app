@@ -88,6 +88,19 @@ describe("cleaning up a pattern's outlines", () => {
     expect(onLayer("a").filter((l) => !l.closed).map((l) => Math.round(l.length))).toEqual([316]);
   });
 
+  it("says when a piece has lines of a size that wasn't found", () => {
+    drawSizes();
+    hem();
+    const missed = () => {
+      Engine.draftCleanUp(Engine.planCleanUp());
+      return Engine.cleanUpPieces().map((p) => p.missed);
+    };
+    expect(missed()).toEqual([false]);
+    Engine.dropDraft();
+    Engine.settings.patternLayers![1].name = "Info";
+    expect(missed()).toEqual([true]);
+  });
+
   it("leaves a size alone when its outline can't be followed", () => {
     line("M300 100H500V700H100", { layer: "a" });
     line("M80 700V80H520V700H80", { layer: "b" }, { dashArray: [12, 6] });

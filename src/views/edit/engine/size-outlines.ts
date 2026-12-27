@@ -6,13 +6,18 @@
  * their outlines are.
  */
 import type { SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
+import { cornerStyles, type DashedLine } from "@/lib/pattern-geometry/corner-dashes";
+import { FIT_SIZES } from "@/lib/pattern-geometry/grade-sizes";
 import { DEFAULT_MATCH_OPTIONS, notchHits, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
+import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
 import type { StyleInfo } from "@/lib/pattern-geometry/pieces";
 import { polylineLength } from "@/lib/pattern-geometry/polygon";
 import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
 import { sizeMarks, sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
 import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import { t } from "@/lib/i18n";
+import { historyStamp } from "./history";
+import { getLayoutPieces } from "./layout-copies";
 import { collectLeafItems, getStrokeStyleKeyAndSummary, itemToPolylines } from "./piece-detect";
 import { EDIT_PIECE_OPTIONS, PX_SCALE } from "./piece-plan";
 import { styleSizesOf, type OutlineSearch, type SizeOrderPiece } from "./size-order";
@@ -35,7 +40,7 @@ const sizeKeyOf = (size: PatternSize) => `size:${sizeIdOf(size)}`;
  * look the same are one colour. A solid line's aren't: page frames are often in another black than
  * the pattern.
  */
-export function sizeStyleKeyOf(item: paper.Item): string | null {
+export function ownStyleKeyOf(item: paper.Item): string | null {
   const [first] = sizeStyleKeysBefore(item);
   if (!first?.includes(":dashed")) return first ?? null;
   const key = inOneBlack(first);
@@ -53,6 +58,42 @@ export function sizeStyleKeyOf(item: paper.Item): string | null {
  */
 const ratioStep = (ratio: number) => Math.round(Math.log2(ratio) * 4);
 
+/** A dashed line as `cornerStyles` takes it, or null for any other. */
+function dashedLineOf(item: paper.Item, style: string): DashedLine | null {
+  const { length } = item as paper.Path;
+  if (!item.dashArray?.length || !style.includes(":dashed") || !(length > 0)) return null;
+  return { style, paint: style.split(":dashed")[0], dashes: item.dashArray, length };
+}
+
+/** What the pattern's corner pieces are part of, until its lines change. */
+let corners: { stamp: string; styleOf: (line: DashedLine) => string } | null = null;
+
+/**
+ * Gives a line's style, for telling sizes apart (see `ownStyleKeyOf`): for a corner piece, the style
+ * of the line it's part of. For several lines, get this once. A pattern with size layers doesn't
+ * need its corner pieces matched.
+ */
+export function sizeStyles(): (item: paper.Item) => string | null {
+  if (guessSizes(settings.patternLayers ?? []).length >= 2) return ownStyleKeyOf;
+  const pieces = getLayoutPieces();
+  const stamp = `${historyStamp()}:${pieces.map((l) => `${l.id}.${l.children.length}`).join(",")}`;
+  if (corners?.stamp !== stamp) {
+    const leaves: paper.Item[] = [];
+    for (const piece of pieces) collectLeafItems(piece, leaves, true);
+    const lines = leaves.filter(isSizeLine).flatMap((item) => dashedLineOf(item, ownStyleKeyOf(item)!) ?? []);
+    corners = { stamp, styleOf: cornerStyles(lines) };
+  }
+  const { styleOf } = corners;
+  return (item) => {
+    const own = ownStyleKeyOf(item);
+    const line = own && dashedLineOf(item, own);
+    return line ? styleOf(line) : own;
+  };
+}
+
+/** One line's style, for telling sizes apart (see `sizeStyles`). */
+export const sizeStyleKeyOf = (item: paper.Item): string | null => sizeStyles()(item);
+
 /** A line's dashes, and the gaps between them. */
 function dashesOf(item: paper.Item) {
   const lengths = (item.dashArray ?? []).filter((n) => n > 0);
@@ -66,7 +107,7 @@ const isBlack = (color: string) => [1, 3, 5].every((i) => parseInt(color.slice(i
 /** A dashed line's key, with its black as the one all of them count as. */
 const inOneBlack = (key: string) => key.replace(/^stroke:(#[0-9a-f]{6}):/, (all, color: string) => (isBlack(color) ? "stroke:#000000:" : all));
 
-/** The keys `sizeStyleKeyOf` used to give a line, the oldest first, which patterns saved before have (see `updateStyleSizes`). */
+/** The keys `ownStyleKeyOf` used to give a line, the oldest first, which patterns saved before have (see `updateStyleSizes`). */
 export function sizeStyleKeysBefore(item: paper.Item): string[] {
   const key = styleKeyOf(item);
   if (!key) return [];
@@ -94,7 +135,7 @@ export function lineLookOf(item: paper.Item): { look: LineLook; color: string } 
 
 /** Whether an item is a line that can be a size's: not text, an image, a mark of the app's own, or a fill with no outline. */
 export function isSizeLine(item: paper.Item): boolean {
-  return item.className !== "PointText" && item.className !== "Raster" && !!item.strokeColor && item.strokeWidth > 0 && sizeStyleKeyOf(item) !== null;
+  return item.className !== "PointText" && item.className !== "Raster" && !!item.strokeColor && item.strokeWidth > 0 && ownStyleKeyOf(item) !== null;
 }
 
 /** The dashes of one line come out this much longer on one path than another at most, on paths long enough to tell. */
@@ -116,9 +157,12 @@ function linesOf(layer: paper.Layer) {
   const looks = new Map<string, LineLook>();
   // How long each style's dash pattern is, on the first line long enough to tell.
   const periods = new Map<string, number>();
+  // The styles only corner pieces have been seen of: a longer line says more.
+  const onlyCorners = new Set<string>();
+  const styleOf = sizeStyles();
   for (const item of leaves) {
     if (!isSizeLine(item)) continue;
-    const style = sizeStyleKeyOf(item)!;
+    const style = styleOf(item)!;
     const polylines = itemToPolylines(item);
     if (polylines.length === 0) continue;
     const id = String(item.id);
@@ -126,7 +170,10 @@ function linesOf(layer: paper.Layer) {
     items.set(id, item);
     const summary = getStrokeStyleKeyAndSummary(item);
     const period = summary.dashPeriod * PX_SCALE;
-    if (!styles.has(style)) {
+    const corner = style !== ownStyleKeyOf(item);
+    if (!styles.has(style) || (onlyCorners.has(style) && !corner)) {
+      if (corner) onlyCorners.add(style);
+      else onlyCorners.delete(style);
       styles.set(style, { key: style, dashed: summary.dashed, dashPeriod: period });
       looks.set(style, lineLookOf(item).look);
     }
@@ -183,6 +230,29 @@ function sizedStrokes(layer: paper.Layer) {
 export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   const { keys, strokes } = sizedStrokes(layer);
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
+}
+
+/**
+ * The lines in a layer of sizes that weren't found, between the sizes a new one would be graded from.
+ * `order` has the pattern's sizes by id, from the end the new one is past.
+ */
+export function missedLinesOf(layer: paper.Layer, order: readonly string[]): paper.Item[] {
+  const { sizes, keys, strokes, items } = sizedStrokes(layer);
+  if (keys.length < 2) return [];
+  const placeOf = sizes.map((s) => order.indexOf(sizeIdOf(s)));
+  // Sizes picked but not found aren't in the order: their lines are missed ones.
+  const keysInOrder = order.map((id) => keys[sizes.findIndex((s) => sizeIdOf(s) === id)]).filter(Boolean);
+  const { pieces } = sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS);
+  const all = pieces.flatMap((p) => p.outlines).filter((o) => placeOf[o.size] >= 0);
+  const ids = pieces.flatMap(({ outlines }) => {
+    const from = outlines.filter((o) => placeOf[o.size] >= 0).sort((a, b) => placeOf[a.size] - placeOf[b.size]);
+    // A piece that isn't drawn in the size at that end isn't graded.
+    if (from.length === 0 || placeOf[from[0].size] !== 0) return [];
+    const used = from.slice(0, FIT_SIZES);
+    const elsewhere = new Set(all.filter((o) => !used.some((u) => u.size === o.size)).flatMap((o) => o.loop.strokeIds));
+    return missedBetween(used, strokes.filter((s) => !elsewhere.has(s.id)), keys, keysInOrder);
+  });
+  return [...new Set(ids)].map((id) => items.get(id)!);
 }
 
 /** A size to clean up the outlines of: on a layer or, until it has one, in a line style. */

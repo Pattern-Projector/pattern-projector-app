@@ -303,6 +303,7 @@
       "one": "Found {n} size.",
       "other": "Found {n} sizes. Press New size in Layers to make another."
     },
+    "sizesPickedSome": "Found {n} of the {total} sizes you picked. The highlighted lines are the ones that weren't found.",
     "sizesPickedNone": "Those lines don't make the outline of a piece in two sizes. Try picking other lines.",
     "historySizeLayers": "Gave each size a layer",
     "originalLines": "Original lines",
@@ -322,6 +323,8 @@
     "cleanUpSizes": "Sizes",
     "cleanUpGap": "Gap filled",
     "cleanUpUnclosed": "Couldn't close this size, so its old lines stay",
+    "cleanUpMissed": "Not found",
+    "cleanUpMissedTitle": "Some sizes weren't found, so their old lines stay",
     "cleanUpAttached": "Left as is: has a seam allowance or marks on its outline",
     "cleanUpAlready": "Already a single line",
     "cleanUpRed": "Has a red part to check",
@@ -337,6 +340,7 @@
       "other": "Graded {size} in {n} pieces."
     },
     "sizeNotGraded": "Couldn't grade {pieces}. Their sizes don't line up.",
+    "sizeNotGradedMissed": "Didn't make {size}, as it would be the wrong size. The highlighted lines look like sizes that weren't found.",
     "sizeNotGradedAny": "No piece has two sizes to grade {size} from.",
     "historyRenameFabric": "Renamed a fabric",
     "historyDeletePiece": "Deleted a piece",

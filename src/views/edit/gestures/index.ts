@@ -1,7 +1,7 @@
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
-import { handlePickSizesTap, isPickingSizes } from "@/views/edit/pick-sizes";
+import { cancelPickingSizes, handlePickSizesTap, isPickingSizes, isShowingMissedSizes } from "@/views/edit/pick-sizes";
 import { handleCleanUpTap, showsCleanUp } from "@/views/edit/clean-up-panel";
 import { handleTolerance, lineTolerance } from "./hit-test";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
@@ -230,6 +230,15 @@ export function setupEditGestures(
       if (isPickingSizes()) {
         startDrag(panDrag(ctx, e, (at) => {
           handlePickSizesTap(at, handleTolerance(e));
+          ctx.redraw();
+        }));
+        return;
+      }
+
+      // Sizes that weren't found are highlighted: a tap puts that away. A drag pans, to look round.
+      if (isShowingMissedSizes()) {
+        startDrag(panDrag(ctx, e, () => {
+          cancelPickingSizes();
           ctx.redraw();
         }));
         return;

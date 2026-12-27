@@ -186,6 +186,8 @@ function sizeButtons(piece: Engine.ListedPiece, actions: CleanUpActions): HTMLEl
     };
     return el("button", { type: "button", class: `layer-chip ${isPicked ? "active" : ""}`.trim(), "aria-pressed": String(isPicked), onclick: pick }, [name, ...redDot([outline])]);
   });
+  // Not one for each: how many sizes the lines left are can't be told.
+  if (piece.missed) buttons.push(el("button", { type: "button", class: "layer-chip", disabled: true, title: t("Edit.cleanUpMissedTitle") }, [t("Edit.cleanUpMissed")]));
   return el("div", { class: "edit-clean-up-sizes", role: "group", "aria-label": t("Edit.cleanUpSizes") }, buttons);
 }
 

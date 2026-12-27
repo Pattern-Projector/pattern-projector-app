@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
-import { cancelPickingSizes, handlePickSizesTap, isPickingSizes, renderPickSizesToolbar, renderSizePicks, startPickingSizes } from "./pick-sizes";
+import { cancelPickingSizes, handlePickSizesTap, isPickingSizes, isShowingMissedSizes, renderPickSizesToolbar, renderSizePicks, startPickingSizes } from "./pick-sizes";
 
 describe("Edit View: picking the sizes by their lines", () => {
   let scope: paper.PaperScope;
@@ -89,6 +89,24 @@ describe("Edit View: picking the sizes by their lines", () => {
     renderSizePicks();
     expect(bands()).toHaveLength(0);
     expect(Engine.settings.styleSizes ?? []).toEqual([]);
+  });
+
+  it("highlights the picked lines that weren't found as a size, until it's put away", () => {
+    square(320, "#ff0000");
+    square(400, "#0000ff");
+    const open = new scope.Path({ segments: [[220, 580], [220, 220], [580, 220]], strokeColor: "#00aa00", strokeWidth: 2 });
+    Engine.resetHistory("Opened");
+    startPickingSizes();
+    for (const side of [320, 400, 360]) tapSquare(side);
+    button("apply").click();
+    expect(document.body.textContent).toContain("Found 2 of the 3 sizes you picked.");
+    expect(isPickingSizes()).toBe(false);
+    expect(isShowingMissedSizes()).toBe(true);
+    renderSizePicks();
+    expect(bands().map((b) => b.bounds.width)).toEqual([open.bounds.width]);
+    expect(cancelPickingSizes()).toBe(true);
+    renderSizePicks();
+    expect(bands()).toHaveLength(0);
   });
 
   it("says how many sizes were found, and none for lines that make no outlines", () => {
