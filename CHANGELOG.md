@@ -12,10 +12,19 @@ when that matters.
 
 ### Added
 
+- Clean up, in the Pieces tab, redraws each piece's outline as one solid line. Check the new outlines on the pattern, then press Apply.
+- While cleaning up, open a piece to see its sizes. Select one, or tap its line, to fix its points.
+- Red marks what to check in a new outline, with a label that says why.
+- Clean up also redraws darts, with legs that meet at the point and end on the outline.
+- An unfinished Clean up is saved with your pattern.
+- If sizes don't line up when you grade or blend them, you're offered Clean up.
+- If a size's outline doesn't close, Clean up works it out from the sizes next to it.
+- Clean up reads lines whose dashes are drawn as separate shapes, so New size works on them after.
 - Show a different size on each piece in Project: choose the piece beside the layers, then its size. In Edit, the menu is in the Layers tab.
 - Hold a size in Project to show only that size.
 - With pieces unlocked in Project, picking a piece on the pattern also chooses it beside the layers.
 - New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
+- If New size missed one of the pattern's sizes, add it with Add a missed size in the New size menu.
 - Add a seam can split a piece down or across its centre with one tap: press Centre V or Centre H.
 - Add a seam shows how far the seam is from the piece's edges. Type a distance in the toolbar to move the seam, or select a distance on the pattern to type that one.
 - Add a seam also shows the distance as a percentage you can type, like 50% or 33.33%, and one in/cm menu changes the distance and the seam allowance.
@@ -28,6 +37,9 @@ when that matters.
 ### Fixed
 
 - New size finds more of the sizes in patterns without size layers whose lines are dashed.
+- When you pick many sizes by their lines, the Use button stays on the screen.
+- When no sizes are found, the Layers tab says why. Press Copy details to send what was found when you ask for help.
+- When a line can't be picked as a size because its dashes are separate shapes, New size now says so and offers Clean up.
 - New size no longer makes a size with the wrong step when some of the pattern's sizes weren't found. It highlights the lines it missed instead.
 - After you pick a line of each size for New size, it says how many were found and highlights the rest.
 - Lines that are hidden in a PDF no longer show up as extra or double lines in Edit.
