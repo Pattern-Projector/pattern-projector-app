@@ -2,8 +2,8 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
 import { handlePickSizesTap, isPickingSizes } from "@/views/edit/pick-sizes";
-import { handleCleanUpTap, isCleaningUp } from "@/views/edit/clean-up-panel";
-import { handleTolerance } from "./hit-test";
+import { handleCleanUpTap, showsCleanUp } from "@/views/edit/clean-up-panel";
+import { handleTolerance, lineTolerance } from "./hit-test";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
 import { pacePenMoves } from "@/lib/pen-moves";
 import { finishTextEditing } from "../text-editor";
@@ -235,10 +235,13 @@ export function setupEditGestures(
         return;
       }
 
-      // Cleaning up outlines: a tap leaves a line out or picks a piece out in the list. A drag pans. (The points of
-      // one of its lines are edited with the Points tool, as any line's are.)
-      if (isCleaningUp() && !Engine.editedOutline()) {
-        startDrag(panDrag(ctx, e, (at) => handleCleanUpTap(at, handleTolerance(e))));
+      // Cleaning up outlines: a tap shows the points of the new line there. A drag pans. (Then they're edited
+      // with the Points tool, as any line's are.)
+      if (showsCleanUp() && !Engine.editedOutline()) {
+        startDrag(panDrag(ctx, e, (at) => {
+          handleCleanUpTap(at, lineTolerance(e));
+          ctx.redraw();
+        }));
         return;
       }
 

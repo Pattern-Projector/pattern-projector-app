@@ -18,7 +18,6 @@ export * from "./engine/size-outlines";
 export * from "./engine/grade-size";
 export * from "./engine/original-lines";
 export * from "./engine/clean-up";
-export * from "./engine/clean-up-fixes";
 export * from "./engine/clean-up-draft";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";

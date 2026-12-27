@@ -26,7 +26,6 @@ import { renderSelectionChip } from "@/components/selection-chip";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { isPickingSizes, renderPickSizesToolbar } from "@/views/edit/pick-sizes";
-import { cleanUpPointsControls } from "@/views/edit/clean-up-panel";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
@@ -562,10 +561,9 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   if (s.activeTool !== "select" && s.activeTool !== "trace" && s.activeTool !== "node") newPieceName = null;
 
   // Lines: which mode, before the mode's own options.
-  // Editing a clean-up's new line, there's only the one: Done, and its size.
+  // Not for a clean-up's new line, which only has its points edited.
   const editsCleanUp = Engine.editedOutline() !== null;
-  if (editsCleanUp) content.push(...cleanUpPointsControls());
-  else if (Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
+  if (!editsCleanUp && Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
 
   if (isFindPiecesWizardActive()) {
     // Splitting into pieces: its choices and Cancel and Split, along the top like any tool's.

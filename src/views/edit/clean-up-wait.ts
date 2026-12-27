@@ -5,13 +5,14 @@
  */
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { isCleaningUp } from "./clean-up-panel";
 import * as Engine from "./engine";
 
 const say = () => showToast(t("Edit.cleanUpFirst"), 4000);
 
 /** Says to finish the clean-up first. False when there's none, so nothing has to wait. */
 export function waitForCleanUp(): boolean {
-  if (!Engine.settings.cleanUp) return false;
+  if (!isCleaningUp()) return false;
   say();
   return true;
 }

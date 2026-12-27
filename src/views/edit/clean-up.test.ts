@@ -9,10 +9,11 @@ import { importInitialSvg } from "./import-initial";
 
 vi.mock("@/worker/svg-processor", () => ({ inlineStyles: (svg: string) => svg }));
 
-/** Plans and applies it, for all the sizes or the ones on these layers. */
+/** Plans and applies it, for all the sizes or as if only the ones on these layers could be drawn again. */
 function cleanUpOutlines({ sizes }: { sizes?: string[] } = {}) {
   const plan = planCleanUp();
-  return cleanUp(plan, { sizes: plan.sizes.flatMap((s, i) => (!sizes || sizes.includes(s.layer!) ? [] : [i])) });
+  for (const o of plan.layers.flatMap((l) => l.pieces).flatMap((p) => p.outlines)) if (sizes && !sizes.includes(plan.sizes[o.outline.size].layer!)) o.clean = null;
+  return cleanUp(plan);
 }
 
 describe("cleaning up a pattern's outlines", () => {
@@ -97,7 +98,7 @@ describe("cleaning up a pattern's outlines", () => {
     expect(onLayer("a")).toHaveLength(3);
   });
 
-  it("cleans only the sizes asked for, and leaves a line the others share", () => {
+  it("cleans only the sizes it can, and leaves a line the others share", () => {
     drawSizes();
     hem();
     cleanUpOutlines({ sizes: ["b"] });

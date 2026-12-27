@@ -19,7 +19,7 @@ import { renderEditDrawer, selectDrawerTab, getPatternDrawerScrollKey, loadPatte
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { canRedo, canUndo } from "@/views/edit/undo-redo";
 import { waitForCleanUp } from "@/views/edit/clean-up-wait";
-import { leaveCleaningUp, pauseCleaningUp, startCleaningUp, undoUnfinishedCleanUp } from "@/views/edit/clean-up-panel";
+import { leaveCleaningUp, letGoOfOutline, startCleaningUp, stopLooking } from "@/views/edit/clean-up-panel";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes, startPickingSizes } from "@/views/edit/pick-sizes";
@@ -274,7 +274,8 @@ export async function renderEditView(): Promise<ViewResult> {
     if (isFindPiecesWizardActive()) closeFindPiecesWizard();
     cancelJoiningPieces();
     cancelPickingSizes();
-    pauseCleaningUp();
+    stopLooking();
+    letGoOfOutline();
     setOpenCuttingPiece(null);
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
@@ -306,7 +307,7 @@ export async function renderEditView(): Promise<ViewResult> {
       if (AlterEngine.alterState.mode !== "none") {
         AlterEngine.cancelAlteration();
         afterChange();
-      } else if (undoUnfinishedCleanUp() || Engine.undo()) {
+      } else if (stopLooking() || Engine.undo()) {
         afterChange();
       }
     },
@@ -343,7 +344,7 @@ export async function renderEditView(): Promise<ViewResult> {
     cleanUp: () => {
       // Whatever else was under way is put away first.
       setTool("select");
-      selectDrawerTab("layers");
+      selectDrawerTab("pieces");
       showDrawer(true);
       startCleaningUp({ refresh: () => refreshUI(), refreshCanvas: () => canvas.renderDrawings(), showRect: (rect) => fitToScreen(rect), showDrawer });
       afterChange();

@@ -1,7 +1,7 @@
 /**
  * An unfinished clean-up (views/edit/engine/clean-up-draft.ts), as it's saved with the pattern. Its new
  * lines are in the pattern's SVG, on a hidden layer of their own (CLEAN_UP_DRAFT_LAYER). What they're
- * for, and what's been ticked, is in the pattern block. Lines of the pattern it's about are known by a
+ * for is in the pattern block. Lines of the pattern it's about are known by a
  * number each has in its data (CLEAN_UP_LINE), as their ids are new every time the pattern's opened.
  */
 import { readPatternBlock, writePatternBlock } from "@/lib/pattern-block";
@@ -24,8 +24,6 @@ export interface DraftOutline {
   already?: number;
   /** It needs a look as a whole: it's partly guessed from the other sizes, or it's cut short. */
   look?: "guessed" | "short";
-  /** Someone's said its red parts look right, so they're not marked any more. */
-  checked?: boolean;
 }
 
 export interface DraftPiece {
@@ -42,29 +40,23 @@ export interface CleanUpDraft {
   /** The pattern's sizes: each on a layer or, until it has one, in a line style. None for a pattern with one size. */
   sizes: { name: string; layer?: string; style?: string }[];
   pieces: DraftPiece[];
-  /** Pieces unticked, by id, and sizes, by their place. */
-  piecesOff: string[];
-  sizesOff: number[];
-  /** Lines left out of the outlines, by their numbers. */
-  leftOut: number[];
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const numbers = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) => Number.isInteger(n) && n >= 0);
-const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
 const textOrNone = (v: unknown) => v === undefined || typeof v === "string";
 
 /** An unfinished clean-up read from a pattern block, or null when there's none, or it isn't one. */
 export function readCleanUpDraft(saved: unknown): CleanUpDraft | null {
   if (!isObject(saved)) return null;
-  const { sizes, pieces, piecesOff, sizesOff, leftOut } = saved;
+  const { sizes, pieces } = saved;
   if (!Array.isArray(sizes) || !sizes.every((s) => isObject(s) && typeof s.name === "string" && textOrNone(s.layer) && textOrNone(s.style))) return null;
   const isSize = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n < Math.max(1, sizes.length);
   const isOutline = (o: unknown) =>
-    isObject(o) && Number.isInteger(o.id) && isSize(o.size) && numbers(o.lines) && ["drawn", "already", "attached", "left"].includes(o.state as string) && (o.state === "already") === Number.isInteger(o.already) && (o.checked === undefined || typeof o.checked === "boolean") && [undefined, "guessed", "short"].includes(o.look as undefined);
+    isObject(o) && Number.isInteger(o.id) && isSize(o.size) && numbers(o.lines) && ["drawn", "already", "attached", "left"].includes(o.state as string) && (o.state === "already") === Number.isInteger(o.already) && [undefined, "guessed", "short"].includes(o.look as undefined);
   const isPiece = (p: unknown) => isObject(p) && typeof p.id === "string" && textOrNone(p.name) && Array.isArray(p.outlines) && p.outlines.every(isOutline) && numbers(p.unclosed) && p.unclosed.every(isSize);
-  if (!Array.isArray(pieces) || !pieces.every(isPiece) || !strings(piecesOff) || !numbers(sizesOff) || !numbers(leftOut)) return null;
-  return { sizes, pieces, piecesOff, sizesOff, leftOut } as CleanUpDraft;
+  if (!Array.isArray(pieces) || !pieces.every(isPiece)) return null;
+  return { sizes, pieces } as CleanUpDraft;
 }
 
 /** A pattern's SVG without its unfinished clean-up, for a file to share: the pattern as it is until that's applied. */

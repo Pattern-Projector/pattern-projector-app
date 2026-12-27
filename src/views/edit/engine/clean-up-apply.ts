@@ -20,7 +20,7 @@ interface OutlineToSwap {
   size: number;
   /** The ids of the lines it was found from. */
   strokeIds: readonly string[];
-  /** The new line, not in the pattern yet, its shape as it was found, and how wide the gaps filled in are. Null when it isn't to be swapped. */
+  /** The new line, not in the pattern yet, its shape as it was found, and how wide the gaps filled in are. Null when there isn't one. */
   clean: { path: paper.Path; found: paper.Path; gaps: number[] } | null;
   /** The one clean line it is already, if it is. */
   already: paper.Path | null;
@@ -33,10 +33,7 @@ interface LayerToClean {
   layer: paper.Layer;
   /** Its lines, by their ids. */
   items: ReadonlyMap<string, paper.Item>;
-  /** `ticked`: it's to be cleaned up. */
-  pieces: { name: string; ticked: boolean; outlines: OutlineToSwap[]; unclosed: number[] }[];
-  /** The ids of the lines left out of the outlines by hand: they stay as they are. */
-  leftOut: ReadonlySet<string>;
+  pieces: { name: string; outlines: OutlineToSwap[]; unclosed: number[] }[];
 }
 
 /** A new outline's look: as its size's longest line is drawn, but solid. */
@@ -71,10 +68,10 @@ function keepPart(part: paper.Path, line: paper.Item, layer: paper.Layer) {
 
 /**
  * Puts a layer's new outlines in place of the lines they were drawn with, which are kept as its
- * original lines. What those lines drew besides the outline (a dart, a lengthen line) stays. `wanted`
- * says which sizes are ticked, and `allSizes` have the layers they're on.
+ * original lines. What those lines drew besides the outline (a dart, a lengthen line) stays.
+ * `allSizes` have the layers they're on.
  */
-export function cleanLayer({ layer, items, pieces, leftOut }: LayerToClean, allSizes: readonly SizeToClean[], wanted: (size: number) => boolean, result: CleanedUp) {
+export function cleanLayer({ layer, items, pieces }: LayerToClean, allSizes: readonly SizeToClean[], result: CleanedUp) {
   const sizeLayerOf = (size: number) => allSizes[size]?.layer;
   const redrawn = pieces.map((piece) => piece.outlines.map((o) => ({ ...o, line: o.clean?.path ?? o.already, shape: o.clean?.found ?? o.already })));
   const missing = pieces.map((p) => allSizes.some((_, size) => !p.outlines.some((o) => o.size === size)));
@@ -117,7 +114,7 @@ export function cleanLayer({ layer, items, pieces, leftOut }: LayerToClean, allS
       if (!clean || !own) return;
       const from = fromOutlines([clean.found]);
       for (const [id, item] of items) {
-        if (usedIn.has(id) || leftOut.has(id) || item.data?.layer !== own || isAttached(item) || !item.bounds.intersects(clean.found.bounds, 1)) continue;
+        if (usedIn.has(id) || item.data?.layer !== own || isAttached(item) || !item.bounds.intersects(clean.found.bounds, 1)) continue;
         if (onlyOverOutline(item, from)) {
           takeOut(item, piece);
           usedIn.set(id, []);
@@ -130,12 +127,10 @@ export function cleanLayer({ layer, items, pieces, leftOut }: LayerToClean, allS
     keepOriginalLines(layer, old[i]);
     const drawn = all.filter((r) => r.clean);
     for (const { clean } of drawn) layer.addChild(clean!.path);
-    const { name, ticked, outlines, unclosed } = pieces[i];
+    const { name, outlines, unclosed } = pieces[i];
     if (drawn.length > 0) result.cleaned.push({ piece: name, sizes: drawn.length, widestGap: Math.max(0, ...drawn.flatMap((r) => r.clean!.gaps)) });
-    if (!ticked) return;
-    if (outlines.some((o) => o.attached && wanted(o.size))) result.skipped.push({ piece: name, why: "attached" });
-    const open = unclosed.filter(wanted);
-    if (open.length > 0) result.unclosed.push({ piece: name, sizes: open.map((size) => allSizes[size].name) });
+    if (outlines.some((o) => o.attached)) result.skipped.push({ piece: name, why: "attached" });
+    if (unclosed.length > 0) result.unclosed.push({ piece: name, sizes: unclosed.map((size) => allSizes[size].name) });
   });
 }
 

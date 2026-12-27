@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import paper from "paper";
 import { CLEAN_UP_DRAFT_LAYER } from "@/lib/pattern-layers";
 import { state } from "@/state";
-import { cleanUpPointsControls, isCleaningUp, leaveCleaningUp, pauseCleaningUp, renderCleanUpPreview, renderCleanUpTab, startCleaningUp } from "./clean-up-panel";
+import { cleanUpBar, cleanUpRow, isCleaningUp, leaveCleaningUp, renderCleanUpPreview, showsCleanUp, startCleaningUp } from "./clean-up-panel";
 import { canDeleteForTool } from "./delete";
 import * as Engine from "./engine";
 import { setupEditGestures } from "./gestures";
@@ -41,23 +41,16 @@ describe("editing the points of a clean-up's new lines", () => {
     return layer;
   };
 
-  const host = (elements: HTMLElement[]): HTMLElement => {
-    const div = document.createElement("div");
-    div.append(...elements);
-    return div;
+  const layerOf = (name: string) => scope.project.layers.find((l) => l.name === name)!;
+  const press = (which: "Cancel" | "Apply") => cleanUpBar(actions)[which === "Cancel" ? 0 : 1].click();
+  /** A piece's row in the list, opened. */
+  const row = (name: string) => {
+    if (!cleanUpRow(layerOf(name), actions).sizes!.isOpen) cleanUpRow(layerOf(name), actions).sizes!.toggle();
+    return cleanUpRow(layerOf(name), actions);
   };
-  const tab = () => {
-    const { actions: bar, body } = renderCleanUpTab(actions);
-    return host([...bar, ...body]);
-  };
-  const button = (text: string, within = tab()) => [...within.querySelectorAll("button")].find((b) => b.textContent!.trim() === text);
-  const press = (text: string, within = tab()) => button(text, within)!.click();
-  const row = (name: string) => [...tab().querySelectorAll<HTMLElement>(".edit-clean-up-row")].find((r) => r.querySelector(".edit-clean-up-piece > span")!.textContent === name)!;
-  const pick = (name: string) => row(name).querySelector<HTMLButtonElement>(".edit-clean-up-piece")!.click();
-  const open = (name: string, size: string) => {
-    pick(name);
-    press(size, row(name));
-  };
+  const sizeButton = (name: string, size: string) => [...row(name).under[0].querySelectorAll("button")].find((b) => b.textContent === size)!;
+  const open = (name: string, size: string) => sizeButton(name, size).click();
+  const pickedSize = () => ["Front", "Back"].flatMap((name) => cleanUpRow(layerOf(name), actions).under.flatMap((u) => [...u.querySelectorAll('[aria-pressed="true"]')].map((b) => `${name} ${b.textContent}`)))[0];
 
   const linesIn = (name: string, match: (i: paper.Item) => boolean) => scope.project.layers.find((l) => l.name === name)!.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper && match(i) }) as paper.Path[];
   const drafts = (name: string, what: string) => linesIn(name, (i) => i.data.layer === CLEAN_UP_DRAFT_LAYER && i.data.draft === what);
@@ -124,7 +117,7 @@ describe("editing the points of a clean-up's new lines", () => {
     state.currentSvg = null;
   });
 
-  it("opens the Points tool on the size chosen, and Done goes back to the list with what's been changed", () => {
+  it("shows the points of the size selected, and selecting it again lets it go with what's been changed", () => {
     open("Front", "10");
     expect([Engine.settings.activeTool, isCleaningUp()]).toEqual(["node", true]);
     expect(edited().bounds.width).toBeCloseTo(440, 0);
@@ -134,22 +127,51 @@ describe("editing the points of a clean-up's new lines", () => {
     drag([80, 80], [60, 50]);
     expect(cornerAt(edited(), 60, 50)).toBe(true);
 
-    press("Done");
+    expect(pickedSize()).toBe("Front 10");
+    open("Front", "10");
     expect([Engine.settings.activeTool, isCleaningUp(), Engine.editedOutline(), Engine.selectedPathForHandles]).toEqual(["select", true, null, null]);
-    expect(row("Front").className).toContain("active");
+    expect(cleanUpRow(layerOf("Front"), actions).sizes!.isOpen).toBe(true);
     expect(drafts("Front", "line").filter((l) => cornerAt(l, 60, 50))).toHaveLength(1);
     expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Started cleaning up", "Moved points"]);
   });
 
-  it("switches between sizes from the tab and the toolbar, without the pen, notches or moving it to another piece", () => {
+  it("selects a size with a tap on its line, and another with a tap on that", () => {
+    tap(100, 300);
+    expect([edited().bounds.width, pickedSize(), Engine.selectedPathForHandles === edited()]).toEqual([400, "Front 8", true]);
+    tap(300, 520);
+    expect([edited().bounds.width, pickedSize()]).toEqual([440, "Front 10"]);
+    tap(1100, 300);
+    expect([edited().bounds.width, pickedSize()]).toEqual([400, "Back 8"]);
+    // Its own line, then nothing: it's let go, and the piece there is opened.
+    tap(900, 500);
+    expect(pickedSize()).toBe("Back 8");
+    tap(300, 300);
+    expect([Engine.editedOutline(), Engine.settings.activeTool, cleanUpRow(layerOf("Front"), actions).sizes!.isOpen]).toEqual([null, "select", true]);
+    expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Started cleaning up"]);
+  });
+
+  it("picks the nearer of two lines that are both in reach", () => {
     open("Front", "8");
-    const first = edited();
-    press("10");
-    expect(edited()).not.toBe(first);
+    tap(300, 512);
+    expect(pickedSize()).toBe("Front 10");
+    tap(300, 507);
+    expect(pickedSize()).toBe("Front 8");
+  });
+
+  it("has the Points tool's own options, without the pen or moving it to another piece", () => {
+    open("Front", "10");
     const toolbar = renderEditToolbar({ refresh, refreshCanvas: () => {} } as unknown as EditActions);
-    expect(toolbar.querySelector(".edit-clean-up-done")).not.toBeNull();
     expect(toolbar.querySelector(".edit-lines-mode, .edit-piece-choice")).toBeNull();
-    expect(host(cleanUpPointsControls()).textContent).toContain("10");
+    expect(toolbar.textContent).not.toContain("Done");
+  });
+
+  it("can't be picked while it's hidden, by its piece or its size", () => {
+    Engine.setPatternLayersVisible(["b"], false);
+    tap(300, 520);
+    expect(pickedSize()).toBeUndefined();
+    Engine.setLayerVisible(layerOf("Front"), false);
+    tap(100, 300);
+    expect(pickedSize()).toBeUndefined();
   });
 
   it("picks only the line that's open: not another size, an old line, or the line itself to delete it", () => {
@@ -166,7 +188,8 @@ describe("editing the points of a clean-up's new lines", () => {
     expect(others()).toEqual(was);
     undo();
 
-    // Nothing picked after a press away from it, but its points stay.
+    // A press away from it lets go of the point picked first: its points stay.
+    tap(100, 100);
     tap(300, 300);
     expect([Engine.getSelectedSegmentsForHandles().length, Engine.selectedPathForHandles === edited(), canDeleteForTool()]).toEqual([0, true, false]);
     key("Delete");
@@ -194,14 +217,12 @@ describe("editing the points of a clean-up's new lines", () => {
     const shape = (path: paper.Path, from: paper.Point) => [path.length, ...path.segments.flatMap((s) => [s.point.x - from.x, s.point.y - from.y])].map((n) => Math.round(n * 10) / 10 || 0);
     const drawn = shape(now, cornerOf());
     const [other] = drafts("Front", "line").filter((l) => l !== now).map((l) => shape(l, cornerOf()));
-    press("Done");
 
     let corner = cornerOf();
     if (again) {
       await reopen();
       corner = cornerOf();
       expect(drafts("Front", "line").map((l) => shape(l, corner))).toContainEqual(drawn);
-      startCleaningUp(actions);
     }
     press("Apply");
     const lines = linesIn("Front", (i) => !Engine.isSetAside(i)).sort((a, b) => a.data.layer.localeCompare(b.data.layer));
@@ -215,7 +236,7 @@ describe("editing the points of a clean-up's new lines", () => {
     expect(Engine.waypointLines(lines[0]).size).toBe(1);
   });
 
-  it("keeps the points moved when a line's left out elsewhere, and Undo and Redo take each change back", () => {
+  it("takes each change back with Undo and Redo", () => {
     open("Front", "8");
     drag([100, 100], [60, 60]);
     drag([500, 100], [530, 70]);
@@ -225,7 +246,7 @@ describe("editing the points of a clean-up's new lines", () => {
     expect(Engine.selectedPathForHandles).toBe(edited());
     redo();
     expect(places(edited())).toContain("530,70");
-    press("Done");
+    open("Front", "8");
     undo();
     expect([Engine.settings.activeTool, isCleaningUp()]).toEqual(["select", true]);
     undo();
@@ -235,29 +256,9 @@ describe("editing the points of a clean-up's new lines", () => {
     redo();
     expect([Engine.settings.activeTool, isCleaningUp(), Engine.editedOutline()]).toEqual(["select", true, null]);
 
-    const [old] = linesIn("Back", (i) => i.data.layer === "a");
-    Engine.findCleanUp((plan) => Engine.draftCleanUp(plan!), { lines: [String(old.id)], putBack: false });
-    expect(drafts("Front", "line").some((l) => cornerAt(l, 60, 60))).toBe(true);
   });
 
-  it("goes back to the list when Undo takes away the outline that's open", () => {
-    const [old] = linesIn("Front", (i) => i.data.layer === "a");
-    const lines = [String(old.id)];
-    const fix = (putBack: boolean) => {
-      Engine.pushHistory("Left a line out");
-      Engine.findCleanUp((plan) => Engine.draftCleanUp(plan!), { lines, putBack });
-      Engine.saveSettings();
-      Engine.commitHistory();
-    };
-    fix(false);
-    fix(true);
-    redraw();
-    open("Front", "8");
-    undo();
-    expect([Engine.settings.activeTool, isCleaningUp(), Engine.editedOutline()]).toEqual(["select", true, null]);
-  });
-
-  it("Escape lets go of the points picked, then goes back to the list, then puts it aside", () => {
+  it("Escape lets go of the points picked, then of the size, and leaves the rest", () => {
     open("Front", "8");
     tap(100, 100);
     expect(Engine.getSelectedSegmentsForHandles()).toHaveLength(1);
@@ -266,16 +267,16 @@ describe("editing the points of a clean-up's new lines", () => {
     key("Escape");
     expect([Engine.editedOutline(), isCleaningUp()]).toEqual([null, true]);
     key("Escape");
-    expect(isCleaningUp()).toBe(false);
+    expect([isCleaningUp(), showsCleanUp()]).toEqual([true, true]);
   });
 
-  it("is put aside with its changes when another tool's picked while the points are open", () => {
-    open("Front", "8");
-    drag([100, 100], [60, 60]);
-    expect(pauseCleaningUp()).toBe(true);
-    expect([Engine.settings.activeTool, Engine.selectedPathForHandles, isCleaningUp()]).toEqual(["select", null, false]);
-    startCleaningUp(actions);
-    expect(drafts("Front", "line").some((l) => cornerAt(l, 60, 60))).toBe(true);
+  it("shows the pattern as it was with another tool, and comes back with Select", () => {
+    Engine.settings.activeTool = "measure";
+    redraw();
+    expect([isCleaningUp(), scope.project.layers.some((l) => l.data?.isCleanUpPreview)]).toEqual([true, false]);
+    Engine.settings.activeTool = "select";
+    redraw();
+    expect(scope.project.layers.some((l) => l.data?.isCleanUpPreview)).toBe(true);
   });
 
   it("stays drawn in the same order when the pattern's saved, with the fade under the new lines", () => {
@@ -289,54 +290,30 @@ describe("editing the points of a clean-up's new lines", () => {
 
   describe("red parts", () => {
     const red = () => scope.project.layers.find((l) => l.data?.isCleanUpPreview)!.getItems({ match: (i: paper.Item) => i.className === "Path" && i.strokeColor?.toCSS(true) === "#ef4444" && i.strokeColor.alpha === 1 && (i as paper.Path).segments.length === 2 }).length;
-    const says = () => tab().textContent!;
+    const labels = () => (scope.project.layers.find((l) => l.data?.isCleanUpPreview)!.getItems({ className: "PointText" }) as paper.PointText[]).map((i) => i.content);
+    const dots = () => ["Front", "Back"].map((name) => cleanUpRow(layerOf(name), actions).dot.length);
 
-    it("clears the one that's edited, in its size only, and Undo marks it again", () => {
-      expect(says()).toContain("1 red part hasn't been checked.");
-      expect([red(), row("Back").textContent!.includes("1 red part to check")]).toEqual([2, true]);
+    it("says what the one selected is, clears it once it's edited, in its size only, and Undo marks it again", () => {
+      expect([red(), dots(), labels()]).toEqual([2, [0, 1], []]);
       open("Back", "8");
-      expect(red()).toBe(1);
+      expect([red(), labels()]).toEqual([1, ["Gap filled"]]);
       // Away from it: it's still red.
       drag([700, 500], [680, 520]);
       expect(red()).toBe(1);
       drag([1100, 100], [1110, 110]);
-      expect(red()).toBe(0);
+      expect([red(), labels(), sizeButton("Back", "8").children.length, sizeButton("Back", "10").children.length]).toEqual([0, [], 0, 1]);
       undo();
-      expect(red()).toBe(1);
+      expect([red(), labels()]).toEqual([1, ["Gap filled"]]);
       redo();
-      press("Done");
+      key("Escape");
+      key("Escape");
       // The other size's.
-      expect(red()).toBe(1);
-      expect(says()).toContain("1 red part hasn't been checked.");
+      expect([red(), dots()]).toEqual([1, [0, 1]]);
     });
 
-    it("clears all of a piece's with Looks right, which is saved, and Undo marks them again", async () => {
-      expect(button("Looks right")).toBeUndefined();
-      pick("Front");
-      expect(button("Looks right")).toBeUndefined();
-      pick("Back");
-      press("Looks right");
-      expect([red(), says().includes("red part"), row("Back").textContent!.includes("Filled a gap")]).toEqual([0, false, false]);
-      undo();
-      expect([red(), says().includes("1 red part")]).toEqual([2, true]);
-      redo();
-      expect(red()).toBe(0);
-      await reopen();
-      startCleaningUp(actions);
-      expect(says()).not.toContain("red part");
+    it("don't hold up Apply", () => {
       press("Apply");
       expect(toast.mock.calls.at(-1)![0]).toBe("Cleaned up 2 pieces.");
-    });
-
-    it("says how many haven't been checked on Apply, of the pieces and sizes ticked", () => {
-      press("Apply");
-      expect(toast.mock.calls.at(-1)![0]).toBe("Cleaned up 2 pieces. 1 red part hasn't been checked.");
-      undo();
-      expect(isCleaningUp()).toBe(true);
-      row("Back").querySelector<HTMLInputElement>(".edit-clean-up-tick input")!.click();
-      expect(says()).not.toContain("hasn't been checked");
-      press("Apply");
-      expect(toast.mock.calls.at(-1)![0]).toBe("Cleaned up 1 piece.");
     });
   });
 
@@ -365,18 +342,15 @@ describe("editing the points of a clean-up's new lines", () => {
     it("goes in as it was found when it isn't edited", async () => {
       await reopen();
       const found = places(sleeve("found"));
-      startCleaningUp(actions);
       press("Apply");
       expect(places(applied())).toEqual(found);
     });
 
     it("goes in as edited when it is", () => {
       const count = sleeve("line").segments.length;
-      pick("Sleeve");
-      press("Edit points", row("Sleeve"));
+      open("Sleeve", "8");
       drag([1300, 900], [1280, 930]);
-      press("Done");
-      press("Apply");
+        press("Apply");
       expect(applied().segments).toHaveLength(count);
       expect(cornerAt(applied(), 1280, 930)).toBe(true);
     });

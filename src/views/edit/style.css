@@ -715,93 +715,50 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 .view-edit .edit-drawer-layers {
   padding: 0.35rem 0.25rem;
 }
-/* An unfinished clean-up, put aside: a note and Continue, at the top of the Layers tab. */
-.view-edit .edit-clean-up-paused {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.35rem 0.25rem;
-  font-size: 0.85rem;
+/* With Clean up, the Pieces tab's buttons only just fit in one row. */
+.view-edit .edit-drawer-tab-actions:has(.edit-clean-up-btn) {
+  gap: 1px;
 }
-/* Clean up outlines: the sizes, then a row for each piece. */
+/* Clean up, in the list of pieces: a piece's sizes, and the pieces found in a pattern that isn't split. */
 .view-edit .edit-clean-up-sizes {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  padding: 0 0.25rem;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem 0.6rem;
+}
+.view-edit .edit-clean-up-sizes .layer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  opacity: 1;
+}
+.view-edit .edit-clean-up-sizes .layer-chip:disabled {
+  opacity: 0.4;
+  border-style: dashed;
+  cursor: default;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .view-edit .edit-clean-up-sizes .layer-chip {
+    min-height: 40px;
+  }
+}
+.view-edit .edit-clean-up-pieces {
+  padding-left: 0.75rem;
+}
+.view-edit .edit-clean-up-piece > .menu-item {
+  width: 100%;
+  gap: 6px;
+  text-align: left;
+}
+.view-edit .edit-clean-up-piece.is-open {
+  border-radius: var(--radius-sm, 6px);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
 }
 /* On a phone the list scrolls in a shorter drawer, with the pattern in view under it. */
 @media (max-width: 600px) {
-  .view-edit .edit-drawer-slot:has(.edit-clean-up-list) {
+  .view-edit .edit-drawer-slot:has(.edit-pieces.is-cleaning-up) {
     max-height: 52%;
-  }
-}
-.view-edit .edit-clean-up-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  border-radius: var(--radius-sm, 6px);
-}
-.view-edit .edit-clean-up-row.active {
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
-}
-.view-edit .edit-clean-up-row > * {
-  min-height: 36px;
-}
-.view-edit .edit-clean-up-piece {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.view-edit .edit-clean-up-tick {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-.view-edit .edit-clean-up-tick:has(:disabled) {
-  visibility: hidden;
-}
-.view-edit .edit-clean-up-piece {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 0.3rem 0.5rem 0.3rem 0;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.view-edit .edit-clean-up-reason {
-  font-size: 0.78rem;
-  line-height: 1.3;
-  color: var(--text-muted);
-}
-/* What can be done with the piece picked out, under its name. */
-.view-edit .edit-clean-up-tools {
-  flex-basis: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0 0.25rem 0.4rem 36px;
-}
-.view-edit .edit-clean-up-row.is-skipped {
-  color: var(--text-muted);
-}
-@media (pointer: coarse) {
-  .view-edit .edit-clean-up-row > * {
-    min-height: 44px;
-  }
-  .view-edit .edit-clean-up-tick {
-    width: 44px;
-  }
-  .view-edit .edit-clean-up-tools {
-    padding-left: 44px;
   }
 }
 /* A pattern without layers, which gets them when a new size is added. */
@@ -1509,6 +1466,12 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
   border-radius: 50%;
   background: var(--cutting-badge);
   flex-shrink: 0;
+}
+
+/* A red part of an outline to check, in Clean up. The edge shows it on a chip that's picked. */
+.view-edit .edit-attention-dot.is-red {
+  background: #dc2626;
+  box-shadow: 0 0 0 1px #fff;
 }
 
 .view-edit .edit-drawer-tab-badge {

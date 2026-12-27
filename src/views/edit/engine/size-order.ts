@@ -28,26 +28,16 @@ export interface OutlineSearch extends SizeOrderPiece {
   keys: string[];
 }
 
-/** What to look for in a layer: all of it or, after a fix by hand (clean-up-fixes.ts), only the sizes it changes. */
-export interface OutlineRequest extends OutlineSearch {
-  only?: number[];
-  /** Lines to look past, by id. */
-  leftOut?: string[];
-}
-
 /** The outlines found in a layer, each size's on its own. */
 export interface OutlinesFound {
   outlines: SizeOutline[];
 }
 
 /** Each layer's outlines, of each size: no paper.js, so it can be done in a worker (outline-worker.ts). */
-export function searchForOutlines(requests: readonly OutlineRequest[]): OutlinesFound[] {
-  return requests.map(({ strokes, styles, keys, only, leftOut = [] }) => {
+export function searchForOutlines(requests: readonly OutlineSearch[]): OutlinesFound[] {
+  return requests.map(({ strokes, styles, keys }) => {
     const own = keys.length > 0 ? keys : cutStylesOf(strokes, styles).slice(0, 1);
-    const out = new Set(leftOut);
-    const lines = strokes.filter((s) => !out.has(s.id));
-    const sizes = own.map((key, size) => ({ key, size })).filter(({ size }) => !only || only.includes(size));
-    return { outlines: sizes.flatMap(({ key, size }) => outlinesOfSize(lines, key, size, EDIT_PIECE_OPTIONS)) };
+    return { outlines: own.flatMap((key, size) => outlinesOfSize(strokes, key, size, EDIT_PIECE_OPTIONS)) };
   });
 }
 

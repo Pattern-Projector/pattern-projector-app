@@ -2,10 +2,10 @@ import { renderButton } from "@/components/button";
 import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import * as Engine from "@/views/edit/engine";
-import { hasUnfinishedCleanUp } from "./clean-up-panel";
+import { isLookingForOutlines } from "./clean-up-panel";
 
-/** Whether there's anything to undo or redo. Undo stops a clean-up that's still being worked out. */
-export const canUndo = () => hasUnfinishedCleanUp() || Engine.canUndo();
+/** Whether there's anything to undo or redo. Undo stops Clean up looking for outlines. */
+export const canUndo = () => isLookingForOutlines() || Engine.canUndo();
 export const canRedo = () => Engine.canRedo();
 
 /**
