@@ -11,6 +11,7 @@ import { applyPieceVisibility, CLEAN_UP_DRAFT_LAYER, COPY_OF, readHiddenInSvgTex
 import { isSetAside } from "./original-lines";
 import { addLayoutForSaving } from "./layout-copies";
 import { unnoted } from "./pattern-snapshot";
+import { removeHiddenLines } from "./hidden-lines";
 import { lineUpPages, type DrawnShape } from "./page-line-up";
 import { exportProjectSVG, layerStrokeBounds } from "./svg-parts";
 import { PATTERN_BLOCK_VERSION, readPatternBlock, writePatternBlock } from "@/lib/pattern-block";
@@ -751,8 +752,8 @@ function isFlatColour(value: string | null): boolean {
   return /^(none|transparent|black|white|#000|#000000|#fff|#ffffff|rgb\(\s*0\s*,\s*0\s*,\s*0\s*\)|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))$/i.test(value.trim());
 }
 
-/** A path's stroke, fill or dashes as it's drawn: its own, or what it takes from the groups it's in. */
-function drawnStyle(el: Element, name: "stroke" | "fill" | "stroke-dasharray"): string | null {
+/** A path's stroke, its width, fill or dashes as it's drawn: its own, or what it takes from the groups it's in. */
+function drawnStyle(el: Element, name: "stroke" | "stroke-width" | "fill" | "stroke-dasharray"): string | null {
   for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
     const inStyle = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, "i").exec(e.getAttribute("style") || "");
     if (inStyle) return inStyle[1];
@@ -1277,6 +1278,27 @@ function printedSeamsToStitchLines(doc: Document) {
   });
 }
 
+/** Something painted with a pattern or gradient, kept in the <defs>. */
+const PATTERN_PAINT = /url\([^)]*\)/g;
+
+/**
+ * Takes off pattern fills (dots, say), which paper.js draws as solid black. A shape with an outline
+ * keeps it, like a notch's triangle, and one that's only a fill goes. An outline drawn in a pattern
+ * is made black, in the name of its style too, so its copies on other pages are the same line.
+ */
+function withoutPatternPaint(doc: Document) {
+  const inDrawing = (selector: string) => Array.from(doc.querySelectorAll(selector)).filter((el) => !el.closest("defs, clipPath, mask"));
+  for (const el of inDrawing("[stroke^='url(']")) {
+    el.setAttribute("stroke", "#000000");
+    const style = el.getAttribute("data-style-group-id");
+    if (style) el.setAttribute("data-style-group-id", style.replace(PATTERN_PAINT, "000000"));
+  }
+  for (const el of inDrawing("rect[fill^='url('], path[fill^='url(']")) {
+    if ((drawnStyle(el, "stroke") ?? "none") === "none") el.remove();
+    else el.setAttribute("fill", "none");
+  }
+}
+
 export function prepareSvgForPaperImport(
   svgText: string,
   existingLayers: PatternLayer[] = [],
@@ -1414,6 +1436,9 @@ export function prepareSvgForPaperImport(
     }
   });
 
+  // 4a. Before copies of a line are compared: each page names its patterns differently.
+  withoutPatternPaint(doc);
+
   // 4b. Pages put together a little out of place: lined up, while their clips still say what's on each.
   if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) {
     lineUpPages(doc, {
@@ -1421,6 +1446,13 @@ export function prepareSvgForPaperImport(
       tolerance: SAME_PATH_TOLERANCE,
       shapeOf: shapeOnPage,
       matrixOf: matrixInDrawing,
+    });
+    // 4c. Lines the clips hide would show once they're off. After the pages are lined up, which goes by them.
+    removeHiddenLines(doc, {
+      matrixOf: matrixInDrawing,
+      widthOf: (el) => parseFloat(drawnStyle(el, "stroke-width") ?? "1") || 0,
+      shapeOf: (el) => (isSeeThrough(el) ? null : shapeOnPage(el)),
+      tolerance: SAME_PATH_TOLERANCE,
     });
   }
 
@@ -1502,9 +1534,6 @@ export function prepareSvgForPaperImport(
       }
     }
   });
-
-  // 7. Remove rects with url pattern fills (they cause solid black boxes in Paper.js)
-  Array.from(doc.querySelectorAll("rect[fill^='url('], path[fill^='url(']")).forEach(el => el.remove());
 
   // 8. Flatten tspans into text
   Array.from(doc.querySelectorAll("text")).forEach(textEl => {

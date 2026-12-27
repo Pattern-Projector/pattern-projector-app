@@ -27,6 +27,8 @@ when that matters.
 
 ### Fixed
 
+- Lines that are hidden in a PDF no longer show up as extra or double lines in Edit.
+- Notches and other shapes filled with dots or stripes keep their outlines in Edit.
 - The toolbar in Edit stays in one row, so more of the pattern shows on a phone. Drag it sideways to reach the rest.
 - Sizes drawn in different dashes are found on more patterns.
 - Sizes drawn in dashes that look alike each get their own layer, instead of two sharing one.

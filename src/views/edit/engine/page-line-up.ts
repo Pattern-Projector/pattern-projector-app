@@ -25,7 +25,7 @@ interface LineUpOptions {
   matrixOf: (el: Element) => Matrix2D;
 }
 
-interface Box { left: number; top: number; right: number; bottom: number }
+export interface Box { left: number; top: number; right: number; bottom: number }
 
 interface Page {
   box: Box;
@@ -48,7 +48,7 @@ const FEWEST_VOTES = 2;
 /** Shapes drawn more often than this on a page (dashes, grid lines) don't say which is a copy of which. */
 const MOST_ALIKE = 40;
 
-const boxOf = (points: Point2D[]): Box => {
+export const boxOf = (points: Point2D[]): Box => {
   const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   for (const { x, y } of points) {
     box.left = Math.min(box.left, x);
@@ -65,7 +65,7 @@ const cornersOf = (matrix: Matrix2D, x: number, y: number, w: number, h: number)
 const numberOf = (el: Element, name: string) => parseFloat(el.getAttribute(name) || "0") || 0;
 
 /** The box a group's clip or a stitched page leaves showing, or null if it has none. */
-function clipBox(el: Element, doc: Document, matrixOf: LineUpOptions["matrixOf"]): Box | null {
+export function clipBox(el: Element, doc: Document, matrixOf: LineUpOptions["matrixOf"]): Box | null {
   if (el.localName === "svg") {
     // The matrix has the page's place in it already.
     const w = numberOf(el, "width"), h = numberOf(el, "height");
