@@ -55,4 +55,15 @@ describe("lines of sizes that were missed", () => {
     const notches = [300, 400, 500].map((x, i) => line(`notch${i}`, "notch", [{ x, y: 205 }, { x, y: 235 }]));
     expect(missed(...across, ...notches)).toEqual([]);
   });
+
+  it("aren't a marking that's drawn beside every size", () => {
+    const sizes = [320, 360, 400, 440].map((side, i) => outline(i, side));
+    const marks = (n: number) => [340, 380, 420].slice(0, n).map((side) => line(`mark${side}`, "mark", corners(side)));
+    const keys = ["a", "b", "c", "d"];
+    expect(missedBetween(sizes, marks(3), keys)).toEqual([]);
+    expect(missedBetween(sizes, marks(1), keys)).toEqual(["mark340"]);
+    // Only the first sizes' step is used, but the rest still tell it's a marking.
+    expect(missedBetween(sizes, marks(3), keys, keys, 2)).toEqual([]);
+    expect(missedBetween(sizes, [line("far", "x", corners(420))], keys, keys, 2)).toEqual([]);
+  });
 });

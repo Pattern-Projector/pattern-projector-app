@@ -767,6 +767,12 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   color: var(--text-muted);
   font-size: 0.85rem;
 }
+.view-edit .edit-no-sizes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
 .view-edit .edit-drawer-layers .layers-piece-picker {
   margin-bottom: 0.6rem;
 }
@@ -870,8 +876,12 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 /* The sizes picked by their lines, in their own colours: on white, as on the pattern. */
 .view-edit .edit-size-picks {
   display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   gap: 0.3rem;
-  overflow-x: auto;
+  min-width: 0;
+  max-height: 8.5rem;
+  overflow-y: auto;
 }
 .view-edit .edit-size-picks .edit-size-pick {
   flex: none;
@@ -1524,12 +1534,22 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
 /* Split, along the top: Cancel and Cut lines on the left, Split on the right. */
 .view-edit .edit-find-pieces-spacer { flex: 1; }
 .view-edit .edit-toolbar .edit-find-pieces-wizard { flex-wrap: nowrap; width: 100%; }
-/* Picking a line of each size, on a phone: Cancel and Use first, so they're on screen, then the lines picked and what to do. */
+/* Picking a line of each size: no wider than the screen, so the button that uses them stays on it. The lines picked wrap, and scroll past a few rows. */
+.view-edit .edit-panel-strip:has(.edit-pick-sizes-apply) { max-width: calc(100% - var(--floating-left) - 8px - env(safe-area-inset-right, 0px)); }
+.view-edit .edit-panel-strip:has(.edit-pick-sizes-apply) :is(.edit-toolbar-tools, .toolbar-menu-content) {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+.view-edit .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) > .ui-btn { flex: none; }
+/* On a phone: Cancel and Use first, then what to do and the lines picked under them. */
 @media (max-width: 719px) {
-  .view-edit .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) > .edit-find-pieces-spacer { display: none; }
+  .view-edit .edit-toolbar .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) { flex-wrap: wrap; }
   .view-edit .edit-find-pieces-wizard:has(.edit-pick-sizes-apply) > :is(.edit-drawer-note, .edit-size-picks) {
     order: 1;
+    flex: 1 0 100%;
   }
+  .view-edit .edit-size-picks { max-height: 5.8rem; }
 }
 .edit-cut-lines-menu,
 .edit-fabric-options-menu { min-width: 220px; padding: 0.35rem; }

@@ -100,7 +100,7 @@ const STYLE_SIZES_AT_LEAST = 3;
 /**
  * The line styles that are the pattern's sizes, smallest first. Each piece puts its sizes in
  * order by how big they are; a style's place is its average place among the pieces that have the
- * most sizes. None when no piece is drawn in enough of them (see `STYLE_SIZES_AT_LEAST`), unless
+ * most sizes, with those the rest have in between (see `withSizesBetween`). None when no piece is drawn in enough of them (see `STYLE_SIZES_AT_LEAST`), unless
  * they were picked as sizes.
  */
 export function styleSizeOrder(req: SizeOrderRequest): string[] {
@@ -113,5 +113,25 @@ export function styleSizeOrder(req: SizeOrderRequest): string[] {
     styles.forEach((style, rank) => ranks.set(style, [...(ranks.get(style) ?? []), rank]));
   }
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  return [...ranks.entries()].sort((a, b) => mean(a[1]) - mean(b[1])).map(([style]) => style);
+  const order = [...ranks.entries()].sort((a, b) => mean(a[1]) - mean(b[1])).map(([style]) => style);
+  return withSizesBetween(order, found);
+}
+
+/**
+ * Adds the sizes that the pieces with the most don't have, as when a line of theirs stops short:
+ * ones that other pieces have between the same two sizes, next to each other in `order`, each time.
+ */
+function withSizesBetween(order: readonly string[], found: readonly string[][]): string[] {
+  const after = new Map<string, Set<string>>();
+  for (const styles of found) {
+    styles.forEach((style, i) => {
+      if (order.includes(style)) return;
+      const [a, b] = [order.indexOf(styles[i - 1]), order.indexOf(styles[i + 1])];
+      const place = a >= 0 && b === a + 1 ? styles[i - 1] : "";
+      after.set(style, (after.get(style) ?? new Set()).add(place));
+    });
+  }
+  // Two in one place could be either way round.
+  const between = (size: string) => [...after].filter(([, places]) => places.size === 1 && places.has(size)).map(([style]) => style);
+  return order.flatMap((size) => (between(size).length === 1 ? [size, ...between(size)] : [size]));
 }

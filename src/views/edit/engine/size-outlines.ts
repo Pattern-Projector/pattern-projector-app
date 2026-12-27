@@ -6,22 +6,23 @@
  * their outlines are.
  */
 import type { SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
-import { cornerStyles, type DashedLine } from "@/lib/pattern-geometry/corner-dashes";
+import { dashedStyles, type DashedLine } from "@/lib/pattern-geometry/corner-dashes";
 import { FIT_SIZES } from "@/lib/pattern-geometry/grade-sizes";
 import { DEFAULT_MATCH_OPTIONS, notchHits, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
 import type { StyleInfo } from "@/lib/pattern-geometry/pieces";
+import { stylesByPlace } from "@/lib/pattern-geometry/style-places";
 import { polylineLength } from "@/lib/pattern-geometry/polygon";
 import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
 import { sizeMarks, sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
+import { chainsOf, LONGEST_STRETCH, stretchStyles, type DashedStretch } from "@/lib/pattern-geometry/solid-stretches";
 import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import { t } from "@/lib/i18n";
 import { historyStamp } from "./history";
-import { getLayoutPieces } from "./layout-copies";
 import { collectLeafItems, getStrokeStyleKeyAndSummary, itemToPolylines } from "./piece-detect";
 import { EDIT_PIECE_OPTIONS, PX_SCALE } from "./piece-plan";
 import { styleSizesOf, type OutlineSearch, type SizeOrderPiece } from "./size-order";
-import { settings } from "./state";
+import { isLayoutCopy, paperScope, settings } from "./state";
 import { styleKeyOf } from "./style-select";
 
 /** A size's name by its place, smallest first. */
@@ -58,37 +59,108 @@ export function ownStyleKeyOf(item: paper.Item): string | null {
  */
 const ratioStep = (ratio: number) => Math.round(Math.log2(ratio) * 4);
 
-/** A dashed line as `cornerStyles` takes it, or null for any other. */
+/** What a line's drawn in, its colour and width: the start of its style, with blacks that look the same as one. */
+const paintOf = (style: string) => inOneBlack(style).split(/:dashed|:solid/)[0];
+
+/** A dashed line as `dashedStyles` takes it, or null for any other. */
 function dashedLineOf(item: paper.Item, style: string): DashedLine | null {
   const { length } = item as paper.Path;
   if (!item.dashArray?.length || !style.includes(":dashed") || !(length > 0)) return null;
-  return { style, paint: style.split(":dashed")[0], dashes: item.dashArray, length };
+  return { style, paint: paintOf(style), dashes: item.dashArray.map((n) => n * PX_SCALE), length };
 }
 
-/** What the pattern's corner pieces are part of, until its lines change. */
-let corners: { stamp: string; styleOf: (line: DashedLine) => string } | null = null;
+/** The styles of the pattern's lines that aren't just what they're drawn like, by the item's id, until its lines change. */
+let matched: { stamp: string; styles: ReadonlyMap<number, string> } | null = null;
+
+/** Lines at least this long, in pattern units, say which sizes are beside each other. */
+const LONG_ENOUGH_TO_PLACE = 60;
+
+/** Finds the lines that count as another style: ones told apart by how long their dashes are or by where they are, and corner pieces, dashed and solid, which count as the line they're part of. */
+function matchStyles(items: readonly paper.Item[]): Map<number, string> {
+  const styles = new Map<number, string>();
+  const own = new Map(items.map((item) => [item, ownStyleKeyOf(item)!]));
+  const lines = items.flatMap((item) => {
+    const line = dashedLineOf(item, own.get(item)!);
+    return line ? [{ item, line }] : [];
+  });
+  if (lines.length === 0) return styles;
+  const styleOf = dashedStyles(lines.map(({ line }) => line));
+  const stretches = lines.flatMap(({ item, line }) => {
+    const { style, couldBe, isLikely } = styleOf(line);
+    if (style !== line.style) styles.set(item.id, style);
+    const gaps = dashesOf(item).gaps.map((n) => n * PX_SCALE);
+    return itemToPolylines(item).flatMap((l) => (l.closed ? [] : [{ id: String(item.id), paint: line.paint, points: l.points, style, gaps, length: line.length, couldBe, likeliest: isLikely ? style : undefined }]));
+  });
+  const solid = items.flatMap((item) => {
+    const { length } = item as paper.Path;
+    if (item.className !== "Path" || item.dashArray?.length || (item as paper.Path).closed || !(length <= LONGEST_STRETCH)) return [];
+    return itemToPolylines(item).map(({ points }) => ({ id: String(item.id), paint: paintOf(own.get(item)!), points, length }));
+  });
+
+  // Where the lines are says more, of those that sizes can be drawn in: not a page's grid, in a colour or width no dashed line is.
+  const paints = new Set(lines.map(({ line }) => line.paint));
+  const known = stretches.filter((s) => !s.couldBe);
+  const partOf = stretchStyles(solid, known);
+  const chains = chainsOf(known, solid.flatMap((s) => (partOf.has(s.id) ? [{ ...s, style: partOf.get(s.id)!, gaps: [] }] : [])));
+  const { lines: byPlace, split, joined } = stylesByPlace(
+    items.flatMap((item) => {
+      const id = String(item.id);
+      const paint = paintOf(own.get(item)!);
+      const chain = chains.get(id);
+      if (!paints.has(paint) || (!chain && !((item as paper.Path).length >= LONG_ENOUGH_TO_PLACE))) return [];
+      const style = partOf.get(id) ?? styles.get(item.id) ?? own.get(item)!;
+      return itemToPolylines(item).map(({ points, closed }) => ({ id, points, closed: !!closed, style, paint, dashed: !!item.dashArray?.length || partOf.has(id), chain }));
+    }),
+  );
+  for (const [id, style] of byPlace) styles.set(Number(id), style);
+  for (const s of stretches) {
+    const placed = byPlace.get(s.id) ?? joined.get(s.style);
+    if (s.couldBe) s.couldBe = [...new Set(s.couldBe.flatMap((c) => split.get(c) ?? joined.get(c) ?? c))];
+    else if (!placed) s.couldBe = split.get(s.style);
+    if (placed) s.style = placed;
+    if (placed) styles.set(Number(s.id), placed);
+  }
+  const sure: DashedStretch[] = stretches.filter((s) => !s.couldBe);
+  const unsure = stretches.filter((s) => s.couldBe);
+  const placed = stretchStyles(unsure, sure);
+  const dashed = [...sure, ...unsure.flatMap((s) => (placed.has(s.id) ? [{ ...s, style: placed.get(s.id)! }] : []))];
+  for (const [id, style] of placed) styles.set(Number(id), style);
+  for (const [id, style] of stretchStyles(solid.filter((s) => !byPlace.has(s.id)), dashed)) styles.set(Number(id), style);
+  return styles;
+}
 
 /**
- * Gives a line's style, for telling sizes apart (see `ownStyleKeyOf`): for a corner piece, the style
- * of the line it's part of. For several lines, get this once. A pattern with size layers doesn't
- * need its corner pieces matched.
+ * Gives a line's style, for telling sizes apart: what it's drawn like (see `ownStyleKeyOf`) and how
+ * long its dashes are or, for a corner piece, the style of the line it's part of. For several lines,
+ * get this once. A pattern with size layers doesn't need its lines matched.
  */
 export function sizeStyles(): (item: paper.Item) => string | null {
-  if (guessSizes(settings.patternLayers ?? []).length >= 2) return ownStyleKeyOf;
-  const pieces = getLayoutPieces();
-  const stamp = `${historyStamp()}:${pieces.map((l) => `${l.id}.${l.children.length}`).join(",")}`;
-  if (corners?.stamp !== stamp) {
+  return guessSizes(settings.patternLayers ?? []).length >= 2 ? ownStyleKeyOf : stylesAmong("all", () => true);
+}
+
+/**
+ * The same, for the lines of a pattern with size layers that aren't on one: those of a size that was
+ * missed when the others got theirs. Null for a size's lines.
+ */
+export function leftOverStyles(): (item: paper.Item) => string | null {
+  const sized = new Set(guessSizes(settings.patternLayers ?? []).map((s) => s.id));
+  const isLeft = (item: paper.Item) => !sized.has(item.data?.layer);
+  const styleOf = stylesAmong(`not ${[...sized].join(",")}`, isLeft);
+  return (item) => (isLeft(item) ? styleOf(item) : null);
+}
+
+/** The styles of the lines that `isIn`, matched with each other. `which` tells them from other lines asked for. */
+function stylesAmong(which: string, isIn: (item: paper.Item) => boolean): (item: paper.Item) => string | null {
+  const pieces = paperScope?.project.layers.filter((l) => !isLayoutCopy(l) && !l.data?.isHelper) ?? [];
+  // A piece that's worked out again has as many lines as before, but they're new ones.
+  const stamp = `${which}:${historyStamp()}:${pieces.map((l) => `${l.id}.${l.children.length}.${l.firstChild?.id}.${l.lastChild?.id}`).join(",")}`;
+  if (matched?.stamp !== stamp) {
     const leaves: paper.Item[] = [];
     for (const piece of pieces) collectLeafItems(piece, leaves, true);
-    const lines = leaves.filter(isSizeLine).flatMap((item) => dashedLineOf(item, ownStyleKeyOf(item)!) ?? []);
-    corners = { stamp, styleOf: cornerStyles(lines) };
+    matched = { stamp, styles: matchStyles(leaves.filter((i) => isSizeLine(i) && isIn(i))) };
   }
-  const { styleOf } = corners;
-  return (item) => {
-    const own = ownStyleKeyOf(item);
-    const line = own && dashedLineOf(item, own);
-    return line ? styleOf(line) : own;
-  };
+  const { styles } = matched;
+  return (item) => styles.get(item.id) ?? ownStyleKeyOf(item);
 }
 
 /** One line's style, for telling sizes apart (see `sizeStyles`). */
@@ -157,8 +229,8 @@ function linesOf(layer: paper.Layer) {
   const looks = new Map<string, LineLook>();
   // How long each style's dash pattern is, on the first line long enough to tell.
   const periods = new Map<string, number>();
-  // The styles only corner pieces have been seen of: a longer line says more.
-  const onlyCorners = new Set<string>();
+  // The longest line seen of each style: a corner piece has only some of its dashes.
+  const longest = new Map<string, number>();
   const styleOf = sizeStyles();
   for (const item of leaves) {
     if (!isSizeLine(item)) continue;
@@ -170,10 +242,9 @@ function linesOf(layer: paper.Layer) {
     items.set(id, item);
     const summary = getStrokeStyleKeyAndSummary(item);
     const period = summary.dashPeriod * PX_SCALE;
-    const corner = style !== ownStyleKeyOf(item);
-    if (!styles.has(style) || (onlyCorners.has(style) && !corner)) {
-      if (corner) onlyCorners.add(style);
-      else onlyCorners.delete(style);
+    const length = (item as paper.Path).length ?? 0;
+    if (length > (longest.get(style) ?? -1)) {
+      longest.set(style, length);
       styles.set(style, { key: style, dashed: summary.dashed, dashPeriod: period });
       looks.set(style, lineLookOf(item).look);
     }
@@ -250,7 +321,7 @@ export function missedLinesOf(layer: paper.Layer, order: readonly string[]): pap
     if (from.length === 0 || placeOf[from[0].size] !== 0) return [];
     const used = from.slice(0, FIT_SIZES);
     const elsewhere = new Set(all.filter((o) => !used.some((u) => u.size === o.size)).flatMap((o) => o.loop.strokeIds));
-    return missedBetween(used, strokes.filter((s) => !elsewhere.has(s.id)), keys, keysInOrder);
+    return missedBetween(from, strokes.filter((s) => !elsewhere.has(s.id)), keys, keysInOrder, FIT_SIZES);
   });
   return [...new Set(ids)].map((id) => items.get(id)!);
 }

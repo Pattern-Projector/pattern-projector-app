@@ -37,6 +37,7 @@ import { withoutCleanUpDraft } from "@/lib/clean-up-draft";
 import { ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
 import { waitForCleanUp } from "@/views/edit/clean-up-wait";
 import { showMissedSizes } from "@/views/edit/pick-sizes";
+import { noSizesNote } from "@/views/edit/no-sizes";
 import { closeLayerPieces, layerChoices, layerPieceMenu } from "@/views/edit/layer-pieces";
 import { cleanUpBar, cleanUpNote, cleanUpRow, isCleaningUp } from "./clean-up-panel";
 
@@ -306,9 +307,9 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   return menuButton("more_vert", t("Common.more"), name, "edit-piece-menu", items, { plain: true, className: "edit-piece-more" });
 }
 
-/** Clean up, when it can be started: off for a pattern with no lines, like a photo. */
+/** Clean up: off for a pattern with no lines, like a photo. */
 const cleanUpButton = (actions: DrawerActions) =>
-  !Engine.canStartCleanUp() ? [] : [smallButton("cleaning_services", t("Edit.cleanUpTitle"), () => actions.cleanUp?.(), { label: t("Edit.cleanUp"), className: "edit-clean-up-btn", disabled: !Engine.hasVectorLineWork() })];
+  smallButton("cleaning_services", t("Edit.cleanUpTitle"), () => actions.cleanUp?.(), { label: t("Edit.cleanUp"), className: "edit-clean-up-btn", disabled: !Engine.hasVectorLineWork() });
 
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
 function renderPieces(actions: DrawerActions): DrawerTabSpec {
@@ -510,7 +511,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     label: t("Edit.pieces"),
     actions: cleaning ? cleanUpBar(actions) : [
       splitBtn,
-      ...cleanUpButton(actions),
+      cleanUpButton(actions),
       smallButton("add_piece", t("Edit.addPiece"), addPiece, { label: t("Edit.addPieceLabel") }),
       smallButton("file_plus", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
       ...(allLayers.length > 0
@@ -921,15 +922,16 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
   if (choices.length === 0) {
     return [smallButton("add", t("Edit.newSizeTitle"), () => actions.pickSizes?.(), { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
   }
+  // Sizes told apart by line style can be found wrong: they're picked by hand instead. Once they have layers, ones that were missed can be added.
+  const pickLabel = () => (Engine.styleSizeNames().length > 0 ? t("Edit.changeSizes") : Engine.canAddMissedSizes() ? t("Edit.addMissedSize") : null);
   const add = (size: Engine.NewSize) => {
     if (waitForCleanUp()) return;
     const missed = Engine.missedForSize(size);
     if (missed.length > 0) {
       showMissedSizes(missed);
       actions.refreshCanvas();
-      // Only sizes told apart by line style can be picked again.
-      const canPick = Engine.styleSizeNames().length > 0 && actions.pickSizes;
-      showToast(t("Edit.sizeNotGradedMissed").replace("{size}", size.name), { durationMs: 10000, ...(canPick ? { action: { label: t("Edit.changeSizes"), onClick: () => actions.pickSizes?.() } } : {}) });
+      const pick = pickLabel();
+      showToast(t("Edit.sizeNotGradedMissed").replace("{size}", size.name), { durationMs: 10000, ...(pick && actions.pickSizes ? { action: { label: pick, onClick: () => actions.pickSizes?.() } } : {}) });
       return;
     }
     Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
@@ -949,10 +951,7 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
   return [menuButton("add", t("Edit.newSizeTitle"), t("Edit.newSize"), "edit-new-size-menu",
     [
       ...choices.map((size) => ({ icon: "add" as const, label: size.name, className: "edit-new-size", run: () => add(size) })),
-      // Sizes told apart by line style can be found wrong: they're picked by hand instead.
-      ...(Engine.styleSizeNames().length > 0
-        ? ["divider" as const, { icon: "edit" as const, label: t("Edit.changeSizes"), className: "edit-change-sizes", run: () => actions.pickSizes?.() }]
-        : []),
+      ...[pickLabel()].flatMap((label) => (label ? ["divider" as const, { icon: "edit" as const, label, className: "edit-change-sizes", run: () => actions.pickSizes?.() }] : [])),
     ],
     { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
 }
@@ -966,7 +965,8 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
   // The sizes by line style, shown with the layers until they have layers of their own.
   let bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
   if ((Engine.settings.patternLayers || []).length === 0 && bySize.length === 0) {
-    return { id: "layers", label: t("Core.layers"), actions: newSizeButton(actions), body: [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
+    // Why is only worked out while the tab is open.
+    return { id: "layers", label: t("Core.layers"), actions: newSizeButton(actions), body: loadDrawerTab() === "layers" ? [noSizesNote(actions.cleanUp)] : [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
   }
   const changed = () => {
     Engine.showPatternLayers();

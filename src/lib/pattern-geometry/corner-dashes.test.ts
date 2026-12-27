@@ -1,7 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { cornerStyles, type DashedLine } from "./corner-dashes";
+import { dashedStyles, type DashedLine } from "./corner-dashes";
 
 const PAINT = "black 1";
+/** Gives each line's style, or the ones it could be when none is likelier. */
+const cornerStyles = (lines: DashedLine[]) => {
+  const styleOf = dashedStyles(lines);
+  return (l: DashedLine) => {
+    const { style, couldBe, isLikely } = styleOf(l);
+    return couldBe && !isLikely ? couldBe : style;
+  };
+};
 /** A line with its dashes this many times over. */
 const line = (style: string, dashes: number[], times: number, paint = PAINT): DashedLine => ({
   style,
@@ -44,7 +52,7 @@ describe("the line a corner piece is part of", () => {
     const m = line("m", [4, 3], 40);
     const x4 = line("4x", [4, 8, 4, 3], 40);
     expect(cornerStyles([m, x4])(line("m", [4, 3], 1.2))).toBe("m");
-    expect(cornerStyles([x4, line("5x", [4, 3, 9, 3], 40)])(line("corner", [4, 3], 1.2))).toBe("corner");
+    expect(cornerStyles([x4, line("5x", [4, 3, 9, 3], 40)])(line("corner", [4, 3], 1.2))).toEqual(["4x", "5x"]);
   });
 
   it("goes by dots, an odd list of dashes, and one padded with nothing", () => {
@@ -53,4 +61,31 @@ describe("the line a corner piece is part of", () => {
     expect(styleOfDots(line("corner", [22, 14, 4, 22], 1.1))).toBe("odd");
     expect(styleOfDots(line("corner", [1, 6], 1.2))).toBe("padded");
   });
+});
+
+describe("lines drawn in one style", () => {
+  it("are of two sizes when one's dashes are clearly longer", () => {
+    const lines = [line("a", [2, 2], 40), line("a", [5, 5], 40), line("a", [2, 2], 60)];
+    const styleOf = dashedStyles(lines);
+    const [first, second, third] = lines.map((l) => styleOf(l).style);
+    expect(first).toBe(third);
+    expect(second).not.toBe(first);
+    // Its name is the same however the lines are listed.
+    expect(dashedStyles([...lines].reverse())(lines[1]).style).toBe(second);
+  });
+
+  it("are of one size when their dashes are stretched a little to fit", () => {
+    const styleOf = dashedStyles([line("a", [10, 5], 40), line("b", stretched([10, 5], 1.01), 40)]);
+    expect(styleOf(line("b", stretched([10, 5], 1.01), 40)).style).toBe(styleOf(line("a", [10, 5], 40)).style);
+  });
+
+  it("have the same dashes when a list says them twice", () => {
+    const styleOf = dashedStyles([line("once", [10, 5], 60), line("twice", [10, 5, 10, 5], 20)]);
+    expect(styleOf(line("twice", [10, 5, 10, 5], 20)).style).toBe("once");
+  });
+});
+
+it("says which styles a corner piece could be when it fits several", () => {
+  const styleOf = dashedStyles([line("s", [4, 8, 4, 3], 40), line("m", [4, 3, 9, 3], 40)]);
+  expect(styleOf(line("corner", [4, 3], 1.2)).couldBe?.toSorted()).toEqual(["m", "s"]);
 });

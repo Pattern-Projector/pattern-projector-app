@@ -291,7 +291,17 @@
     "newSizeTitle": "Grade a new size from the pattern's sizes",
     "sizeBelow": "Smaller than {size}",
     "sizeAbove": "Larger than {size}",
-    "noSizes": "No sizes found. Sizes come from layers named like sizes (8, 10, 12 or S, M, L), or a line style for each size. If your pattern has a line style for each size, press New size to show which they are.",
+    "noSizes": "No sizes found. Sizes come from layers named like sizes (8, 10, 12 or S, M, L), or a line style for each size.",
+    "noSizesLooking": "Looking for sizes…",
+    "noSizesFailed": "Couldn't finish looking for sizes. The pattern may have too many lines.",
+    "noSizesPicture": "No sizes found. This pattern is a picture, so it has no lines to read.",
+    "noSizesFilled": "No sizes found. The dashed lines are drawn as separate shapes. Clean up can turn them into lines.",
+    "noSizesAlike": "No sizes found. All the lines look the same, so sizes can't be told apart.",
+    "noSizesOutlines": "No sizes found. There are {n} line styles, but too few of them make the outline of a piece. Press New size to show which are sizes.",
+    "copySizeDetails": "Copy details",
+    "copySizeDetailsTitle": "Copy what was found, to send when you ask for help",
+    "sizeDetailsCopied": "Details copied. Paste them in a message to get help (see About in the menu). They describe the lines, but don't include your pattern.",
+    "sizeDetailsNotCopied": "Couldn't copy the details.",
     "changeSizes": "Change which lines are sizes",
     "unpickSize": "Remove this line style",
     "useSizes": {
@@ -299,6 +309,19 @@
       "other": "Use {n} sizes"
     },
     "historyPickSizes": "Picked the sizes",
+    "addMissedSize": "Add a missed size",
+    "pickMissedSizes": "Select a line of each size that was missed.",
+    "addSizes": {
+      "one": "Add {n} size",
+      "other": "Add {n} sizes"
+    },
+    "historyAddMissedSizes": "Added missed sizes",
+    "missedSizesAdded": "Added {sizes}.",
+    "sizesRenumbered": "The larger sizes have new numbers.",
+    "missedSizesNotPlaced": "The highlighted lines weren't added, as they aren't beside the other sizes.",
+    "missedSizeNoPlace": "Those lines aren't beside the other sizes, so there's no telling which size they are. Try other lines.",
+    "sizeHasLayer": "That line is already one of the sizes.",
+    "filledDashCleanUp": "This line's dashes are drawn as separate shapes. Clean up can turn them into a line first.",
     "sizesPicked": {
       "one": "Found {n} size.",
       "other": "Found {n} sizes. Press New size in Layers to make another."

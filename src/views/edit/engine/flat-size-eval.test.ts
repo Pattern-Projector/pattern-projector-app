@@ -9,7 +9,7 @@ import { guessSizes } from "@/lib/pattern-geometry/sizes";
 import { missedForSize } from "./grade-size";
 import { normalizeImportedStrokes, prepareSvgForPaperImport, scaleImportedSvg, unpackImportedSvgLayers } from "./io";
 import { piecesFound, searchForOutlines, styleSizeOrder } from "./size-order";
-import { isSizeLine, outlinesToClean, sizeOrderPieceOf, sizeStyles, ownStyleKeyOf, type SizeToClean } from "./size-outlines";
+import { isSizeLine, outlinesToClean, sizeOrderPieceOf, sizeStyles, type SizeToClean } from "./size-outlines";
 import { defaultSettings, setPaperScope, settings } from "./state";
 
 /**
@@ -54,7 +54,8 @@ type Found = ReturnType<typeof piecesIn>;
 function gaps(found: Found, placeOf: (size: number) => number) {
   return found.flatMap(({ piece, search }) => {
     const outlines = [...piece.outlines].sort((a, b) => a.loop.area - b.loop.area);
-    return outlines.slice(1).map((o, i) => ({ said: missedBetween([outlines[i], o], search.strokes, search.keys).length > 0, really: Math.abs(placeOf(o.size) - placeOf(outlines[i].size)) !== 1 }));
+    const missed = new Set(missedBetween(outlines, search.strokes, search.keys));
+    return outlines.slice(1).map((o, i) => ({ said: missedBetween([outlines[i], o], search.strokes, search.keys).some((id) => missed.has(id)), really: Math.abs(placeOf(o.size) - placeOf(outlines[i].size)) !== 1 }));
   });
 }
 
@@ -66,6 +67,9 @@ function strayFrom(real: readonly SizedPiece[], size: number, points: readonly {
     return Math.max(...points.map(off));
   }));
 }
+
+/** A size has more than this drawn in a style, in pattern units, for it to count as the size's. */
+const OF_ANY_LENGTH = 2000;
 
 function analyse(file: string): string[] {
   const t0 = Date.now();
@@ -93,19 +97,19 @@ function analyse(file: string): string[] {
   settings.patternLayers = [];
   const drawn = new Map<string, number[]>();
   const styleOf = sizeStyles();
-  // The sizes each style draws in lines that aren't corner pieces, to check those against.
-  const sizesDrawn = new Map<string, Set<number>>();
   for (const item of lines) {
     const size = sizeWas.get(item)!;
     const style = styleOf(item)!;
     const lengths = drawn.get(style) ?? named.map(() => 0);
     if (size >= 0) lengths[size] += (item as paper.Path).length ?? 0;
     drawn.set(style, lengths);
-    if (style === ownStyleKeyOf(item)) sizesDrawn.set(style, (sizesDrawn.get(style) ?? new Set()).add(size));
   }
-  const corners = lines.filter((i) => styleOf(i) !== ownStyleKeyOf(i));
-  // One in a style two sizes share is right for either, and one that was on no size's layer (a sample in the size key) isn't counted.
-  const wrong = corners.filter((i) => sizeWas.get(i)! >= 0 && !sizesDrawn.get(styleOf(i)!)?.has(sizeWas.get(i)!));
+  // How many of the sizes' lines are in a style that's mostly another's, and which sizes are in more than one.
+  const inSize = lines.filter((i) => sizeWas.get(i)! >= 0 && styleOf(i) !== null);
+  const mostly = (style: string) => drawn.get(style)!.indexOf(Math.max(...drawn.get(style)!));
+  const astray = inSize.filter((i) => mostly(styleOf(i)!) !== sizeWas.get(i));
+  const mixed = [...drawn].flatMap(([style, lengths]) => (style.includes(":dashed") && lengths.filter((n) => n > OF_ANY_LENGTH).length > 1 ? [lengths.flatMap((n, i) => (n > OF_ANY_LENGTH ? [names[i]] : [])).join("+")] : []));
+  const twice = names.filter((_, size) => [...drawn].filter(([, lengths]) => lengths[size] > OF_ANY_LENGTH && mostly([...drawn].find(([, l]) => l === lengths)![0]) === size).length > 1);
   const sizeOf = (style: string) => {
     const lengths = drawn.get(style)!;
     return Math.max(...lengths) > 0 ? lengths.indexOf(Math.max(...lengths)) : -1;
@@ -119,7 +123,7 @@ function analyse(file: string): string[] {
     settings.styleSizes = null;
     return said;
   };
-  const report = [`${file}: ${names.length} sizes; ${corners.length} corner pieces matched, ${wrong.length} to the wrong size`];
+  const report = [`${file}: ${names.length} sizes; ${astray.length} of ${inSize.length} lines in another's style; sharing one: ${mixed.join(", ") || "none"}; in two: ${twice.join(", ") || "none"}`];
   for (const [how, picked] of [["found", []], [`picked ${picks.length}`, picks]] as const) {
     const styles = styleSizeOrder({ pieces, picked: [...picked] });
     const sizes = styles.map(sizeOf);

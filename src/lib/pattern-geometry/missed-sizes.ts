@@ -27,8 +27,11 @@ const MISSED_OPTIONS: MissedOptions = { every: 8, apart: 2, share: 0.3, eachShar
 
 const round = ({ loop }: SizeOutline): Point2D[] => [...loop.points, loop.points[0]];
 
-/** The lines between two outlines of a piece that are a size's of their own, by id. `strokes` are those that could be, and `found` the styles of the other sizes found. */
-function between(a: SizeOutline, b: SizeOutline, strokes: readonly Stroke[], found: ReadonlySet<string>, { every, apart, share, eachShare, shareOfFound, mostly }: MissedOptions): string[] {
+/** A style that's between this many pairs of a piece's sizes is of a marking every size has, not of a missed one. */
+const MARKING_GAPS = 3;
+
+/** The lines between two outlines of a piece that are a size's of their own. `strokes` are those that could be, and `found` the styles of the other sizes found. */
+function between(a: SizeOutline, b: SizeOutline, strokes: readonly Stroke[], found: ReadonlySet<string>, { every, apart, share, eachShare, shareOfFound, mostly }: MissedOptions): { style: string; ids: string[] }[] {
   const placesOn = (points: readonly Point2D[]) => samplePolyline(points, Math.max(2, Math.ceil(polylineLength(points) / every) + 1));
   const [offA, offB] = [a, b].map((o) => distanceToLines([round(o)], apart));
   const isIn = (o: SizeOutline, p: Point2D) => bboxContainsPoint(o.loop.bbox, p) && pointInPolygon(p, o.loop.points);
@@ -51,7 +54,7 @@ function between(a: SizeOutline, b: SizeOutline, strokes: readonly Stroke[], fou
   const inFound = styles.filter((l) => found.has(l.style) && l.along >= shareOfFound);
   const inOthers = styles.filter((l) => !found.has(l.style) && l.along >= eachShare);
   const together = inOthers.reduce((sum, l) => sum + l.along, 0);
-  return [...inFound, ...(together >= share ? inOthers : [])].flatMap((l) => l.ids);
+  return [...inFound, ...(together >= share ? inOthers : [])];
 }
 
 /**
@@ -59,14 +62,21 @@ function between(a: SizeOutline, b: SizeOutline, strokes: readonly Stroke[], fou
  * looked at with the next. `strokes` are those that aren't in another size's outline. `order` has the
  * line styles of the sizes found, in the same order: a size the piece has no outline for isn't missed
  * where it should be, but one that draws lines between two others has a missed size in its style.
+ * With `used`, only the gaps between the first so many are looked for missed sizes in, and the rest
+ * help tell those from markings.
  */
-export function missedBetween(outlines: SizedPiece["outlines"], strokes: readonly Stroke[], sizeKeys: readonly string[], order: readonly string[] = sizeKeys, options: MissedOptions = MISSED_OPTIONS): string[] {
-  const missed = outlines.slice(1).flatMap((b, i) => {
-    const a = outlines[i];
+export function missedBetween(outlines: SizedPiece["outlines"], strokes: readonly Stroke[], sizeKeys: readonly string[], order: readonly string[] = sizeKeys, used = outlines.length, options: MissedOptions = MISSED_OPTIONS): string[] {
+  const missedIn = (i: number) => {
+    const [a, b] = [outlines[i], outlines[i + 1]];
     const [from, to] = [a, b].map((o) => order.indexOf(sizeKeys[o.size])).sort((x, y) => x - y);
     const due = new Set(order.slice(from + 1, to));
     const others = new Set(order.filter((key) => key !== sizeKeys[a.size] && key !== sizeKeys[b.size]));
     return between(a, b, strokes.filter((s) => !due.has(s.styleKey)), others, options);
-  });
-  return [...new Set(missed)];
+  };
+  const gaps = Array.from({ length: Math.max(0, outlines.length - 1) }, (_, i) => i);
+  const missed = gaps.slice(0, Math.max(0, used - 1)).map(missedIn);
+  if (missed.every((m) => m.length === 0)) return [];
+  const everywhere = [...missed, ...gaps.slice(missed.length).map(missedIn)].flatMap((m) => m.map((l) => l.style));
+  const isMarking = (style: string) => !order.includes(style) && everywhere.filter((s) => s === style).length >= MARKING_GAPS;
+  return [...new Set(missed.flat().filter((l) => !isMarking(l.style)).flatMap((l) => l.ids))];
 }

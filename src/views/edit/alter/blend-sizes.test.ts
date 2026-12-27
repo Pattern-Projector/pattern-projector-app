@@ -193,10 +193,10 @@ describe("Blending between sizes", () => {
     expect(AlterEngine.blendProblem()).toMatch(/Couldn't match the sizes of Front/);
     expect(AlterEngine.isAlterationReady()).toBe(false);
 
-    // Clean up is hidden for now, so it isn't offered.
+    // Clean up is offered, as the outlines drawn again often match up.
     const controls = blendSizesUi.controls({ cleanUp: () => {}, refresh: () => {}, refreshCanvas: () => {} } as never);
     expect(controls.length).toBeGreaterThan(0);
-    expect(controls.some((c) => c.matches(".edit-blend-clean-up") || c.querySelector(".edit-blend-clean-up"))).toBe(false);
+    expect(controls.some((c) => c.matches(".edit-blend-clean-up") || c.querySelector(".edit-blend-clean-up"))).toBe(true);
   });
 
   it("blends a piece whose largest size has a ledge in its side, as the same corners", () => {

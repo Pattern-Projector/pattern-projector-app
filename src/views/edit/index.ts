@@ -95,6 +95,7 @@ export async function renderEditView(): Promise<ViewResult> {
     onUIUpdate: () => refreshUI(),
     onSave: () => void saver.save(),
     onShortcut: (id) => handleShortcut(id),
+    cleanUp: () => actions.cleanUp?.(),
     onFabricPicked: () => {
       if (!drawerOpen) {
         drawerOpen = true;

@@ -186,12 +186,12 @@ describe("grading a new size in the edit view", () => {
     expect(items.map((c) => c.data.layer)).toEqual(settings.patternLayers.map((l) => l.id));
   });
 
-  it("doesn't take dashed lines for sizes when one style's dashes are of several lengths", () => {
+  it("takes dashes of the same kind but clearly longer for another size", () => {
     [[5, 5], [10, 5], [10, 50]].forEach((dash, i) => dashedSquare(300 + 40 * i, dash));
     dashedSquare(280, [20, 20]);
     new scope.Path.Rectangle({ point: [1200, 0], size: [800, 800], strokeColor: "black", strokeWidth: 1 });
     settings.patternLayers = [];
-    expect(styleSizeNames()).toEqual([]);
+    expect(styleSizeNames()).toHaveLength(4);
   });
 
   it("tells apart sizes whose dashes differ only in how long they are for their gaps, or for each other", () => {
@@ -251,6 +251,20 @@ describe("grading a new size in the edit view", () => {
       // With size layers, lines go by those.
       settings.patternLayers = [{ id: "a", name: "0", visible: true }, { id: "b", name: "2", visible: true }];
       expect(sizeStyleKeyOf(corner)).toBe(ownStyleKeyOf(corner));
+    });
+
+    it("counts a dash on its own round a corner as part of the dashed line on both sides of it", () => {
+      settings.patternLayers = [];
+      const line = (points: number[][], dashes: number[]) => new scope.Path({ segments: points, strokeColor: "#000000", strokeWidth: 1, dashArray: dashes });
+      const across = line([[0, 100], [380, 100]], [15, 5]);
+      line([[400, 120], [400, 500]], [15, 5]);
+      const corner = line([[387, 100], [400, 100], [400, 113]], []);
+      const other = line([[600, 100], [630, 100]], []);
+      expect(sizeStyleKeyOf(corner)).toBe(sizeStyleKeyOf(across));
+      expect(sizeStyleKeyOf(other)).toBe(ownStyleKeyOf(other));
+      // A piece worked out again has as many lines, but new ones.
+      const again = [...layer.children].map((c) => [c.clone(), c.remove()] as const).map(([c]) => c);
+      expect(sizeStyleKeyOf(again[2])).toBe(sizeStyleKeyOf(again[0]));
     });
 
     it("puts them on their size's layer, and changes one picked before to its size", () => {

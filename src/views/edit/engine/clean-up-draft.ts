@@ -11,20 +11,28 @@ import type { BBox } from "@/lib/pattern-geometry/polygon";
 import type { Point2D } from "@/lib/pattern-geometry/types";
 import { alteredPieces, planCleanUpInBackground, type CleanUpPlan } from "./clean-up";
 import { cleanLayer, type CleanedUp } from "./clean-up-apply";
+import { besideFilledLines } from "./filled-dashes";
 import { giveStyleSizesLayers, gradablePieces } from "./grade-size";
 import { historyStamp } from "./history";
 import { showPatternLayers } from "./layers";
-import { addOriginalLinesLayer } from "./original-lines";
-import { collectLeafItems } from "./piece-detect";
+import { addOriginalLinesLayer, isOriginalLine, keepOriginalLines } from "./original-lines";
+import { collectLeafItems, itemInLayer } from "./piece-detect";
 import { outlinesToClean } from "./size-outlines";
 import { isLayoutCopy, paperScope, settings } from "./state";
 
 /**
  * What a path on the draft's layer is: an outline's new line, which its points are edited on; its shape
  * as it was found; the line as it was before any editing, when that has fewer points than what was
- * found; a gap filled in in it; a stretch that needs a look, as it's guessed or on the wrong line; a dart inside it; or where an outline is that has no new line.
+ * found; a gap filled in in it; a stretch that needs a look, as it's guessed or on the wrong line; a dart inside it; where an outline is that has no new line; or a line
+ * of the pattern's whose dashes are filled shapes, to take their place.
  */
-type DraftPath = "line" | "found" | "unedited" | "gap" | "look" | "dart" | "box";
+type DraftPath = "line" | "found" | "unedited" | "gap" | "look" | "dart" | "box" | "filled";
+
+/** What a "filled" one has in its data: the numbers of its shapes, and the data it'll have in the pattern. */
+interface FilledData {
+  shapes: number[];
+  own: Record<string, unknown>;
+}
 
 const isDraftItem = (item: paper.Item) => item.data?.layer === CLEAN_UP_DRAFT_LAYER;
 const lineNumber = (item: paper.Item): number | undefined => item.data?.[CLEAN_UP_LINE];
@@ -105,6 +113,7 @@ function drafted(): Drafted | null {
         continue;
       }
       own.push(item);
+      if (item.data.draft === "filled") lines.set(lineNumber(item)!, item);
       const { draft, outline } = item.data as { draft: DraftPath; outline: number };
       parts.set(`${draft} ${outline}`, [...(parts.get(`${draft} ${outline}`) ?? []), item as paper.Path]);
     }
@@ -264,11 +273,11 @@ export function draftCleanUp(plan: CleanUpPlan) {
   dropDraft();
   const items = new Map(plan.layers.flatMap((l) => [...l.found.items]));
   let lastLine = 0;
-  const numberOf = (id: string) => {
-    const item = items.get(id)!;
+  const numberItem = (item: paper.Item) => {
     if (lineNumber(item) === undefined) item.data = { ...item.data, [CLEAN_UP_LINE]: ++lastLine };
     return lineNumber(item)!;
   };
+  const numberOf = (id: string) => numberItem(items.get(id)!);
   const line = (a: Point2D, b: Point2D) => new paperScope!.Path({ segments: [[a.x, a.y], [b.x, b.y]], insert: false });
   let lastOutline = 0;
   const pieces: DraftPiece[] = plan.layers.flatMap(({ layer, pieces }) =>
@@ -308,6 +317,19 @@ export function draftCleanUp(plan: CleanUpPlan) {
       }),
     })),
   );
+  // The lines drawn as filled shapes that are a size's, or in an outline. Others stay shapes.
+  for (const { layer, found, filled } of plan.layers) {
+    const styles = new Map(found.search.strokes.map((s) => [s.id, s.styleKey]));
+    for (const { line, shapes } of filled) {
+      const id = String(line.id);
+      if (lineNumber(line) === undefined && !found.search.keys.includes(styles.get(id)!)) continue;
+      numberOf(id);
+      const { [CLEAN_UP_LINE]: number, ...own } = line.data;
+      const data: FilledData = { shapes: shapes.map(numberItem), own };
+      line.set({ visible: false, locked: true, data: { layer: CLEAN_UP_DRAFT_LAYER, draft: "filled" satisfies DraftPath, [CLEAN_UP_LINE]: number, ...data } });
+      layer.addChild(line);
+    }
+  }
   settings.cleanUp = { sizes: plan.sizes, pieces };
 }
 
@@ -338,6 +360,24 @@ export function checkCleanUpDraft() {
   if (!draft || !isWhole(draft)) dropDraft();
 }
 
+/** The draft's lines whose dashes are filled shapes, put in the pattern as lines of its own, and the shapes to take out for them. */
+function placeFilledLines(): { layer: paper.Layer; lines: paper.Path[]; shapes: Set<paper.Item> }[] {
+  const { own, lines } = drafted()!;
+  const placed = new Map<paper.Layer, { layer: paper.Layer; lines: paper.Path[]; shapes: Set<paper.Item> }>();
+  for (const item of own) {
+    if (item.data.draft !== "filled") continue;
+    const { shapes, own: data } = item.data as FilledData;
+    const layer = item.layer!;
+    if (!placed.has(layer)) placed.set(layer, { layer, lines: [], shapes: new Set() });
+    const at = placed.get(layer)!;
+    at.lines.push(item as paper.Path);
+    for (const n of shapes) if (lines.has(n)) at.shapes.add(lines.get(n)!);
+    item.set({ visible: true, locked: false, data: { ...data, [CLEAN_UP_LINE]: lineNumber(item) } });
+  }
+  forgetCleanUp();
+  return [...placed.values()];
+}
+
 /**
  * Applies the draft: its outlines take the place of the lines they were drawn with, and it's gone. Sizes told apart by their dashes get a layer each first, which they need
  * once their lines are solid.
@@ -345,6 +385,7 @@ export function checkCleanUpDraft() {
 export function applyCleanUp(): CleanedUp {
   const result: CleanedUp = { cleaned: [], unclosed: [], skipped: alteredPieces().map((l) => ({ piece: l.name, why: "altered" })) };
   if (!settings.cleanUp) return result;
+  const filled = placeFilledLines();
   const styles = settings.cleanUp.sizes.flatMap((s) => (s.style ? [s.style] : []));
   // This changes the draft's sizes to the layers (layersForStyleSizes).
   if (styles.length > 0) giveStyleSizesLayers(styles);
@@ -378,7 +419,19 @@ export function applyCleanUp(): CleanedUp {
   }));
   dropDraft();
   for (const layer of layers) cleanLayer(layer, sizes, result);
-  if (result.cleaned.length > 0) addOriginalLinesLayer();
+  for (const { layer, lines, shapes } of filled) {
+    // From the last back: taking one out moves all those after it, and there can be tens of thousands.
+    const old = [...shapes].sort((a, b) => b.index - a.index).map((s) => {
+      const shape = s.parent === layer ? s : itemInLayer(s, layer);
+      shape.remove();
+      return shape;
+    }).reverse();
+    layer.addChildren(old.flatMap((shape) => besideFilledLines(shape, lines) ?? []));
+    keepOriginalLines(layer, old);
+    // The shapes are what was there, not the line made from them.
+    lines.filter(isOriginalLine).forEach((l) => l.remove());
+  }
+  if (result.cleaned.length > 0 || filled.length > 0) addOriginalLinesLayer();
   showPatternLayers();
   return result;
 }

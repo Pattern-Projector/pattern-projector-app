@@ -14,9 +14,10 @@ import { shortOutlines } from "@/lib/pattern-geometry/short-sizes";
 import type { SizedPiece, SizeOutline } from "@/lib/pattern-geometry/size-outlines";
 import type { Point2D } from "@/lib/pattern-geometry/types";
 import { cleanOutline, flatPoints, stretchesOn, type CleanOutline } from "./clean-outline";
+import { filledLinesIn, withFilledLines, type FilledLine } from "./filled-dashes";
 import { getLayoutPieces } from "./layout-copies";
 import { PX_SCALE } from "./piece-plan";
-import { gradablePieces, styleSizes, whenSizesFound } from "./grade-size";
+import { gradablePieces, sizeLayers, sizeOrderRequest, styleSizes, whenSizesFound } from "./grade-size";
 import { isSetAside } from "./original-lines";
 import { paperScope } from "./state";
 import { piecesFound, searchForOutlines, type OutlineSearch, type OutlinesFound } from "./size-order";
@@ -58,6 +59,8 @@ interface PlannedPiece {
 export interface PlannedLayer {
   layer: paper.Layer;
   found: OutlinesToClean;
+  /** The lines whose dashes are filled shapes: they aren't in the pattern. */
+  filled: FilledLine[];
   /** The pieces found. Several share an id where each of their sizes was found as a piece. */
   pieces: PlannedPiece[];
 }
@@ -233,10 +236,10 @@ function dartsIn(clean: CleanOutline, size: number, { search: { strokes, keys },
 }
 
 /** Draws the outlines found again, without putting them in the pattern: a step for each, as a big pattern has hundreds. */
-function* draw(sizes: SizeToClean[], layers: readonly { layer: paper.Layer; found: OutlinesToClean; outlines: SizeOutline[] }[]): Generator<void, CleanUpPlan> {
+function* draw(sizes: SizeToClean[], layers: readonly { layer: paper.Layer; found: OutlinesToClean; filled: FilledLine[]; outlines: SizeOutline[] }[]): Generator<void, CleanUpPlan> {
   let lastId = 0;
   const planned: PlannedLayer[] = [];
-  for (const { layer, found, outlines: all } of layers) {
+  for (const { layer, found, filled, outlines: all } of layers) {
     const judged = yield* judge(piecesFound(found.search, all), found);
     const used = new Set([...all, ...judged.flatMap((j) => j.guessed)].flatMap((o) => o.loop.strokeIds));
     const pieces: PlannedPiece[] = [];
@@ -266,7 +269,7 @@ function* draw(sizes: SizeToClean[], layers: readonly { layer: paper.Layer; foun
     const partOf = new Map(judged.flatMap((j, i) => (j.partOf ? [[pieces[i], placeOf.get(j.partOf)!] as const] : [])));
     for (const piece of partOf.keys()) Object.assign(piece, { unclosed: [], missed: false });
     groupSizes(pieces, partOf, layer.name, () => String(++lastId));
-    planned.push({ layer, found, pieces });
+    planned.push({ layer, found, filled, pieces });
   }
   return { sizes, layers: planned };
 }
@@ -277,21 +280,20 @@ export function alteredPieces(): paper.Layer[] {
   return getLayoutPieces().filter((l) => !canClean.has(l));
 }
 
-/**
- * Whether Clean up can be started. It's only in the app as run for development, until it's been tried
- * (plans/clean-up-outline.md). One already under way in a pattern can still be finished or cancelled.
- */
-export const canStartCleanUp = (): boolean => import.meta.env.MODE === "development";
-
 /** Whether any piece could still be cleaned up, to offer it when the sizes don't match up. */
 export function worthCleaningUp(): boolean {
-  return canStartCleanUp() && gradablePieces().some((l) => l.getItems({ match: isSizeLine }).length > 0 && !l.getItem({ match: (i: paper.Item) => !!i.data?.cleanedUp && !isSetAside(i) }));
+  return gradablePieces().some((l) => (l.getItem({ match: isSizeLine }) || filledLinesIn(l).length > 0) && !l.getItem({ match: (i: paper.Item) => !!i.data?.cleanedUp && !isSetAside(i) }));
 }
 
-/** What to look for, and how to make a plan of what's found. */
-function search(): { requests: OutlineSearch[]; drawFound: (found: readonly OutlinesFound[]) => Generator<void, CleanUpPlan> } {
-  const sizes = sizesToClean(styleSizes);
-  const layers = gradablePieces().map((layer) => ({ layer, found: outlinesToClean(layer, sizes) }));
+/** The lines in each piece whose dashes are filled shapes. */
+const findFilled = () => gradablePieces().map((layer) => ({ layer, lines: filledLinesIn(layer) }));
+
+/** What to look for, and how to make a plan of what's found. `findStyles` gives the line styles that are sizes. */
+function search(filled: ReturnType<typeof findFilled>, findStyles: () => readonly string[] = styleSizes): { requests: OutlineSearch[]; drawFound: (found: readonly OutlinesFound[]) => Generator<void, CleanUpPlan> } {
+  const { sizes, layers } = withFilledLines(filled, () => {
+    const sizes = sizesToClean(findStyles);
+    return { sizes, layers: filled.map(({ layer, lines }) => ({ layer, filled: lines, found: outlinesToClean(layer, sizes) })) };
+  });
   return {
     requests: layers.map((l) => l.found.search),
     drawFound: (found) => draw(sizes, layers.map((l, i) => ({ ...l, ...found[i] }))),
@@ -300,7 +302,7 @@ function search(): { requests: OutlineSearch[]; drawFound: (found: readonly Outl
 
 /** What cleaning up the pattern would do. */
 export function planCleanUp(): CleanUpPlan {
-  const { requests, drawFound } = search();
+  const { requests, drawFound } = search(findFilled());
   const steps = drawFound(searchForOutlines(requests));
   for (;;) {
     const step = steps.next();
@@ -336,17 +338,18 @@ export function planCleanUpInBackground(onDone: (plan: CleanUpPlan | null) => vo
     stop();
     onDone(plan);
   };
-  const begin = () => {
+  const failed = (e: ErrorEvent) => {
+    // Said in the drawer: not an error for the page to show.
+    e.preventDefault();
+    console.error("Finding outlines failed:", e.message);
+    finish(null);
+  };
+  const begin = (filled: ReturnType<typeof findFilled>, findStyles?: () => readonly string[]) => {
     if (stopped) return;
-    const { requests, drawFound } = search();
+    const { requests, drawFound } = search(filled, findStyles);
     worker = new Worker(new URL("../../../worker/outline-worker.ts", import.meta.url), { type: "module" });
     timer = setTimeout(() => finish(null), SEARCH_TIMEOUT_MS);
-    worker.onerror = (e) => {
-      // Said in the drawer: not an error for the page to show.
-      e.preventDefault();
-      console.error("Finding outlines failed:", e.message);
-      finish(null);
-    };
+    worker.onerror = failed;
     worker.onmessage = (e: MessageEvent<OutlinesFound[]>) => {
       clearTimeout(timer);
       const steps = drawFound(e.data);
@@ -364,7 +367,21 @@ export function planCleanUpInBackground(onDone: (plan: CleanUpPlan | null) => vo
     worker.postMessage(requests);
   };
   // The sizes told apart by line style take a while too.
-  whenSizesFound(begin);
+  whenSizesFound(() => {
+    if (stopped) return;
+    const filled = findFilled();
+    if (sizeLayers().length >= 2 || filled.every((f) => f.lines.length === 0)) return begin(filled);
+    // Those were found without the lines drawn as filled shapes.
+    worker = new Worker(new URL("../../../worker/size-worker.ts", import.meta.url), { type: "module" });
+    timer = setTimeout(() => finish(null), SEARCH_TIMEOUT_MS);
+    worker.onerror = failed;
+    worker.onmessage = (e: MessageEvent<string[]>) => {
+      clearTimeout(timer);
+      worker?.terminate();
+      begin(filled, () => e.data);
+    };
+    worker.postMessage(withFilledLines(filled, sizeOrderRequest));
+  });
   return stop;
 }
 

@@ -229,7 +229,7 @@ export function setupEditGestures(
       // Picking a line of each size: a tap picks a line's style or lets it go. A drag pans.
       if (isPickingSizes()) {
         startDrag(panDrag(ctx, e, (at) => {
-          handlePickSizesTap(at, handleTolerance(e));
+          handlePickSizesTap(at, handleTolerance(e), deps.cleanUp);
           ctx.redraw();
         }));
         return;
