@@ -45,6 +45,21 @@ describe("grading a new size in the edit view", () => {
     expect(outline.strokeScaling).toBe(false);
   });
 
+  it("stays hidden on a piece that shows its own sizes", () => {
+    settings.patternLayers = [
+      { id: "layer-a", name: "8", visible: true },
+      { id: "layer-c", name: "10", visible: true },
+      { id: "layer-n", name: "Notches", visible: true },
+    ];
+    settings.pieceLayers = { Front: { "layer-a": true, "layer-c": false }, Back: { "layer-n": false } };
+    square(320, { layer: "layer-a" });
+    square(360, { layer: "layer-c" });
+    addGradedSize({ dir: 1, name: "12" });
+    const id = settings.patternLayers!.find((l) => l.name === "12")!.id;
+    expect(onLayer(id)[0].visible).toBe(false);
+    expect(settings.pieceLayers).toEqual({ Front: { "layer-a": true, "layer-c": false, [id]: false }, Back: { "layer-n": false } });
+  });
+
   it("grades a dart from the dart in each size, its legs kept on the outline", () => {
     settings.patternLayers = [
       { id: "layer-a", name: "8", visible: true },

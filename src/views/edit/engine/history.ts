@@ -330,6 +330,8 @@ export function setPendingHistoryLabel(label: string) {
   pendingLabel = label;
 }
 
+const pieceNames = () => new Set(paperScope?.project?.layers.map((l) => l.name) ?? []);
+
 function restoreFromSnapshot(entry: HistoryEntry) {
   const snapshot = JSON.parse(entry.rest);
   for (const k of KEPT_ON_RESTORE) delete snapshot[k];
@@ -337,6 +339,9 @@ function restoreFromSnapshot(entry: HistoryEntry) {
   const shown = new Map((settings.patternLayers ?? []).map((l) => [l.id, l.visible]));
   // Nor is the tool, in a clean-up: its list and its points each need theirs.
   const tool = settings.cleanUp ? settings.activeTool : "select";
+  // The same for what each piece shows for itself.
+  const { pieceLayers: shownOnPieces } = settings;
+  const piecesBefore = pieceNames();
   Object.assign(settings, snapshot);
   if (settings.cleanUp) settings.activeTool = tool;
   for (const l of settings.patternLayers ?? []) l.visible = shown.get(l.id) ?? l.visible;
@@ -347,6 +352,16 @@ function restoreFromSnapshot(entry: HistoryEntry) {
     const json = patternOf(entry);
     if (json !== undefined) settings.paperJSON = json;
     if (settings.paperJSON) importPatternJSON(settings.paperJSON);
+  }
+  // A piece that's back (or has its old name back) shows what it did then, and so does a layer that's back.
+  const shownThen = settings.pieceLayers;
+  const layersNow = new Set((settings.patternLayers ?? []).map((l) => l.id));
+  settings.pieceLayers = {};
+  for (const name of pieceNames()) {
+    const then = Object.entries(shownThen[name] ?? {});
+    const own = piecesBefore.has(name) ? [...then.filter(([id]) => !shown.has(id)), ...Object.entries(shownOnPieces[name] ?? {})] : then;
+    const kept = own.filter(([id]) => layersNow.has(id));
+    if (kept.length > 0) settings.pieceLayers[name] = Object.fromEntries(kept);
   }
   showPatternLayers();
   // The piece that was being worked on then.

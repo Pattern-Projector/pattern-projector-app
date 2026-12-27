@@ -119,7 +119,7 @@ const alongOf = (p: Point2D) => p.x * grain.x + p.y * grain.y - top;
 /** The piece's sizes whose layers are shown, smallest first. All of them when every one is turned off. A size told apart by line style has no layer to turn off. */
 function shownSizes(): BlendablePiece["sizes"] {
   const all = piece?.sizes ?? [];
-  const hidden = new Set((Engine.settings.patternLayers ?? []).filter((l) => !l.visible).map((l) => l.id));
+  const hidden = Engine.hiddenLayersOn(layerNamed(alterState.alteredLayerName));
   const shown = all.filter((s) => !hidden.has(s.id));
   return shown.length > 0 ? shown : all;
 }

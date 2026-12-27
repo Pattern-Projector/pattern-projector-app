@@ -2,7 +2,9 @@ import * as Engine from "@/views/project/engine";
 import * as PrepEngine from "@/views/import/engine";
 import { state } from "@/state";
 import { uniqueLayers } from "@/components/layer-list";
-import { applyLayerVisibility, applyPieceVisibility, isSetAsideLayer, setHiddenInSvgText } from "@/lib/pattern-layers";
+import { applyLayerVisibility, applyPieceVisibility, isSetAsideLayer, setHiddenInSvgText, type PatternLayer } from "@/lib/pattern-layers";
+import { guessSizes } from "@/lib/pattern-geometry/sizes";
+import { createLayerChoices } from "@/lib/layer-choices";
 import { patternPages, shownPage, updateTransform } from "./rendering";
 import {
   applyPieceMoves,
@@ -11,6 +13,7 @@ import {
   forgetPieceReach,
   forgetPieceHistory,
   holdPieces,
+  pieceNamed,
   rememberPieceMoves,
   undoPieceMoves,
 } from "./piece-moves";
@@ -31,7 +34,7 @@ export function createShowCallbacks(opts: {
   const { ctx, patternLayer, webglRenderer, copies } = opts;
 
   /** The pattern's layers that can be shown: not its old outlines or an unfinished clean-up's, which are never projected. */
-  const shownLayers = () => (PrepEngine.cachedPrepData?.layers || []).filter((l) => !isSetAsideLayer(l.id));
+  const shownLayers = (): PatternLayer[] => (PrepEngine.cachedPrepData?.layers || []).filter((l) => !isSetAsideLayer(l.id));
 
   /** Whether there's anything for the Show toolbar: layers, pieces from the edit view, or pages (fabrics laid out). */
   const hasShowList = () =>
@@ -39,21 +42,59 @@ export function createShowCallbacks(opts: {
     patternPages(patternLayer).length > 1;
 
   const patternPieces = () => PrepEngine.cachedPrepData?.pieces || [];
+
+  const pieceLayers = () => PrepEngine.cachedPrepData?.pieceLayers ?? {};
+  /** The pieces with a part on a layer, for the SVG they were looked for in. */
+  let onLayers: { svg: Element; names: Set<string> } | null = null;
+  const piecesOnLayers = () => {
+    const svg = patternLayer.querySelector("svg");
+    if (!svg || patternPieces().length === 0) return [];
+    if (onLayers?.svg !== svg) {
+      const parts = Array.from(svg.querySelectorAll("g[data-layer] > g[data-piece]")).filter((g) => !isSetAsideLayer(g.parentElement!.getAttribute("data-layer")));
+      onLayers = { svg, names: new Set(parts.map((g) => g.getAttribute("data-piece")!)) };
+    }
+    const { names } = onLayers;
+    return patternPieces().filter((p) => names.has(p.id));
+  };
+  const choices = createLayerChoices({
+    layers: shownLayers,
+    pieces: () => piecesOnLayers().map((p) => p.id),
+    pieceLayers,
+    setPieceLayers: (next) => {
+      if (PrepEngine.cachedPrepData) PrepEngine.cachedPrepData.pieceLayers = next;
+    },
+  });
+  const setLayersShown = (layers: PatternLayer[], visible: boolean) => choices.setShown(layers.map((l) => l.id), visible);
+  /** The sizes with a layer's name, and the other sizes. Null if it isn't a size. */
+  const sizesFor = (name: string) => {
+    const all = shownLayers();
+    const ids = new Set(guessSizes(all).map((s) => s.id));
+    const sizes = all.filter((l) => ids.has(l.id));
+    const these = sizes.filter((l) => l.name === name);
+    return these.length > 0 ? { these, others: sizes.filter((l) => l.name !== name) } : null;
+  };
   /** Shown or hidden layers and pieces: on the pattern, its copies, and in its text (so the edit view sees them). */
   const afterShowChange = () => {
     // The magnifier and mirrored copies are rebuilt from the pattern layer.
     copies.forEach((c) => (c.innerHTML = ""));
     webglRenderer.invalidateTexture();
     if (state.currentSvg) {
-      state.currentSvg = setHiddenInSvgText(state.currentSvg, "layer", PrepEngine.cachedPrepData?.layers || []);
+      state.currentSvg = setHiddenInSvgText(state.currentSvg, "layer", PrepEngine.cachedPrepData?.layers || [], pieceLayers());
       state.currentSvg = setHiddenInSvgText(state.currentSvg, "piece", patternPieces());
     }
   };
-  const onLayerChange = () => {
+  /** Shows the layers as they're now chosen, on the pattern. */
+  const showLayers = () => {
     const layers = PrepEngine.cachedPrepData?.layers || [];
-    applyLayerVisibility(patternLayer, layers);
+    applyLayerVisibility(patternLayer, layers, pieceLayers());
+    forgetPieceBounds();
     afterShowChange();
     PrepEngine.debouncedPersist();
+  };
+  const onLayerChange = () => {
+    showLayers();
+    // The menu says which pieces differ, and how.
+    if (piecesOnLayers().length > 0) ctx.refreshView();
   };
   const onPieceChange = () => {
     applyPieceVisibility(patternLayer, patternPieces());
@@ -92,6 +133,14 @@ export function createShowCallbacks(opts: {
     if (!live) ctx.refreshView();
   };
 
+  /** A piece picked on the pattern is picked in the menu beside the layers too, if it's in there. */
+  const piecePicked = (name: string) => {
+    const piece = pieceNamed(name);
+    if (piece === choices.piece() || !piecesOnLayers().some((p) => p.id === piece)) return;
+    choices.pick(piece);
+    ctx.refreshView();
+  };
+
   /** Puts the pieces back as they were before the last change. */
   const undoPieces = (): boolean => {
     if (!Engine.settings.piecesUnlocked || !undoPieceMoves()) return false;
@@ -103,11 +152,37 @@ export function createShowCallbacks(opts: {
 
   const callbacks = {
     layers: {
-      getItems: () => uniqueLayers(shownLayers()),
+      getItems: () => uniqueLayers(choices.items()),
+      setVisible: (layer: { name: string }, visible: boolean) => setLayersShown(shownLayers().filter((l) => l.name === layer.name), visible),
+      /** Holding a size shows it in place of the other sizes. Notches, text and the rest stay as they are. */
+      showOnly: {
+        // The only size showing can be held too, and stays: a hold never hides it.
+        can: ({ name }: { name: string }) => !!sizesFor(name)?.others.length,
+        show: ({ name }: { name: string }) => {
+          const sizes = sizesFor(name);
+          if (!sizes) return;
+          setLayersShown(sizes.these, true);
+          setLayersShown(sizes.others, false);
+          showLayers();
+        },
+        done: () => ctx.refreshView(),
+      },
       onChange: onLayerChange,
       onToggleAll: (targetVisible: boolean) => {
-        shownLayers().forEach((l) => (l.visible = targetVisible));
+        setLayersShown(shownLayers(), targetVisible);
         onLayerChange();
+      },
+      onPiece: {
+        getPieces: () => piecesOnLayers().map((p) => ({ name: p.id, own: choices.own(p.id) })),
+        current: choices.piece,
+        pick: (piece: string | null) => {
+          choices.pick(piece);
+          ctx.refreshView();
+        },
+        match: () => {
+          choices.match();
+          onLayerChange();
+        },
       },
     },
     pieces: {
@@ -153,5 +228,5 @@ export function createShowCallbacks(opts: {
     refresh: () => ctx.refreshView(),
   };
 
-  return { hasShowList, callbacks, piecesMoved, piecesChanged, undoPieces };
+  return { hasShowList, callbacks, piecesMoved, piecesChanged, piecePicked, undoPieces };
 }

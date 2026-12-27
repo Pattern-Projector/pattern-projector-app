@@ -8,7 +8,7 @@ import type { ProjectContext } from "./types";
 import { applyLayerVisibility, applyPieceVisibility } from "@/lib/pattern-layers";
 import { loadStylesFromSvg, applyStyleEdits } from "./edits";
 import { placePatternSvg } from "./place-pattern";
-import { applyPieceMoves, forgetPieceBounds } from "./piece-moves";
+import { applyPieceMoves, forgetPieceBounds, nameCopies } from "./piece-moves";
 import { afterPaint } from "@/lib/opening";
 
 const hasRealContent = () => 
@@ -49,7 +49,8 @@ export const initPattern = async (
       dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
       if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
       applyStyleEdits(dom.patternLayer, [dom.magContent]);
-      applyLayerVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.layers || []);
+      nameCopies(dom.patternLayer);
+      applyLayerVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.layers || [], PrepEngine.cachedPrepData?.pieceLayers);
       applyPieceVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.pieces || []);
       forgetPieceBounds();
       applyPieceMoves(dom.patternLayer);
@@ -81,6 +82,7 @@ export const initPattern = async (
     updateCachedPages();
     loadStylesFromSvg(finalText);
     forgetPieceBounds();
+    nameCopies(dom.patternLayer);
     applyPieceMoves(dom.patternLayer);
     onPatternShown?.();
     vs.renderingFile = ""; updateTransform(); refreshView(); projectIfAsked();
@@ -114,6 +116,7 @@ export const initPattern = async (
         if (placed.dimensions) PrepEngine.cachedPrepData.dimensions = placed.dimensions;
         if (placed.layers.length > 0) PrepEngine.cachedPrepData.layers = placed.layers;
         PrepEngine.cachedPrepData.pieces = placed.pieces;
+        PrepEngine.cachedPrepData.pieceLayers = placed.pieceLayers;
       }
       const { markings } = placed;
       if (markings) {

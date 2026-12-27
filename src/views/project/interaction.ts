@@ -173,6 +173,8 @@ export interface ProjectInteractionContext {
     hasLayers?: () => boolean;
     /** Pieces have been moved, turned or flipped: show them where they are now. */
     piecesChanged?: (live?: boolean) => void;
+    /** Another piece was picked on the pattern. */
+    piecePicked?: (name: string) => void;
     /** Takes back the last piece move. False if there's nothing to take back. */
     undoPieces?: () => boolean;
   };

@@ -23,7 +23,7 @@ import {
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
 import { isMadeByHand, paperSafeName, uniquePieceName } from "./io";
-import { dropOrphanedOriginals, keepLayer } from "./layers";
+import { dropOrphanedOriginals, dropPieceLayers, keepLayer } from "./layers";
 import { adoptPrintedSeamAllowance, forgetPrintedSeamAllowance } from "./seam";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import { isSetAside } from "./original-lines";
@@ -1117,6 +1117,7 @@ export function unsplitPieces(): paper.Layer | null {
 
   const removedNames = new Set(splitLayers.map((l) => l.name));
   settings.hiddenPieceNames = (settings.hiddenPieceNames || []).filter((n) => !removedNames.has(n));
+  dropPieceLayers(removedNames);
   target.activate();
   settings.activeLayerName = target.name;
   return target;

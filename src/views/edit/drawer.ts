@@ -4,6 +4,7 @@
  * header. The canvas stays usable while it's open.
  */
 import { el, showToast } from "@/lib/dom";
+import { bindHold } from "@/lib/hold";
 import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
 import type { Fabric } from "@/lib/cutting";
@@ -35,6 +36,7 @@ import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
 import { withoutCleanUpDraft } from "@/lib/clean-up-draft";
 import { ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
 import { waitForCleanUp } from "@/views/edit/clean-up-wait";
+import { closeLayerPieces, layerChoices, layerPieceMenu } from "@/views/edit/layer-pieces";
 import { cleanUpBar, cleanUpNote, cleanUpRow, isCleaningUp } from "./clean-up-panel";
 
 type DrawerTabId = "pieces" | "fabrics" | "layers";
@@ -180,9 +182,6 @@ function pieceLayers(): paper.Layer[] {
   return listedPieces();
 }
 
-/** How long a press on a piece's show/hide button is held to show only that piece. */
-const SHOW_ONLY_HOLD_MS = 500;
-
 /**
  * A piece's show/hide button. Holding it while the piece and others are showing hides the others,
  * so only this piece shows.
@@ -190,13 +189,10 @@ const SHOW_ONLY_HOLD_MS = 500;
 function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerActions): HTMLElement {
   const othersShowing = pieceLayers().some((l) => l !== layer && Engine.isLayerVisible(l));
   const canShowOnly = visible && othersShowing;
-  // Set once the hold has shown only this piece, so the click that ends it doesn't hide it.
-  let held = false;
   const btn = smallButton(
     visible ? "visibility" : "visibility_off",
     canShowOnly ? t("Edit.hidePieceOrShowOnly") : visible ? t("Edit.hidePiece") : t("Edit.showPiece"),
     () => {
-      if (held) return;
       Engine.setLayerVisible(layer, !visible);
       actions.refresh();
       actions.refreshCanvas();
@@ -205,38 +201,13 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
   );
   if (!canShowOnly) return btn;
 
-  let timer: number | null = null;
-  let start = { x: 0, y: 0 };
-  const cancel = () => {
-    if (timer !== null) window.clearTimeout(timer);
-    timer = null;
-  };
-  // The drawer is redrawn once the press is over, so the click still lands on this button.
-  const finish = () => {
-    cancel();
-    if (held) window.setTimeout(() => actions.refresh(), 0);
-  };
-  btn.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    held = false;
-    start = { x: e.clientX, y: e.clientY };
-    cancel();
-    timer = window.setTimeout(() => {
-      timer = null;
-      held = true;
+  bindHold(btn, {
+    onHold: () => {
       Engine.setLayersVisible(pieceLayers().filter((l) => l !== layer && Engine.isLayerVisible(l)), false);
       actions.refreshCanvas();
-      navigator.vibrate?.(10);
-    }, SHOW_ONLY_HOLD_MS);
+    },
+    onEnd: actions.refresh,
   });
-  btn.addEventListener("pointermove", (e) => {
-    if (timer !== null && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel();
-  });
-  btn.addEventListener("pointerup", finish);
-  btn.addEventListener("pointercancel", finish);
-  btn.addEventListener("pointerleave", finish);
-  // A long touch would otherwise open the browser's menu.
-  btn.addEventListener("contextmenu", (e) => e.preventDefault());
   return btn;
 }
 
@@ -978,25 +949,16 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
 
 /**
  * Layers, in the drawer: the pattern's layers, and its sizes told apart by line style (as if each
- * were a layer: hiding one first gives them layers), to show and hide, and New size. A pattern
- * with neither says so.
+ * were a layer: hiding one first gives them layers), to show and hide on every piece or on the one
+ * picked in the menu, and New size. A pattern with neither says so.
  */
 function renderLayers(actions: DrawerActions): DrawerTabSpec {
-  const layers = Engine.settings.patternLayers || [];
   // The sizes by line style, shown with the layers until they have layers of their own.
-  const bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
-  if (layers.length === 0 && bySize.length === 0) {
+  let bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
+  if ((Engine.settings.patternLayers || []).length === 0 && bySize.length === 0) {
     return { id: "layers", label: t("Core.layers"), actions: newSizeButton(actions), body: [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
   }
   const changed = () => {
-    // A size by line style hidden: the sizes get layers (a step), and it's the one hidden.
-    const hiddenSizes = bySize.filter((l) => l.visible === false).map((l) => l.name);
-    if (hiddenSizes.length > 0) {
-      Engine.pushHistory(t("Edit.historySizeLayers"));
-      const added = Engine.giveStyleSizesLayers();
-      Engine.setPatternLayersVisible(added.filter((l) => hiddenSizes.includes(l.name)).map((l) => l.id), false);
-      Engine.syncLayoutCopies();
-    }
     Engine.showPatternLayers();
     Engine.saveSettings();
     // Not a step, but saved with the pattern (the project view shows it).
@@ -1004,20 +966,31 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     actions.refresh();
     actions.refreshCanvas();
   };
+  // Pieces are only looked through while the tab is open.
+  if (loadDrawerTab() !== "layers") closeLayerPieces();
+  const menu = loadDrawerTab() === "layers"
+    ? layerPieceMenu({ pattern: resolvePatternKey(), bySize: bySize.length > 0, pick: actions.refresh, changed })
+    : null;
+  /** The layers and sizes as the piece picked shows them. */
+  const items = (): Layer[] => [...layerChoices.items(), ...bySize];
+  const setShown = (names: string[], visible: boolean) => {
+    // A size by line style hidden: the sizes get layers first (a step).
+    if (!visible && bySize.some((l) => names.includes(l.name))) {
+      Engine.pushHistory(t("Edit.historySizeLayers"));
+      Engine.giveStyleSizesLayers();
+      Engine.syncLayoutCopies();
+      bySize = [];
+    }
+    layerChoices.setShown(layerChoices.items().filter((l) => names.includes(l.name)).map((l) => l.id), visible);
+  };
   // The old outlines are turned on by themselves, not with the pattern's own layers.
-  const allVisible = layers.every((l) => l.visible !== false || l.id === ORIGINAL_LINES_LAYER);
+  const allVisible = items().every((l) => l.visible !== false || l.id === ORIGINAL_LINES_LAYER);
   const toggleAllLayers = () => {
-    if (allVisible) bySize.forEach((l) => (l.visible = false));
-    Engine.setPatternLayersVisible(layers.map((l) => l.id).filter((id) => allVisible || id !== ORIGINAL_LINES_LAYER), !allVisible);
+    setShown(items().filter((l) => allVisible || l.id !== ORIGINAL_LINES_LAYER).map((l) => l.name), !allVisible);
     changed();
   };
   // Show all / Hide all is in the tab's action bar, not again above the sizes.
-  const list = createLayerList(
-    () => [...(Engine.settings.patternLayers || []), ...bySize],
-    changed,
-    undefined,
-    { showToggleAll: false },
-  );
+  const list = createLayerList(items, changed, undefined, { showToggleAll: false, setVisible: (l, visible) => setShown([l.name], visible) });
   return {
     id: "layers",
     label: t("Core.layers"),
@@ -1030,7 +1003,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
         { label: allVisible ? t("Common.hideAll") : t("Common.showAll"), className: "edit-drawer-action-trailing" },
       ),
     ],
-    body: [el("div", { class: "edit-drawer-layers" }, [list.container])],
+    body: [el("div", { class: "edit-drawer-layers" }, [...(menu ? [menu] : []), list.container])],
   };
 }
 

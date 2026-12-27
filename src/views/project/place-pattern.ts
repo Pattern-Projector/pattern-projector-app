@@ -1,6 +1,6 @@
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { readPages, showAllPages } from "@/lib/svg-pages";
-import { applyLayerVisibility, isSetAsideLayer, mayHaveLayers, readLayers, readPieces, type PatternLayer } from "@/lib/pattern-layers";
+import { applyLayerVisibility, isSetAsideLayer, mayHaveLayers, readLayers, readPieceLayers, readPieces, type PatternLayer, type PieceLayers } from "@/lib/pattern-layers";
 import { mayHaveMarkings, readMarkingsFromSvgEl, tagSvgForEditing, type MarkingsData } from "./edits";
 
 /** A pattern's size in pixels, from its width and height, or its viewBox when they're missing. */
@@ -32,6 +32,8 @@ interface PlacedPattern {
   dimensions: { width: number; height: number } | null;
   layers: PatternLayer[];
   pieces: PatternLayer[];
+  /** The layers each piece shows for itself. */
+  pieceLayers: PieceLayers;
   /** What was drawn on it in Project, taken out of the pattern to be drawn over it. */
   markings: MarkingsData | null;
 }
@@ -57,6 +59,7 @@ export function placePatternSvg(text: string, host: HTMLElement, unit: "in" | "c
       dimensions: shown ? svgSize(shown) : null,
       layers: [],
       pieces: shown ? readPieces(shown) : [],
+      pieceLayers: {},
       markings: null,
     };
   }
@@ -66,7 +69,7 @@ export function placePatternSvg(text: string, host: HTMLElement, unit: "in" | "c
   if (!shown) {
     const finalText = tagSvgForEditing(asPage(text));
     host.innerHTML = finalText;
-    return { finalText, dimensions: null, layers: [], pieces: [], markings: null };
+    return { finalText, dimensions: null, layers: [], pieces: [], pieceLayers: {}, markings: null };
   }
 
   const dimensions = svgSize(shown);
@@ -97,5 +100,5 @@ export function placePatternSvg(text: string, host: HTMLElement, unit: "in" | "c
   } else {
     host.innerHTML = finalText;
   }
-  return { finalText, dimensions, layers, pieces, markings };
+  return { finalText, dimensions, layers, pieces, pieceLayers: readPieceLayers(shown), markings };
 }

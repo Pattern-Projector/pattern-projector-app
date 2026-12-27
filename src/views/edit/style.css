@@ -767,6 +767,9 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   color: var(--text-muted);
   font-size: 0.85rem;
 }
+.view-edit .edit-drawer-layers .layers-piece-picker {
+  margin-bottom: 0.6rem;
+}
 .view-edit .edit-drawer-layers .shared-tab-container {
   display: block;
   padding: 0;

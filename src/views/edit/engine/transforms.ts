@@ -2,6 +2,7 @@ import { paperScope, settings, getTopLevelItems } from "./state";
 import { pushHistory } from "./history";
 import { isPiecePicked, setPiecePicked } from "./tools/handles";
 import { withoutDraftLines } from "./clean-up-draft";
+import { copyPieceLayers } from "./layers";
 import { isSetAside } from "./original-lines";
 import { markMadeByHand, renamePiece, uniquePieceName } from "./io";
 
@@ -212,6 +213,7 @@ export function duplicateSelection(): paper.Item[] {
     paperScope.project.deselectAll();
     const newLayer = new paperScope.Layer({ name: copyName });
     markMadeByHand(newLayer);
+    copyPieceLayers(activeLayer, newLayer);
     const duplicated = items.map((item) => {
       const clone = item.clone();
       clone.translate(new paperScope!.Point(DUPLICATE_OFFSET, DUPLICATE_OFFSET));

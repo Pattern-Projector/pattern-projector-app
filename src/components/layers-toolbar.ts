@@ -1,11 +1,12 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { createLayerList, Layer } from "@/components/layer-list";
+import { createLayerList, Layer, type ShowOnlyActions } from "@/components/layer-list";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderButton } from "@/components/button";
+import { renderPieceMenu, type LayerPieceActions } from "@/components/piece-menu";
 
 type ShowList = "layers" | "pieces";
 
@@ -14,6 +15,8 @@ interface ShowListActions {
   getItems: () => Layer[];
   onChange: () => void;
   onToggleAll: (targetVisible: boolean) => void;
+  setVisible?: (item: Layer, visible: boolean) => void;
+  showOnly?: ShowOnlyActions;
 }
 
 /** The pages of a pattern with fabrics laid out beside it: one is shown at a time. */
@@ -34,7 +37,7 @@ interface PieceLockActions {
 }
 
 interface LayersToolbarActions {
-  layers: ShowListActions;
+  layers: ShowListActions & { onPiece?: LayerPieceActions };
   pieces: ShowListActions & { lock?: PieceLockActions };
   pages?: ShowPageActions;
   /** Draws the toolbar again, after switching lists. */
@@ -60,7 +63,8 @@ export function renderLayersToolbar(
   const hasPieces = actions.pieces.getItems().length > 0;
   const current: ShowList = hasLayers && hasPieces ? shown : hasPieces ? "pieces" : "layers";
   const list = actions[current];
-  const listComponent = createLayerList(list.getItems, list.onChange, list.onToggleAll);
+  const listComponent = createLayerList(list.getItems, list.onChange, list.onToggleAll, { setVisible: list.setVisible, showOnly: list.showOnly });
+  const onPiece = current === "layers" && hasLayers ? actions.layers.onPiece : undefined;
   const pages = actions.pages?.getPages() ?? [];
   const page = actions.pages?.current() ?? null;
 
@@ -100,6 +104,7 @@ export function renderLayersToolbar(
         ])]
       : []),
     ...(current === "pieces" && hasPieces && actions.pieces.lock ? pieceLockButtons(actions.pieces.lock) : []),
+    ...(onPiece && onPiece.getPieces().length > 0 ? [renderPieceMenu(onPiece)] : []),
     ...(hasLayers || hasPieces ? [listComponent.container] : []),
   ]);
 

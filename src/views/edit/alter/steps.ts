@@ -59,6 +59,7 @@ export function replayStep(baseName: string, step: SavedAlteration): paper.Layer
   while (taken.has(name)) name = `step ${++replays}`;
   const active = scope.project.activeLayer;
   const result = new scope.Layer({ name });
+  Engine.copyPieceLayers(base, result);
   for (const item of base.children) {
     if (!item.data?.isHelper && item.name !== "fabricBoundary" && !Engine.isSetAside(item)) result.addChild(item.clone({ insert: false, deep: true }));
   }

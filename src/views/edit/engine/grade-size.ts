@@ -483,6 +483,12 @@ export function addGradedSize(size: NewSize): Graded {
     }
   }
   if (done.graded === 0) settings.patternLayers = settings.patternLayers.filter((l) => l.id !== layer.id);
+  else {
+    // A piece with its own sizes goes on showing just those.
+    settings.pieceLayers = Object.fromEntries(
+      Object.entries(settings.pieceLayers).map(([piece, own]) => [piece, sizes.some((s) => s.id in own) ? { ...own, [layer.id]: false } : own]),
+    );
+  }
   showPatternLayers();
   return done;
 }

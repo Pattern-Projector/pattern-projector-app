@@ -406,11 +406,11 @@ export function isClosedShape(item: paper.Item): item is paper.PathItem {
   return (item.className === "Path" && (item as paper.Path).closed) || item.className === "CompoundPath";
 }
 
-/** Whether a line is a size that's turned off in the Layers tab, or an old outline kept to compare: alterations leave those alone. */
+/** Whether a line is a size that's hidden on its piece, or an old outline kept to compare: alterations leave those alone. */
 export function isHiddenSize(item: paper.Item): boolean {
   if (Engine.isSetAside(item)) return true;
-  const hidden = (Engine.settings.patternLayers ?? []).filter((l) => !l.visible).map((l) => l.id);
-  for (let at: paper.Item | null = item; at; at = at.parent) if (hidden.includes(at.data?.layer)) return true;
+  const hidden = Engine.hiddenLayersOn(item.layer);
+  for (let at: paper.Item | null = item; at; at = at.parent) if (hidden.has(at.data?.layer)) return true;
   return false;
 }
 

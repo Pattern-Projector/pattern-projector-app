@@ -77,6 +77,10 @@ html, body {
   padding-left: 0.5rem;
 }
 
+.view-project .layers-piece-picker .dropdown-trigger {
+  height: 40px;
+}
+
 .view-project:focus {
   outline: none;
 }

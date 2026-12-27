@@ -38,6 +38,7 @@ function openWorkingCopy(base: paper.Layer, nameFrom: string): paper.Layer {
   // A copy to alter, named for the piece (and no other piece's name).
   const working = new scope.Layer();
   working.name = alteredName(nameFrom);
+  Engine.copyPieceLayers(base, working);
   for (const item of base.children) {
     if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary" && !Engine.isSetAside(item)) {
       const cloned = item.clone({ insert: false, deep: true });

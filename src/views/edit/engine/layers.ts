@@ -3,7 +3,8 @@
  * group, so a piece can hold every size and a size can run through every piece. Pieces are the
  * paper.js layers; these are the pattern's layers (sizes, views) as the PDF or SVG had them.
  */
-import { readLayers, applyLayerVisibility, CLEAN_UP_DRAFT_LAYER, isSetAsideLayer, ORIGINAL_LINES_LAYER, type PatternLayer } from "@/lib/pattern-layers";
+import { readLayers, applyLayerVisibility, CLEAN_UP_DRAFT_LAYER, isSetAsideLayer, ORIGINAL_LINES_LAYER, readPieceLayers, type PatternLayer, type PieceLayers } from "@/lib/pattern-layers";
+import { isShownOnPiece, withoutPieceLayers } from "@/lib/piece-layers";
 import { t } from "@/lib/i18n";
 import { isLayoutCopy, paperScope, settings } from "./state";
 
@@ -32,10 +33,12 @@ function isPlainLayerGroup(g: Element): boolean {
  * Takes the layers out of a pattern SVG before it's opened for editing: every element in a
  * layer is tagged with it (data-paper-data), the layer groups are taken away so pieces can be
  * the groups, and a piece split across layers (as saved, see exportPatternSvg) is one piece
- * again. Returns the layers, with the ids already used in this pattern kept for the same names.
+ * again. Returns the layers, with the ids already used in this pattern kept for the same names, and
+ * what each piece shows for itself, by those ids.
  */
-export function liftLayers(svg: Element, existing: PatternLayer[] = []): PatternLayer[] {
+export function liftLayers(svg: Element, existing: PatternLayer[] = []): { layers: PatternLayer[]; pieceLayers: PieceLayers } {
   const found = readLayers(svg);
+  const saved = readPieceLayers(svg);
   svg.querySelector("style#pp-layer-visibility")?.remove();
   const usedIds = new Set(existing.map((l) => l.id));
   const byName = new Map(existing.map((l) => [l.name, l]));
@@ -90,7 +93,11 @@ export function liftLayers(svg: Element, existing: PatternLayer[] = []): Pattern
   }
 
   mergeSplitPieces(svg);
-  return [...existing, ...added];
+  const byNewId = (own: Record<string, boolean>) => Object.fromEntries(Object.entries(own).map(([id, shown]) => [remap.get(id) ?? id, shown]));
+  return {
+    layers: [...existing, ...added],
+    pieceLayers: Object.fromEntries(Object.entries(saved).map(([piece, own]) => [piece, byNewId(own)])),
+  };
 }
 
 /** Where liftLayers notes the layer a piece's group was in, until mergeSplitPieces has used it. */
@@ -120,14 +127,79 @@ function mergeSplitPieces(svg: Element) {
   }
 }
 
-/** Shows and hides the paths of each layer, as settings.patternLayers says. */
+/** What a piece shows for itself. A piece made by altering another shows what that one does, until it has its own. */
+function ownLayersOf(piece: paper.Layer): Record<string, boolean> | undefined {
+  const own = settings.pieceLayers[piece.name];
+  if (own) return own;
+  const original = alterationOriginalName(piece);
+  return original ? settings.pieceLayers[original] : undefined;
+}
+
+/** The ids of the layers hidden on a piece, or on what's in no piece. */
+export function hiddenLayersOn(piece: paper.Layer | null | undefined): Set<string> {
+  const own = piece && ownLayersOf(piece);
+  const shown = (l: PatternLayer) => (own ? isShownOnPiece(l, piece.name, { [piece.name]: own }) : l.visible);
+  return new Set((settings.patternLayers || []).filter((l) => !shown(l)).map((l) => l.id));
+}
+
+/** Makes a piece show the layers another does: a copy of it, to alter or to keep. */
+export function copyPieceLayers(from: paper.Layer, to: paper.Layer) {
+  const own = ownLayersOf(from);
+  const others = withoutPieceLayers(settings.pieceLayers, to.name);
+  settings.pieceLayers = own ? { ...others, [to.name]: { ...own } } : others;
+}
+
+/** Forgets what pieces that are gone showed for themselves. */
+export function dropPieceLayers(names: Iterable<string>) {
+  for (const name of names) settings.pieceLayers = withoutPieceLayers(settings.pieceLayers, name);
+}
+
+/**
+ * Takes what each piece shows for itself, from a pattern's file or as chosen in the drawer. A piece an alteration started from is
+ * put away, so only the altered piece could be changed: the one it started from follows it. `also` are
+ * more of those pairs, for an alteration that's being made.
+ */
+export function takePieceLayers(saved: PieceLayers, also: { piece: string; original: string }[] = []) {
+  settings.pieceLayers = saved;
+  for (const { piece, original } of [...alterationOriginalPairs(), ...also]) {
+    const others = withoutPieceLayers(settings.pieceLayers, original);
+    settings.pieceLayers = saved[piece] ? { ...others, [original]: saved[piece] } : others;
+  }
+}
+
+/** What each of these pieces shows for itself, to save. */
+export function pieceLayersToSave(pieces: readonly paper.Layer[]): PieceLayers {
+  const saved: PieceLayers = {};
+  for (const piece of pieces) {
+    const own = ownLayersOf(piece);
+    if (own) saved[piece.name] = own;
+  }
+  return saved;
+}
+
+/** Finds the layers hidden where each item is: on its piece, or for a copy on a fabric, on the piece it's a copy of. */
+function hiddenLayersFinder(project: paper.Project): (item: paper.Item) => Set<string> {
+  const onPattern = hiddenLayersOn(null);
+  if (Object.keys(settings.pieceLayers).length === 0) return () => onPattern;
+  const found = new Map<string, Set<string>>();
+  return (item) => {
+    let copy: paper.Item | null = item;
+    while (copy && !isLayoutCopy(copy)) copy = copy.parent;
+    const name = String(copy ? copy.data.layoutCopyOf : item.layer?.name);
+    let hidden = found.get(name);
+    if (!hidden) found.set(name, (hidden = hiddenLayersOn(project.layers.find((l) => l.name === name))));
+    return hidden;
+  };
+}
+
+/** Shows and hides the paths of each layer, as settings.patternLayers and settings.pieceLayers say. */
 export function showPatternLayers() {
   const project = paperScope?.project;
   if (!project) return;
-  const hidden = new Set((settings.patternLayers || []).filter((l) => !l.visible).map((l) => l.id));
+  const hiddenAt = hiddenLayersFinder(project);
   project.getItems({ match: (i: paper.Item) => typeof i.data?.layer === "string" }).forEach((item) => {
     // A line hidden on its own (the one a seam allowance is made from) stays hidden.
-    const visible = !hidden.has(item.data.layer) && item.data.layer !== CLEAN_UP_DRAFT_LAYER && !item.data.seamHidden;
+    const visible = !hiddenAt(item).has(item.data.layer) && item.data.layer !== CLEAN_UP_DRAFT_LAYER && !item.data.seamHidden;
     if (!visible) item.selected = false;
     item.visible = visible;
     // Only to look at, not to pick.
@@ -295,9 +367,9 @@ function splitByLayer(el: Element, layerGroups: Map<string, Element>): Map<strin
  * group for each piece's part on that layer (data-piece, so opening the file again makes each
  * piece whole). What's on no layer stays in the piece's own group. Hidden layers are hidden
  * with the layer style, so they can be shown again. The lines of an unfinished clean-up are a hidden
- * layer too.
+ * layer too. `pieceLayers` is what each piece shows for itself.
  */
-export function putLayersOutside(svg: Element, patternLayers: PatternLayer[]) {
+export function putLayersOutside(svg: Element, patternLayers: PatternLayer[], pieceLayers: PieceLayers = {}) {
   const layers = settings.cleanUp ? [...patternLayers, draftLayer(patternLayers)] : patternLayers;
   if (layers.length === 0) return;
   const doc = svg.ownerDocument;
@@ -342,7 +414,7 @@ export function putLayersOutside(svg: Element, patternLayers: PatternLayer[]) {
   }
   // Versions of the app from before clean-ups were saved leave helpers alone, and out of what they save.
   layerGroups.get(CLEAN_UP_DRAFT_LAYER)?.querySelectorAll("[data-paper-data]").forEach((el) => setPaperData(el, { isHelper: true }));
-  applyLayerVisibility(svg, layers);
+  applyLayerVisibility(svg, layers, pieceLayers);
 }
 
 /** The layer an unfinished clean-up's lines are saved on. Two layers with one name would be opened as one, so it has its own. */

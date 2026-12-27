@@ -612,6 +612,21 @@
     "layersAndPieces": "Layers & Pieces",
     "fabricAndPieces": "Fabric & Pieces",
     "allPieces": "All pieces",
+    "hideLayerOrShowOnly": "Hide (hold to solo)",
+    "showLayerOrShowOnly": "Show (hold to solo)",
+    "layersOnPiece": "Choose layers for",
+    "matchAllPieces": "Match all pieces",
+    "matchEveryPiece": "Make every piece match",
+    "pieceChanged": "Changed",
+    "noSizesShown": "No sizes",
+    "sizesShown": {
+      "one": "{n} size",
+      "other": "{n} sizes"
+    },
+    "piecesDiffer": {
+      "one": "{n} piece shows its own layers",
+      "other": "{n} pieces show their own layers"
+    },
     "lockPieces": "Lock pieces",
     "unlockPieces": "Unlock pieces",
     "movePiece": "Move piece",

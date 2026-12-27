@@ -335,6 +335,7 @@ export function renderProjectView(): ViewResult {
       editDraftingText: (index) => textEditor.start(index),
       hasLayers: hasShowList,
       piecesChanged: show.piecesChanged,
+      piecePicked: show.piecePicked,
     undoPieces: show.undoPieces,
     }
   });

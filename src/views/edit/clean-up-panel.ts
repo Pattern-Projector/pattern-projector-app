@@ -233,7 +233,7 @@ export function cleanUpRow(layer: paper.Layer, actions: CleanUpActions): CleanUp
 /** Whether an outline's piece and size are showing: either can be hidden, as at any other time. */
 function isShown(piece: Engine.ListedPiece, { size }: Outline): boolean {
   const layer = draft()?.sizes[size]?.layer;
-  return Engine.isLayerVisible(piece.layer) && (!layer || Engine.settings.patternLayers?.find((l) => l.id === layer)?.visible !== false);
+  return Engine.isLayerVisible(piece.layer) && (!layer || !Engine.hiddenLayersOn(piece.layer).has(layer));
 }
 
 /** The new lines that are showing, darts and all. */

@@ -1,0 +1,47 @@
+/* The menu of pieces beside the layers. */
+.layers-piece-picker {
+  flex-shrink: 0;
+}
+
+.layers-piece-picker .dropdown-trigger {
+  position: relative;
+  font-size: 0.85rem;
+}
+
+.layers-piece-picker .layers-piece-name {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The chips beside the menu already say which sizes the piece picked shows. */
+.layers-piece-picker .layers-piece-own {
+  display: none;
+}
+
+.layers-piece-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--bg-header);
+  border-radius: 50%;
+  background: var(--primary-contrast);
+}
+
+.layers-piece-menu .layers-piece {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.layers-piece-menu .layers-piece-own {
+  font-weight: 700;
+}
+
+.layers-piece-menu .dropdown-item:has(.layers-piece-match) {
+  margin-top: 0.5rem;
+  color: var(--primary-contrast);
+}

@@ -12,6 +12,9 @@ when that matters.
 
 ### Added
 
+- Show a different size on each piece in Project: choose the piece beside the layers, then its size. In Edit, the menu is in the Layers tab.
+- Hold a size in Project to show only that size.
+- With pieces unlocked in Project, picking a piece on the pattern also chooses it beside the layers.
 - New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
 - Add a seam can split a piece down or across its centre with one tap: press Centre V or Centre H.
 - Add a seam shows how far the seam is from the piece's edges. Type a distance in the toolbar to move the seam, or select a distance on the pattern to type that one.
