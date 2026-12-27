@@ -24,6 +24,7 @@ describe("Showing layers on one piece in Project", () => {
   let refreshView: ReturnType<typeof vi.fn>;
   let piecePicked: ReturnType<typeof createShowCallbacks>["piecePicked"];
   let layers: ReturnType<typeof createShowCallbacks>["callbacks"]["layers"];
+  let pieces: ReturnType<typeof createShowCallbacks>["callbacks"]["pieces"];
 
   /** Opens a pattern as the view does. */
   const open = (text: string) => {
@@ -36,7 +37,7 @@ describe("Showing layers on one piece in Project", () => {
       pageCount: 1, lineStyles: null, dimensions: placed.dimensions, svgs: [text], viewTransform: null,
     });
     refreshView = vi.fn();
-    ({ callbacks: { layers }, piecePicked } = createShowCallbacks({
+    ({ callbacks: { layers, pieces }, piecePicked } = createShowCallbacks({
       ctx: { refreshView } as unknown as ProjectContext,
       patternLayer: host,
       webglRenderer: { invalidateTexture: vi.fn() } as unknown as WebGLPatternRenderer,
@@ -59,6 +60,12 @@ describe("Showing layers on one piece in Project", () => {
   beforeEach(() => {
     open(PATTERN);
     press("Size 5");
+  });
+
+  it("lists the pieces in the edit view's order, with ones it doesn't have first", () => {
+    PrepEngine.cachedPrepData!.pieceOrder = ["Skirt", "Sleeve"];
+    expect(pieces.getItems().map((p) => p.name)).toEqual(["Pocket", "Skirt", "Sleeve"]);
+    expect(layers.onPiece.getPieces().map((p) => p.name)).toEqual(["Skirt", "Sleeve"]);
   });
 
   it("lists the pieces with lines on a layer", () => {

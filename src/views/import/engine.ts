@@ -124,6 +124,8 @@ interface ImportCache {
   layers: any[] | null;
   /** The pieces of a pattern saved by the edit view (by name), shown or hidden when projecting. */
   pieces?: PatternLayer[] | null;
+  /** The pieces' names in the order the edit view lists them. */
+  pieceOrder?: string[];
   /** The layers each piece shows for itself when projecting. */
   pieceLayers?: PieceLayers;
   pageCount: number;

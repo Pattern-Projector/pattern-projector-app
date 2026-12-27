@@ -128,6 +128,8 @@ export interface EditSettings {
   paperJSON?: string;
   activeLayerName?: string;
   hiddenPieceNames?: string[];
+  /** The pieces' names in the order they're listed, once they've been put in one (see piece-order.ts). Null until then. */
+  pieceOrder: string[] | null;
   /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
   patternLayers?: PatternLayer[];
   /** The layers each piece shows or hides for itself, by the piece's name. Like which layers are shown, it isn't a step in the history. */
@@ -214,6 +216,7 @@ export const defaultSettings: EditSettings = {
   svgBackgroundColor: "#ffffff",
   svgBounds: null,
   hiddenPieceNames: [],
+  pieceOrder: null,
   patternLayers: [],
   pieceLayers: {},
   measurementSizes: null,

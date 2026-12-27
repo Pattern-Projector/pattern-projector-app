@@ -324,11 +324,6 @@ export function alteredName(original: string): string {
   return name;
 }
 
-/** A piece's name without what an altered copy adds to it. */
-export function withoutAltered(name: string): string {
-  return name.replace(/ \(Altered( \d+)?\)$/, "");
-}
-
 /**
  * Rebuilds the altered layer as a fresh copy of the original piece (without helpers or the
  * fabric outline), so an alteration always starts from the unaltered piece. A princess seam's

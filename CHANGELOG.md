@@ -35,6 +35,9 @@ when that matters.
 - Measurements follow the piece they're on. Move, turn, flip, reshape or alter it, and each one moves with it and shows its new length. One is faint if what it measured is gone, and hidden while its piece is hidden.
 - If splitting into pieces picks the wrong names, choose other names from the new Names menu, or select a piece's name on the pattern.
 - To change one piece's name before splitting, tap its label, then choose another name or type one.
+- Drag a piece by its grip in the Pieces tab to change its place in the list. Project lists the pieces in the same order.
+- Lengthen or shorten starts on the piece's printed lengthen or shorten line. Select any other line across the piece to use that one.
+- In Edit, press 1 to see the pattern at 100%.
 
 ### Fixed
 

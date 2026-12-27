@@ -13,6 +13,8 @@ interface PatternBlockEdit {
   /** The one fabric older patterns kept (read into Main, no longer written). */
   fabricDimensions?: Partial<Fabric> & { directional?: boolean };
   hiddenPieceNames?: string[];
+  /** The pieces' names in the order they're listed, the top one first. */
+  pieceOrder?: string[];
   activeLayerName?: string;
   svgBackgroundColor?: string | null;
   guidelines?: EditGuideline[];

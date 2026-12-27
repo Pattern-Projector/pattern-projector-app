@@ -31,6 +31,7 @@ import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persis
 import { icon, spinner, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { withShortcut } from "@/lib/shortcuts";
+import { reorderGrip } from "@/views/edit/piece-reorder";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
 import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
 import { withoutCleanUpDraft } from "@/lib/clean-up-draft";
@@ -340,9 +341,11 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     actions.refresh();
   };
 
-  const layers = [...pieceLayers()].reverse(); // the top one first
+  const layers = pieceLayers();
   const active = Engine.getActiveLayer();
   const cleaning = isCleaningUp();
+  // Not while something's being done to the pieces that the list is part of.
+  const canReorder = layers.length > 1 && !cleaning && !isJoiningPieces() && !findPiecesState.active && AlterEngine.alterState.mode === "none";
   const rows = layers.map((layer) => {
     const isActive = layer === active;
     const visible = Engine.isLayerVisible(layer);
@@ -404,7 +407,8 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     const labelEl = el("span", { class: "edit-piece-label" }, [nameEl, ...(guessedBadge ? [guessedBadge] : []), ...(cleanUp?.dot ?? [])]);
 
     const row = el("div", {
-      class: `menu-item edit-piece ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"} ${isPickedToJoin(layer) ? "is-join-picked" : ""}`.trim(),
+      "data-list-piece": layer.name,
+      class: `menu-item edit-piece ${canReorder ? "has-grip" : ""} ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"} ${isPickedToJoin(layer) ? "is-join-picked" : ""}`.trim(),
       role: "button",
       tabindex: "0",
       "aria-pressed": String(isActive),
@@ -465,6 +469,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".edit-piece-more")?.click();
       },
     }, [
+      ...(canReorder ? [reorderGrip(layer, name, actions)] : []),
       labelEl,
       visibilityButton(layer, visible, actions),
       pieceMenuButton(layer, name, rename, actions),
@@ -484,7 +489,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       cutting.classList.add("is-locked");
     }
     const under = [...(cutting ? [cutting] : []), ...(steps ? [steps] : [])];
-    return under.length ? el("div", { class: "edit-piece-open" }, [row, ...under]) : row;
+    return under.length ? el("div", { class: "edit-piece-open", "data-list-piece": layer.name }, [row, ...under]) : row;
   });
 
   const allLayers = pieceLayers();

@@ -10,6 +10,7 @@ import { alterationOriginalPairs, putAwayPieceNames, liftLayers, pieceLayersToSa
 import { applyPieceVisibility, CLEAN_UP_DRAFT_LAYER, COPY_OF, readHiddenInSvgText, readPieces, type PatternLayer, type PieceLayers } from "@/lib/pattern-layers";
 import { isSetAside } from "./original-lines";
 import { addLayoutForSaving } from "./layout-copies";
+import { pieceOrderToSave } from "./piece-order";
 import { unnoted } from "./pattern-snapshot";
 import { removeHiddenLines } from "./hidden-lines";
 import { lineUpPages, type DrawnShape } from "./page-line-up";
@@ -81,6 +82,7 @@ function exportWithLayout(): string {
         fabrics: fabricsWorthSaving(settings.fabrics) ? settings.fabrics : undefined,
         // The pieces alterations started from are put away too, as the piece styles say.
         hiddenPieceNames: [...new Set([...(settings.hiddenPieceNames ?? []), ...putAwayPieceNames()])],
+        pieceOrder: pieceOrderToSave(),
         activeLayerName: settings.activeLayerName,
         svgBackgroundColor: settings.svgBackgroundColor,
         guidelines: settings.guidelines,
@@ -662,6 +664,7 @@ export function renamePiece(layer: paper.Layer, rawName: string, opts: { syncLab
     if (settings.hiddenPieceNames) {
       settings.hiddenPieceNames = settings.hiddenPieceNames.map((n) => (n === old ? next : n));
     }
+    if (settings.pieceOrder) settings.pieceOrder = settings.pieceOrder.map((n) => (n === old ? next : n));
     settings.pieceLayers = Object.fromEntries(Object.entries(settings.pieceLayers).map(([n, own]) => [n === old ? next : n, own]));
     // Where its copies were put on each fabric stays with it.
     for (const fabric of settings.fabrics) {

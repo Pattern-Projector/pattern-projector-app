@@ -239,6 +239,11 @@ export function alterationOriginalName(layer: paper.Layer | null | undefined): s
   return typeof original === "string" && original !== layer?.name ? original : null;
 }
 
+/** A piece's name without what an altered copy adds to it. */
+export function withoutAltered(name: string): string {
+  return name.replace(/ \(Altered( \d+)?\)$/, "");
+}
+
 const ALTERATION_DATA = ["isAlteredLayer", "alterationRecord", "alterationSteps", "alterationOriginal", "isStepBase"];
 
 /** A piece's data without what says how it was altered: it's a piece of its own. */

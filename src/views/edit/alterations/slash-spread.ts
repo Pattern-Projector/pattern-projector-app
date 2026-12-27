@@ -244,9 +244,10 @@ function press(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Drag | null 
   if (alter.reliefStart && pt.getDistance(alter.reliefStart) < 20 / zoom) return slashDrag(ctx, "reliefStart");
   if (alter.reliefEnd && pt.getDistance(alter.reliefEnd) < 20 / zoom) return slashDrag(ctx, "reliefEnd");
 
-  // Picking the grainline: selecting a line on the piece picks it.
-  return panDrag(ctx, e, alter.pickingGrain ? (tap) => {
-    if (!AlterEngine.pickGrainAt(tap, 10 / zoom)) return;
+  // Selecting a line on the piece picks it: as the grainline, while that's being picked, or for a lengthen to go on.
+  const pick = alter.pickingGrain ? AlterEngine.pickGrainAt : alter.lengthen ? AlterEngine.pickCutLineAt : null;
+  return panDrag(ctx, e, pick ? (tap) => {
+    if (!pick(tap, 10 / zoom)) return;
     ctx.deps.renderDrawings();
     ctx.deps.refreshUI?.();
   } : undefined);

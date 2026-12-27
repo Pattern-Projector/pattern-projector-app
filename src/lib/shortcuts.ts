@@ -73,7 +73,7 @@ export const SHORTCUTS = [
   { id: "zoomIn", group: "view", scopes: IMPORT_EDIT, keys: [k("="), k("+"), k("=", { mod: true }), k("+", { mod: true })] },
   { id: "zoomOut", labelKey: "Header.zoomOut", group: "view", scopes: IMPORT_EDIT, keys: [k("-"), k("-", { mod: true })] },
   { id: "fit", group: "view", scopes: ALL, keys: [k("5"), k("0", { mod: true })] },
-  { id: "actualSize", group: "view", scopes: BOTH, keys: [k("1"), k("1", { mod: true })] },
+  { id: "actualSize", group: "view", scopes: ALL, keys: [k("1"), k("1", { mod: true })] },
   { id: "magnify", labelKey: "Header.magnify", group: "view", scopes: PROJECT, keys: [k("z")] },
   // Held while dragging; the edit view's canvas handles it itself.
   { id: "pan", group: "view", scopes: EDIT, keys: [k(" ")] },

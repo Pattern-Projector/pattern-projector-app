@@ -3274,6 +3274,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         "guidelines",
         "hiddenPieceNames",
         "measurementSizes",
+        "pieceOrder",
         "styleSizes",
       ]);
       expect(parsedPatternRest.hiddenPieceNames).toEqual(["Pocket"]);

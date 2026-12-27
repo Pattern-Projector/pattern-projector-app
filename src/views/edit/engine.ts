@@ -12,6 +12,7 @@ export * from "./engine/layout";
 export * from "./engine/transforms";
 export * from "./engine/io";
 export * from "./engine/layers";
+export * from "./engine/piece-order";
 export * from "./engine/piece-detect";
 export * from "./engine/style-select";
 export * from "./engine/size-outlines";
@@ -67,6 +68,7 @@ import {
   setIOHooks,
 } from "./engine/io";
 import { putAwayPieceNames, showPatternLayers } from "./engine/layers";
+import { readPieceOrder } from "./engine/piece-order";
 import {
   clearTraceNodeMarkers,
   updateTraceNodeMarkers,
@@ -452,6 +454,7 @@ export async function loadSettings(fileName: string) {
     if (block.edit) {
       if (block.edit.fabrics || block.edit.fabricDimensions) settings.fabrics = fabricsFromSaved(block.edit);
       if (Array.isArray(block.edit.hiddenPieceNames)) settings.hiddenPieceNames = block.edit.hiddenPieceNames;
+      settings.pieceOrder = readPieceOrder(block.edit.pieceOrder);
       if (block.edit.activeLayerName !== undefined) settings.activeLayerName = block.edit.activeLayerName;
       if (block.edit.svgBackgroundColor !== undefined) settings.svgBackgroundColor = block.edit.svgBackgroundColor;
       if (Array.isArray(block.edit.guidelines)) settings.guidelines = block.edit.guidelines;

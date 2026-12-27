@@ -3,11 +3,13 @@ import * as Engine from "@/views/edit/engine";
 import { AlterNodeBackup, SlashMethod, SlashSettings, SpreadDirection, SpreadType, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { confirmedGrainline } from "./steps";
+import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { closedOutlines, formatFractionOrDecimal, isGrainPart, isHiddenSize, joinedOutline, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
 import { dropHiddenFill, moveParts } from "./parts";
 import { outlineOf } from "./dart-geometry";
+import { cutOnLineAt, linesAcross, printedCut } from "./printed-lines";
 import { planSeveral } from "./slash-several";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, insetHinge, LABEL_INK } from "./draw";
 import { cutEdges as edgesOfCut, distanceToCut, extendedCut, hingeFor, partOfPiece, sideOf } from "./cut-path";
@@ -168,6 +170,40 @@ export function pickGrainAt(pt: paper.Point, tolerance: number): boolean {
   alterState.pickingGrain = false;
   applySpread();
   return true;
+}
+
+/**
+ * Selecting a line printed on the piece puts a lengthen's cut along it. The part of the piece that's
+ * been moved is looked at where it's shown, and its lines used where they were.
+ */
+export function pickCutLineAt(pt: paper.Point, tolerance: number): boolean {
+  const piece = layerNamed(alterState.originalLayerName);
+  if (!piece || !alterState.lengthen) return false;
+  const points = cutPoints();
+  const move = alterState.currentSpreadTranslation;
+  const places = [pt];
+  if (move && points.length > 1) {
+    const side = movingSide(points);
+    const was = pt.subtract(move);
+    places.splice(0, 1, ...(side(pt) >= 0 ? [pt] : []), ...(side(was) < 0 ? [was] : []));
+  }
+  const cut = places
+    .flatMap((p) => cutOnLineAt(piece, p, tolerance) ?? [])
+    .sort((a, b) => a.distance - b.distance)[0];
+  if (!cut) return false;
+  performSlash(cut.start, cut.end, []);
+  return true;
+}
+
+/** Where a new lengthen's cut goes: on the piece's printed lengthen or shorten line, if it has one that's in view. */
+function printedStart(): { start: paper.Point; end: paper.Point } | null {
+  const piece = layerNamed(alterState.originalLayerName);
+  const cut = piece && printedCut(piece);
+  const middle = cut && cut.start.add(cut.end).divide(2);
+  if (cut && middle && Engine.paperScope?.view?.bounds.contains(middle)) return cut;
+  // Any other line can be selected instead of dragging the cut to it.
+  if (piece && linesAcross(piece).length > 0) showToast(t("Edit.lengthenPickLine"));
+  return null;
 }
 
 /** A cut moved to run square to the grainline (the same middle and length), if the spread goes along it. */
@@ -1140,8 +1176,10 @@ function startSlash(saved?: SlashSettings, preset?: string) {
     alterState.slashSwapped = false;
     alterState.slashSeveral = null;
     useGrain(working, true);
-    const line = defaultSlashLine(Engine.getLayerContentBounds(working));
-    // A lengthen starts square to the grainline.
+    const printed = alterState.lengthen ? printedStart() : null;
+    const line = printed ? null : defaultSlashLine(Engine.getLayerContentBounds(working));
+    if (printed) performSlash(printed.start, printed.end, []);
+    // Otherwise a lengthen starts square to the grainline.
     if (line) {
       const square = preset ? levelToGrain(line) : line;
       performSlash(square.start, square.end, []);

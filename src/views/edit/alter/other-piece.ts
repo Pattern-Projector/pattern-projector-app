@@ -6,7 +6,7 @@
  */
 import * as Engine from "@/views/edit/engine";
 import { alterState } from "./state";
-import { alteredName, withoutAltered } from "./utils";
+import { alteredName } from "./utils";
 
 /** The other piece chosen: a copy of it shown, to alter with the first. */
 export function chooseOtherPiece(layer: paper.Layer) {
@@ -14,7 +14,7 @@ export function chooseOtherPiece(layer: paper.Layer) {
   if (!scope?.project) return;
   clearOtherPiece();
   const copy = new scope.Layer();
-  copy.name = alteredName(withoutAltered(layer.name));
+  copy.name = alteredName(Engine.withoutAltered(layer.name));
   Engine.copyPieceLayers(layer, copy);
   for (const item of layer.children) {
     if (item.data?.isHelper || item.data?.isBustPointMark || item.name === "fabricBoundary" || Engine.isSetAside(item)) continue;

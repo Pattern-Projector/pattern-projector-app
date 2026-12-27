@@ -21,7 +21,6 @@ import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { addHaloText, GUIDE_BLUE } from "./draw";
 import { alterationSteps } from "./steps";
-import { withoutAltered } from "./utils";
 
 /** A blend line: how far along the axis it is from the piece's top, in pattern units, and the size (its id) the piece is there. */
 interface BlendLine {
@@ -394,7 +393,7 @@ function drawBlend() {
   const outlines = piece.outlines.filter((o) => picked.has(o.size));
   const result = blendPiece(outlines, value, scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72));
   if (!("outline" in result)) {
-    problem = whyNot(result.reason, withoutAltered(working.name));
+    problem = whyNot(result.reason, Engine.withoutAltered(working.name));
     for (const item of piece.sourceItems) item.opacity = 1;
     drawLines(widthOf(piece));
     return;

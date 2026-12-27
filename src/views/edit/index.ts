@@ -126,9 +126,10 @@ export async function renderEditView(): Promise<ViewResult> {
     if (!destroyed) canvas.renderDrawings();
   });
 
-  const zoomBy = (factor: number) => {
+  const zoomBy = (factor: number) => zoomTo(Engine.settings.zoom * factor);
+  const zoomTo = (wanted: number) => {
     const s = Engine.settings;
-    const zoom = Math.max(0.1, Math.min(s.zoom * factor, 10));
+    const zoom = Math.max(0.1, Math.min(wanted, 10));
     const ratio = zoom / s.zoom;
     s.panX *= ratio;
     s.panY *= ratio;
@@ -156,6 +157,7 @@ export async function renderEditView(): Promise<ViewResult> {
       case "zoomIn": zoomBy(1.25); return true;
       case "zoomOut": zoomBy(1 / 1.25); return true;
       case "fit": fitToScreen(); return true;
+      case "actualSize": zoomTo(1); return true;
       default: return false;
     }
   };

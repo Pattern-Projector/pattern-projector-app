@@ -42,6 +42,11 @@ export function createShowCallbacks(opts: {
     patternPages(patternLayer).length > 1;
 
   const patternPieces = () => PrepEngine.cachedPrepData?.pieces || [];
+  /** Pieces in the order the edit view lists them. Ones it doesn't have go first, like new pieces there. */
+  const listed = (pieces: PatternLayer[]) => {
+    const order = PrepEngine.cachedPrepData?.pieceOrder;
+    return order ? [...pieces].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)) : pieces;
+  };
 
   const pieceLayers = () => PrepEngine.cachedPrepData?.pieceLayers ?? {};
   /** The pieces with a part on a layer, for the SVG they were looked for in. */
@@ -173,7 +178,7 @@ export function createShowCallbacks(opts: {
         onLayerChange();
       },
       onPiece: {
-        getPieces: () => piecesOnLayers().map((p) => ({ name: p.id, own: choices.own(p.id) })),
+        getPieces: () => listed(piecesOnLayers()).map((p) => ({ name: p.id, own: choices.own(p.id) })),
         current: choices.piece,
         pick: (piece: string | null) => {
           choices.pick(piece);
@@ -186,7 +191,7 @@ export function createShowCallbacks(opts: {
       },
     },
     pieces: {
-      getItems: patternPieces,
+      getItems: () => listed(patternPieces()),
       onChange: onPieceChange,
       onToggleAll: (targetVisible: boolean) => {
         patternPieces().forEach((p) => (p.visible = targetVisible));

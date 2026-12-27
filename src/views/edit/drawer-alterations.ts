@@ -13,12 +13,12 @@ import { alterationUi } from "@/views/edit/alterations";
 /**
  * The pieces the drawer lists: the pieces that can be laid out (not those put away, see
  * putAwayPieceNames), and while an alteration is made, not the piece being altered (or the other
- * piece altered with it), which its copy stands in for.
+ * piece altered with it), which its copy stands in for. In the order they're listed.
  */
 export function listedPieces(): paper.Layer[] {
   const alter = AlterEngine.alterState;
   const altering = alter.mode === "none" ? [] : [alter.originalLayerName, alter.stepPieceName, alter.cfOriginalLayerName];
-  return Engine.getLayoutPieces().filter((layer) => !altering.includes(layer.name));
+  return Engine.inPieceOrder(Engine.getLayoutPieces().filter((layer) => !altering.includes(layer.name)));
 }
 
 /** A piece's name in the list: while one of its steps is changed, its copy goes by the piece's name. */
