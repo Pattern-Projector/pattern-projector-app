@@ -88,10 +88,10 @@ function takeTicks(path: paper.Path, least = 2 * SAME_POINT): paper.Path[] {
   return ticks;
 }
 
-/** A run without its ticks. */
+/** A run without its ticks. One that's all tick is the point of a dart, drawn on its own. */
 function withoutTicks(run: OutlineRun): OutlineRun {
   const line = new paperScope!.Path({ segments: run.points.map(pointOf), insert: false });
-  return takeTicks(line).length > 0 ? { ...run, points: flatPoints(line) } : run;
+  return takeTicks(line).length > 0 && line.segments.length > 1 ? { ...run, points: flatPoints(line) } : run;
 }
 
 /** A stretch of the outline: the part of a line, running the way the outline goes, between two places along it. */

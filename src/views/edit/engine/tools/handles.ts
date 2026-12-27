@@ -829,8 +829,9 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     return;
   }
 
-  // While a clean-up's line is edited, its points are the only ones shown.
-  let path = editedOutline()?.line ?? targetPath;
+  // While a clean-up's outline is edited, its points and its darts' are the only ones shown.
+  const own = editedOutline()?.lines ?? [];
+  let path = own.find((l) => l === targetPath) ?? own.find((l) => l === selectedPathForHandles) ?? own[0] ?? targetPath;
   if (!path) {
     const selected = paperScope.project.selectedItems.filter(
       item => item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper
@@ -863,15 +864,13 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
   const touch = isCoarsePointer();
   // The points: squares, filled with the key colour when picked (waypoints are circles).
   // Not the points made between a line's cubics: they're not the user's.
-  const users = new Set(userSegments(path));
-  path.segments.forEach((seg, index) => {
-    if (!users.has(seg)) return;
+  for (const line of own.length > 0 ? own : [path]) for (const seg of userSegments(line)) {
     const isSelected = selectedSegmentsForHandles.includes(seg);
     const radius = isSelected ? (touch ? 11 : 7) : (touch ? 10 : 6);
-    const vertex = inkPoint(path.localToGlobal(seg.point), radius, zoom, { filled: isSelected, square: true });
-    vertex.data = { isHandle: true, handleType: "vertex", segment: seg, segmentIndex: index, path };
-    pathHandlesGroup!.addChild(vertex);
-  });
+    const vertex = inkPoint(line.localToGlobal(seg.point), radius, zoom, { filled: isSelected, square: true });
+    vertex.data = { isHandle: true, handleType: "vertex", segment: seg, segmentIndex: seg.index, path: line };
+    pathHandlesGroup.addChild(vertex);
+  }
 
   const topLayer = getTopVisibleLayer();
   if (topLayer) {

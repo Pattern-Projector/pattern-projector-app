@@ -24,6 +24,8 @@ export interface DraftOutline {
   already?: number;
   /** It needs a look as a whole: it's partly guessed from the other sizes, or it's cut short. */
   look?: "guessed" | "short";
+  /** For each dart drawn again inside it, the lines it was drawn with, by their numbers. */
+  darts?: number[][];
 }
 
 export interface DraftPiece {
@@ -53,7 +55,7 @@ export function readCleanUpDraft(saved: unknown): CleanUpDraft | null {
   if (!Array.isArray(sizes) || !sizes.every((s) => isObject(s) && typeof s.name === "string" && textOrNone(s.layer) && textOrNone(s.style))) return null;
   const isSize = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n < Math.max(1, sizes.length);
   const isOutline = (o: unknown) =>
-    isObject(o) && Number.isInteger(o.id) && isSize(o.size) && numbers(o.lines) && ["drawn", "already", "attached", "left"].includes(o.state as string) && (o.state === "already") === Number.isInteger(o.already) && [undefined, "guessed", "short"].includes(o.look as undefined);
+    isObject(o) && Number.isInteger(o.id) && isSize(o.size) && numbers(o.lines) && ["drawn", "already", "attached", "left"].includes(o.state as string) && (o.state === "already") === Number.isInteger(o.already) && [undefined, "guessed", "short"].includes(o.look as undefined) && (o.darts === undefined || (Array.isArray(o.darts) && o.darts.every(numbers)));
   const isPiece = (p: unknown) => isObject(p) && typeof p.id === "string" && textOrNone(p.name) && Array.isArray(p.outlines) && p.outlines.every(isOutline) && numbers(p.unclosed) && p.unclosed.every(isSize);
   if (!Array.isArray(pieces) || !pieces.every(isPiece)) return null;
   return { sizes, pieces } as CleanUpDraft;

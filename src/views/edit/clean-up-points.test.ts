@@ -355,4 +355,71 @@ describe("editing the points of a clean-up's new lines", () => {
       expect(cornerAt(applied(), 1280, 930)).toBe(true);
     });
   });
+
+  describe("with a dart drawn in dashes inside a piece", () => {
+    /** A dart from the bottom of the front in size 8, its point at (300, 300), its legs short of it and of the outline. */
+    const TIP = [300, 300];
+    const darts = () => drafts("Front", "dart");
+    const pathsOn = (size: string) => linesIn("Front", (i) => i.data.layer === size && i.visible);
+    beforeEach(() => {
+      press("Cancel");
+      layerOf("Front").activate();
+      for (const side of [-1, 1]) for (const [from, to] of [[496, 440], [430, 370], [360, 305]]) line(`M${300 + (side * 40 * (from - 300)) / 200} ${from}L${300 + (side * 40 * (to - 300)) / 200} ${to}`, "a");
+      startCleaningUp(actions);
+      redraw();
+    });
+
+    it("draws it again as one line, and shows its points with its size's", () => {
+      expect(darts().map(places)).toEqual([["260,500", "300,300", "340,500"]]);
+      open("Front", "8");
+      redraw();
+      expect(Engine.editedOutline()!.lines).toEqual([edited(), darts()[0]]);
+      const shown = Engine.pathHandlesGroup!.children.filter((c) => c.data.handleType === "vertex").map((c) => c.data.path);
+      expect(shown.filter((p) => p === darts()[0])).toHaveLength(3);
+      expect(shown.filter((p) => p === edited())).toHaveLength(edited().segments.length);
+    });
+
+    it("moves its point with a drag, and Undo puts it back", () => {
+      open("Front", "8");
+      redraw();
+      drag([TIP[0], TIP[1]], [310, 280]);
+      expect(places(darts()[0])).toContain("310,280");
+      expect(pickedSize()).toBe("Front 8");
+      undo();
+      expect(places(darts()[0])).toContain("300,300");
+    });
+
+    it("picks its size with a tap on it", () => {
+      tap(280, 400);
+      expect(pickedSize()).toBe("Front 8");
+    });
+
+    it("puts it in place of its dashes on Apply, and Undo brings them back", () => {
+      const before = pathsOn("a").length;
+      open("Front", "8");
+      redraw();
+      drag([TIP[0], TIP[1]], [310, 280]);
+      press("Apply");
+      expect(pathsOn("a").filter((p) => !p.closed).map(places)).toEqual([["260,500", "310,280", "340,500"]]);
+      undo();
+      expect(isCleaningUp()).toBe(true);
+      expect(pathsOn("a")).toHaveLength(before);
+    });
+
+    it("is still there when the pattern's opened again", async () => {
+      await reopen();
+      expect(isCleaningUp()).toBe(true);
+      // The whole pattern's moved as it's opened.
+      expect(darts().map(({ segments, bounds }) => [segments.length, Math.round(bounds.width), Math.round(bounds.height)])).toEqual([[3, 80, 200]]);
+      press("Apply");
+      expect(pathsOn("a").filter((p) => !p.closed)).toHaveLength(1);
+    });
+
+    it("goes when it's cancelled, with its dashes as they were", () => {
+      const before = pathsOn("a").length;
+      press("Cancel");
+      expect(darts()).toHaveLength(0);
+      expect(pathsOn("a")).toHaveLength(before);
+    });
+  });
 });

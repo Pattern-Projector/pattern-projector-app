@@ -7,6 +7,7 @@ import { CLEAN_UP_LINE } from "@/lib/clean-up-draft";
 import { t } from "@/lib/i18n";
 import { DEFAULT_GUESS_OPTIONS, guessOutline, scaleGuessOptions } from "@/lib/pattern-geometry/guess-outline";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
+import { dartsInPiece } from "@/lib/pattern-geometry/piece-darts";
 import { bboxContainsPoint, bboxOf, bboxOfRuns, polylineLength, type BBox } from "@/lib/pattern-geometry/polygon";
 import { shortOutlines } from "@/lib/pattern-geometry/short-sizes";
 import type { SizedPiece, SizeOutline } from "@/lib/pattern-geometry/size-outlines";
@@ -34,6 +35,8 @@ interface PlannedOutline {
   attached: boolean;
   /** Why it needs a look, when it's partly guessed from the other sizes or cut short, and where. */
   look?: { why: "guessed" | "short"; at: paper.Path[] };
+  /** The darts drawn inside it for its size, each drawn again as one line, and the ids of the lines they're drawn with. */
+  darts: { path: paper.Path; strokeIds: string[] }[];
 }
 
 /** A piece found, as it would be cleaned up. */
@@ -206,6 +209,20 @@ function unclosedIn({ outlines, missing }: SizedPiece, { search }: OutlinesToCle
   });
 }
 
+/**
+ * An outline's darts drawn inside it, each again as one solid line from the outline round its point and back.
+ * Only from lines of its own size (`used` ones are an outline's). One that's drawn like that already is left out.
+ */
+function dartsIn(clean: CleanOutline, size: number, { search: { strokes, keys }, items }: OutlinesToClean, used: ReadonlySet<string>): PlannedOutline["darts"] {
+  if (keys.length === 0) return [];
+  const own = strokes.filter((s) => s.styleKey === keys[size] && !used.has(s.id));
+  return dartsInPiece(flatPoints(clean.path).slice(0, -1), own).flatMap(({ points, strokeIds, exact }) => {
+    const lines = strokeIds.map((id) => items.get(id)!);
+    if (lines.some(isAttached) || (exact && !lines.some((l) => l.dashArray?.length))) return [];
+    return [{ path: new paperScope!.Path({ segments: points.map((p) => [p.x, p.y]), insert: false }), strokeIds }];
+  });
+}
+
 /** Draws the outlines found again, without putting them in the pattern: a step for each, as a big pattern has hundreds. */
 function* draw(sizes: SizeToClean[], layers: readonly { layer: paper.Layer; found: OutlinesToClean; outlines: SizeOutline[] }[]): Generator<void, CleanUpPlan> {
   let lastId = 0;
@@ -228,7 +245,9 @@ function* draw(sizes: SizeToClean[], layers: readonly { layer: paper.Layer; foun
         // One that's guessed is only for what can be drawn.
         if (guessed.includes(outline) && !clean) continue;
         const look = guessed.includes(outline) ? { look: { why: "guessed" as const, at: clean!.guessed } } : shortAt(clean?.path ?? null);
-        outlines.push({ outline, already, attached, clean, toEdit: clean && withFewerPoints(paperScope!, clean.path), ...look });
+        // Not in one that isn't sure, or where one line style draws several sizes: which one's dart it is can't be told.
+        const darts = clean && !look.look && !severalInOne(piece, judged.map((j) => j.piece)) ? dartsIn(clean, outline.size, found, used) : [];
+        outlines.push({ outline, already, attached, clean, toEdit: clean && withFewerPoints(paperScope!, clean.path), ...look, darts });
         yield;
       }
       const has = new Set([...outlines.map((o) => o.outline.size), ...judged.filter((j) => j.partOf === piece).flatMap((j) => j.piece.outlines.map((o) => o.size))]);

@@ -43,8 +43,8 @@ export function isBendable(item: paper.Item | null): boolean {
 export function pathAt(pt: paper.Point, tolerance: number): paper.Path | null {
   const project = Engine.paperScope?.project;
   if (!project) return null;
-  // A clean-up's line being edited is the only one there is.
-  const edited = Engine.editedOutline()?.line;
+  // A clean-up's outline being edited, with its darts, is all there is.
+  const edited = nearestEdited(pt);
   if (edited) return distanceTo(edited, pt) <= tolerance ? edited : null;
   const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l));
   let best: { path: paper.Path; layer: paper.Layer; dist: number } | null = null;
@@ -87,6 +87,10 @@ export function pathAt(pt: paper.Point, tolerance: number): paper.Path | null {
 export function distanceTo(path: paper.Path, pt: paper.Point): number {
   return path.localToGlobal(path.getNearestPoint(path.globalToLocal(pt))).getDistance(pt);
 }
+
+/** Of the clean-up's outline being edited and its darts, the line nearest pt. Null when none is. */
+const nearestEdited = (pt: paper.Point): paper.Path | null =>
+  (Engine.editedOutline()?.lines ?? []).reduce<paper.Path | null>((best, line) => (best && distanceTo(best, pt) <= distanceTo(line, pt) ? best : line), null);
 
 /** Collects bendable paths whose cached bounds come within `pad` of `pt`, recursing into
  * visible unlocked containers whose bounds also pass so transformed groups work too. */
@@ -200,8 +204,8 @@ export function bendableCurveAt(pt: paper.Point, tolerance: number): Bend | null
 
 /** The nearest curve within reach, of the lines that can be bent. */
 function nearestCurve(pt: paper.Point, tolerance: number): Bend | null {
-  // A clean-up's line being edited is the only one there is. It's hidden, so paper.js doesn't find it.
-  const edited = Engine.editedOutline()?.line;
+  // A clean-up's outline being edited, with its darts, is all there is. It's hidden, so paper.js doesn't find it.
+  const edited = nearestEdited(pt);
   if (edited) return distanceTo(edited, pt) <= tolerance ? { path: edited, curve: edited.getNearestLocation(edited.globalToLocal(pt)).curve } : null;
   const project = Engine.paperScope?.project;
   if (!project) return null;

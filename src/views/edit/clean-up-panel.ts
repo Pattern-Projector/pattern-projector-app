@@ -236,9 +236,9 @@ function isShown(piece: Engine.ListedPiece, { size }: Outline): boolean {
   return Engine.isLayerVisible(piece.layer) && (!layer || Engine.settings.patternLayers?.find((l) => l.id === layer)?.visible !== false);
 }
 
-/** The new lines that are showing. */
+/** The new lines that are showing, darts and all. */
 const shownLines = (pieces: readonly Engine.ListedPiece[]) =>
-  pieces.flatMap((piece) => piece.outlines.filter((o) => o.line && (o.state === "drawn" || o.state === "already") && isShown(piece, o)).map((outline) => ({ piece, outline, line: outline.line! })));
+  pieces.flatMap((piece) => piece.outlines.filter((o) => o.line && (o.state === "drawn" || o.state === "already") && isShown(piece, o)).flatMap((outline) => [outline.line!, ...outline.darts.map((d) => d.line)].map((line) => ({ piece, outline, line }))));
 
 /** Lines this close to each other, in pattern units, are as near a tap as each other. */
 const AS_NEAR = 0.5;
@@ -306,9 +306,9 @@ export function renderCleanUpPreview(): void {
       strokeColor: tinted(NEW_LINE, edited ? BESIDE : 1),
       strokeWidth: edited ? 1 : isOpen ? 3 : 1.5,
       dashArray: [],
-      fillColor: isOpen && outline === piece.outlines[0] ? tinted(NEW_LINE, 0.12) : null,
+      fillColor: isOpen && line === piece.outlines[0].line ? tinted(NEW_LINE, 0.12) : null,
     });
-    if (!edited) for (const part of redParts(outline)) addHelper(layer, part.path.clone({ insert: false }), { ...SHOWN, strokeColor: RED, strokeWidth: 3 });
+    if (!edited && line === outline.line) for (const part of redParts(outline)) addHelper(layer, part.path.clone({ insert: false }), { ...SHOWN, strokeColor: RED, strokeWidth: 3 });
   }
   // The names of the pieces found, where they aren't split yet.
   if (!edited) for (const { name, layer: of, box } of pieces) {
@@ -320,7 +320,7 @@ export function renderCleanUpPreview(): void {
   if (!edited) return;
   drawEdited(edited);
   // Its points were on the layer that's gone.
-  Engine.updatePathHandles(edited.line);
+  Engine.updatePathHandles();
 }
 
 /** How strong the other lines are beside the one being edited. */
@@ -348,10 +348,10 @@ const redParts = (outline: Outline): { path: paper.Path; why: string }[] => [
 ];
 
 /** Draws the line being edited as it is now, under its points, with a label by each red part. */
-function drawEdited({ id, line, piece }: NonNullable<ReturnType<typeof Engine.editedOutline>>): void {
+function drawEdited({ id, line, lines, piece }: NonNullable<ReturnType<typeof Engine.editedOutline>>): void {
   const group = preview!.edited;
   group.removeChildren();
-  addHelper(group, line.clone({ insert: false }), { ...SHOWN, strokeColor: NEW_LINE, strokeWidth: 2 });
+  for (const own of lines) addHelper(group, own.clone({ insert: false }), { ...SHOWN, strokeColor: NEW_LINE, strokeWidth: 2 });
   const outline = Engine.cleanUpPieces().find((p) => p.id === piece)?.outlines.find((o) => o.id === id);
   const parts = outline ? redParts(outline) : [];
   // One can have a point at each end, which can cover it: this shows round them.
@@ -362,7 +362,7 @@ function drawEdited({ id, line, piece }: NonNullable<ReturnType<typeof Engine.ed
   parts.sort((a, b) => b.path.length - a.path.length);
   for (const [i, { path, why }] of parts.entries()) if (!parts.slice(0, i).some((p) => p.why === why && isBeside(p.path, path))) addLabel(group, path, why, labels);
   // Let go of (a press away from it, say): there's no other line to pick, so its points stay.
-  if (Engine.selectedPathForHandles !== line) Engine.updatePathHandles(line);
+  if (!lines.includes(Engine.selectedPathForHandles!)) Engine.updatePathHandles(line);
 }
 
 /** Whether one red part ends where another is, or next to it (1/2 in). */

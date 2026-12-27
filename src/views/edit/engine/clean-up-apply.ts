@@ -26,6 +26,8 @@ interface OutlineToSwap {
   already: paper.Path | null;
   /** Something's made from it, so it can't be swapped. */
   attached: boolean;
+  /** Its darts' new lines, and the ids of the lines they were drawn with. */
+  darts: { path: paper.Path; strokeIds: readonly string[] }[];
 }
 
 /** A piece's layer (or a whole pattern not split yet), and the pieces in it to clean up. */
@@ -36,7 +38,7 @@ interface LayerToClean {
   pieces: { name: string; outlines: OutlineToSwap[]; unclosed: number[] }[];
 }
 
-/** A new outline's look: as its size's longest line is drawn, but solid. */
+/** A new outline's look, or a dart's: as its size's longest line is drawn, but solid. */
 function styleOutline(path: paper.Path, strokeIds: readonly string[], items: LayerToClean["items"], layerId: string | undefined) {
   const drawnWith = [...new Set(strokeIds)].map((id) => items.get(id)!);
   const own = layerId ? drawnWith.filter((i) => i.data?.layer === layerId) : drawnWith;
@@ -107,6 +109,18 @@ export function cleanLayer({ layer, items, pieces }: LayerToClean, allSizes: rea
     left.forEach((part) => keepPart(part, item, layer));
     takeOut(item, uses[0].piece);
   }
+  // The darts drawn again: none of what drew them stays.
+  redrawn.forEach((all, piece) =>
+    all.forEach(({ size, darts }) => {
+      for (const { path, strokeIds } of darts) {
+        styleOutline(path, strokeIds, items, sizeLayerOf(size));
+        for (const id of strokeIds) {
+          takeOut(items.get(id)!, piece);
+          usedIn.set(id, []);
+        }
+      }
+    }),
+  );
   // A size's lines drawn again over its own outline go too: they'd be drawn over the new one.
   redrawn.forEach((all, piece) =>
     all.forEach(({ size, clean }) => {
@@ -126,7 +140,7 @@ export function cleanLayer({ layer, items, pieces }: LayerToClean, allSizes: rea
   redrawn.forEach((all, i) => {
     keepOriginalLines(layer, old[i]);
     const drawn = all.filter((r) => r.clean);
-    for (const { clean } of drawn) layer.addChild(clean!.path);
+    for (const { clean, darts } of drawn) layer.addChildren([clean!.path, ...darts.map((d) => d.path)]);
     const { name, outlines, unclosed } = pieces[i];
     if (drawn.length > 0) result.cleaned.push({ piece: name, sizes: drawn.length, widestGap: Math.max(0, ...drawn.flatMap((r) => r.clean!.gaps)) });
     if (outlines.some((o) => o.attached)) result.skipped.push({ piece: name, why: "attached" });

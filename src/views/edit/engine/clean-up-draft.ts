@@ -22,9 +22,9 @@ import { isLayoutCopy, paperScope, settings } from "./state";
 /**
  * What a path on the draft's layer is: an outline's new line, which its points are edited on; its shape
  * as it was found; the line as it was before any editing, when that has fewer points than what was
- * found; a gap filled in in it; a stretch that needs a look, as it's guessed or on the wrong line; or where an outline is that has no new line.
+ * found; a gap filled in in it; a stretch that needs a look, as it's guessed or on the wrong line; a dart inside it; or where an outline is that has no new line.
  */
-type DraftPath = "line" | "found" | "unedited" | "gap" | "look" | "box";
+type DraftPath = "line" | "found" | "unedited" | "gap" | "look" | "dart" | "box";
 
 const isDraftItem = (item: paper.Item) => item.data?.layer === CLEAN_UP_DRAFT_LAYER;
 const lineNumber = (item: paper.Item): number | undefined => item.data?.[CLEAN_UP_LINE];
@@ -53,7 +53,7 @@ export function withoutDraftLines(root: paper.Item) {
 }
 
 /** An outline of the draft, with its lines in the pattern. */
-interface DraftedOutline extends DraftOutline {
+interface DraftedOutline extends Omit<DraftOutline, "darts"> {
   /** The line it would be: the new one or, when it's clean already, the one there. */
   line: paper.Path | null;
   found: paper.Path | null;
@@ -62,6 +62,8 @@ interface DraftedOutline extends DraftOutline {
   gaps: paper.Path[];
   /** The stretches to look at in one that's guessed or cut short (`look`). */
   lookAt: paper.Path[];
+  /** Its darts' new lines, and the numbers of the lines they were drawn with. */
+  darts: { line: paper.Path; lines: number[] }[];
   /** Something as big as it is, where it is. */
   shape: paper.Item;
 }
@@ -113,7 +115,9 @@ function drafted(): Drafted | null {
       const there = o.state === "already" ? (lines.get(o.already!) as paper.Item | undefined) : undefined;
       const line = there ? ((there.className === "CompoundPath" ? there.children[0] : there) as paper.Path) : part("line", o.id);
       const shape = line ?? part("box", o.id);
-      return shape ? [{ ...o, line, found: part("found", o.id), unedited: part("unedited", o.id) ?? part("found", o.id), gaps: parts.get(`gap ${o.id}`) ?? [], lookAt: parts.get(`look ${o.id}`) ?? [], shape }] : [];
+      const dartLines = parts.get(`dart ${o.id}`) ?? [];
+      const darts = (o.darts ?? []).flatMap((lines, i) => dartLines.filter((l) => l.data.dart === i).slice(0, 1).map((line) => ({ line, lines })));
+      return shape ? [{ ...o, darts, line, found: part("found", o.id), unedited: part("unedited", o.id) ?? part("found", o.id), gaps: parts.get(`gap ${o.id}`) ?? [], lookAt: parts.get(`look ${o.id}`) ?? [], shape }] : [];
     });
     const layer = outlines[0]?.shape.layer;
     return layer ? [{ ...piece, layer, name: piece.name ?? layer.name, outlines }] : [];
@@ -129,7 +133,7 @@ export interface ListedPiece {
   name: string;
   layer: paper.Layer;
   box: BBox;
-  outlines: Pick<DraftedOutline, "id" | "size" | "state" | "line" | "unedited" | "gaps" | "lookAt" | "look">[];
+  outlines: Pick<DraftedOutline, "id" | "size" | "state" | "line" | "unedited" | "gaps" | "lookAt" | "look" | "darts">[];
   unclosed: number[];
 }
 
@@ -194,12 +198,12 @@ export function editOutline(id: number | null) {
   editing = id;
 }
 
-/** The outline whose points are being edited, its line and the id of its piece. Null outside the Points tool, or when the draft hasn't got it. */
-export function editedOutline(): { id: number; line: paper.Path; piece: string } | null {
+/** The outline whose points are being edited, its line, all its lines (that one, then its darts') and the id of its piece. Null outside the Points tool, or when the draft hasn't got it. */
+export function editedOutline(): { id: number; line: paper.Path; lines: paper.Path[]; piece: string } | null {
   if (editing === null || settings.activeTool !== "node") return null;
   for (const piece of drafted()?.pieces ?? []) {
     const outline = piece.outlines.find((o) => o.id === editing);
-    if (outline?.line) return { id: outline.id, line: outline.line, piece: piece.id };
+    if (outline?.line) return { id: outline.id, line: outline.line, lines: [outline.line, ...outline.darts.map((d) => d.line)], piece: piece.id };
   }
   return null;
 }
@@ -269,12 +273,12 @@ export function draftCleanUp(plan: CleanUpPlan) {
       id,
       ...(name === layer.name ? {} : { name }),
       unclosed,
-      outlines: outlines.map(({ outline: { size, loop }, clean, toEdit, already, attached, look }): DraftOutline => {
+      outlines: outlines.map(({ outline: { size, loop }, clean, toEdit, already, attached, look, darts }): DraftOutline => {
         const ids = [...new Set(loop.strokeIds)];
         const lines = ids.map(numberOf);
         const outline = ++lastOutline;
-        const add = (path: paper.Path, draft: DraftPath) => {
-          path.set({ strokeColor: null, fillColor: null, visible: false, locked: true, data: { layer: CLEAN_UP_DRAFT_LAYER, draft, outline } });
+        const add = (path: paper.Path, draft: DraftPath, more: object = {}) => {
+          path.set({ strokeColor: null, fillColor: null, visible: false, locked: true, data: { layer: CLEAN_UP_DRAFT_LAYER, draft, outline, ...more } });
           layer.addChild(path);
         };
         if (clean) {
@@ -283,6 +287,7 @@ export function draftCleanUp(plan: CleanUpPlan) {
           add(clean.path.clone({ insert: false }), "found");
           for (const { a, b } of clean.gaps) add(line(a, b), "gap");
           for (const part of look?.at ?? []) add(part.clone({ insert: false }), "look");
+          darts.forEach(({ path }, dart) => add(path.clone({ insert: false }), "dart", { dart }));
         } else if (!already) {
           const { minX, minY, maxX, maxY } = loop.bbox;
           add(new paperScope!.Path.Rectangle({ from: [minX, minY], to: [maxX, maxY], insert: false }), "box");
@@ -294,6 +299,7 @@ export function draftCleanUp(plan: CleanUpPlan) {
           state: clean ? "drawn" : already ? "already" : attached ? "attached" : "left",
           ...(already ? { already: lines[ids.findIndex((s) => items.get(s) === already || items.get(s) === already.parent)] } : {}),
           ...(look ? { look: look.why } : {}),
+          ...(darts.length > 0 ? { darts: darts.map((d) => d.strokeIds.map(numberOf)) } : {}),
         };
       }),
     })),
@@ -315,7 +321,8 @@ function isWhole({ of, pieces, lines }: Drafted): boolean {
   return (
     of.sizes.every((s) => !s.layer || layers.has(s.layer)) &&
     outlines.length === of.pieces.flatMap((p) => p.outlines).length &&
-    outlines.flatMap((o) => o.lines).every((n) => lines.has(n)) &&
+    outlines.flatMap((o) => [...o.lines, ...o.darts.flatMap((d) => d.lines)]).every((n) => lines.has(n)) &&
+    of.pieces.flatMap((p) => p.outlines).every(({ id, darts }) => (darts?.length ?? 0) === outlines.find((o) => o.id === id)?.darts.length) &&
     outlines.every((o) => o.state !== "drawn" || (o.line && o.found))
   );
 }
@@ -361,6 +368,7 @@ export function applyCleanUp(): CleanedUp {
           clean: o.state === "drawn" ? { path: newLine(o), found: copyOf(o.found ?? o.line!), gaps: o.gaps.map((g) => g.length) } : null,
           already: o.state === "already" ? o.line : null,
           attached: o.state === "attached",
+          darts: o.darts.map((d) => ({ path: copyOf(d.line), strokeIds: idsOf(d.lines) })),
         })),
       })),
   }));
