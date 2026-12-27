@@ -13,6 +13,14 @@ export interface PatternTextItem {
   styleKey: string;
   point: Point2D;
   fontSize: number;
+  fontFamily?: string;
+}
+
+/** A text style the pieces can be named from. */
+export interface NameStyle {
+  key: string;
+  fontFamily: string;
+  fontSize: number;
 }
 
 export interface DetectedGrainline {
@@ -29,11 +37,21 @@ export interface DetectedGrainline {
 
 const NON_NAME_PATTERNS = [
   /^fold\s*line$/i,
-  /^grain\s*line$/i,
+  /^(fold\s*\/\s*)?grain\s*line\b/i,
+  /^fa\s?denlauf$/i,
+  /^direction\s+of\s+greatest\s+stretch/i,
   /^straight\s+of\s+grain$/i,
-  /^lengthen\s+or\s+shorten/i,
-  /^seam\s+allowance/i,
-  /www\.|https?:\/\/|©|copyright/i,
+  /^(lengthen\s*(or|\/)\s*shorten|shorten\s*(or|\/)\s*lengthen)/i,
+  /\bseam\s+allowance/i,
+  /\bcut(ting)?\s+line\b|^cut\s+here\b/i,
+  /\.indd\b|www\.|https?:\/\/|©|copyright|^#/i,
+  /^(place\s+)?(on\s+)?(the\s+)?fold$/i,
+  /test\s+square|square\s+test/i,
+  /^sizes?\b/i,
+  // Where a printed page goes: "B6", "B6 B7", "11A 11A", "row: 1, col: 1", "Page 3".
+  /^([a-z]\d{1,2}|\d{1,2}[a-z])(\s+([a-z]\d{1,2}|\d{1,2}[a-z]))*$/i,
+  /^row\W*\d+\W+col/i,
+  /^page\s+\d+/i,
 ];
 
 /** True when a string looks like it could be a piece's name rather than a size number or instruction. */
@@ -78,99 +96,147 @@ function withoutRepeats(texts: readonly PatternTextItem[]): PatternTextItem[] {
   return kept;
 }
 
+/** A text's words, without extra spaces. */
+const wordsOf = (t: PatternTextItem) => t.text.replace(/\s+/g, " ").trim();
+
+/** Words on this many pieces or more, and on more than half of them, are the pattern's and not a piece's. */
+const MIN_REPEATED_PIECES = 3;
+
+/** Words printed on most of the pieces, such as the pattern's title or its maker. Takes each piece's texts. */
+export function findRepeatedWords(textsByPiece: readonly (readonly PatternTextItem[])[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const texts of textsByPiece) {
+    for (const words of new Set(texts.map((t) => wordsOf(t).toLowerCase()))) counts.set(words, (counts.get(words) ?? 0) + 1);
+  }
+  const withText = textsByPiece.filter((texts) => texts.length > 0).length;
+  return new Set([...counts].filter(([, n]) => n >= MIN_REPEATED_PIECES && n > withText / 2).map(([words]) => words));
+}
+
+/** Below this share of texts that read like names, a style is for sizes or notes. */
+const MIN_NAME_SHARE = 0.5;
+
 /**
- * Guesses which text style is used for piece names: prefers a style that appears roughly once per
- * piece, has larger type, and reads like a name rather than a size number or cutting note.
+ * The text styles that could be the pieces' names, best first. Takes each piece's texts. Prefers a
+ * style that appears roughly once per piece, has larger type, reads like a name rather than a size
+ * number or cutting note, and says something different on each piece.
  */
-export function guessNameStyle(
-  texts: readonly PatternTextItem[],
-  pieces: readonly DetectedPiece[],
-): string | null {
-  if (pieces.length === 0 || texts.length === 0) return null;
+export function rankNameStyles(textsByPiece: readonly (readonly PatternTextItem[])[]): string[] {
+  const repeated = findRepeatedWords(textsByPiece);
+  const byStyle = new Map<string, { names: string[]; count: number; fontSizeSum: number; nameLikeCount: number }>();
 
-  const byStyle = new Map<
-    string,
-    { pieces: Set<string>; countInPieces: number; fontSizeSum: number; nameLikeCount: number }
-  >();
-
-  for (const t of withoutRepeats(texts)) {
-    if (!t.text.trim()) continue;
-    const pieceId = findContainingPieceId(t.point, pieces);
-    if (!pieceId) continue;
-    const nameLike = isLikelyPieceNameText(t.text);
-    let entry = byStyle.get(t.styleKey);
-    if (!entry) {
-      entry = { pieces: new Set(), countInPieces: 0, fontSizeSum: 0, nameLikeCount: 0 };
-      byStyle.set(t.styleKey, entry);
+  for (const pieceTexts of textsByPiece) {
+    const texts = withoutRepeats(pieceTexts).filter((t) => t.text.trim());
+    for (const key of new Set(texts.map((t) => t.styleKey))) {
+      const all = texts.filter((t) => t.styleKey === key);
+      // A title above each piece's name doesn't count against the name's style.
+      const own = all.filter((t) => !repeated.has(wordsOf(t).toLowerCase()));
+      const inStyle = own.length > 0 ? own : all;
+      const entry = byStyle.get(key) ?? { names: [], count: 0, fontSizeSum: 0, nameLikeCount: 0 };
+      byStyle.set(key, entry);
+      entry.names.push((nameInStyle(inStyle, key, repeated) ?? "").toLowerCase());
+      entry.count += inStyle.length;
+      for (const t of inStyle) {
+        entry.fontSizeSum += Math.max(1, t.fontSize || 12);
+        if (isLikelyPieceNameText(t.text)) entry.nameLikeCount++;
+      }
     }
-    entry.pieces.add(pieceId);
-    entry.countInPieces++;
-    entry.fontSizeSum += Math.max(1, t.fontSize || 12);
-    if (nameLike) entry.nameLikeCount++;
   }
 
-  let bestKey: string | null = null;
-  let bestScore = 0;
-
+  const scored: { key: string; score: number; nameShare: number; pieces: number }[] = [];
   for (const [key, stats] of byStyle) {
-    if (stats.nameLikeCount === 0 || stats.pieces.size === 0) continue;
-    const avgPerPiece = stats.countInPieces / stats.pieces.size;
-    const avgFont = stats.fontSizeSum / stats.countInPieces;
-    const nameShare = stats.nameLikeCount / stats.countInPieces;
+    if (stats.nameLikeCount === 0) continue;
+    const pieces = stats.names.length;
+    const nameShare = stats.nameLikeCount / stats.count;
     // Best when each piece gets ~1–2 labels of this style.
-    const locality = 1 / (1 + Math.max(0, avgPerPiece - 1.5));
-    const score = stats.pieces.size * locality * nameShare * Math.sqrt(avgFont);
-    if (score > bestScore) {
-      bestScore = score;
-      bestKey = key;
-    }
+    const locality = 1 / (1 + Math.max(0, stats.count / pieces - 1.5));
+    // Two pieces can both be "Front", so repeats only lower the score.
+    const different = new Set(stats.names).size / pieces;
+    scored.push({ key, nameShare, pieces, score: pieces * different ** 2 * locality * nameShare * Math.sqrt(stats.fontSizeSum / stats.count) });
   }
+  scored.sort((a, b) => b.score - a.score);
+  // Only what's worth offering: mostly names, and on more than one piece if there are several.
+  const minPieces = textsByPiece.length > 2 ? 2 : 1;
+  const likely = scored.filter((s) => s.nameShare >= MIN_NAME_SHARE && s.pieces >= minPieces);
+  return (likely.length > 0 ? likely : scored.slice(0, 1)).map((s) => s.key);
+}
 
-  return bestKey;
+/** The name printed on a piece in the given style, or null if it has no text in that style. */
+export function nameInStyle(
+  textsInPiece: readonly PatternTextItem[],
+  styleKey: string,
+  repeatedWords: ReadonlySet<string> = new Set(),
+): string | null {
+  const matching = withoutRepeats(textsInPiece).filter((t) => t.styleKey === styleKey && wordsOf(t).length > 0);
+  const preferred = matching.filter((t) => isLikelyPieceNameText(t.text));
+  const named = preferred.length > 0 ? preferred : matching;
+  const own = named.filter((t) => !repeatedWords.has(wordsOf(t).toLowerCase()));
+  // Sort top-to-bottom; if two lines of the same label sit close together, join them.
+  const [first, second] = (own.length > 0 ? own : named).sort((a, b) => a.point.y - b.point.y || a.point.x - b.point.x);
+  if (!first) return null;
+  if (second) {
+    const lineGap = Math.hypot(second.point.x - first.point.x, second.point.y - first.point.y);
+    const joined = `${wordsOf(first)} ${wordsOf(second)}`;
+    if (lineGap <= Math.max(first.fontSize, 14) * 3 && joined.length <= 48) return joined;
+  }
+  return wordsOf(first);
+}
+
+/** More texts than this are too many to choose one piece's name from. */
+const MAX_POSSIBLE_NAMES = 6;
+
+/** The texts on a piece that could be its name, largest first. */
+export function possibleNames(textsInPiece: readonly PatternTextItem[], repeatedWords: ReadonlySet<string>): string[] {
+  const likely = textsInPiece
+    .filter((t) => isLikelyPieceNameText(t.text) && !repeatedWords.has(wordsOf(t).toLowerCase()))
+    .sort((a, b) => b.fontSize - a.fontSize);
+  // A name on two lines is offered whole, before its lines.
+  const names = likely.flatMap((t) => [nameInStyle(likely, t.styleKey) ?? [], wordsOf(t)].flat());
+  return [...new Set(names)].slice(0, MAX_POSSIBLE_NAMES);
+}
+
+/** Names on small pieces are often printed smaller: this much smaller or larger is still the same kind of text. */
+const MAX_SIZE_RATIO = 1.7;
+
+/**
+ * The name printed on a piece in the given style. If it has no text in that style, the text that
+ * reads like a name in the same font at the closest size, if one is close. Null if there's neither.
+ */
+export function nameLikeStyle(
+  textsInPiece: readonly PatternTextItem[],
+  style: NameStyle,
+  repeatedWords: ReadonlySet<string> = new Set(),
+): string | null {
+  const exact = nameInStyle(textsInPiece, style.key, repeatedWords);
+  if (exact) return exact;
+  const ratio = (t: PatternTextItem) => Math.max(t.fontSize / style.fontSize, style.fontSize / t.fontSize);
+  const [closest] = textsInPiece
+    .filter((t) =>
+      t.fontFamily === style.fontFamily && ratio(t) <= MAX_SIZE_RATIO &&
+      isLikelyPieceNameText(t.text) && !repeatedWords.has(wordsOf(t).toLowerCase()))
+    .sort((a, b) => ratio(a) - ratio(b));
+  return closest ? nameInStyle(textsInPiece, closest.styleKey, repeatedWords) : null;
 }
 
 /**
- * Picks a name for one piece from the texts inside it, preferring `nameStyleKey` when given and
- * falling back to the largest name-like text inside the piece.
+ * Picks a name for one piece from the texts inside it: the one in `nameStyle` or close to it, or else the
+ * largest name-like text inside the piece that isn't on most of the others too. With no style, or
+ * no such text, the piece is numbered.
  */
 export function pickPieceName(
   textsInPiece: readonly PatternTextItem[],
-  nameStyleKey: string | null,
+  nameStyle: NameStyle | null,
   index: number,
   fallbackPrefix = "Piece",
+  repeatedWords: ReadonlySet<string> = new Set(),
 ): string {
-  const clean = (s: string) => s.replace(/\s+/g, " ").trim();
-  textsInPiece = withoutRepeats(textsInPiece);
-
-  if (nameStyleKey) {
-    const matching = textsInPiece.filter((t) => t.styleKey === nameStyleKey && clean(t.text).length > 0);
-    const preferred = matching.filter((t) => isLikelyPieceNameText(t.text));
-    const pool = preferred.length > 0 ? preferred : matching;
-    if (pool.length === 1) {
-      return clean(pool[0].text);
-    }
-    if (pool.length > 1) {
-      // Sort top-to-bottom; if two lines of the same label sit close together, join them.
-      const sorted = [...pool].sort((a, b) => a.point.y - b.point.y || a.point.x - b.point.x);
-      const first = sorted[0];
-      const second = sorted[1];
-      const lineGap = Math.hypot(second.point.x - first.point.x, second.point.y - first.point.y);
-      if (lineGap <= Math.max(first.fontSize, 14) * 3) {
-        const joined = `${clean(first.text)} ${clean(second.text)}`.trim();
-        if (joined.length <= 48) return joined;
-      }
-      return clean(first.text);
-    }
-  }
-
-  const candidates = textsInPiece
-    .filter((t) => isLikelyPieceNameText(t.text))
+  const numbered = `${fallbackPrefix} ${index + 1}`;
+  if (!nameStyle) return numbered;
+  const inStyle = nameLikeStyle(textsInPiece, nameStyle, repeatedWords);
+  if (inStyle) return inStyle;
+  const [largest] = textsInPiece
+    .filter((t) => isLikelyPieceNameText(t.text) && !repeatedWords.has(wordsOf(t).toLowerCase()))
     .sort((a, b) => (b.fontSize || 12) - (a.fontSize || 12));
-  if (candidates.length > 0) {
-    return clean(candidates[0].text);
-  }
-
-  return `${fallbackPrefix} ${index + 1}`;
+  return largest ? wordsOf(largest) : numbered;
 }
 
 function minDistanceToPolygonEdges(p: Point2D, poly: readonly Point2D[]): number {

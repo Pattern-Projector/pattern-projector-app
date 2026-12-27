@@ -33,9 +33,13 @@ when that matters.
 - Measure has a Keep showing button. With it on, measurements stay on the pattern while you use the other tools, and each new one is added to the rest. Line lengths stay too, and update as you alter a piece.
 - With several measurements, select one to move or delete it, or press Clear all.
 - Measurements follow the piece they're on. Move, turn, flip, reshape or alter it, and each one moves with it and shows its new length. One is faint if what it measured is gone, and hidden while its piece is hidden.
+- If splitting into pieces picks the wrong names, choose other names from the new Names menu, or select a piece's name on the pattern.
+- To change one piece's name before splitting, tap its label, then choose another name or type one.
 
 ### Fixed
 
+- Splitting into pieces no longer names every piece after the pattern's title on many patterns.
+- Small pieces with their names in smaller text, like straps, get the right name more often when splitting.
 - New size finds more of the sizes in patterns without size layers whose lines are dashed.
 - When you pick many sizes by their lines, the Use button stays on the screen.
 - When no sizes are found, the Layers tab says why. Press Copy details to send what was found when you ask for help.

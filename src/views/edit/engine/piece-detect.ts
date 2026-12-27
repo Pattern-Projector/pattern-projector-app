@@ -12,6 +12,7 @@ import {
   buildPlanFromPieces,
   computePiecePlan,
   findStitchLine,
+  namePlanPieces,
   type DetectedPiecePlan,
   type PieceDetectionPlan,
   type PieceScene,
@@ -305,6 +306,7 @@ function extractScene(): PieceScene {
           styleKey: st.key,
           point: { x: center.x, y: center.y },
           fontSize: st.fontSize,
+          fontFamily: st.fontFamily,
         });
         pieceItems.push({ id: String(item.id), points: corners });
         continue;
@@ -401,6 +403,22 @@ function finishPlan(plan: PieceDetectionPlan): PieceDetectionPlan {
     piece.name = name;
   }
   return plan;
+}
+
+export { possiblePieceNames } from "./piece-plan";
+
+/**
+ * Names the plan's pieces from a text style, or numbers them when it's null. The pieces stay as they
+ * are. `fixedName` gives the name of a piece that has its own.
+ */
+export function namePieces(
+  plan: PieceDetectionPlan,
+  styleKey: string | null,
+  fixedName: (piece: DetectedPiecePlan) => string | undefined = () => undefined,
+): void {
+  namePlanPieces(plan, styleKey, t("Edit.piece"));
+  for (const piece of plan.pieces) piece.name = fixedName(piece) ?? piece.name;
+  finishPlan(plan);
 }
 
 export interface PieceDetectionOptions {

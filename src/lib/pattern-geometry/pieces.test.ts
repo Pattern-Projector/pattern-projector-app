@@ -3,9 +3,10 @@ import { assignItemsToPieces, DEFAULT_PIECE_OPTIONS, detectPieces, guessCutStyle
 import {
   detectGrainlineForPiece,
   findGrainlineCandidates,
-  guessNameStyle,
   isPartOfGrainline,
+  findRepeatedWords,
   pickPieceName,
+  rankNameStyles,
   type PatternTextItem,
 } from "./annotations";
 import { parseCutInfo } from "./cut-notes";
@@ -382,14 +383,50 @@ describe("naming and grainline detection", () => {
       { id: "t6", text: "Cut 2", styleKey: "note", point: P(650, 150), fontSize: 12 },
       { id: "t7", text: "38", styleKey: "size", point: P(520, 40), fontSize: 10 },
     ];
-    const style = guessNameStyle(texts, pieces);
+    const [style] = rankNameStyles([texts.slice(0, 4), texts.slice(4)]);
     expect(style).toBe("title");
-    expect(pickPieceName(texts.slice(0, 4), style, 0)).toBe("Front Bodice");
-    expect(pickPieceName(texts.slice(4), style, 1)).toBe("Back Bodice");
+    expect(pickPieceName(texts.slice(0, 4), styled(style), 0)).toBe("Front Bodice");
+    expect(pickPieceName(texts.slice(4), styled(style), 1)).toBe("Back Bodice");
     expect(parseCutInfo(texts.slice(0, 4))).toEqual({
       rows: [{ fabric: "main", count: 1, onFold: true }],
       raw: "Cut 1 on fold",
     });
+  });
+
+  const styled = (key: string, fontSize = 16) => ({ key, fontFamily: "Arial", fontSize });
+
+  /** Text at a height on a piece, in a style. */
+  const text = (words: string, styleKey: string, fontSize: number, y: number): PatternTextItem => ({ id: `${words}${y}`, text: words, styleKey, point: P(100, y), fontSize });
+
+  it("names pieces by what's different on each, not the pattern's title in larger text", () => {
+    const printed = ["Front", "Back", "Sleeve", "Collar"].map((name) => [text("The Linden Shirt", "title", 40, 50), text(name, "name", 16, 120)]);
+    expect(rankNameStyles(printed)).toEqual(["name", "title"]);
+  });
+
+  it("leaves the title out of a name when both are in the same style", () => {
+    const printed = ["Front", "Back", "Sleeve"].map((name) => [text("Linden", "name", 16, 100), text(name, "name", 16, 118)]);
+    const repeated = findRepeatedWords(printed);
+    expect(printed.map((texts, i) => pickPieceName(texts, styled("name"), i, "Piece", repeated))).toEqual(["Front", "Back", "Sleeve"]);
+  });
+
+  it("keeps names that two pieces share, and doesn't offer text that's on one piece of several", () => {
+    const printed = [[text("Front", "name", 16, 100), text("Size key", "key", 30, 160)], [text("Front", "name", 16, 100)], [text("Back", "name", 16, 100)], [text("Back", "name", 16, 100)]];
+    expect(rankNameStyles(printed)).toEqual(["name"]);
+  });
+
+  it("names a piece from the same font at a close size when it has none in the style", () => {
+    const small = { ...text("Collar", "small", 11, 100), fontFamily: "Arial" };
+    const maker = { ...text("Linden Patterns", "maker", 40, 50), fontFamily: "Arial" };
+    const note = { ...text("Mark both dots", "note", 16, 140), fontFamily: "Times" };
+    expect(pickPieceName([maker, note, small], styled("name"), 0)).toBe("Collar");
+    // The style itself comes first, even beside a closer match.
+    expect(pickPieceName([small, text("Back", "name", 16, 200)], styled("name"), 0)).toBe("Back");
+    // Too different in size to be the same kind of text: the largest text, as before.
+    expect(pickPieceName([maker, { ...small, fontSize: 6 }], styled("name"), 0)).toBe("Linden Patterns");
+  });
+
+  it("numbers the pieces when no style is chosen", () => {
+    expect(pickPieceName([text("Front", "name", 16, 100)], null, 1)).toBe("Piece 2");
   });
 
   it("names a piece once when its label is repeated where stitched pages overlap", () => {
@@ -398,7 +435,7 @@ describe("naming and grainline detection", () => {
       { id: "t2", text: "Front bodice", styleKey: "title", point: P(150.2, 120.1), fontSize: 14 },
       { id: "t3", text: "Cut 1 on fold", styleKey: "note", point: P(150, 140), fontSize: 11 },
     ];
-    expect(pickPieceName(texts, "title", 0)).toBe("Front bodice");
+    expect(pickPieceName(texts, styled("title"), 0)).toBe("Front bodice");
   });
 
   it("scores an arrowed grainline above darts and paired lengthen/shorten lines", () => {

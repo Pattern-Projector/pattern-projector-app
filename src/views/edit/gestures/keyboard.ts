@@ -8,7 +8,7 @@ import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes } from "@/views/edit/pick-sizes";
 import { deleteForTool } from "@/views/edit/delete";
 import { letGoOfOutline, stopLooking } from "@/views/edit/clean-up-panel";
-import { closeFindPiecesWizard, isFindPiecesWizardActive, stopJoiningPieces } from "@/views/edit/find-pieces";
+import { closeFindPiecesWizard, isFindPiecesWizardActive, stopPicking } from "@/views/edit/find-pieces";
 import { cancelPickingLine } from "../cutting";
 import type { EditGestureDeps } from "./context";
 import type { createGestureCursor } from "./cursor";
@@ -96,7 +96,7 @@ export function createGestureKeyboard(
       return true;
     }
     if (isFindPiecesWizardActive()) {
-      if (!stopJoiningPieces()) closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
+      if (!stopPicking()) closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
       return true;
     }
     // A copy or a fabric picked: let go.
