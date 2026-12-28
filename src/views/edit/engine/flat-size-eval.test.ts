@@ -25,7 +25,8 @@ import { defaultSettings, setPaperScope, settings } from "./state";
  */
 const CORPUS = "corpus";
 const ONLY = process.env.FLAT_ONLY?.toLowerCase().split(",");
-const files = () => fs.readdirSync(CORPUS).filter((f) => /\.svg$/i.test(f) && (!ONLY || ONLY.some((o) => f.toLowerCase().includes(o)))).sort();
+/** None unless asked for: the list is read even when the tests are skipped, and the folder may not be there. */
+const files = () => !process.env.FLAT_SIZE_EVAL ? [] : fs.readdirSync(CORPUS).filter((f) => /\.svg$/i.test(f) && (!ONLY || ONLY.some((o) => f.toLowerCase().includes(o)))).sort();
 
 function open(file: string): paper.PaperScope {
   Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
