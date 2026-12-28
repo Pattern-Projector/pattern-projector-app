@@ -7,8 +7,8 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes } from "@/views/edit/pick-sizes";
 import { deleteForTool } from "@/views/edit/delete";
-import { doneWithPoints, pauseCleaningUp, undoUnfinishedCleanUp } from "@/views/edit/clean-up-panel";
-import { closeFindPiecesWizard, isFindPiecesWizardActive, stopJoiningPieces } from "@/views/edit/find-pieces";
+import { letGoOfOutline, stopLooking } from "@/views/edit/clean-up-panel";
+import { closeFindPiecesWizard, isFindPiecesWizardActive, stopPicking } from "@/views/edit/find-pieces";
 import { cancelPickingLine } from "../cutting";
 import type { EditGestureDeps } from "./context";
 import type { createGestureCursor } from "./cursor";
@@ -43,7 +43,7 @@ export function createGestureKeyboard(
     if (AlterEngine.alterState.mode !== "none") {
       gesture.dropBustHandle();
       AlterEngine.cancelAlteration();
-    } else if (!undoUnfinishedCleanUp() && !Engine.undo()) {
+    } else if (!stopLooking() && !Engine.undo()) {
       return;
     }
     redraw();
@@ -79,10 +79,7 @@ export function createGestureKeyboard(
       if (Engine.getSelectedSegmentsForHandles().length > 0) {
         Engine.clearSelectedSegmentsForHandles();
         Engine.updatePathHandles(Engine.selectedPathForHandles);
-      } else if (!hadWaypoints && doneWithPoints()) {
-        // A clean-up's line: back to the list of pieces.
-        return true;
-      } else {
+      } else if (hadWaypoints || !letGoOfOutline()) {
         Engine.paperScope?.project.deselectAll();
         Engine.clearPathHandles();
         Engine.setSelectMore(false);
@@ -94,12 +91,12 @@ export function createGestureKeyboard(
       redraw();
       return true;
     }
-    if (cancelJoiningPieces() || cancelPickingSizes() || pauseCleaningUp()) {
+    if (cancelJoiningPieces() || cancelPickingSizes() || stopLooking()) {
       redraw();
       return true;
     }
     if (isFindPiecesWizardActive()) {
-      if (!stopJoiningPieces()) closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
+      if (!stopPicking()) closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
       return true;
     }
     // A copy or a fabric picked: let go.

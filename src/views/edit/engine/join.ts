@@ -9,7 +9,7 @@ import { findStitchLine } from "./piece-plan";
 import { getPieceOutlines } from "./layout";
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
-import { dropOrphanedOriginals, withoutAlteration } from "./layers";
+import { dropOrphanedOriginals, dropPieceLayers, showPatternLayers, withoutAlteration } from "./layers";
 import { adoptPrintedSeamAllowance } from "./seam";
 
 /** Whether a piece can be joined to others: not one with an alteration on it, which couldn't be taken back after. */
@@ -78,6 +78,8 @@ function joinLayers(layers: readonly paper.Layer[]): paper.Layer | null {
 
   const gone = new Set(others.map((l) => l.name));
   settings.hiddenPieceNames = (settings.hiddenPieceNames || []).filter((n) => !gone.has(n));
+  dropPieceLayers(gone);
+  showPatternLayers();
   target.activate();
   settings.activeLayerName = target.name;
   return target;

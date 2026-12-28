@@ -1,15 +1,15 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import { detectPieces, guessCutStyles } from "./pieces";
+import { detectPieces } from "./pieces";
 import { bboxOf, signedArea } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 import {
+  corpusSizes,
   pdfPages,
   readStrokes,
   savedSvgStrokes,
   svgPages,
 } from "./corpus-strokes";
-import { guessSizes } from "./sizes";
 import { sizeMarks, sizeOutlines, type SizeOutline } from "./size-outlines";
 import {
   cornersOf,
@@ -128,48 +128,11 @@ const totals = {
 /** How often each reason came up that two neighbouring sizes couldn't be matched, over the corpus. */
 const matchFailed = new Map<string, number>();
 
-/**
- * The sizes: the pattern's size layers, smallest first, when it has two or more, with all of each
- * layer's lines as one style (sizes are often told apart by their dashes). Otherwise the guessed
- * cut styles.
- * With them, the lines, restyled by size.
- */
-function sizesOf(read: ReturnType<typeof readStrokes>): {
-  strokes: Stroke[];
-  sizeKeys: string[];
-  by: string;
-} {
-  const { strokes, dashed, layerOf } = read;
-  const names = [...new Set(layerOf.values())];
-  const layers = guessSizes(names.map((name) => ({ id: name, name }))).map(
-    (size) => size.id
-  );
-  if (layers.length >= 2) {
-    const keyed = strokes.map((s) => {
-      const layer = layerOf.get(s.id);
-      return layer && layers.includes(layer)
-        ? { ...s, styleKey: `size ${layer}` }
-        : s;
-    });
-    return {
-      strokes: keyed,
-      sizeKeys: layers.map((l) => `size ${l}`),
-      by: "layer",
-    };
-  }
-  const styles = [...dashed].map(([key, d]) => ({ key, dashed: d }));
-  return {
-    strokes,
-    sizeKeys: guessCutStyles(strokes, styles).styleKeys,
-    by: "style",
-  };
-}
-
 /** The report lines for one pattern, and its overlay. */
 function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
   const t0 = Date.now();
   const { dashed } = read;
-  const { strokes, sizeKeys, by } = sizesOf(read);
+  const { strokes, sizeKeys, by } = corpusSizes(read);
   const report = [
     `${file}: ${strokes.length} lines, ${sizeKeys.length} sizes by ${by}`,
   ];

@@ -57,6 +57,8 @@ export interface BridgedGap {
 export interface OutlineRun {
   strokeId: string | null;
   points: Point2D[];
+  /** No line of the pattern's there: it's a guess at where the outline runs, from the other sizes. */
+  guessed?: true;
 }
 
 export interface Loop {

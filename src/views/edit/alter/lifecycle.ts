@@ -7,8 +7,9 @@ import type { AlterationId, AlterMode, SavedAlteration } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { alterationDef, isRegistered, openDefinition, savedAlteration, savedRecord, settingsOf, type AlterationDef } from "./registry";
 import { layerNamed } from "./dart-geometry";
-import { placeOf, setAsOn } from "./repeat";
-import { alteredName, withoutAltered } from "./utils";
+import { placeOf } from "./printed-lines";
+import { setAsOn } from "./repeat";
+import { alteredName } from "./utils";
 import { alterationSteps, clearStepState, finishStep, isStepAlteration, originalOf, removeStep, replayStep } from "./steps";
 
 /**
@@ -38,6 +39,7 @@ function openWorkingCopy(base: paper.Layer, nameFrom: string): paper.Layer {
   // A copy to alter, named for the piece (and no other piece's name).
   const working = new scope.Layer();
   working.name = alteredName(nameFrom);
+  Engine.copyPieceLayers(base, working);
   for (const item of base.children) {
     if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary" && !Engine.isSetAside(item)) {
       const cloned = item.clone({ insert: false, deep: true });
@@ -95,7 +97,7 @@ export function startAlteration(mode: AlterMode, preset?: string) {
     alterState.stepsBefore = steps;
     alterState.stepOriginalName = originalOf(activeLayer);
   }
-  openWorkingCopy(activeLayer, steps.length > 0 ? withoutAltered(activeLayer.name) : activeLayer.name);
+  openWorkingCopy(activeLayer, steps.length > 0 ? Engine.withoutAltered(activeLayer.name) : activeLayer.name);
 
   if (isRegistered(mode)) {
     Engine.settings.activeTool = "alter";
@@ -336,7 +338,7 @@ export function revertAlteration(targetLayer?: paper.Layer) {
 
   const pieces = alteredPieces(layer);
   const originals = pieces
-    .map((piece) => piece.data?.alterationRecord?.originalLayerName || withoutAltered(piece.name))
+    .map((piece) => piece.data?.alterationRecord?.originalLayerName || Engine.withoutAltered(piece.name))
     .map((name) => scope.project.layers.find((l) => l.name === name))
     .filter((l): l is paper.Layer => !!l);
   if (originals.length === 0) {
@@ -377,7 +379,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
   }
 
   const record = layer.data?.alterationRecord;
-  const origName = record?.originalLayerName || withoutAltered(layer.name);
+  const origName = record?.originalLayerName || Engine.withoutAltered(layer.name);
   const origLayer = scope.project.layers.find((l) => l.name === origName && l !== layer);
 
   if (!origLayer) return;
@@ -463,7 +465,7 @@ function openStep(piece: paper.Layer, id: AlterationId, before: SavedAlteration[
   alterState.stepsBefore = before;
   alterState.stepsAfter = after;
   alterState.stepOriginalName = original.name;
-  openWorkingCopy(base, withoutAltered(piece.name));
+  openWorkingCopy(base, Engine.withoutAltered(piece.name));
   Engine.settings.activeTool = "alter";
   return true;
 }

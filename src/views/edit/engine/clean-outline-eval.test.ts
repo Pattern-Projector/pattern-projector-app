@@ -2,12 +2,15 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import paper from "paper";
 import { inlineStyles } from "@/worker/svg-processor";
+import { DEFAULT_GUESS_OPTIONS, guessOutline, scaleGuessOptions } from "@/lib/pattern-geometry/guess-outline";
 import { cornersOf, DEFAULT_MATCH_OPTIONS, matchOutlines, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import { bboxOf, polygonArea, samplePolyline } from "@/lib/pattern-geometry/polygon";
 import type { Loop } from "@/lib/pattern-geometry/loops";
-import type { Point2D } from "@/lib/pattern-geometry/types";
-import { planCleanUp } from "./clean-up";
+import { shortOutlines } from "@/lib/pattern-geometry/short-sizes";
+import type { SizedPiece } from "@/lib/pattern-geometry/size-outlines";
+import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
+import { planCleanUp, severalInOne } from "./clean-up";
 import { cleanUpOutlines } from "./clean-up.testing";
 import { giveStyleSizesLayers } from "./grade-size";
 import { isOriginalLine } from "./original-lines";
@@ -26,6 +29,10 @@ import { defaultSettings, setPaperScope, settings } from "./state";
  * the lines with a part taken out is on neither the new outlines nor what's left of them, and
  * whether the sizes still match each other as well. It also writes corpus/outline-eval/<file>.svg:
  * the pattern in grey, the new outlines in black, gaps in red and what's left of the lines in blue.
+ *
+ * Last, it hides sizes that do close, one at a time, with a stretch of their own lines gone too, and guesses them
+ * (guess-outline.ts): how far the guessed stretches are from the real line, and the ones said to follow a line. It
+ * lists the sizes found cut short (short-sizes.ts), and those really guessed.
  *
  * `OUTLINE_ONLY=cedar npm run outline-eval` runs only the files with that in their name (or any of several, with
  * commas between), so the slow ones can run beside the rest.
@@ -71,6 +78,52 @@ const offFrom = (paths: readonly paper.Path[]) => distanceToLines(paths.map(flat
 
 const totals = { outlines: 0, pointsBefore: 0, pointsAfter: 0, gaps: 0, fitted: 0, strayed: 0, bent: 0, linesCut: 0, lost: 0, pairs: 0, matchedBefore: 0, matchedAfter: 0, cornersDiffer: 0, cleaned: 0, again: 0, gone: 0, foundBefore: 0, foundAfter: 0 };
 
+const guessing = scaleGuessOptions(DEFAULT_GUESS_OPTIONS, 96 / 72);
+/** How far each guess is off at its worst, on the stretches that are guessed and those that follow a line. Over all files. */
+const guesses = { tried: 0, refused: 0, guessed: [] as number[], followed: [] as number[] };
+/** How much of a hidden size's outline its own lines are taken out of. */
+const TAKEN_OUT = 0.25;
+
+const spread = (xs: readonly number[]) => {
+  const sorted = [...xs].sort((a, b) => a - b);
+  return sorted.length === 0 ? "none" : [0.5, 0.9, 1].map((q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))].toFixed(1)).join(" / ");
+};
+
+/** A line without what's near some places: what's left of it. */
+function without(stroke: Stroke, near: (p: Point2D) => number): Stroke[] {
+  const runs = stroke.polylines.flatMap(({ points, closed }) => {
+    const all = closed ? [...points, points[0]] : points;
+    const kept: Point2D[][] = [[]];
+    for (const p of samplePolyline(all, Math.max(2, Math.ceil(loopLength(all) / 4) + 1))) near(p) <= DRAWN_AGAIN ? kept.push([]) : kept[kept.length - 1].push(p);
+    return kept.filter((k) => k.length > 1).map((points) => ({ points, closed: false }));
+  });
+  return runs.map((polyline, i) => ({ ...stroke, id: `${stroke.id} ${i}`, polylines: [polyline] }));
+}
+const loopLength = (points: readonly Point2D[]) => points.reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) : 0), 0);
+
+/** Guesses up to four of a piece's sizes from the rest, as if they hadn't closed. */
+function guessHidden(piece: SizedPiece, strokes: readonly Stroke[], keys: readonly string[]) {
+  const every = Math.max(1, Math.floor(piece.outlines.length / 4));
+  piece.outlines.forEach((hidden, k) => {
+    if (piece.outlines.length < 3 || k % every) return;
+    const round = [...hidden.loop.points, hidden.loop.points[0]];
+    const places = samplePolyline(round, 201);
+    const gone = Array.from({ length: 200 * TAKEN_OUT + 1 }, (_, i) => places[(k * 67 + i) % 200]);
+    const near = distanceToLines([gone], DRAWN_AGAIN);
+    const left = strokes.flatMap((s) => (s.styleKey === keys[hidden.size] || hidden.loop.strokeIds.includes(s.id) ? without(s, near) : [s]));
+    guesses.tried++;
+    const guess = guessOutline(piece.outlines.filter((o) => o !== hidden), hidden.size, left, keys, guessing);
+    if (!guess?.enough) return void guesses.refused++;
+    const off = distanceToLines([round], 384);
+    const worst = (guessed: boolean) => {
+      const at = guess.loop.runs!.filter((r) => !!r.guessed === guessed).flatMap((r) => samplePolyline(r.points, Math.max(2, Math.ceil(loopLength(r.points) / 6))));
+      return at.length > 0 ? [Math.min(384, Math.max(...at.map(off)))] : [];
+    };
+    guesses.guessed.push(...worst(true));
+    guesses.followed.push(...worst(false));
+  });
+}
+
 function analyse(file: string): string[] {
   const t0 = Date.now();
   const scope = open(file);
@@ -87,6 +140,10 @@ function analyse(file: string): string[] {
     box = box ? box.unite(layer.bounds) : layer.bounds;
     const { search, items } = outlinesToClean(layer, sizesToClean(() => []));
     const pieces = piecesFound(search, searchForOutlines([search])[0].outlines);
+    const short = shortOutlines(pieces);
+    for (const { outline, piece } of short) report.push(`  piece ${pieces.indexOf(piece)}: size ${outline.size + 1} is cut short`);
+    // As it is in a pattern: those cut short aren't guessed from, nor are sizes that can't be told apart.
+    for (const piece of pieces) if (!severalInOne(piece, pieces) && !short.some((s) => s.piece === piece || piece.outlines.includes(s.outline))) guessHidden(piece, search.strokes, search.keys);
     for (const item of layer.getItems({ match: isSizeLine })) for (const p of pathsInLayer(item)) draw(p, "#bbb", 1);
     pieces.forEach((piece, i) => {
       const notes: string[] = [];
@@ -192,7 +249,9 @@ function afterCleaningUp(scope: paper.PaperScope): string[] {
   const outlines = () => layers.flatMap((l) => sizeOutlinesOf(l)).reduce((n, p) => n + p.outlines.length, 0);
   const found = outlines();
   const t0 = performance.now();
-  const done = cleanUpOutlines(planCleanUp());
+  const plan = planCleanUp();
+  const guessed = plan.layers.flatMap((l) => l.pieces.flatMap((p) => p.outlines.flatMap(({ outline, clean, look }) => (look?.why === "guessed" ? [`${p.name} ${plan.sizes[outline.size].name} (${Math.round((100 * look.at.reduce((sum, a) => sum + a.length, 0)) / clean!.path.length)}% guessed)`] : []))));
+  const done = cleanUpOutlines(plan);
   const took = performance.now() - t0;
   const after = new Map<string, paper.Path[]>();
   for (const i of lines()) after.set(sizeOf(i), [...(after.get(sizeOf(i)) ?? []), ...pathsInLayer(i)]);
@@ -216,7 +275,7 @@ function afterCleaningUp(scope: paper.PaperScope): string[] {
   totals.again += again;
   totals.foundBefore += found;
   totals.foundAfter += now;
-  return [`  cleaned up: ${cleaned} outlines in ${Math.round(took)} ms, ${done.unclosed.reduce((n, u) => n + u.sizes.length, 0)} not closed, ${done.skipped.length} skipped, ${again} the second time; outlines found ${found} -> ${now}; ${gone} units of line gone${from && ` (${from})`}`];
+  return [...(guessed.length > 0 ? [`  guessed: ${guessed.join(", ")}`] : []), `  cleaned up: ${cleaned} outlines in ${Math.round(took)} ms, ${done.unclosed.reduce((n, u) => n + u.sizes.length, 0)} not closed, ${done.skipped.length} skipped, ${again} the second time; outlines found ${found} -> ${now}; ${gone} units of line gone${from && ` (${from})`}`];
 }
 
 describe.runIf(process.env.OUTLINE_EVAL)("drawing outlines again, on the pattern corpus", () => {
@@ -229,7 +288,9 @@ describe.runIf(process.env.OUTLINE_EVAL)("drawing outlines again, on the pattern
   }, 300000);
 
   it("reports how close the new lines are to the old", () => {
-    console.log([...report, "", JSON.stringify(totals)].join("\n"));
+    const { tried, refused, guessed, followed } = guesses;
+    const guessReport = `${tried} sizes hidden and guessed, ${refused} refused; worst place of each, in 1/96 in (middle one / worst tenth / worst): where guessed ${spread(guessed)}, where it follows a line ${spread(followed)}`;
+    console.log([...report, "", guessReport, JSON.stringify(totals)].join("\n"));
     expect(totals.outlines).toBeGreaterThan(0);
   });
 });

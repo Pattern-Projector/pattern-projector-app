@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import paper from "paper";
 import { defaultSettings, setPaperScope, settings } from "./state";
-import { addGradedSize, giveStyleSizesLayers, newSizeChoices, setSizesFoundHook, styleSizeNames, updateStyleSizes } from "./grade-size";
+import { addGradedSize, giveStyleSizesLayers, linesInStyles, missedForSize, newSizeChoices, setSizesFoundHook, styleSizeNames, updateStyleSizes } from "./grade-size";
 import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
-import { sizeStyleKeyBefore, sizeStyleKeyOf } from "./size-outlines";
+import { ownStyleKeyOf, sizeStyleKeysBefore, sizeStyleKeyOf } from "./size-outlines";
 
 describe("grading a new size in the edit view", () => {
   let scope: paper.PaperScope;
@@ -43,6 +43,31 @@ describe("grading a new size in the edit view", () => {
     expect(outline.bounds.width).toBeCloseTo(400);
     expect(outline.bounds.center.x).toBeCloseTo(400);
     expect(outline.strokeScaling).toBe(false);
+  });
+
+  it("finds the lines of sizes missed between the ones a new size is graded from", () => {
+    settings.patternLayers = ["6", "8", "10", "12", "14", "Info"].map((name) => ({ id: `layer-${name}`, name, visible: true }));
+    for (const [i, name] of ["6", "8", "10", "12", "14"].entries()) square(240 + 40 * i, { layer: `layer-${name}` });
+    expect(missedForSize({ dir: 1, name: "16" })).toEqual([]);
+    // A size that doesn't close, between the two smallest: it's only in the way at that end.
+    const open = new scope.Path({ segments: [[270, 530], [270, 270], [530, 270], [530, 530]], strokeColor: "red", data: { layer: "layer-Info" } });
+    expect(missedForSize({ dir: -1, name: "4" })).toEqual([open]);
+    expect(missedForSize({ dir: 1, name: "16" })).toEqual([]);
+  });
+
+  it("stays hidden on a piece that shows its own sizes", () => {
+    settings.patternLayers = [
+      { id: "layer-a", name: "8", visible: true },
+      { id: "layer-c", name: "10", visible: true },
+      { id: "layer-n", name: "Notches", visible: true },
+    ];
+    settings.pieceLayers = { Front: { "layer-a": true, "layer-c": false }, Back: { "layer-n": false } };
+    square(320, { layer: "layer-a" });
+    square(360, { layer: "layer-c" });
+    addGradedSize({ dir: 1, name: "12" });
+    const id = settings.patternLayers!.find((l) => l.name === "12")!.id;
+    expect(onLayer(id)[0].visible).toBe(false);
+    expect(settings.pieceLayers).toEqual({ Front: { "layer-a": true, "layer-c": false, [id]: false }, Back: { "layer-n": false } });
   });
 
   it("grades a dart from the dart in each size, its legs kept on the outline", () => {
@@ -161,18 +186,29 @@ describe("grading a new size in the edit view", () => {
     expect(items.map((c) => c.data.layer)).toEqual(settings.patternLayers.map((l) => l.id));
   });
 
-  it("doesn't take dashed lines for sizes when one style's dashes are of several lengths", () => {
+  it("takes dashes of the same kind but clearly longer for another size", () => {
     [[5, 5], [10, 5], [10, 50]].forEach((dash, i) => dashedSquare(300 + 40 * i, dash));
     dashedSquare(280, [20, 20]);
     new scope.Path.Rectangle({ point: [1200, 0], size: [800, 800], strokeColor: "black", strokeWidth: 1 });
     settings.patternLayers = [];
-    expect(styleSizeNames()).toEqual([]);
+    expect(styleSizeNames()).toHaveLength(4);
   });
 
-  it("carries over sizes picked by their lines in a pattern saved before line styles were told apart as they are now", () => {
+  it("tells apart sizes whose dashes differ only in how long they are for their gaps, or for each other", () => {
+    const key = (dashes: number[]) => sizeStyleKeyOf(dashedSquare(100, dashes));
+    // The Mood Fabrics pattern's three pairs.
+    expect(key([14, 3])).not.toBe(key([28, 3]));
+    expect(key([28, 3, 14, 3])).not.toBe(key([28, 3, 5, 3]));
+    expect(key([60, 4, 1, 4])).not.toBe(key([28, 3, 1, 3]));
+    // One of them, as it's stretched from path to path.
+    expect(key([13.9, 2.97])).toBe(key([14, 3]));
+    expect(key([27.1, 2.9, 4.8, 2.9])).toBe(key([28, 3, 5, 3]));
+  });
+
+  it.each([0, 1])("carries over sizes picked by their lines in a pattern saved before line styles were told apart as they are now (%i)", (saved) => {
     settings.patternLayers = [];
     const lines = [dashedSquare(320, [10, 5], "#221f21"), dashedSquare(360, [20, 10, 15, 5], "#221f21"), square(400)];
-    const before = lines.map((l) => sizeStyleKeyBefore(l)!);
+    const before = lines.map((l) => sizeStyleKeysBefore(l).at(saved) ?? sizeStyleKeyOf(l)!);
     const now = lines.map((l) => sizeStyleKeyOf(l)!);
     expect(before.slice(0, 2)).not.toEqual(now.slice(0, 2));
     settings.styleSizes = before;
@@ -184,6 +220,64 @@ describe("grading a new size in the edit view", () => {
     expect(layer.data.alterationSteps[0].settings.sizes).toEqual([now[0], now[1]]);
     updateStyleSizes();
     expect(settings.styleSizes).toEqual(now);
+  });
+
+  it("takes dashed lines for sizes when a short line's dashes are stretched to fit it", () => {
+    [[5, 5], [10, 5], [10, 50]].forEach((dash, i) => dashedSquare(300 + 40 * i, dash));
+    // A sample in the size key, two dashes long.
+    new scope.Path({ segments: [[0, 900], [140, 900]], strokeColor: "black", strokeWidth: 1, dashArray: [12, 60] });
+    new scope.Path.Rectangle({ point: [1200, 0], size: [800, 800], strokeColor: "black", strokeWidth: 1 });
+    settings.patternLayers = [];
+    expect(styleSizeNames()).toEqual(["Size 1", "Size 2", "Size 3"]);
+  });
+
+  it("carries over a picked size that's two line styles now as the one that draws the most", () => {
+    settings.patternLayers = [];
+    const [small, large, other] = [dashedSquare(300, [14, 3]), dashedSquare(400, [28, 3]), dashedSquare(350, [5, 5])];
+    settings.styleSizes = [small, other].map((l) => sizeStyleKeysBefore(l).at(-1)!);
+    updateStyleSizes();
+    expect(settings.styleSizes).toEqual([large, other].map((l) => sizeStyleKeyOf(l)!));
+  });
+
+  describe("with corner pieces", () => {
+    const short = (at: number, dashes: number[], length: number) => new scope.Path({ segments: [[0, at], [length, at]], strokeColor: "#000000", strokeWidth: 1, dashArray: dashes });
+
+    it("counts them as part of the line they're cut from", () => {
+      settings.patternLayers = [];
+      const large = dashedSquare(400, [2, 8, 8, 2, 8, 8]);
+      const corner = short(900, [8, 2, 8, 8], 30);
+      expect(sizeStyleKeyOf(corner)).toBe(sizeStyleKeyOf(large));
+      expect(linesInStyles([sizeStyleKeyOf(large)!]).get(sizeStyleKeyOf(large)!)).toEqual([large, corner]);
+      // With size layers, lines go by those.
+      settings.patternLayers = [{ id: "a", name: "0", visible: true }, { id: "b", name: "2", visible: true }];
+      expect(sizeStyleKeyOf(corner)).toBe(ownStyleKeyOf(corner));
+    });
+
+    it("counts a dash on its own round a corner as part of the dashed line on both sides of it", () => {
+      settings.patternLayers = [];
+      const line = (points: number[][], dashes: number[]) => new scope.Path({ segments: points, strokeColor: "#000000", strokeWidth: 1, dashArray: dashes });
+      const across = line([[0, 100], [380, 100]], [15, 5]);
+      line([[400, 120], [400, 500]], [15, 5]);
+      const corner = line([[387, 100], [400, 100], [400, 113]], []);
+      const other = line([[600, 100], [630, 100]], []);
+      expect(sizeStyleKeyOf(corner)).toBe(sizeStyleKeyOf(across));
+      expect(sizeStyleKeyOf(other)).toBe(ownStyleKeyOf(other));
+      // A piece worked out again has as many lines, but new ones.
+      const again = [...layer.children].map((c) => [c.clone(), c.remove()] as const).map(([c]) => c);
+      expect(sizeStyleKeyOf(again[2])).toBe(sizeStyleKeyOf(again[0]));
+    });
+
+    it("puts them on their size's layer, and changes one picked before to its size", () => {
+      settings.patternLayers = [];
+      const [small, large] = [dashedSquare(320, [14, 3]), dashedSquare(400, [2, 8, 8, 2, 8, 8])];
+      const corner = short(900, [8, 2, 8, 8], 30);
+      settings.styleSizes = [sizeStyleKeyOf(small)!, ownStyleKeyOf(corner)!];
+      updateStyleSizes();
+      expect(settings.styleSizes).toEqual([small, large].map((l) => sizeStyleKeyOf(l)!));
+      giveStyleSizesLayers();
+      expect(large.data.layer).toBeTruthy();
+      expect(corner.data.layer).toBe(large.data.layer);
+    });
   });
 
   it("names a size there's no telling the name of by the size it's past", () => {

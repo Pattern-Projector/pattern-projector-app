@@ -5,16 +5,22 @@
  */
 import { CLEAN_UP_LINE } from "@/lib/clean-up-draft";
 import { t } from "@/lib/i18n";
+import { DEFAULT_GUESS_OPTIONS, guessOutline, scaleGuessOptions } from "@/lib/pattern-geometry/guess-outline";
+import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
+import { dartsInPiece } from "@/lib/pattern-geometry/piece-darts";
 import { bboxContainsPoint, bboxOf, bboxOfRuns, polylineLength, type BBox } from "@/lib/pattern-geometry/polygon";
+import { shortOutlines } from "@/lib/pattern-geometry/short-sizes";
 import type { SizedPiece, SizeOutline } from "@/lib/pattern-geometry/size-outlines";
-import { cleanOutline, flatPoints, type CleanOutline } from "./clean-outline";
+import type { Point2D } from "@/lib/pattern-geometry/types";
+import { cleanOutline, flatPoints, stretchesOn, type CleanOutline } from "./clean-outline";
+import { filledLinesIn, withFilledLines, type FilledLine } from "./filled-dashes";
 import { getLayoutPieces } from "./layout-copies";
-import { gradablePieces, styleSizes, whenSizesFound } from "./grade-size";
+import { PX_SCALE } from "./piece-plan";
+import { gradablePieces, sizeLayers, sizeOrderRequest, styleSizes, whenSizesFound } from "./grade-size";
 import { isSetAside } from "./original-lines";
-import { paperScope, settings } from "./state";
-import { NO_FIXES, sizesToRedo, type CleanUpFixes } from "./clean-up-fixes";
-import { piecesFound, searchForOutlines, type OutlineRequest, type OutlinesFound } from "./size-order";
+import { paperScope } from "./state";
+import { piecesFound, searchForOutlines, type OutlineSearch, type OutlinesFound } from "./size-order";
 import { isSizeLine, outlinesToClean, sizesToClean, type OutlinesToClean, type SizeToClean } from "./size-outlines";
 import { withFewerPoints } from "./thin-points";
 
@@ -29,6 +35,10 @@ interface PlannedOutline {
   already: paper.Path | null;
   /** Something's made from it, so it can't be swapped. */
   attached: boolean;
+  /** Why it needs a look, when it's partly guessed from the other sizes or cut short, and where. */
+  look?: { why: "guessed" | "short"; at: paper.Path[] };
+  /** The darts drawn inside it for its size, each drawn again as one line, and the ids of the lines they're drawn with. */
+  darts: { path: paper.Path; strokeIds: string[] }[];
 }
 
 /** A piece found, as it would be cleaned up. */
@@ -41,15 +51,16 @@ interface PlannedPiece {
   outlines: PlannedOutline[];
   /** Sizes, by their place in the plan's, with lines in the piece but no outline that closes. */
   unclosed: number[];
+  /** Whether there are lines of sizes that weren't found between its outlines. */
+  missed: boolean;
 }
 
 /** A piece's layer (or a whole pattern not split yet), and the pieces found in it. */
 export interface PlannedLayer {
   layer: paper.Layer;
   found: OutlinesToClean;
-  /** The outlines found, before they're grouped into pieces, and those found before anything was fixed by hand. */
-  outlines: SizeOutline[];
-  atFirst: SizeOutline[];
+  /** The lines whose dashes are filled shapes: they aren't in the pattern. */
+  filled: FilledLine[];
   /** The pieces found. Several share an id where each of their sizes was found as a piece. */
   pieces: PlannedPiece[];
 }
@@ -58,9 +69,6 @@ export interface PlannedLayer {
 export interface CleanUpPlan {
   sizes: SizeToClean[];
   layers: PlannedLayer[];
-  /** What was fixed by hand to get it, and the lines left out when everything was last looked for. */
-  fixes: CleanUpFixes;
-  outAtFirst: ReadonlySet<string>;
 }
 
 /** Data on a line that says only where it is or came from. Anything else means something in the app goes with it. */
@@ -114,52 +122,82 @@ function sharedPart(a: BBox, b: BBox): number {
 
 /**
  * Names the pieces found. Where several sizes are drawn in one line style, each of their outlines is
- * found as a piece of its own: they get one id and name, to be listed (and ticked) as the one piece they are.
+ * found as a piece of its own: they get one id and name, to be listed as the one piece they are.
  */
-function groupSizes(pieces: PlannedPiece[], naming: (groups: PlannedPiece[]) => { id: string; name: string }[]) {
+function groupSizes(pieces: PlannedPiece[], partOf: ReadonlyMap<PlannedPiece, PlannedPiece>, layerName: string, newId: () => string) {
   const groups: PlannedPiece[][] = [];
-  for (const piece of pieces) {
+  for (const piece of pieces.filter((p) => !partOf.has(p))) {
     const group = groups.find((g) => g.some((p) => sharedPart(p.box, piece.box) >= SAME_PIECE_SHARE));
     if (group) group.push(piece);
     else groups.push([piece]);
   }
-  const names = naming(groups.map((g) => g[0]));
-  groups.forEach((group, i) => group.forEach((piece) => Object.assign(piece, names[i])));
+  for (const group of groups) {
+    const has = group.flatMap((p) => [...new Set(p.outlines.map((o) => o.outline.size))]);
+    // Found several times in one size: which size has no outline can't be told.
+    const unclosed = new Set(has.length > new Set(has).size ? [] : group.flatMap((p) => p.unclosed).filter((size) => !has.includes(size)));
+    group.forEach((piece, i) => (piece.unclosed = i ? [] : [...unclosed]));
+  }
+  // A size that's cut short is of the piece it should have been.
+  for (const [piece, of] of partOf) groups.find((g) => g.includes(of))!.push(piece);
+  const names = namesFor(groups.map((g) => g[0]), layerName);
+  groups.forEach((group, i) => {
+    const id = newId();
+    group.forEach((piece) => Object.assign(piece, { id, name: names[i] }));
+  });
 }
 
-/** A piece fixed by hand is the one before that it shares this much of its space with. */
-const STILL_THAT_PIECE = 0.3;
+/** A name for each piece found in a layer: its layer's or, with several, numbers. */
+const namesFor = (pieces: readonly PlannedPiece[], layerName: string): string[] => pieces.map((_, i) => (pieces.length > 1 ? t("Edit.pieceName").replace("{n}", String(i + 1)) : layerName));
 
-/** A piece found before: its row in the list, its name and where it is. */
-export type NamedPiece = Pick<PlannedPiece, "id" | "name" | "box">;
+const GUESS_OPTIONS = scaleGuessOptions(DEFAULT_GUESS_OPTIONS, PX_SCALE);
 
-let lastId = 0;
-/** An id no piece has, not even one of a draft saved before. */
-function newId(): string {
-  lastId = Math.max(lastId, ...(settings.cleanUp?.pieces ?? []).map((p) => Number(p.id) || 0)) + 1;
-  return String(lastId);
+/** Whether a piece is found several times in the same sizes, as one line style draws several there: which size an outline is can't be told. */
+export function severalInOne(piece: SizedPiece, pieces: readonly SizedPiece[]): boolean {
+  const boxOf = (p: SizedPiece) => p.outlines[0].loop.bbox;
+  return pieces.some((p) => p !== piece && p.outlines.some((o) => piece.outlines.some((q) => q.size === o.size)) && sharedPart(boxOf(p), boxOf(piece)) >= SAME_PIECE_SHARE);
+}
+
+/** A piece found, with what the sizes next to each other say about its outlines. */
+interface JudgedPiece {
+  piece: SizedPiece;
+  /** The piece its outlines are of, cut short, when it was found on its own. */
+  partOf: SizedPiece | null;
+  /** Its outlines that are cut short, and where. */
+  short: Map<SizeOutline, Point2D[][]>;
+  /** Outlines guessed for the sizes it has none for. */
+  guessed: SizeOutline[];
+  /** Sizes it has none for and too few lines to guess from, though enough to say so. */
+  tooLittle: number[];
 }
 
 /**
- * An id and a name for each piece found in a layer: its layer's name or, with several, numbers. When
- * they were found before (`before`), each keeps what it had, so nothing in the list changes places.
+ * Finds the outlines that are cut short, and guesses at those that didn't close. Neither is done where
+ * one line style draws several sizes.
  */
-function nameThem(pieces: readonly PlannedPiece[], layerName: string, before: readonly NamedPiece[] | null): { id: string; name: string }[] {
-  const numbered = (n: number) => t("Edit.pieceName").replace("{n}", String(n));
-  if (!before) return pieces.map((_, i) => ({ id: newId(), name: pieces.length > 1 ? numbered(i + 1) : layerName }));
-  const names: ({ id: string; name: string } | undefined)[] = pieces.map(() => undefined);
-  const pairs = pieces
-    .flatMap((piece, i) => before.map((old) => ({ i, old, share: sharedPart(piece.box, old.box) })))
-    .filter((p) => p.share >= STILL_THAT_PIECE)
-    .sort((a, b) => b.share - a.share);
-  const taken = new Set<NamedPiece>();
-  for (const { i, old } of pairs) {
-    if (names[i] || taken.has(old)) continue;
-    taken.add(old);
-    names[i] = { id: old.id, name: old.name };
+function* judge(pieces: readonly SizedPiece[], { search: { strokes, keys } }: OutlinesToClean): Generator<void, JudgedPiece[]> {
+  const short = shortOutlines(pieces).filter((s) => !severalInOne(s.piece, pieces));
+  const judged: JudgedPiece[] = [];
+  for (const piece of pieces) {
+    const own = short.filter((s) => piece.outlines.includes(s.outline));
+    const partOf = own.find((s) => s.piece !== piece)?.piece ?? null;
+    const guessed: SizeOutline[] = [];
+    const tooLittle: number[] = [];
+    const whole = piece.outlines.filter((o) => !own.some((s) => s.outline === o));
+    if (keys.length > 0 && !partOf && whole.length >= 2 && !severalInOne(piece, pieces)) {
+      for (const size of piece.missing) {
+        if (short.some((s) => s.piece === piece && s.outline.size === size)) continue;
+        const guess = guessOutline(whole, size, strokes, keys, GUESS_OPTIONS);
+        yield;
+        // It has one after all, found as a piece of its own.
+        const there = guess && pieces.some((p) => p.outlines.some((o) => o.size === size && sharedPart(o.loop.bbox, guess.loop.bbox) >= SAME_PIECE_SHARE));
+        if (!guess || there) continue;
+        if (guess.enough) guessed.push({ size, loop: guess.loop, shared: false });
+        else if (guess.own >= UNCLOSED_SHARE) tooLittle.push(size);
+      }
+    }
+    judged.push({ piece, partOf, short: new Map(own.map((s) => [s.outline, s.stray])), guessed, tooLittle });
   }
-  let n = before.length;
-  return names.map((name) => name ?? { id: newId(), name: numbered(++n) });
+  return judged;
 }
 
 /** The sizes with lines in a piece that no outline has, enough to be most of the way round it. */
@@ -177,52 +215,63 @@ function unclosedIn({ outlines, missing }: SizedPiece, { search }: OutlinesToCle
   });
 }
 
-/** What's found in a layer, before it's drawn. */
-type FoundLayer = Pick<PlannedLayer, "layer" | "found" | "outlines" | "atFirst">;
+/** Whether a piece has lines of sizes that weren't found: ones between its outlines that no outline has. */
+function hasMissed({ outlines }: SizedPiece, { search: { strokes, keys } }: OutlinesToClean, used: ReadonlySet<string>): boolean {
+  const bySize = [...outlines].sort((a, b) => a.loop.area - b.loop.area);
+  return missedBetween(bySize, strokes.filter((s) => !used.has(s.id)), keys).length > 0;
+}
 
-/** What to fix by hand in a clean-up. */
-export interface Fixing {
-  fixes: CleanUpFixes;
-  sizes: SizeToClean[];
-  /** The plan as it was before, or null to look for everything again: it's not known, or the lines have moved since. */
-  from: CleanUpPlan | null;
-  /** The pieces found in a layer before. */
-  named: (layer: paper.Layer) => NamedPiece[];
+/**
+ * An outline's darts drawn inside it, each again as one solid line from the outline round its point and back.
+ * Only from lines of its own size (`used` ones are an outline's). One that's drawn like that already is left out.
+ */
+function dartsIn(clean: CleanOutline, size: number, { search: { strokes, keys }, items }: OutlinesToClean, used: ReadonlySet<string>): PlannedOutline["darts"] {
+  if (keys.length === 0) return [];
+  const own = strokes.filter((s) => s.styleKey === keys[size] && !used.has(s.id));
+  return dartsInPiece(flatPoints(clean.path).slice(0, -1), own).flatMap(({ points, strokeIds, exact }) => {
+    const lines = strokeIds.map((id) => items.get(id)!);
+    if (lines.some(isAttached) || (exact && !lines.some((l) => l.dashArray?.length))) return [];
+    return [{ path: new paperScope!.Path({ segments: points.map((p) => [p.x, p.y]), insert: false }), strokeIds }];
+  });
 }
 
 /** Draws the outlines found again, without putting them in the pattern: a step for each, as a big pattern has hundreds. */
-function* draw(sizes: SizeToClean[], layers: readonly FoundLayer[], fixing?: Fixing): Generator<void, CleanUpPlan> {
-  const fixes = fixing?.fixes ?? NO_FIXES;
-  // Those a fix didn't touch are drawn already.
-  const drawn = new Map(fixing?.from?.layers.flatMap((l) => l.pieces.flatMap((p) => p.outlines.map((o) => [o.outline, o] as const))));
+function* draw(sizes: SizeToClean[], layers: readonly { layer: paper.Layer; found: OutlinesToClean; filled: FilledLine[]; outlines: SizeOutline[] }[]): Generator<void, CleanUpPlan> {
+  let lastId = 0;
   const planned: PlannedLayer[] = [];
-  for (const foundLayer of layers) {
-    const { layer, found, outlines: all } = foundLayer;
-    const used = new Set([...fixes.leftOut, ...all.flatMap((o) => o.loop.strokeIds)]);
+  for (const { layer, found, filled, outlines: all } of layers) {
+    const judged = yield* judge(piecesFound(found.search, all), found);
+    const used = new Set([...all, ...judged.flatMap((j) => j.guessed)].flatMap((o) => o.loop.strokeIds));
     const pieces: PlannedPiece[] = [];
-    for (const piece of piecesFound(found.search, all)) {
+    for (const { piece, short, guessed, tooLittle } of judged) {
       const outlines: PlannedOutline[] = [];
-      for (const outline of piece.outlines) {
-        const before = drawn.get(outline);
-        if (before) {
-          outlines.push(before);
-          continue;
-        }
+      for (const outline of [...piece.outlines, ...guessed]) {
+        const stray = short.get(outline);
+        const shortAt = (path: paper.Path | null): Pick<PlannedOutline, "look"> => (stray && path ? { look: { why: "short", at: stray.flatMap((s) => stretchesOn(path, s)) } } : {});
         const ids = outline.loop.strokeIds;
         const already = cleanAlready(outline, found.items);
         // Next to a piece that isn't closed, a line drawn here before can be found joined to the other's: it stays as it is.
         const drawnBefore = ids.some((s) => found.items.get(s)!.data?.cleanedUp);
         const attached = !already && !drawnBefore && ids.some((s) => isAttached(found.items.get(s)!));
         const clean = already || drawnBefore || attached ? null : cleanOutline(outline.loop, found.items);
-        outlines.push({ outline, already, attached, clean, toEdit: clean && withFewerPoints(paperScope!, clean.path) });
+        // One that's guessed is only for what can be drawn.
+        if (guessed.includes(outline) && !clean) continue;
+        const look = guessed.includes(outline) ? { look: { why: "guessed" as const, at: clean!.guessed } } : shortAt(clean?.path ?? null);
+        // Not in one that isn't sure, or where one line style draws several sizes: which one's dart it is can't be told.
+        const darts = clean && !look.look && !severalInOne(piece, judged.map((j) => j.piece)) ? dartsIn(clean, outline.size, found, used) : [];
+        outlines.push({ outline, already, attached, clean, toEdit: clean && withFewerPoints(paperScope!, clean.path), ...look, darts });
         yield;
       }
-      pieces.push({ id: "", name: "", box: piece.outlines[0].loop.bbox, outlines, unclosed: unclosedIn(piece, found, used) });
+      const has = new Set([...outlines.map((o) => o.outline.size), ...judged.filter((j) => j.partOf === piece).flatMap((j) => j.piece.outlines.map((o) => o.size))]);
+      pieces.push({ id: "", name: "", box: piece.outlines[0].loop.bbox, outlines, unclosed: [...new Set([...tooLittle, ...unclosedIn(piece, found, used)])].filter((size) => !has.has(size)), missed: hasMissed(piece, found, used) });
     }
-    groupSizes(pieces, (groups) => nameThem(groups, layer.name, fixing ? fixing.named(layer) : null));
-    planned.push({ ...foundLayer, pieces });
+    const placeOf = new Map(judged.map((j, i) => [j.piece, pieces[i]]));
+    const partOf = new Map(judged.flatMap((j, i) => (j.partOf ? [[pieces[i], placeOf.get(j.partOf)!] as const] : [])));
+    for (const piece of partOf.keys()) Object.assign(piece, { unclosed: [], missed: false });
+    groupSizes(pieces, partOf, layer.name, () => String(++lastId));
+    planned.push({ layer, found, filled, pieces });
   }
-  return { sizes, layers: planned, fixes, outAtFirst: fixing?.from?.outAtFirst ?? fixes.leftOut };
+  return { sizes, layers: planned };
 }
 
 /** The pieces that are already altered: they're made again from their steps, so they're left alone. */
@@ -231,53 +280,29 @@ export function alteredPieces(): paper.Layer[] {
   return getLayoutPieces().filter((l) => !canClean.has(l));
 }
 
-/**
- * Whether Clean up can be started. It's hidden until it's easier to use (plans/clean-up-outline.md). One already
- * under way in a pattern can still be finished or cancelled.
- */
-export const canStartCleanUp = (): boolean => false;
-
 /** Whether any piece could still be cleaned up, to offer it when the sizes don't match up. */
 export function worthCleaningUp(): boolean {
-  return canStartCleanUp() && gradablePieces().some((l) => l.getItems({ match: isSizeLine }).length > 0 && !l.getItem({ match: (i: paper.Item) => !!i.data?.cleanedUp && !isSetAside(i) }));
+  return gradablePieces().some((l) => (l.getItem({ match: isSizeLine }) || filledLinesIn(l).length > 0) && !l.getItem({ match: (i: paper.Item) => !!i.data?.cleanedUp && !isSetAside(i) }));
 }
 
-/**
- * What to look for, and how to make a plan of what's found. After a fix by hand, only the sizes it
- * changes are looked for again when it can be, and the rest are kept.
- */
-function search(fixing?: Fixing): { requests: OutlineRequest[]; drawFound: (found: readonly OutlinesFound[]) => Generator<void, CleanUpPlan> } {
-  const fixes = fixing?.fixes ?? NO_FIXES;
-  const leftOut = [...fixes.leftOut];
-  if (!fixing?.from) {
-    const sizes = fixing?.sizes ?? sizesToClean(styleSizes);
-    const layers = gradablePieces().map((layer) => ({ layer, found: outlinesToClean(layer, sizes) }));
-    return {
-      requests: layers.map((l) => ({ ...l.found.search, leftOut })),
-      drawFound: (found) => draw(sizes, layers.map((l, i) => ({ ...l, ...found[i], atFirst: found[i].outlines })), fixing),
-    };
-  }
-  const { from } = fixing;
-  const redo = from.layers.map((l) => sizesToRedo(l, from, fixes));
-  const again = from.layers.flatMap((l, i) => (redo[i].length > 0 ? [i] : []));
+/** The lines in each piece whose dashes are filled shapes. */
+const findFilled = () => gradablePieces().map((layer) => ({ layer, lines: filledLinesIn(layer) }));
+
+/** What to look for, and how to make a plan of what's found. `findStyles` gives the line styles that are sizes. */
+function search(filled: ReturnType<typeof findFilled>, findStyles: () => readonly string[] = styleSizes): { requests: OutlineSearch[]; drawFound: (found: readonly OutlinesFound[]) => Generator<void, CleanUpPlan> } {
+  const { sizes, layers } = withFilledLines(filled, () => {
+    const sizes = sizesToClean(findStyles);
+    return { sizes, layers: filled.map(({ layer, lines }) => ({ layer, filled: lines, found: outlinesToClean(layer, sizes) })) };
+  });
   return {
-    requests: again.map((i) => ({ ...from.layers[i].found.search, only: redo[i], leftOut })),
-    drawFound: (found) =>
-      draw(
-        from.sizes,
-        from.layers.map((l, i) => {
-          const now = found[again.indexOf(i)];
-          if (!now) return l;
-          return { ...l, outlines: [...l.outlines.filter((o) => !redo[i].includes(o.size)), ...now.outlines] };
-        }),
-        fixing,
-      ),
+    requests: layers.map((l) => l.found.search),
+    drawFound: (found) => draw(sizes, layers.map((l, i) => ({ ...l, ...found[i] }))),
   };
 }
 
-/** What cleaning up the pattern would do, from the start or with something fixed by hand. */
-export function planCleanUp(fixing?: Fixing): CleanUpPlan {
-  const { requests, drawFound } = search(fixing);
+/** What cleaning up the pattern would do. */
+export function planCleanUp(): CleanUpPlan {
+  const { requests, drawFound } = search(findFilled());
   const steps = drawFound(searchForOutlines(requests));
   for (;;) {
     const step = steps.next();
@@ -295,9 +320,9 @@ const DRAW_FOR_MS = 12;
  * `onDone` gets null if it couldn't be worked out. Returns a way to stop it. Without workers
  * (tests), it's done straight away.
  */
-export function planCleanUpInBackground(onDone: (plan: CleanUpPlan | null) => void, fixing?: Fixing): () => void {
+export function planCleanUpInBackground(onDone: (plan: CleanUpPlan | null) => void): () => void {
   if (typeof Worker === "undefined") {
-    onDone(planCleanUp(fixing));
+    onDone(planCleanUp());
     return () => {};
   }
   let worker: Worker | null = null;
@@ -313,17 +338,18 @@ export function planCleanUpInBackground(onDone: (plan: CleanUpPlan | null) => vo
     stop();
     onDone(plan);
   };
-  const begin = () => {
+  const failed = (e: ErrorEvent) => {
+    // Said in the drawer: not an error for the page to show.
+    e.preventDefault();
+    console.error("Finding outlines failed:", e.message);
+    finish(null);
+  };
+  const begin = (filled: ReturnType<typeof findFilled>, findStyles?: () => readonly string[]) => {
     if (stopped) return;
-    const { requests, drawFound } = search(fixing);
+    const { requests, drawFound } = search(filled, findStyles);
     worker = new Worker(new URL("../../../worker/outline-worker.ts", import.meta.url), { type: "module" });
     timer = setTimeout(() => finish(null), SEARCH_TIMEOUT_MS);
-    worker.onerror = (e) => {
-      // Said in the drawer: not an error for the page to show.
-      e.preventDefault();
-      console.error("Finding outlines failed:", e.message);
-      finish(null);
-    };
+    worker.onerror = failed;
     worker.onmessage = (e: MessageEvent<OutlinesFound[]>) => {
       clearTimeout(timer);
       const steps = drawFound(e.data);
@@ -341,8 +367,21 @@ export function planCleanUpInBackground(onDone: (plan: CleanUpPlan | null) => vo
     worker.postMessage(requests);
   };
   // The sizes told apart by line style take a while too.
-  if (fixing) begin();
-  else whenSizesFound(begin);
+  whenSizesFound(() => {
+    if (stopped) return;
+    const filled = findFilled();
+    if (sizeLayers().length >= 2 || filled.every((f) => f.lines.length === 0)) return begin(filled);
+    // Those were found without the lines drawn as filled shapes.
+    worker = new Worker(new URL("../../../worker/size-worker.ts", import.meta.url), { type: "module" });
+    timer = setTimeout(() => finish(null), SEARCH_TIMEOUT_MS);
+    worker.onerror = failed;
+    worker.onmessage = (e: MessageEvent<string[]>) => {
+      clearTimeout(timer);
+      worker?.terminate();
+      begin(filled, () => e.data);
+    };
+    worker.postMessage(withFilledLines(filled, sizeOrderRequest));
+  });
   return stop;
 }
 

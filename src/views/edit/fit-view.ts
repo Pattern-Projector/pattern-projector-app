@@ -20,8 +20,8 @@ export function createFitToScreen(o: {
     return r.right > ws.left && r.left <= ws.left + 24 ? r.right - ws.left : 0;
   };
 
-  /** The whole pattern and the fabrics beside it in view, or just `target`. */
-  return (target?: paper.Rectangle) => {
+  /** The whole pattern and the fabrics beside it in view, or just `target`. With `keepZoom`, it's only moved to the middle, and zoomed out if it's too big. */
+  return (target?: paper.Rectangle, { keepZoom = false } = {}) => {
     const ws = canvas.workspace;
     const vw = ws.clientWidth || 800;
     const vh = ws.clientHeight || 600;
@@ -61,8 +61,8 @@ export function createFitToScreen(o: {
     const targetH = b ? Math.max(100, b.height) : 100;
     const cx = b ? b.center.x : 0;
     const cy = b ? b.center.y : 0;
-    const zoom = Math.max(0.02, Math.min((availW * 0.9) / targetW, (availH * 0.9) / targetH, 2));
     const s = Engine.settings;
+    const zoom = Math.max(0.02, Math.min((availW * 0.9) / targetW, (availH * 0.9) / targetH, keepZoom ? s.zoom : 2));
     s.zoom = Math.round(zoom * 1000) / 1000;
     // The canvas centre, shifted to the middle of the space left.
     const offsetX = (insetLeft - insetRight) / 2;

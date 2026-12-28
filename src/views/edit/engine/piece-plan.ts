@@ -16,11 +16,16 @@ import {
 import {
   findContainingPieceId,
   findGrainlineCandidates,
-  guessNameStyle,
+  findRepeatedWords,
+  nameInStyle,
+  nameLikeStyle,
   pickGrainline,
   pickPieceName,
+  possibleNames,
+  rankNameStyles,
   type DetectedGrainline,
   type GrainlineChoices,
+  type NameStyle,
   type PatternTextItem,
 } from "@/lib/pattern-geometry/annotations";
 import { parseCutInfo, type CutInfo } from "@/lib/pattern-geometry/cut-notes";
@@ -70,6 +75,17 @@ export interface DetectedPiecePlan {
   /** Straight lines inside the piece that could be its grainline, best first. */
   grainlineCandidates: DetectedGrainline[];
   cutInfo: CutInfo | null;
+  /** The text inside the piece, to name it from. */
+  texts: PatternTextItem[];
+}
+
+/** The names the pieces would get from one text style. */
+export interface NameSet {
+  styleKey: string;
+  /** The different names it gives, as printed. */
+  names: string[];
+  /** How many pieces have text in this style, or close to it. */
+  count: number;
 }
 
 export interface PieceDetectionPlan {
@@ -79,7 +95,10 @@ export interface PieceDetectionPlan {
   strokeStyles: StrokeStyleSummary[];
   textStyles: TextStyleSummary[];
   selectedCutStyleKeys: string[];
+  /** The text style the pieces are named from, or null when they're numbered. */
   selectedNameStyleKey: string | null;
+  /** The names to choose from, best guess first. */
+  nameSets: NameSet[];
   ignoreNestedPieces: boolean;
   /** A stitching line drawn inside a cut line is joined to it, as its seam allowance. */
   seamAllowanceLines: boolean;
@@ -102,6 +121,53 @@ export function findStitchLine(outlines: readonly Loop[]): Loop | undefined {
   return isStitchLineOf(outer, inner, EDIT_SEAM_OPTIONS) ? inner : undefined;
 }
 
+/** More sets of names than this are too many to choose from. */
+const MAX_NAME_SETS = 5;
+
+/** The names a text style gives the pieces that have text in it, or close to it. */
+function nameSetOf(textsByPiece: readonly PatternTextItem[][], style: NameStyle): NameSet {
+  const repeated = findRepeatedWords(textsByPiece);
+  const names = textsByPiece.flatMap((texts) => nameLikeStyle(texts, style, repeated) ?? []);
+  // The names in the style itself come first, as they're what the set is.
+  const own = textsByPiece.flatMap((texts) => nameInStyle(texts, style.key, repeated) ?? []);
+  return { styleKey: style.key, names: [...new Set([...own, ...names])], count: names.length };
+}
+
+/** The sets of names to choose from, best guess first, leaving out any that say the same as a better one. */
+function findNameSets(textsByPiece: readonly PatternTextItem[][], textStyles: readonly TextStyleSummary[]): NameSet[] {
+  const seen = new Set<string>();
+  const sets: NameSet[] = [];
+  for (const styleKey of rankNameStyles(textsByPiece)) {
+    const style = textStyles.find((s) => s.key === styleKey);
+    if (!style) continue;
+    const set = nameSetOf(textsByPiece, style);
+    const says = set.names.join("\n").toLowerCase();
+    if (seen.has(says)) continue;
+    seen.add(says);
+    sets.push(set);
+    if (sets.length === MAX_NAME_SETS) break;
+  }
+  return sets;
+}
+
+/** The texts on one of the plan's pieces that could be its name, largest first. */
+export function possiblePieceNames(plan: PieceDetectionPlan, piece: DetectedPiecePlan): string[] {
+  return possibleNames(piece.texts, findRepeatedWords(plan.pieces.map((p) => p.texts)));
+}
+
+/**
+ * Names the plan's pieces from a text style, or numbers them when it's null. A style that isn't one
+ * of the sets to choose from is added to them.
+ */
+export function namePlanPieces(plan: PieceDetectionPlan, styleKey: string | null, piecePrefix: string): void {
+  const textsByPiece = plan.pieces.map((p) => p.texts);
+  const repeated = findRepeatedWords(textsByPiece);
+  const style = plan.textStyles.find((s) => s.key === styleKey) ?? null;
+  plan.selectedNameStyleKey = styleKey;
+  plan.pieces.forEach((p, i) => (p.name = pickPieceName(p.texts, style, i, piecePrefix, repeated)));
+  if (style && !plan.nameSets.some((s) => s.styleKey === styleKey)) plan.nameSets.push(nameSetOf(textsByPiece, style));
+}
+
 export function buildPlanFromPieces(
   scene: PieceScene,
   detectedPieces: DetectedPiece[],
@@ -114,9 +180,6 @@ export function buildPlanFromPieces(
   piecePrefix = "Piece",
   seamAllowanceLines = true,
 ): PieceDetectionPlan {
-  const autoNameStyle =
-    selectedNameStyleKey === undefined ? guessNameStyle(scene.texts, detectedPieces) : selectedNameStyleKey;
-
   // Outline stroke IDs belong directly to their piece
   const outlineStrokeToPiece = new Map<string, string>();
   const allOutlineStrokeIds = new Set<string>();
@@ -173,8 +236,7 @@ export function buildPlanFromPieces(
     else textsByPiece.set(pid, [txt]);
   }
 
-  // Names as printed; the edit view makes them safe and different from each other.
-  const pieces: DetectedPiecePlan[] = detectedPieces.map((p, idx) => {
+  const pieces: DetectedPiecePlan[] = detectedPieces.map((p) => {
     const pTexts = textsByPiece.get(p.id) || [];
 
     const grainlineCandidates = findGrainlineCandidates(p, scene.strokes, pTexts, allOutlineStrokeIds);
@@ -183,7 +245,7 @@ export function buildPlanFromPieces(
 
     return {
       id: p.id,
-      name: pickPieceName(pTexts, autoNameStyle, idx, piecePrefix),
+      name: "",
       enabled: true,
       boundary: p.boundary,
       outlines: p.outlines,
@@ -194,22 +256,28 @@ export function buildPlanFromPieces(
       grainline,
       grainlineCandidates,
       cutInfo,
+      texts: pTexts,
     };
   });
 
-  return {
+  const nameSets = findNameSets(pieces.map((p) => p.texts), scene.textStyles);
+  const plan: PieceDetectionPlan = {
     pieces,
     leftoverItemIds,
     openChains,
     strokeStyles: scene.strokeStyles,
     textStyles: scene.textStyles,
     selectedCutStyleKeys,
-    selectedNameStyleKey: autoNameStyle,
+    selectedNameStyleKey: null,
+    nameSets,
     ignoreNestedPieces,
     seamAllowanceLines,
     grainlineChoices,
     confidence,
   };
+  // Names as printed; the edit view makes them safe and different from each other.
+  namePlanPieces(plan, selectedNameStyleKey === undefined ? (nameSets[0]?.styleKey ?? null) : selectedNameStyleKey, piecePrefix);
+  return plan;
 }
 
 /** The pattern's lines and text, as plain data. */

@@ -1,6 +1,6 @@
 
 /** The alterations made from the registry (registry.ts), by the name saved with them. */
-export type AlterationId = "slash_spread" | "add_seam" | "bust_adjustment" | "bicep_adjustment" | "tummy_adjustment" | "cap_fit" | "blend_sizes" | "dart";
+export type AlterationId = "slash_spread" | "add_seam" | "bust_adjustment" | "bicep_adjustment" | "tummy_adjustment" | "cap_fit" | "blend_sizes" | "dart" | "cut_lines";
 export type AlterMode = "none" | AlterationId;
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";

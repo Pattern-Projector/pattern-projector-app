@@ -1,14 +1,10 @@
 /**
- * Clean up outlines, in the Layers tab. What it would do is in the pattern as a draft
- * (engine/clean-up-draft.ts): shown on it (the new outlines over the faded old lines, with a mark where a
- * gap was filled in) and listed in the tab, by size and piece, until it's applied or cancelled. A tap on
- * a line leaves it out. Edit points, on a piece in the list, opens the Points tool on one of its new
- * lines, and Done goes back to the list. Each change is a step in the history.
- * Another tool or view, or closing the pattern, pauses it, and Continue in the tab goes back to it.
+ * Clean up, in the Pieces tab. What it would do is in the pattern as a draft (engine/clean-up-draft.ts)
+ * until it's applied or cancelled: its new outlines are shown over the faded old lines, and each piece in the
+ * list opens to its sizes. Selecting a size, there or by a tap on its line, shows its points in the Points tool.
+ * With a tool other than Select and Points, the pattern's shown as it was.
  */
 import { renderButton } from "@/components/button";
-import { renderDropdown } from "@/components/dropdown";
-import { renderToolbarGroup } from "@/components/toolbar";
 import { el, showToast } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
 import { bboxContainsPoint, pointInPolygon } from "@/lib/pattern-geometry/polygon";
@@ -19,53 +15,33 @@ interface CleanUpActions {
   refresh: () => void;
   refreshCanvas: () => void;
   showRect?: (rect: paper.Rectangle) => void;
-  /** Opens or closes the drawer the tab's in. */
+  /** Opens or closes the drawer the list's in. */
   showDrawer?: (open: boolean) => void;
 }
 
-/** A filled gap this wide, in pattern units (3/8 in), is worth a look. */
-const WIDE_GAP = 36;
+type Outline = Engine.ListedPiece["outlines"][number];
+
 const NEW_LINE = "#2563eb";
-const GAP_MARK = "#ef4444";
-const LEFT_OUT = "#6b7280";
-const LINE_LEFT_OUT = "#d97706";
+const RED = "#ef4444";
+/** Behind a label's white text. */
+const LABEL = "#c42f2f";
 /** On a screen narrower than this, the drawer covers the pattern. */
 const NARROW = 720;
 
-/** Looking for the outlines, before there's a draft. */
-interface Looking {
-  /** Stops it. */
-  stop: () => void;
-  failed: boolean;
-  /** What was found, when there's nothing in it to make a draft of: only that is said. */
-  nothing: Engine.CleanUpPlan | null;
-}
-
-let looking: Looking | null = null;
-/** The draft is put aside for now. So it is when a pattern's opened. */
-let paused = true;
-/** Fixes by hand still to be worked out: the first is being. Each goes in the draft, as a step, once it is. */
-let fixing: Engine.HandFix[] = [];
-let stopFixing = () => {};
-let highlighted: string | null = null;
-let actions: CleanUpActions | null = null;
+/** Looking for the outlines, before there's a draft: stops it. */
+let looking: { stop: () => void } | null = null;
+/** The piece whose sizes are shown in the list, by its id. */
+let openPiece: string | null = null;
 /** The preview on the canvas, and what it shows. The line being edited is on its own, as it's drawn again at each move. */
 let preview: { layer: paper.Layer; edited: paper.Group; of: string; draft: unknown } | null = null;
 
 const draft = () => Engine.settings.cleanUp;
 
-/** Whether it's open: the pattern's covered by its preview, and taps are its own. */
-export const isCleaningUp = () => looking !== null || (draft() !== null && !paused);
+/** Whether it's under way: the list is of its pieces and sizes, and other changes to the pattern wait. */
+export const isCleaningUp = () => looking !== null || draft() !== null;
 
-/** Whether an unfinished one is put aside. */
-export const isCleanUpPaused = () => draft() !== null && paused;
-
-const isFixing = () => fixing.length > 0;
-
-function changed(): void {
-  actions?.refresh();
-  actions?.refreshCanvas();
-}
+/** Whether its new lines are shown over the pattern, and a tap picks one. */
+export const showsCleanUp = () => draft() !== null && (Engine.settings.activeTool === "select" || Engine.settings.activeTool === "node");
 
 /** Makes a change to the pattern or the draft, as a step of its own. */
 function step(label: string, change: () => void): void {
@@ -75,54 +51,49 @@ function step(label: string, change: () => void): void {
   Engine.commitHistory();
 }
 
-/** Opens it: goes back to the draft there is, or looks for the outlines to make one. */
-export function startCleaningUp(with_: CleanUpActions): void {
-  looking?.stop();
-  looking = null;
+function redraw(actions: CleanUpActions): void {
+  actions.refresh();
+  actions.refreshCanvas();
+}
+
+/** Looks for the outlines, to make a draft of them, unless there's one already. */
+export function startCleaningUp(actions: CleanUpActions): void {
+  stopLooking();
   Engine.deselectEverything();
-  actions = with_;
-  paused = false;
-  if (draft()) return workOutFixes();
-  highlighted = null;
-  const state: Looking = { stop: () => {}, failed: false, nothing: null };
+  if (draft()) return;
+  openPiece = null;
+  const state = { stop: () => {} };
   looking = state;
   let done = false;
   const stop = Engine.findCleanUp((plan) => {
     done = true;
     if (looking !== state) return;
-    if (!plan) state.failed = true;
-    else if (!Engine.hasAnythingToDraft(plan)) state.nothing = plan;
-    else {
-      looking = null;
+    looking = null;
+    if (plan && Engine.hasAnythingToDraft(plan)) {
+      Engine.deselectEverything();
       step(t("Edit.historyCleanUpStart"), () => Engine.draftCleanUp(plan));
+    } else {
+      const foundAny = plan?.layers.some((l) => l.pieces.some((p) => p.outlines.length > 0));
+      showToast(t(!plan ? "Edit.cleanUpFailed" : foundAny ? "Edit.cleanUpNone" : "Edit.cleanUpNoneClosed"), 5000);
     }
-    changed();
+    redraw(actions);
   });
   if (!done) state.stop = stop;
 }
 
-/** Stops looking for outlines, if it is. */
-function stopLooking(): boolean {
+/** Stops looking for outlines (Undo, Escape, another tool). False when it wasn't. */
+export function stopLooking(): boolean {
   if (!looking) return false;
   looking.stop();
   looking = null;
   return true;
 }
 
-/** Puts it aside (Escape, another tool), with its draft kept. False when it wasn't open. */
-export function pauseCleaningUp(): boolean {
-  const was = isCleaningUp();
-  stopLooking();
-  // Not in the middle of what's done next: gone on with after.
-  stopFixing();
-  paused = true;
-  closePoints();
-  renderCleanUpPreview();
-  return was;
-}
+/** Whether Undo has something of its own here to take back. */
+export const isLookingForOutlines = () => looking !== null;
 
-/** Puts the Points tool away, if it's open on one of the new lines. */
-function closePoints(): boolean {
+/** Lets go of the size whose points are shown. False when there's none. */
+export function letGoOfOutline(): boolean {
   const was = Engine.editedOutline() !== null;
   Engine.editOutline(null);
   if (!was) return false;
@@ -132,376 +103,187 @@ function closePoints(): boolean {
   return true;
 }
 
-/** Opens the Points tool on an outline's new line. */
-function editPoints(piece: Engine.ListedPiece, id: number): void {
-  const wasOpen = Engine.editedOutline() !== null;
+/** Shows the points of an outline's new line, in the Points tool. */
+function selectOutline(piece: Engine.ListedPiece, id: number): void {
+  if (!Engine.editedOutline()) Engine.settings.nodeSelectTool = "pointer";
   Engine.deselectEverything();
   Engine.editOutline(id);
   Engine.settings.activeTool = "node";
-  highlighted = piece.id;
-  if (!wasOpen) {
-    Engine.settings.nodeSelectTool = "pointer";
-    if (window.innerWidth < NARROW) actions?.showDrawer?.(false);
-    showPiece(piece);
-  }
-  changed();
+  openPiece = piece.id;
 }
 
-/** Goes back to the list from the points, with what's been changed kept. False when they weren't open. */
-export function doneWithPoints(): boolean {
-  if (!closePoints()) return false;
-  actions?.showDrawer?.(true);
-  changed();
-  return true;
-}
-
-/** Puts it aside as the pattern's closed, or another's opened: what isn't in the draft yet is let go. */
+/** The pattern's closed, or another's opened: what isn't in the draft yet is let go. */
 export function leaveCleaningUp(): void {
-  pauseCleaningUp();
-  fixing = [];
-  highlighted = null;
+  stopLooking();
+  letGoOfOutline();
+  renderCleanUpPreview();
+  openPiece = null;
   Engine.forgetCleanUp();
 }
 
-/** Undo, for what isn't a step yet: the last fix still being worked out, or looking for the outlines. False when there's neither. */
-export function undoUnfinishedCleanUp(): boolean {
-  if (stopLooking()) return true;
-  if (paused || !isFixing()) return false;
-  fixing.pop();
-  if (!isFixing()) stopFixing();
-  return true;
-}
-
-/** Whether Undo has something of its own here to take back. */
-export const hasUnfinishedCleanUp = () => looking !== null || (!paused && isFixing());
-
-/** Works out the fixes waiting, one at a time: each is looked for in the draft the one before left. */
-function workOutFixes(): void {
-  stopFixing();
-  const fix = fixing[0];
-  if (!fix) return;
-  let done = false;
-  let stop = () => {};
-  stopFixing = () => {
-    done = true;
-    stop();
-    stopFixing = () => {};
-  };
-  const stopThis = Engine.findCleanUp((plan) => {
-    if (done || fixing[0] !== fix || !draft()) return;
-    done = true;
-    fixing.shift();
-    if (plan) step(t(fix.putBack ? "Edit.historyCleanUpPutBack" : "Edit.historyCleanUpLeaveOut"), () => Engine.draftCleanUp(plan));
-    else showToast(t("Edit.cleanUpFailed"), 4000);
-    workOutFixes();
-    changed();
-  }, fix);
-  if (!done) stop = stopThis;
-}
-
-/** Adds a fix by hand. */
-function addFix(fix: Engine.HandFix): void {
-  fixing.push(fix);
-  if (fixing.length === 1) workOutFixes();
-}
-
-/** The ids of the lines left out, with those still being worked out. */
-function leftOutNow(): Set<string> {
-  const ids = new Set(Engine.linesLeftOut().map((l) => String(l.id)));
-  for (const fix of fixing) {
-    for (const id of fix.lines) {
-      if (fix.putBack) ids.delete(id);
-      else ids.add(id);
-    }
-  }
-  return ids;
-}
-
 function cancel(): void {
-  fixing = [];
-  stopFixing();
+  letGoOfOutline();
   if (!stopLooking() && draft()) step(t("Edit.historyCleanUpCancel"), Engine.dropDraft);
-  changed();
 }
 
 function apply(): void {
-  if (!draft() || isFixing()) return;
-  const pieces = Engine.cleanUpPieces();
-  const count = pieces.filter((p) => Engine.outlinesToSwap(p).length > 0).length;
-  const unchecked = toCheck(pieces);
+  letGoOfOutline();
+  const count = Engine.cleanUpPieces().filter((p) => p.outlines.some((o) => o.state === "drawn")).length;
   step(t("Edit.historyCleanUp"), () => {
     Engine.applyCleanUp();
     Engine.syncLayoutCopies();
   });
-  changed();
-  showToast([tCount("Edit.cleanedUp", count), ...unchecked].join(" "), 4000);
+  showToast(tCount("Edit.cleanedUp", count), 4000);
 }
 
-/** How many red parts haven't been checked, in words, in the pieces and sizes ticked. Empty when they all have. */
-function toCheck(pieces: readonly Engine.ListedPiece[]): string[] {
-  const places = pieces.reduce((sum, p) => sum + Engine.placesToCheck(Engine.outlinesToSwap(p)), 0);
-  return places > 0 ? [tCount("Edit.cleanUpUnchecked", places)] : [];
+/** Cancel and Apply, for the top of the Pieces tab while it's under way. */
+export function cleanUpBar(actions: CleanUpActions): HTMLElement[] {
+  const press = (go: () => void) => () => {
+    go();
+    redraw(actions);
+  };
+  return [
+    renderButton({ variant: "ghost", className: "edit-clean-up-cancel", icon: "close", text: t("Common.cancel"), onclick: press(cancel) }),
+    renderButton({ variant: "done", className: "edit-clean-up-apply", icon: "check", text: t("Common.apply"), disabled: !draft(), onclick: press(apply) }),
+  ];
 }
 
-/** A width in the unit the pattern's fabric is measured in. */
-function widthText(units: number): string {
-  const metric = Engine.activeFabric().unit === "cm";
-  const value = metric ? Math.round((units / 96) * 25.4) / 10 : Math.round((units / 96) * 8) / 8;
-  return `${Engine.formatFabricSize(value, metric ? "cm" : "in")} ${metric ? "cm" : "in"}`;
-}
+/** Said over the list while the outlines are looked for. */
+export const cleanUpNote = (): HTMLElement[] => (looking ? [el("p", { class: "edit-drawer-note", role: "status" }, [t("Edit.cleanUpLooking")])] : []);
 
-/** The sizes unticked, by their place in the draft's. */
-const sizesOff = (): ReadonlySet<number> => new Set(draft()?.sizesOff);
+/** Whether an outline has a red part. */
+const isRed = (outline: Outline) => Engine.gapsToCheck(outline).length > 0 || Engine.stretchesToCheck(outline).length > 0;
 
-/** Why a piece needs a look, if it does. */
-function reasonsOf(piece: Engine.ListedPiece, sizes: readonly { name: string }[]): string[] {
-  if (piece.altered) return [t("Edit.cleanUpAltered")];
-  const off = sizesOff();
-  const shown = piece.outlines.filter((o) => !off.has(o.size));
-  const reasons: string[] = [];
-  const unclosed = piece.unclosed.filter((size) => !off.has(size)).map((size) => sizes[size].name);
-  if (unclosed.length > 0) reasons.push(t("Edit.cleanUpUnclosed").replace("{sizes}", unclosed.join(", ")));
-  const gap = Engine.widestGap(shown);
-  if (gap >= WIDE_GAP) reasons.push(t("Edit.cleanUpGap").replace("{width}", widthText(gap)));
-  const places = Engine.placesToCheck(Engine.outlinesToSwap(piece));
-  if (places > 0) reasons.push(tCount("Edit.cleanUpToCheck", places));
-  if (shown.some((o) => o.state === "attached")) reasons.push(t("Edit.cleanUpAttached"));
-  return reasons;
-}
+const redDot = (outlines: readonly Outline[]): HTMLElement[] =>
+  outlines.some(isRed) ? [el("span", { class: "edit-attention-dot is-red", role: "img", "aria-label": t("Edit.cleanUpRed") })] : [];
 
-function rectOf({ minX, minY, maxX, maxY }: Engine.ListedPiece["box"]): paper.Rectangle {
-  return new Engine.paperScope!.Rectangle(minX, minY, maxX - minX, maxY - minY);
-}
+/** Why a size stays as it is, when it does. */
+const WHY_LEFT = { already: "Edit.cleanUpAlready", attached: "Edit.cleanUpAttached", left: "Edit.cleanUpUnclosed" } as const;
 
-/** Picks a piece out, on the pattern and in the list. */
-function highlight(id: string | null): void {
-  highlighted = id;
-  changed();
+/** A button for each of a piece's sizes, to show its points. One that stays as it is, is greyed out. */
+function sizeButtons(piece: Engine.ListedPiece, actions: CleanUpActions): HTMLElement {
+  const sizes = draft()?.sizes ?? [];
+  const edited = Engine.editedOutline()?.id;
+  const all: { size: number; outline: Outline | null }[] = [...piece.outlines.map((outline) => ({ size: outline.size, outline })), ...piece.unclosed.map((size) => ({ size, outline: null }))];
+  all.sort((a, b) => a.size - b.size);
+  const buttons = all.map(({ size, outline }) => {
+    // Numbered where the size's name isn't enough to tell.
+    const same = all.filter((o) => o.size === size);
+    const number = same.length > 1 ? String(same.findIndex((o) => o.outline === outline) + 1) : "";
+    const name = [sizes[size]?.name ?? t("Edit.cleanUpOutline"), number].filter(Boolean).join(" ");
+    if (outline?.state !== "drawn") return el("button", { type: "button", class: "layer-chip", disabled: true, title: t(WHY_LEFT[outline?.state ?? "left"]) }, [name]);
+    const isPicked = outline.id === edited;
+    const pick = () => {
+      if (isPicked) letGoOfOutline();
+      else {
+        selectOutline(piece, outline.id);
+        if (window.innerWidth < NARROW) {
+          actions.showDrawer?.(false);
+          showPiece(piece, actions);
+        }
+      }
+      redraw(actions);
+    };
+    return el("button", { type: "button", class: `layer-chip ${isPicked ? "active" : ""}`.trim(), "aria-pressed": String(isPicked), onclick: pick }, [name, ...redDot([outline])]);
+  });
+  // Not one for each: how many sizes the lines left are can't be told.
+  if (piece.missed) buttons.push(el("button", { type: "button", class: "layer-chip", disabled: true, title: t("Edit.cleanUpMissedTitle") }, [t("Edit.cleanUpMissed")]));
+  return el("div", { class: "edit-clean-up-sizes", role: "group", "aria-label": t("Edit.cleanUpSizes") }, buttons);
 }
 
 /** Brings a piece into view. */
-function showPiece(piece: Engine.ListedPiece): void {
-  const box = rectOf(piece.box);
-  actions?.showRect?.(box.expand(box.width * 0.1, box.height * 0.1));
+function showPiece({ box: { minX, minY, maxX, maxY } }: Engine.ListedPiece, actions: CleanUpActions): void {
+  const [width, height] = [maxX - minX, maxY - minY];
+  actions.showRect?.(new Engine.paperScope!.Rectangle(minX, minY, width, height).expand(width * 0.1, height * 0.1));
 }
 
-/** The new lines of a piece that can be edited, with what to call each: its size, numbered where that's not enough to tell. */
-function linesToEdit(piece: Engine.ListedPiece): { id: number; name: string }[] {
-  const outlines = Engine.outlinesToSwap(piece).sort((a, b) => a.size - b.size);
-  const sizes = draft()?.sizes ?? [];
-  return outlines.map(({ id, size }) => {
-    const same = outlines.filter((o) => o.size === size);
-    const number = same.length > 1 ? String(same.findIndex((o) => o.id === id) + 1) : "";
-    return { id, name: [sizes[size]?.name ?? t("Edit.cleanUpOutline"), number].filter(Boolean).join(" ") };
+/** Opens a piece in the list to its sizes, or closes it. */
+function togglePiece(piece: Engine.ListedPiece, actions: CleanUpActions): void {
+  letGoOfOutline();
+  openPiece = openPiece === piece.id ? null : piece.id;
+  if (openPiece) showPiece(piece, actions);
+  redraw(actions);
+}
+
+/** What a piece's row in the list has while it's under way. */
+interface CleanUpRow {
+  /** Next to its name, when it has a red part. */
+  dot: HTMLElement[];
+  /** Whether its sizes are shown, and what pressing the row does. Null when it has none of its own to show. */
+  sizes: { isOpen: boolean; toggle: () => void } | null;
+  /** Under the row: its sizes or, in a layer that isn't split, the pieces found in it. */
+  under: HTMLElement[];
+}
+
+export function cleanUpRow(layer: paper.Layer, actions: CleanUpActions): CleanUpRow {
+  const pieces = Engine.cleanUpPieces().filter((p) => p.layer === layer);
+  if (pieces.length === 1) {
+    const [piece] = pieces;
+    const isOpen = openPiece === piece.id;
+    return { dot: redDot(piece.outlines), sizes: { isOpen, toggle: () => togglePiece(piece, actions) }, under: isOpen ? [sizeButtons(piece, actions)] : [] };
+  }
+  const rows = pieces.map((piece) => {
+    const isOpen = openPiece === piece.id;
+    return el("div", { class: `edit-clean-up-piece ${isOpen ? "is-open" : ""}`.trim() }, [
+      el("button", { type: "button", class: "menu-item", "aria-expanded": String(isOpen), onclick: () => togglePiece(piece, actions) }, [el("span", {}, [piece.name]), ...redDot(piece.outlines)]),
+      ...(isOpen ? [sizeButtons(piece, actions)] : []),
+    ]);
   });
+  return { dot: [], sizes: null, under: rows.length > 0 ? [el("div", { class: "edit-clean-up-pieces" }, rows)] : [] };
 }
 
-/** A chip for each of a piece's lines, to edit its points. */
-function lineChips(piece: Engine.ListedPiece, current?: number): HTMLElement {
-  const chips = linesToEdit(piece).map(({ id, name }) =>
-    el("button", { type: "button", class: `layer-chip ${id === current ? "active" : ""}`.trim(), "aria-pressed": String(id === current), onclick: () => editPoints(piece, id) }, [name]),
-  );
-  return el("div", { class: "edit-clean-up-sizes", role: "group", "aria-label": t("Edit.cleanUpEditPoints") }, chips);
+/** Whether an outline's piece and size are showing: either can be hidden, as at any other time. */
+function isShown(piece: Engine.ListedPiece, { size }: Outline): boolean {
+  const layer = draft()?.sizes[size]?.layer;
+  return Engine.isLayerVisible(piece.layer) && (!layer || !Engine.hiddenLayersOn(piece.layer).has(layer));
 }
 
-/** Looks right: a piece's red parts have been looked at. Only when it has some. */
-function looksRightButton(piece: Engine.ListedPiece): HTMLElement[] {
-  const outlines = Engine.outlinesToSwap(piece);
-  if (Engine.placesToCheck(outlines) === 0) return [];
-  return [
-    renderButton({
-      variant: "ghost",
-      className: "edit-clean-up-right",
-      icon: "check",
-      text: t("Edit.cleanUpLooksRight"),
-      onclick: () => {
-        step(t("Edit.historyCleanUpChecked"), () => Engine.markChecked(outlines));
-        changed();
-      },
-    }),
-  ];
-}
+/** The new lines that are showing, darts and all. */
+const shownLines = (pieces: readonly Engine.ListedPiece[]) =>
+  pieces.flatMap((piece) => piece.outlines.filter((o) => o.line && (o.state === "drawn" || o.state === "already") && isShown(piece, o)).flatMap((outline) => [outline.line!, ...outline.darts.map((d) => d.line)].map((line) => ({ piece, outline, line }))));
 
-/** What can be done with the piece picked out in the list: edit the points of one of its lines, and say it looks right. */
-function pieceTools(piece: Engine.ListedPiece): HTMLElement[] {
-  const lines = linesToEdit(piece);
-  // Not while a line's being left out: the ones here may be about to change.
-  if (lines.length === 0 || isFixing()) return [];
-  const edit =
-    lines.length === 1
-      ? [renderButton({ variant: "ghost", className: "edit-clean-up-points", icon: "points", text: t("Edit.cleanUpEditPoints"), onclick: () => editPoints(piece, lines[0].id) })]
-      : [el("span", { class: "edit-drawer-note" }, [t("Edit.cleanUpEditPoints")]), lineChips(piece)];
-  return [el("div", { class: "edit-clean-up-tools" }, [...edit, ...looksRightButton(piece)])];
-}
-
-function pieceRow(piece: Engine.ListedPiece, reasons: string[]): HTMLElement {
-  const canClean = piece.outlines.some((o) => o.state === "drawn");
-  const ticked = canClean && !draft()!.piecesOff.includes(piece.id);
-  const active = highlighted === piece.id;
-  return el("div", { class: `edit-clean-up-row ${active ? "active" : ""} ${canClean ? "" : "is-skipped"}`.trim(), "data-piece": piece.id }, [
-    // The label's the room around the box, so it's easy to hit.
-    el("label", { class: "edit-clean-up-tick" }, [
-      el("input", {
-        type: "checkbox",
-        class: "ui-checkbox",
-        "aria-label": t("Edit.cleanUpInclude").replace("{piece}", piece.name),
-        checked: ticked,
-        disabled: !canClean,
-        onclick: () => {
-          step(t("Edit.historyCleanUpTick"), () => Engine.toggleCleanUpPiece(piece.id));
-          changed();
-        },
-      }),
-    ]),
-    el("button", {
-      type: "button",
-      class: "edit-clean-up-piece",
-      "aria-pressed": String(active),
-      onclick: () => {
-        showPiece(piece);
-        highlight(piece.id);
-      },
-    }, [el("span", {}, [piece.name]), ...reasons.map((r) => el("span", { class: "edit-clean-up-reason" }, [r]))]),
-    ...(active ? pieceTools(piece) : []),
-  ]);
-}
-
-function sizeChips(sizes: readonly { name: string }[]): HTMLElement[] {
-  if (sizes.length < 2) return [];
-  const chips = sizes.map((size, i) => {
-    const on = !sizesOff().has(i);
-    return el("button", {
-      type: "button",
-      class: `layer-chip ${on ? "active" : ""}`.trim(),
-      "aria-pressed": String(on),
-      onclick: () => {
-        step(t("Edit.historyCleanUpTick"), () => Engine.toggleCleanUpSize(i));
-        changed();
-      },
-    }, [size.name]);
-  });
-  return [el("p", { class: "edit-drawer-note" }, [t("Edit.cleanUpSizes")]), el("div", { class: "edit-clean-up-sizes", role: "group", "aria-label": t("Edit.cleanUpSizes") }, chips)];
-}
-
-const doneButton = () => renderButton({ variant: "primary", className: "edit-clean-up-done", icon: "check", text: t("Common.done"), title: t("Edit.cleanUpBack"), onclick: () => void doneWithPoints() });
-
-/** The piece whose line is being edited, and which line. */
-function editedPiece(): { piece: Engine.ListedPiece; id: number } | null {
-  const edited = Engine.editedOutline();
-  const piece = edited && Engine.cleanUpPieces().find((p) => p.id === edited.piece);
-  return piece ? { piece, id: edited.id } : null;
-}
-
-/** For the start of the toolbar while a line's points are edited: Done, and which size's line it is. */
-export function cleanUpPointsControls(): HTMLElement[] {
-  const edited = editedPiece();
-  if (!edited) return [];
-  const lines = linesToEdit(edited.piece);
-  const sizes = renderDropdown(lines.map(({ id, name }) => ({ value: String(id), label: name })), String(edited.id), (id) => editPoints(edited.piece, Number(id)));
-  sizes.setAttribute("title", t("Edit.cleanUpSizes"));
-  return [renderToolbarGroup([doneButton()], "edit-mode-buttons"), ...(lines.length > 1 ? [sizes] : [])];
-}
-
-/** What the tab holds while a line's points are edited: Done in the action bar, then the piece and its sizes. */
-function renderPointsTab({ piece, id }: { piece: Engine.ListedPiece; id: number }): { actions: HTMLElement[]; body: HTMLElement[] } {
-  return {
-    actions: [doneButton()],
-    body: [
-      el("p", { class: "edit-drawer-note" }, [piece.name]),
-      ...(linesToEdit(piece).length > 1 ? [lineChips(piece, id)] : []),
-      el("p", { class: "edit-drawer-note edit-clean-up-hint" }, [t("Edit.cleanUpPointsHint")]),
-      ...looksRightButton(piece),
-    ],
-  };
-}
-
-/** What the Layers tab holds while it's open: Cancel and Apply in the action bar, then the sizes and pieces. */
-export function renderCleanUpTab(with_: CleanUpActions): { actions: HTMLElement[]; body: HTMLElement[] } {
-  actions = with_;
-  const edited = editedPiece();
-  if (edited) return renderPointsTab(edited);
-  const nothing = looking?.nothing;
-  const sizes = draft()?.sizes ?? nothing?.sizes ?? [];
-  const pieces = looking && !nothing ? [] : Engine.cleanUpPieces(nothing ?? undefined);
-  const bar = [
-    renderButton({ variant: "ghost", className: "edit-clean-up-cancel", icon: "close", text: t("Common.cancel"), onclick: cancel }),
-    renderButton({ variant: "done", className: "edit-clean-up-apply", icon: "check", text: t("Common.apply"), disabled: isFixing() || !pieces.some((p) => Engine.outlinesToSwap(p).length > 0), onclick: apply }),
-  ];
-  const note = (text: string) => el("p", { class: "edit-drawer-note", role: "status" }, [text]);
-  if (looking && !nothing) return { actions: bar, body: [note(t(looking.failed ? "Edit.cleanUpFailed" : "Edit.cleanUpLooking"))] };
-  const canClean = pieces.some((p) => p.outlines.some((o) => o.state === "drawn"));
-  const foundAny = nothing ? nothing.layers.some((l) => l.outlines.length > 0) : Engine.foundOutlines();
-  const hint = (text: string) => el("p", { class: "edit-drawer-note edit-clean-up-hint" }, [text]);
-  const listed = pieces.map((piece) => ({ piece, reasons: reasonsOf(piece, sizes) }));
-  // The ones to look at first, and those it can't do anything for last.
-  const place = ({ piece, reasons }: (typeof listed)[number]) => (piece.altered ? 2 : reasons.length > 0 ? 0 : 1);
-  listed.sort((a, b) => place(a) - place(b));
-  return {
-    actions: bar,
-    body: [
-      ...(isFixing() ? [note(t("Edit.cleanUpLooking"))] : []),
-      ...(draft() ? [hint(t("Edit.cleanUpLineHint"))] : []),
-      ...(canClean ? [hint(t("Edit.cleanUpPieceHint"))] : []),
-      ...toCheck(pieces).map(note),
-      ...(canClean ? sizeChips(sizes) : [note(t(foundAny ? "Edit.cleanUpNone" : "Edit.cleanUpNoneClosed"))]),
-      ...(listed.length > 0 ? [el("p", { class: "edit-drawer-note" }, [t("Edit.pieces")]), el("div", { class: "edit-clean-up-list" }, listed.map(({ piece, reasons }) => pieceRow(piece, reasons)))] : []),
-    ],
-  };
-}
-
-/** For the top of the Layers tab while an unfinished one is put aside: that it is, and Continue. */
-export function cleanUpPausedNote(goOn: () => void): HTMLElement[] {
-  if (!isCleanUpPaused()) return [];
-  return [
-    el("div", { class: "edit-clean-up-paused", role: "status" }, [
-      el("span", {}, [t("Edit.cleanUpPaused")]),
-      renderButton({ variant: "primary", className: "edit-clean-up-continue", icon: "cleaning_services", text: t("Edit.cleanUpContinue"), onclick: goOn }),
-    ]),
-  ];
-}
-
-/** A tap on a line an outline's drawn from leaves it out, or puts it back. False when there's none there. */
-function tapLine(at: { x: number; y: number }, within: number): boolean {
-  const lines = Engine.cleanUpLineAt(at, within);
-  if (!lines) return false;
-  addFix({ lines, putBack: leftOutNow().has(lines[0]) });
-  return true;
-}
+/** Lines this close to each other, in pattern units, are as near a tap as each other. */
+const AS_NEAR = 0.5;
 
 /**
- * A tap on the pattern while it's open, `within` twice as far as a line it's on can be. Anywhere
- * else, the smallest piece there is picked out in the list.
+ * A tap on the pattern: the nearest new line within `within` is selected, to show its points. Anywhere else,
+ * the smallest piece there is opened in the list, and the size selected is let go. The caller draws it again.
  */
-export function handleCleanUpTap(pt: paper.Point, within: number): void {
-  if (!draft()) return;
-  const at = { x: pt.x, y: pt.y };
-  if (tapLine(at, within / 2)) return changed();
-  const hit = Engine.cleanUpPieces()
-    .flatMap((piece) => piece.outlines.slice(0, 1).flatMap(({ line }) => (line && bboxContainsPoint(piece.box, at) ? [{ piece, points: flatPoints(line) }] : [])))
-    .filter(({ points }) => pointInPolygon(at, points))
-    .sort((a, b) => boxArea(a.piece.box) - boxArea(b.piece.box))[0];
-  highlight(hit?.piece.id ?? null);
-  if (hit) document.querySelector(`.edit-clean-up-row[data-piece="${hit.piece.id}"]`)?.scrollIntoView({ block: "nearest" });
+export function handleCleanUpTap(at: paper.Point, within: number): void {
+  const edited = Engine.editedOutline()?.id;
+  const pieces = Engine.cleanUpPieces();
+  const near = shownLines(pieces)
+    .filter(({ outline, line }) => outline.state === "drawn" && line.bounds.expand(2 * within).contains(at))
+    .map((l) => ({ ...l, off: l.line.getNearestPoint(at).getDistance(at) }))
+    .filter(({ off }) => off <= within)
+    .sort((a, b) => a.off - b.off);
+  const best = near.find(({ outline, off }) => outline.id === edited && off <= near[0].off + AS_NEAR) ?? near[0];
+  if (best) {
+    if (best.outline.id !== edited) selectOutline(best.piece, best.outline.id);
+  } else {
+    letGoOfOutline();
+    const area = ({ box }: Engine.ListedPiece) => (box.maxX - box.minX) * (box.maxY - box.minY);
+    const inside = pieces.filter(({ box, layer, outlines: [first] }) => first?.line && Engine.isLayerVisible(layer) && bboxContainsPoint(box, at) && pointInPolygon({ x: at.x, y: at.y }, flatPoints(first.line)));
+    openPiece = inside.sort((a, b) => area(a) - area(b))[0]?.id ?? null;
+  }
+  // Once the list's drawn again.
+  requestAnimationFrame(() => document.querySelector(".edit-clean-up-sizes")?.scrollIntoView({ block: "nearest" }));
 }
-
-const boxArea = (box: Engine.ListedPiece["box"]) => (box.maxX - box.minX) * (box.maxY - box.minY);
 
 /** The draft's own lines are hidden and locked: copies of them to show aren't. */
 const SHOWN = { visible: true, locked: false };
 
-/**
- * The new outlines over the pattern, faded, with a mark on each gap filled in that's still to be
- * checked. On a layer of the app's own, so it's never saved.
- */
+/** The new outlines over the faded pattern, their red parts in red. On a layer of the app's own, so it's never saved. */
 export function renderCleanUpPreview(): void {
   const scope = Engine.paperScope;
   const zoom = Math.max(0.05, Engine.settings.zoom || 1);
-  const shown = isCleaningUp() && scope?.project ? draft() : null;
+  const shown = scope?.project && showsCleanUp() ? draft() : null;
   const edited = shown ? Engine.editedOutline() : null;
   const pieces = shown ? Engine.cleanUpPieces() : [];
+  const lines = shownLines(pieces);
   // Where each piece is, by a line that's not changed by editing its points.
-  const places = pieces.map(({ box, outlines }) => String(outlines[0]?.found?.bounds ?? Object.values(box)));
-  const of = [highlighted, Engine.historyStamp(), fixing.length, zoom, edited?.id, ...places].join("|");
+  const places = pieces.map(({ box, outlines }) => String(outlines[0]?.unedited?.bounds ?? Object.values(box)));
+  const of = [openPiece, Engine.historyStamp(), zoom, edited?.id, ...lines.map((l) => l.outline.id), ...places].join("|");
   if (shown && preview?.draft === shown && preview.of === of && preview.layer.isInserted()) {
     if (edited) drawEdited(edited);
     return;
@@ -513,56 +295,39 @@ export function renderCleanUpPreview(): void {
   const before = scope.project.activeLayer;
   const layer = new scope.Layer({ data: { isHelper: true, isCleanUpPreview: true }, locked: true });
   before?.activate();
-  const add = <T extends paper.Item>(item: T, style: object): T => addHelper(layer, item, style);
 
   // The old lines, faded.
   const boxes = Engine.gradablePieces().map((l) => l.bounds).filter((b) => b.width > 0 || b.height > 0);
-  if (boxes.length > 0) add(new scope.Path.Rectangle(boxes.reduce((a, b) => a.unite(b)).expand(40)), { fillColor: tinted(Engine.settings.svgBackgroundColor || "#ffffff", 0.65) });
+  if (boxes.length > 0) addHelper(layer, new scope.Path.Rectangle(boxes.reduce((a, b) => a.unite(b)).expand(40)), { fillColor: tinted(Engine.settings.svgBackgroundColor || "#ffffff", 0.65) });
 
-  for (const piece of pieces) {
-    const unticked = shown.piecesOff.includes(piece.id);
-    const bold = highlighted === piece.id && !edited;
-    // Clean already: shown too, so it doesn't look missed.
-    if (!unticked) for (const { state, line, size } of piece.outlines) {
-      if (state === "already" && line && !shown.sizesOff.includes(size)) add(line.clone({ insert: false }), { strokeColor: tinted(NEW_LINE, edited ? BESIDE : 1), strokeWidth: bold ? 3 : 1.5, dashArray: [], fillColor: null });
-    }
-    const outlines = unticked ? piece.outlines.filter((o) => o.state === "drawn").slice(0, 1) : Engine.outlinesToSwap(piece);
-    for (const [i, outline] of outlines.entries()) {
-      if (outline.id === edited?.id) continue;
-      add(outline.line!.clone({ insert: false }), {
-        ...SHOWN,
-        strokeColor: tinted(unticked ? LEFT_OUT : NEW_LINE, edited ? BESIDE : 1),
-        strokeWidth: unticked || edited ? 1 : bold ? 3 : 1.5,
-        dashArray: unticked ? [6, 5] : [],
-        fillColor: bold && i === 0 ? tinted(unticked ? LEFT_OUT : NEW_LINE, 0.12) : null,
-      });
-      if (!unticked && !edited) markGaps(layer, outline, zoom);
-    }
-    // Its name, but not over a line being edited.
-    if (piece.outlines.length > 0 && !edited) {
-      const { x, y } = rectOf(piece.box).center;
-      add(new scope.PointText({ point: [x, y], content: piece.name }), {
-        fillColor: unticked ? LEFT_OUT : NEW_LINE,
-        fontSize: Math.max(11, 14 / zoom),
-        fontFamily: "sans-serif",
-        fontWeight: "bold",
-        justification: "center",
-      });
-    }
+  for (const { piece, outline, line } of lines) {
+    if (outline.id === edited?.id) continue;
+    const isOpen = openPiece === piece.id && !edited;
+    addHelper(layer, line.clone({ insert: false }), {
+      ...SHOWN,
+      strokeColor: tinted(NEW_LINE, edited ? BESIDE : 1),
+      strokeWidth: edited ? 1 : isOpen ? 3 : 1.5,
+      dashArray: [],
+      fillColor: isOpen && line === piece.outlines[0].line ? tinted(NEW_LINE, 0.12) : null,
+    });
+    if (!edited && line === outline.line) for (const part of redParts(outline)) addHelper(layer, part.path.clone({ insert: false }), { ...SHOWN, strokeColor: RED, strokeWidth: 3 });
+  }
+  // The names of the pieces found, where they aren't split yet.
+  if (!edited) for (const { name, layer: of, box } of pieces) {
+    if (name === of.name || !Engine.isLayerVisible(of)) continue;
+    addHelper(layer, new scope.PointText({ point: [(box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2], content: name }), { fillColor: NEW_LINE, fontSize: Math.max(11, 14 / zoom), fontFamily: "sans-serif", fontWeight: "bold", justification: "center" });
   }
 
-  // The lines left out by hand: shown at once, while the outlines are worked out again.
-  if (!edited) for (const item of Engine.linesWithIds(leftOutNow())) add(item.clone({ insert: false }), { strokeColor: LINE_LEFT_OUT, strokeWidth: 2.5, dashArray: [7, 5], fillColor: null, opacity: 1 });
-  preview = { layer, edited: add(new scope.Group(), {}), of, draft: shown };
+  preview = { layer, edited: addHelper(layer, new scope.Group(), {}), of, draft: shown };
   if (!edited) return;
   drawEdited(edited);
   // Its points were on the layer that's gone.
-  Engine.updatePathHandles(edited.line);
+  Engine.updatePathHandles();
 }
 
 /** How strong the other lines are beside the one being edited. */
 const BESIDE = 0.35;
-/** How wide the red behind a gap is on the line being edited, on screen: more than a point is on a phone. */
+/** How wide the red behind a red part is on the line being edited, on screen: more than a point is on a phone. */
 const GLOW = 36;
 
 function tinted(colour: string, alpha: number): paper.Color {
@@ -578,25 +343,46 @@ function addHelper<T extends paper.Item>(to: paper.Item, item: T, style: object)
   return item;
 }
 
-/** Marks an outline's gaps that are still to be checked, with a ring round the wide ones. */
-function markGaps(to: paper.Item, outline: Engine.ListedPiece["outlines"][number], zoom: number): void {
-  for (const gap of Engine.gapsToCheck(outline)) {
-    addHelper(to, gap.clone({ insert: false }), { ...SHOWN, strokeColor: GAP_MARK, strokeWidth: 3 });
-    if (gap.length >= WIDE_GAP) addHelper(to, new Engine.paperScope!.Path.Circle(gap.bounds.center, gap.length / 2 + 8 / zoom), { strokeColor: GAP_MARK, strokeWidth: 2 });
-  }
-}
+/** An outline's red parts, and what to say about each. */
+const redParts = (outline: Outline): { path: paper.Path; why: string }[] => [
+  ...Engine.stretchesToCheck(outline).map((path) => ({ path, why: t(outline.look === "short" ? "Edit.cleanUpShort" : "Edit.cleanUpGuessed") })),
+  ...Engine.gapsToCheck(outline).map((path) => ({ path, why: t("Edit.cleanUpGap") })),
+];
 
-/** Draws the line being edited as it is now, under its points. */
-function drawEdited({ id, line, piece }: NonNullable<ReturnType<typeof Engine.editedOutline>>): void {
+/** Draws the line being edited as it is now, under its points, with a label by each red part. */
+function drawEdited({ id, line, lines, piece }: NonNullable<ReturnType<typeof Engine.editedOutline>>): void {
   const group = preview!.edited;
   group.removeChildren();
-  addHelper(group, line.clone({ insert: false }), { ...SHOWN, strokeColor: NEW_LINE, strokeWidth: 2 });
+  for (const own of lines) addHelper(group, own.clone({ insert: false }), { ...SHOWN, strokeColor: NEW_LINE, strokeWidth: 2 });
   const outline = Engine.cleanUpPieces().find((p) => p.id === piece)?.outlines.find((o) => o.id === id);
-  if (outline) {
-    // A gap has a point at each end, which can cover it: this shows round them.
-    for (const gap of Engine.gapsToCheck(outline)) addHelper(group, gap.clone({ insert: false }), { ...SHOWN, strokeColor: tinted(GAP_MARK, 0.35), strokeWidth: GLOW, strokeCap: "round" });
-    markGaps(group, outline, Math.max(0.05, Engine.settings.zoom || 1));
-  }
+  const parts = outline ? redParts(outline) : [];
+  // One can have a point at each end, which can cover it: this shows round them.
+  for (const { path } of parts) addHelper(group, path.clone({ insert: false }), { ...SHOWN, strokeColor: tinted(RED, 0.35), strokeWidth: GLOW, strokeCap: "round" });
+  for (const { path } of parts) addHelper(group, path.clone({ insert: false }), { ...SHOWN, strokeColor: RED, strokeWidth: 3 });
+  const labels: paper.Rectangle[] = [];
+  // Longest first: parts that carry on from one another are one place, with one label.
+  parts.sort((a, b) => b.path.length - a.path.length);
+  for (const [i, { path, why }] of parts.entries()) if (!parts.slice(0, i).some((p) => p.why === why && isBeside(p.path, path))) addLabel(group, path, why, labels);
   // Let go of (a press away from it, say): there's no other line to pick, so its points stay.
-  if (Engine.selectedPathForHandles !== line) Engine.updatePathHandles(line);
+  if (!lines.includes(Engine.selectedPathForHandles!)) Engine.updatePathHandles(line);
+}
+
+/** Whether one red part ends where another is, or next to it (1/2 in). */
+const isBeside = (a: paper.Path, b: paper.Path) =>
+  [[a, b], [b, a]].some(([one, other]) => [one.firstSegment, one.lastSegment].some(({ point }) => other.getNearestPoint(point).getDistance(point) <= 48));
+
+/** A label beside a red part, the same size on screen however far it's zoomed. Not over another one (`taken`): that's mostly the same place. */
+function addLabel(to: paper.Item, part: paper.Path, text: string, taken: paper.Rectangle[]): void {
+  const scope = Engine.paperScope!;
+  const px = 1 / Math.max(0.05, Engine.settings.zoom || 1);
+  const middle = part.getPointAt(part.length / 2);
+  const label = new scope.PointText({ point: middle.add([(GLOW / 2 + 12) * px, 4 * px]), content: text, insert: false });
+  label.set({ fontSize: 12 * px, fontFamily: "sans-serif", fontWeight: "bold", fillColor: "#ffffff" });
+  // On its left where there's no room on its right.
+  if (label.bounds.right + 6 * px > scope.view.bounds.right) label.translate(new scope.Point(2 * (middle.x - label.bounds.center.x), 0));
+  const box = label.bounds.expand(12 * px, 8 * px);
+  if (taken.some((b) => b.intersects(box))) return;
+  taken.push(box);
+  addHelper(to, new scope.Path.Rectangle(box, new scope.Size(6 * px, 6 * px)), { fillColor: LABEL });
+  addHelper(to, label, {});
 }

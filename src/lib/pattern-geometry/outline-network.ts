@@ -842,7 +842,10 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
     pruneDeadEnds();
   }
 
-  const loops = outsideEdges(live, options).map((cycle) => reachDartPoints(toLoop(cycle, options), open, options));
+  // The tip of a narrow dart can be drawn as a closed sliver: its short end is where the dart's sides meet it.
+  const slivers = closedFrags.map((f) => ({ ...f, points: f.points.slice(0, -1) })).filter((f) => f.points.length > 1);
+  const drawn = [...open, ...slivers];
+  const loops = outsideEdges(live, options).map((cycle) => reachDartPoints(toLoop(cycle, options), drawn, options));
   return { loops, openChains: chainsOf(removed) };
 }
 

@@ -4,6 +4,8 @@
  */
 import fs from "node:fs";
 import { multiplyMatrix, parsePathSubpaths, parseSvgTransformAttr } from "./svg-path";
+import { guessCutStyles } from "./pieces";
+import { guessSizes } from "./sizes";
 import { IDENTITY_MATRIX, type Matrix2D, type Stroke } from "./types";
 import { detectStitching, type PageOutline } from "@/lib/auto-stitch";
 import { getPageNumbers } from "@/lib/pagination";
@@ -137,4 +139,23 @@ export async function pdfPages(path: string): Promise<PageSpot[]> {
   }
   doc.close();
   return pages;
+}
+
+/**
+ * A pattern's sizes: its size layers, smallest first, when it has two or more, with all of each
+ * layer's lines as one style (sizes are often told apart by their dashes). Otherwise the guessed
+ * cut styles. With them, the lines, restyled by size.
+ */
+export function corpusSizes({ strokes, dashed, layerOf }: CorpusStrokes): { strokes: Stroke[]; sizeKeys: string[]; by: string } {
+  const names = [...new Set(layerOf.values())];
+  const layers = guessSizes(names.map((name) => ({ id: name, name }))).map((size) => size.id);
+  if (layers.length < 2) {
+    const styles = [...dashed].map(([key, d]) => ({ key, dashed: d }));
+    return { strokes, sizeKeys: guessCutStyles(strokes, styles).styleKeys, by: "style" };
+  }
+  const keyed = strokes.map((s) => {
+    const layer = layerOf.get(s.id);
+    return layer && layers.includes(layer) ? { ...s, styleKey: `size ${layer}` } : s;
+  });
+  return { strokes: keyed, sizeKeys: layers.map((l) => `size ${l}`), by: "layer" };
 }

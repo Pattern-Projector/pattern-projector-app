@@ -275,3 +275,31 @@ describe("grids drawn as boxes", () => {
     expect(prepare(grid(6, 5), false)).toHaveLength(30);
   });
 });
+
+describe("shapes filled with a pattern", () => {
+  const dots = (id: string) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="4" height="4"><path d="M0 0H1V1H0Z" fill="#222"/></pattern>`;
+  const defs = `<defs>${dots("p0_p1")}${dots("p1_p1")}</defs>`;
+  const looks = (body: string, cleanUp = true) => prepare(defs + body, cleanUp).map((p) => [p.id, p.getAttribute("fill"), p.getAttribute("stroke")]);
+
+  it("keep their outline without the fill", () => {
+    expect(looks(`<path id="notch" d="M0 0L10 0L5 10Z" fill="url(#p0_p1)" stroke="#221f21"/>`)).toEqual([["notch", "none", "#221f21"]]);
+    expect(looks(`<g stroke="#221f21"><path id="notch" d="M0 0L10 0L5 10Z" fill="url(#p0_p1)"/></g>`)).toEqual([["notch", "none", null]]);
+  });
+
+  it("go when they're only a fill", () => {
+    expect(looks(`<path id="dots" d="M0 0L10 0L5 10Z" fill="url(#p0_p1)"/><path id="none" d="M0 0L10 0L5 10Z" fill="url(#p0_p1)" stroke="none"/>`)).toEqual([]);
+  });
+
+  it("have an outline drawn in a pattern made black", () => {
+    const notch = `<path id="two" d="M0 0L10 0L5 10" fill="url(#p0_p1)" stroke="url(#p0_p1)"/><path id="third" d="M0 0L5 10" fill="none" stroke="url(#p0_p1)"/>`;
+    expect(looks(notch, false)).toEqual([["two", "none", "#000000"], ["third", "none", "#000000"]]);
+    // Tidied, its sides are one line.
+    expect(prepare(defs + notch).map((p) => p.getAttribute("d"))).toEqual(["M0 0L10 0L5 10 M0 0L5 10"]);
+  });
+
+  it("are drawn once when two pages have them, with a pattern each", () => {
+    const notch = (page: number) =>
+      `<path id="n${page}" data-style-group-id="path__url(#p${page}_p1)__1__none" d="M0 0L10 0L5 10" fill="url(#p${page}_p1)" stroke="url(#p${page}_p1)"/>`;
+    expect(looks(notch(0) + notch(1))).toEqual([["n1", "none", "#000000"]]);
+  });
+});

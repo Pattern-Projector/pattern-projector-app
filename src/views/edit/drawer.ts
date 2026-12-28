@@ -4,6 +4,7 @@
  * header. The canvas stays usable while it's open.
  */
 import { el, showToast } from "@/lib/dom";
+import { bindHold } from "@/lib/hold";
 import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
 import type { Fabric } from "@/lib/cutting";
@@ -30,12 +31,16 @@ import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persis
 import { icon, spinner, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { withShortcut } from "@/lib/shortcuts";
+import { reorderGrip } from "@/views/edit/piece-reorder";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
 import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
 import { withoutCleanUpDraft } from "@/lib/clean-up-draft";
 import { ORIGINAL_LINES_LAYER } from "@/lib/pattern-layers";
 import { waitForCleanUp } from "@/views/edit/clean-up-wait";
-import { cleanUpPausedNote, isCleaningUp, renderCleanUpTab } from "./clean-up-panel";
+import { showMissedSizes } from "@/views/edit/pick-sizes";
+import { noSizesNote } from "@/views/edit/no-sizes";
+import { closeLayerPieces, layerChoices, layerPieceMenu } from "@/views/edit/layer-pieces";
+import { cleanUpBar, cleanUpNote, cleanUpRow, isCleaningUp } from "./clean-up-panel";
 
 type DrawerTabId = "pieces" | "fabrics" | "layers";
 
@@ -131,12 +136,14 @@ export interface DrawerActions {
   selectPenTool?: () => void;
   /** Starts picking a line of each size on the canvas, for New size. */
   pickSizes?: () => void;
-  /** Opens Clean up outlines, in the Layers tab. */
+  /** Starts Clean up, in the Pieces tab. */
   cleanUp?: () => void;
   /** Opens or closes the drawer. */
   showDrawer?: (open: boolean) => void;
   /** Brings part of the pattern into view, clear of the drawer. */
   showRect?: (rect: paper.Rectangle) => void;
+  /** Moves part of the pattern to the middle of the screen, zooming out only if it doesn't fit. */
+  centreRect?: (rect: paper.Rectangle) => void;
   /** Picks a fabric on the canvas (Select, with its settings in the top bar) and shows its page. */
   pickFabric?: (id: string) => void;
 }
@@ -180,9 +187,6 @@ function pieceLayers(): paper.Layer[] {
   return listedPieces();
 }
 
-/** How long a press on a piece's show/hide button is held to show only that piece. */
-const SHOW_ONLY_HOLD_MS = 500;
-
 /**
  * A piece's show/hide button. Holding it while the piece and others are showing hides the others,
  * so only this piece shows.
@@ -190,13 +194,10 @@ const SHOW_ONLY_HOLD_MS = 500;
 function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerActions): HTMLElement {
   const othersShowing = pieceLayers().some((l) => l !== layer && Engine.isLayerVisible(l));
   const canShowOnly = visible && othersShowing;
-  // Set once the hold has shown only this piece, so the click that ends it doesn't hide it.
-  let held = false;
   const btn = smallButton(
     visible ? "visibility" : "visibility_off",
     canShowOnly ? t("Edit.hidePieceOrShowOnly") : visible ? t("Edit.hidePiece") : t("Edit.showPiece"),
     () => {
-      if (held) return;
       Engine.setLayerVisible(layer, !visible);
       actions.refresh();
       actions.refreshCanvas();
@@ -205,38 +206,13 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
   );
   if (!canShowOnly) return btn;
 
-  let timer: number | null = null;
-  let start = { x: 0, y: 0 };
-  const cancel = () => {
-    if (timer !== null) window.clearTimeout(timer);
-    timer = null;
-  };
-  // The drawer is redrawn once the press is over, so the click still lands on this button.
-  const finish = () => {
-    cancel();
-    if (held) window.setTimeout(() => actions.refresh(), 0);
-  };
-  btn.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    held = false;
-    start = { x: e.clientX, y: e.clientY };
-    cancel();
-    timer = window.setTimeout(() => {
-      timer = null;
-      held = true;
+  bindHold(btn, {
+    onHold: () => {
       Engine.setLayersVisible(pieceLayers().filter((l) => l !== layer && Engine.isLayerVisible(l)), false);
       actions.refreshCanvas();
-      navigator.vibrate?.(10);
-    }, SHOW_ONLY_HOLD_MS);
+    },
+    onEnd: actions.refresh,
   });
-  btn.addEventListener("pointermove", (e) => {
-    if (timer !== null && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel();
-  });
-  btn.addEventListener("pointerup", finish);
-  btn.addEventListener("pointercancel", finish);
-  btn.addEventListener("pointerleave", finish);
-  // A long touch would otherwise open the browser's menu.
-  btn.addEventListener("contextmenu", (e) => e.preventDefault());
   return btn;
 }
 
@@ -334,6 +310,10 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   return menuButton("more_vert", t("Common.more"), name, "edit-piece-menu", items, { plain: true, className: "edit-piece-more" });
 }
 
+/** Clean up: off for a pattern with no lines, like a photo. */
+const cleanUpButton = (actions: DrawerActions) =>
+  smallButton("cleaning_services", t("Edit.cleanUpTitle"), () => actions.cleanUp?.(), { label: t("Edit.cleanUp"), className: "edit-clean-up-btn", disabled: !Engine.hasVectorLineWork() });
+
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
 function renderPieces(actions: DrawerActions): DrawerTabSpec {
   const fileInput = el("input", { type: "file", accept: ".svg,image/svg+xml", style: "display: none" }) as HTMLInputElement;
@@ -363,8 +343,11 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     actions.refresh();
   };
 
-  const layers = [...pieceLayers()].reverse(); // the top one first
+  const layers = pieceLayers();
   const active = Engine.getActiveLayer();
+  const cleaning = isCleaningUp();
+  // Not while something's being done to the pieces that the list is part of.
+  const canReorder = layers.length > 1 && !cleaning && !isJoiningPieces() && !findPiecesState.active && AlterEngine.alterState.mode === "none";
   const rows = layers.map((layer) => {
     const isActive = layer === active;
     const visible = Engine.isLayerVisible(layer);
@@ -395,10 +378,12 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     const ownerName = altering ? (alter.stepPieceName ?? alter.originalLayerName ?? layer.name) : layer.name;
     const owner = altering ? (Engine.getLayoutPieces().find((l) => l.name === ownerName) ?? layer) : layer;
     const cuts = isTracedPiece(owner) || Engine.isCutPiece(owner);
-    const isGuessed = cuts && !Engine.getCutting(owner).confirmed;
+    // While cleaning up, a row opens to its sizes instead, and what's been guessed about its cutting can wait.
+    const cleanUp = cleaning ? cleanUpRow(layer, actions) : null;
+    const isGuessed = !cleaning && cuts && !Engine.getCutting(owner).confirmed;
     // One panel under the name holds all of a piece's details: how it's cut, and its alterations.
-    const expandable = cuts || altering || isAltered(layer);
-    const isOpen = expandable && getOpenCuttingPiece()?.name === ownerName;
+    const expandable = cleanUp ? cleanUp.sizes !== null : cuts || altering || isAltered(layer);
+    const isOpen = cleanUp ? !!cleanUp.sizes?.isOpen : expandable && getOpenCuttingPiece()?.name === ownerName;
     // Opened, it's scrolled into view whole; closed, the row stays.
     const toggleCutting = () => {
       if (isOpen) {
@@ -421,10 +406,11 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
           },
         }, [el("span", { class: "edit-attention-dot", "aria-hidden": "true" })])
       : null;
-    const labelEl = el("span", { class: "edit-piece-label" }, [nameEl, ...(guessedBadge ? [guessedBadge] : [])]);
+    const labelEl = el("span", { class: "edit-piece-label" }, [nameEl, ...(guessedBadge ? [guessedBadge] : []), ...(cleanUp?.dot ?? [])]);
 
     const row = el("div", {
-      class: `menu-item edit-piece ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"} ${isPickedToJoin(layer) ? "is-join-picked" : ""}`.trim(),
+      "data-list-piece": layer.name,
+      class: `menu-item edit-piece ${canReorder ? "has-grip" : ""} ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"} ${isPickedToJoin(layer) ? "is-join-picked" : ""}`.trim(),
       role: "button",
       tabindex: "0",
       "aria-pressed": String(isActive),
@@ -435,6 +421,10 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
           toggleJoinPiece(layer);
           actions.refresh();
           actions.refreshCanvas();
+          return;
+        }
+        if (cleanUp) {
+          if (e.detail < 2) cleanUp.sizes?.toggle();
           return;
         }
         // A tap on a cuttable row opens or closes its cutting editor. Not the second tap of a double-click, which renames.
@@ -481,10 +471,12 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".edit-piece-more")?.click();
       },
     }, [
+      ...(canReorder ? [reorderGrip(layer, name, actions)] : []),
       labelEl,
       visibilityButton(layer, visible, actions),
       pieceMenuButton(layer, name, rename, actions),
     ]);
+    if (cleanUp) return cleanUp.under.length > 0 ? el("div", { class: isOpen ? "edit-piece-open" : "" }, [row, ...cleanUp.under]) : row;
     // Opened under the row, in one panel: its cutting, then its alterations.
     if (!isOpen) return row;
     const steps = renderAlterations(layer, actions, () =>
@@ -499,7 +491,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       cutting.classList.add("is-locked");
     }
     const under = [...(cutting ? [cutting] : []), ...(steps ? [steps] : [])];
-    return under.length ? el("div", { class: "edit-piece-open" }, [row, ...under]) : row;
+    return under.length ? el("div", { class: "edit-piece-open", "data-list-piece": layer.name }, [row, ...under]) : row;
   });
 
   const allLayers = pieceLayers();
@@ -524,8 +516,9 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
   return {
     id: "pieces",
     label: t("Edit.pieces"),
-    actions: [
+    actions: cleaning ? cleanUpBar(actions) : [
       splitBtn,
+      cleanUpButton(actions),
       smallButton("add_piece", t("Edit.addPiece"), addPiece, { label: t("Edit.addPieceLabel") }),
       smallButton("file_plus", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
       ...(allLayers.length > 0
@@ -540,8 +533,9 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         : []),
     ],
     body: [
-      ...(bannerOrWizard ? [bannerOrWizard] : []),
-      el("div", { class: "edit-pieces" }, rows.length ? rows : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noPieces")])]),
+      ...(bannerOrWizard && !cleaning ? [bannerOrWizard] : []),
+      ...cleanUpNote(),
+      el("div", { class: `edit-pieces ${cleaning ? "is-cleaning-up" : ""}`.trim() }, rows.length ? rows : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noPieces")])]),
       fileInput,
     ],
   };
@@ -935,8 +929,18 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
   if (choices.length === 0) {
     return [smallButton("add", t("Edit.newSizeTitle"), () => actions.pickSizes?.(), { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
   }
+  // Sizes told apart by line style can be found wrong: they're picked by hand instead. Once they have layers, ones that were missed can be added.
+  const pickLabel = () => (Engine.styleSizeNames().length > 0 ? t("Edit.changeSizes") : Engine.canAddMissedSizes() ? t("Edit.addMissedSize") : null);
   const add = (size: Engine.NewSize) => {
     if (waitForCleanUp()) return;
+    const missed = Engine.missedForSize(size);
+    if (missed.length > 0) {
+      showMissedSizes(missed);
+      actions.refreshCanvas();
+      const pick = pickLabel();
+      showToast(t("Edit.sizeNotGradedMissed").replace("{size}", size.name), { durationMs: 10000, ...(pick && actions.pickSizes ? { action: { label: pick, onClick: () => actions.pickSizes?.() } } : {}) });
+      return;
+    }
     Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
     const { graded, failed } = Engine.addGradedSize(size);
     Engine.syncLayoutCopies();
@@ -954,40 +958,24 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
   return [menuButton("add", t("Edit.newSizeTitle"), t("Edit.newSize"), "edit-new-size-menu",
     [
       ...choices.map((size) => ({ icon: "add" as const, label: size.name, className: "edit-new-size", run: () => add(size) })),
-      // Sizes told apart by line style can be found wrong: they're picked by hand instead.
-      ...(Engine.styleSizeNames().length > 0
-        ? ["divider" as const, { icon: "edit" as const, label: t("Edit.changeSizes"), className: "edit-change-sizes", run: () => actions.pickSizes?.() }]
-        : []),
+      ...[pickLabel()].flatMap((label) => (label ? ["divider" as const, { icon: "edit" as const, label, className: "edit-change-sizes", run: () => actions.pickSizes?.() }] : [])),
     ],
     { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
 }
 
-/** Clean up outlines, in the Layers tab, when it can be started: off for a pattern with no lines, like a photo. */
-const cleanUpButton = (actions: DrawerActions) =>
-  !Engine.canStartCleanUp() ? [] : [smallButton("cleaning_services", t("Edit.cleanUpTitle"), () => actions.cleanUp?.(), { label: t("Edit.cleanUp"), className: "edit-clean-up-btn", row: false, disabled: !Engine.hasVectorLineWork() })];
-
 /**
  * Layers, in the drawer: the pattern's layers, and its sizes told apart by line style (as if each
- * were a layer: hiding one first gives them layers), to show and hide, and New size. A pattern
- * with neither says so.
+ * were a layer: hiding one first gives them layers), to show and hide on every piece or on the one
+ * picked in the menu, and New size. A pattern with neither says so.
  */
 function renderLayers(actions: DrawerActions): DrawerTabSpec {
-  if (isCleaningUp()) return { id: "layers", label: t("Core.layers"), ...renderCleanUpTab(actions) };
-  const layers = Engine.settings.patternLayers || [];
   // The sizes by line style, shown with the layers until they have layers of their own.
-  const bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
-  if (layers.length === 0 && bySize.length === 0) {
-    return { id: "layers", label: t("Core.layers"), actions: [...newSizeButton(actions), ...cleanUpButton(actions)], body: [...cleanUpPausedNote(() => actions.cleanUp?.()), el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
+  let bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
+  if ((Engine.settings.patternLayers || []).length === 0 && bySize.length === 0) {
+    // Why is only worked out while the tab is open.
+    return { id: "layers", label: t("Core.layers"), actions: newSizeButton(actions), body: loadDrawerTab() === "layers" ? [noSizesNote(actions.cleanUp)] : [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
   }
   const changed = () => {
-    // A size by line style hidden: the sizes get layers (a step), and it's the one hidden.
-    const hiddenSizes = bySize.filter((l) => l.visible === false).map((l) => l.name);
-    if (hiddenSizes.length > 0) {
-      Engine.pushHistory(t("Edit.historySizeLayers"));
-      const added = Engine.giveStyleSizesLayers();
-      Engine.setPatternLayersVisible(added.filter((l) => hiddenSizes.includes(l.name)).map((l) => l.id), false);
-      Engine.syncLayoutCopies();
-    }
     Engine.showPatternLayers();
     Engine.saveSettings();
     // Not a step, but saved with the pattern (the project view shows it).
@@ -995,26 +983,36 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     actions.refresh();
     actions.refreshCanvas();
   };
+  // Pieces are only looked through while the tab is open.
+  if (loadDrawerTab() !== "layers") closeLayerPieces();
+  const menu = loadDrawerTab() === "layers"
+    ? layerPieceMenu({ pattern: resolvePatternKey(), bySize: bySize.length > 0, pick: actions.refresh, changed })
+    : null;
+  /** The layers and sizes as the piece picked shows them. */
+  const items = (): Layer[] => [...layerChoices.items(), ...bySize];
+  const setShown = (names: string[], visible: boolean) => {
+    // A size by line style hidden: the sizes get layers first (a step).
+    if (!visible && bySize.some((l) => names.includes(l.name))) {
+      Engine.pushHistory(t("Edit.historySizeLayers"));
+      Engine.giveStyleSizesLayers();
+      Engine.syncLayoutCopies();
+      bySize = [];
+    }
+    layerChoices.setShown(layerChoices.items().filter((l) => names.includes(l.name)).map((l) => l.id), visible);
+  };
   // The old outlines are turned on by themselves, not with the pattern's own layers.
-  const allVisible = layers.every((l) => l.visible !== false || l.id === ORIGINAL_LINES_LAYER);
+  const allVisible = items().every((l) => l.visible !== false || l.id === ORIGINAL_LINES_LAYER);
   const toggleAllLayers = () => {
-    if (allVisible) bySize.forEach((l) => (l.visible = false));
-    Engine.setPatternLayersVisible(layers.map((l) => l.id).filter((id) => allVisible || id !== ORIGINAL_LINES_LAYER), !allVisible);
+    setShown(items().filter((l) => allVisible || l.id !== ORIGINAL_LINES_LAYER).map((l) => l.name), !allVisible);
     changed();
   };
   // Show all / Hide all is in the tab's action bar, not again above the sizes.
-  const list = createLayerList(
-    () => [...(Engine.settings.patternLayers || []), ...bySize],
-    changed,
-    undefined,
-    { showToggleAll: false },
-  );
+  const list = createLayerList(items, changed, undefined, { showToggleAll: false, setVisible: (l, visible) => setShown([l.name], visible) });
   return {
     id: "layers",
     label: t("Core.layers"),
     actions: [
       ...newSizeButton(actions),
-      ...cleanUpButton(actions),
       smallButton(
         allVisible ? "visibility" : "visibility_off",
         allVisible ? t("Common.hideAll") : t("Common.showAll"),
@@ -1022,7 +1020,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
         { label: allVisible ? t("Common.hideAll") : t("Common.showAll"), className: "edit-drawer-action-trailing" },
       ),
     ],
-    body: [...cleanUpPausedNote(() => actions.cleanUp?.()), el("div", { class: "edit-drawer-layers" }, [list.container])],
+    body: [el("div", { class: "edit-drawer-layers" }, [...(menu ? [menu] : []), list.container])],
   };
 }
 
@@ -1158,7 +1156,7 @@ function dragGrip(end: "top" | "bottom"): HTMLElement {
     "span",
     {
       class: `floating-drag-handle floating-drag-handle-vertical edit-drawer-grip edit-drawer-grip-${end}`,
-      title: t("Common.dragToMove"),
+      title: end === "top" ? t("Common.dragToMoveOrCollapse") : t("Common.dragToMove"),
       "aria-hidden": "true",
     },
     [el("span", { class: "floating-drag-pill" })],

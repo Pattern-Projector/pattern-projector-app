@@ -6,16 +6,24 @@
  * their outlines are.
  */
 import type { SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
+import { dashedStyles, type DashedLine } from "@/lib/pattern-geometry/corner-dashes";
+import { FIT_SIZES } from "@/lib/pattern-geometry/grade-sizes";
 import { DEFAULT_MATCH_OPTIONS, notchHits, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
-import type { StyleInfo } from "@/lib/pattern-geometry/pieces";
+import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
+import type { Loop } from "@/lib/pattern-geometry/loops";
+import { detectPieces, type StyleInfo } from "@/lib/pattern-geometry/pieces";
+import { stylesByPlace } from "@/lib/pattern-geometry/style-places";
+import { polylineLength } from "@/lib/pattern-geometry/polygon";
 import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
 import { sizeMarks, sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
+import { chainsOf, LONGEST_STRETCH, stretchStyles, type DashedStretch } from "@/lib/pattern-geometry/solid-stretches";
 import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import { t } from "@/lib/i18n";
+import { historyStamp } from "./history";
 import { collectLeafItems, getStrokeStyleKeyAndSummary, itemToPolylines } from "./piece-detect";
 import { EDIT_PIECE_OPTIONS, PX_SCALE } from "./piece-plan";
 import { styleSizesOf, type OutlineSearch, type SizeOrderPiece } from "./size-order";
-import { settings } from "./state";
+import { isLayoutCopy, paperScope, settings } from "./state";
 import { styleKeyOf } from "./style-select";
 
 /** A size's name by its place, smallest first. */
@@ -29,34 +37,160 @@ const sizeKeyOf = (size: PatternSize) => `size:${sizeIdOf(size)}`;
  * counts every dashed line of a colour and width as one style, because the dashes of one printed
  * line come out a little different on each path. Sizes drawn with different dashes (long dashes,
  * dots, dash and dot) need telling apart, so a dashed line also has how many dashes and gaps
- * make its pattern, how much of it is dash and, with more than one dash, how much the longest is,
- * which stay the same when it's stretched. A dashed line's blacks that look the same are one
- * colour. A solid line's aren't: page frames are often in another black than the pattern.
+ * make its pattern, how much of it is dash, and how many times longer its longest dash is than its
+ * gaps and than its next dash, which stay the same when it's stretched. A dashed line's blacks that
+ * look the same are one colour. A solid line's aren't: page frames are often in another black than
+ * the pattern.
  */
-export function sizeStyleKeyOf(item: paper.Item): string | null {
-  const before = sizeStyleKeyBefore(item);
-  if (!before?.includes(":dashed")) return before;
-  const key = before.replace(/^stroke:(#[0-9a-f]{6}):/, (all, color: string) => (isBlack(color) ? "stroke:#000000:" : all));
-  const dashes = (item.dashArray ?? []).filter((n) => n > 0);
-  if (dashes.length < 4) return key;
-  const longest = Math.max(...dashes.filter((_, i) => i % 2 === 0)) / dashes.reduce((sum, n) => sum + n, 0);
-  // Moved up a little so that even patterns (two dashes in five, a half) aren't on the edge between two.
-  return `${key}:${Math.floor(longest * 5 + 0.2)}`;
+export function ownStyleKeyOf(item: paper.Item): string | null {
+  const [first] = sizeStyleKeysBefore(item);
+  if (!first?.includes(":dashed")) return first ?? null;
+  const key = inOneBlack(first);
+  const { dashes, gaps } = dashesOf(item);
+  if (dashes.length === 0 || gaps.length === 0) return key;
+  const [longest, next] = [...dashes].sort((a, b) => b - a);
+  const ratios = [longest / (gaps.reduce((sum, n) => sum + n, 0) / gaps.length), ...(next ? [longest / next] : [])];
+  return `${key}:x${ratios.map(ratioStep).join("x")}`;
+}
+
+/**
+ * Which step a ratio of dash lengths is on, each about a fifth more than the last: one line's come
+ * out within a hundredth of each other. The simple ratios dashes are drawn in (2, 3, 4 to 1 and so
+ * on) are all well inside a step.
+ */
+const ratioStep = (ratio: number) => Math.round(Math.log2(ratio) * 4);
+
+/** What a line's drawn in, its colour and width: the start of its style, with blacks that look the same as one. */
+const paintOf = (style: string) => inOneBlack(style).split(/:dashed|:solid/)[0];
+
+/** A dashed line as `dashedStyles` takes it, or null for any other. */
+function dashedLineOf(item: paper.Item, style: string): DashedLine | null {
+  const { length } = item as paper.Path;
+  if (!item.dashArray?.length || !style.includes(":dashed") || !(length > 0)) return null;
+  return { style, paint: paintOf(style), dashes: item.dashArray.map((n) => n * PX_SCALE), length };
+}
+
+/** The styles of the pattern's lines that aren't just what they're drawn like, by the item's id, until its lines change. */
+let matched: { stamp: string; styles: ReadonlyMap<number, string> } | null = null;
+
+/** Lines at least this long, in pattern units, say which sizes are beside each other. */
+const LONG_ENOUGH_TO_PLACE = 60;
+
+/** Finds the lines that count as another style: ones told apart by how long their dashes are or by where they are, and corner pieces, dashed and solid, which count as the line they're part of. */
+function matchStyles(items: readonly paper.Item[]): Map<number, string> {
+  const styles = new Map<number, string>();
+  const own = new Map(items.map((item) => [item, ownStyleKeyOf(item)!]));
+  const lines = items.flatMap((item) => {
+    const line = dashedLineOf(item, own.get(item)!);
+    return line ? [{ item, line }] : [];
+  });
+  if (lines.length === 0) return styles;
+  const styleOf = dashedStyles(lines.map(({ line }) => line));
+  const stretches = lines.flatMap(({ item, line }) => {
+    const { style, couldBe, isLikely } = styleOf(line);
+    if (style !== line.style) styles.set(item.id, style);
+    const gaps = dashesOf(item).gaps.map((n) => n * PX_SCALE);
+    return itemToPolylines(item).flatMap((l) => (l.closed ? [] : [{ id: String(item.id), paint: line.paint, points: l.points, style, gaps, length: line.length, couldBe, likeliest: isLikely ? style : undefined }]));
+  });
+  const solid = items.flatMap((item) => {
+    const { length } = item as paper.Path;
+    if (item.className !== "Path" || item.dashArray?.length || (item as paper.Path).closed || !(length <= LONGEST_STRETCH)) return [];
+    return itemToPolylines(item).map(({ points }) => ({ id: String(item.id), paint: paintOf(own.get(item)!), points, length }));
+  });
+
+  // Where the lines are says more, of those that sizes can be drawn in: not a page's grid, in a colour or width no dashed line is.
+  const paints = new Set(lines.map(({ line }) => line.paint));
+  const known = stretches.filter((s) => !s.couldBe);
+  const partOf = stretchStyles(solid, known);
+  const chains = chainsOf(known, solid.flatMap((s) => (partOf.has(s.id) ? [{ ...s, style: partOf.get(s.id)!, gaps: [] }] : [])));
+  const { lines: byPlace, split, joined } = stylesByPlace(
+    items.flatMap((item) => {
+      const id = String(item.id);
+      const paint = paintOf(own.get(item)!);
+      const chain = chains.get(id);
+      if (!paints.has(paint) || (!chain && !((item as paper.Path).length >= LONG_ENOUGH_TO_PLACE))) return [];
+      const style = partOf.get(id) ?? styles.get(item.id) ?? own.get(item)!;
+      return itemToPolylines(item).map(({ points, closed }) => ({ id, points, closed: !!closed, style, paint, dashed: !!item.dashArray?.length || partOf.has(id), chain }));
+    }),
+  );
+  for (const [id, style] of byPlace) styles.set(Number(id), style);
+  for (const s of stretches) {
+    const placed = byPlace.get(s.id) ?? joined.get(s.style);
+    if (s.couldBe) s.couldBe = [...new Set(s.couldBe.flatMap((c) => split.get(c) ?? joined.get(c) ?? c))];
+    else if (!placed) s.couldBe = split.get(s.style);
+    if (placed) s.style = placed;
+    if (placed) styles.set(Number(s.id), placed);
+  }
+  const sure: DashedStretch[] = stretches.filter((s) => !s.couldBe);
+  const unsure = stretches.filter((s) => s.couldBe);
+  const placed = stretchStyles(unsure, sure);
+  const dashed = [...sure, ...unsure.flatMap((s) => (placed.has(s.id) ? [{ ...s, style: placed.get(s.id)! }] : []))];
+  for (const [id, style] of placed) styles.set(Number(id), style);
+  for (const [id, style] of stretchStyles(solid.filter((s) => !byPlace.has(s.id)), dashed)) styles.set(Number(id), style);
+  return styles;
+}
+
+/**
+ * Gives a line's style, for telling sizes apart: what it's drawn like (see `ownStyleKeyOf`) and how
+ * long its dashes are or, for a corner piece, the style of the line it's part of. For several lines,
+ * get this once. A pattern with size layers doesn't need its lines matched.
+ */
+export function sizeStyles(): (item: paper.Item) => string | null {
+  return guessSizes(settings.patternLayers ?? []).length >= 2 ? ownStyleKeyOf : stylesAmong("all", () => true);
+}
+
+/**
+ * The same, for the lines of a pattern with size layers that aren't on one: those of a size that was
+ * missed when the others got theirs. Null for a size's lines.
+ */
+export function leftOverStyles(): (item: paper.Item) => string | null {
+  const sized = new Set(guessSizes(settings.patternLayers ?? []).map((s) => s.id));
+  const isLeft = (item: paper.Item) => !sized.has(item.data?.layer);
+  const styleOf = stylesAmong(`not ${[...sized].join(",")}`, isLeft);
+  return (item) => (isLeft(item) ? styleOf(item) : null);
+}
+
+/** The styles of the lines that `isIn`, matched with each other. `which` tells them from other lines asked for. */
+function stylesAmong(which: string, isIn: (item: paper.Item) => boolean): (item: paper.Item) => string | null {
+  const pieces = paperScope?.project.layers.filter((l) => !isLayoutCopy(l) && !l.data?.isHelper) ?? [];
+  // A piece that's worked out again has as many lines as before, but they're new ones.
+  const stamp = `${which}:${historyStamp()}:${pieces.map((l) => `${l.id}.${l.children.length}.${l.firstChild?.id}.${l.lastChild?.id}`).join(",")}`;
+  if (matched?.stamp !== stamp) {
+    const leaves: paper.Item[] = [];
+    for (const piece of pieces) collectLeafItems(piece, leaves, true);
+    matched = { stamp, styles: matchStyles(leaves.filter((i) => isSizeLine(i) && isIn(i))) };
+  }
+  const { styles } = matched;
+  return (item) => styles.get(item.id) ?? ownStyleKeyOf(item);
+}
+
+/** One line's style, for telling sizes apart (see `sizeStyles`). */
+export const sizeStyleKeyOf = (item: paper.Item): string | null => sizeStyles()(item);
+
+/** A line's dashes, and the gaps between them. */
+function dashesOf(item: paper.Item) {
+  const lengths = (item.dashArray ?? []).filter((n) => n > 0);
+  return { dashes: lengths.filter((_, i) => i % 2 === 0), gaps: lengths.filter((_, i) => i % 2 === 1) };
 }
 
 /** The darkest greys, up to this in red, green and blue, are blacks: one page can be in one and the next in another. */
 const BLACK_UP_TO = 0x28;
 const isBlack = (color: string) => [1, 3, 5].every((i) => parseInt(color.slice(i, i + 2), 16) <= BLACK_UP_TO);
 
-/** The key `sizeStyleKeyOf` used to give, which patterns saved before have (see `updateStyleSizes`). */
-export function sizeStyleKeyBefore(item: paper.Item): string | null {
+/** A dashed line's key, with its black as the one all of them count as. */
+const inOneBlack = (key: string) => key.replace(/^stroke:(#[0-9a-f]{6}):/, (all, color: string) => (isBlack(color) ? "stroke:#000000:" : all));
+
+/** The keys `ownStyleKeyOf` used to give a line, the oldest first, which patterns saved before have (see `updateStyleSizes`). */
+export function sizeStyleKeysBefore(item: paper.Item): string[] {
   const key = styleKeyOf(item);
-  if (!key?.endsWith(":dashed")) return key;
-  const dashes = (item.dashArray ?? []).filter((n) => n > 0);
-  const total = dashes.reduce((sum, n) => sum + n, 0);
-  if (dashes.length === 0 || total === 0) return key;
-  const dash = dashes.reduce((sum, n, i) => (i % 2 === 0 ? sum + n : sum), 0);
-  return `${key}:${dashes.length}:${Math.floor((dash / total) * 5)}`;
+  if (!key) return [];
+  const { dashes, gaps } = dashesOf(item);
+  if (!key.endsWith(":dashed") || dashes.length === 0) return [key];
+  const dash = dashes.reduce((sum, n) => sum + n, 0);
+  const total = gaps.reduce((sum, n) => sum + n, dash);
+  const count = dashes.length + gaps.length;
+  const oldest = `${key}:${count}:${Math.floor((dash / total) * 5)}`;
+  return [oldest, `${inOneBlack(oldest)}${count < 4 ? "" : `:${Math.floor((Math.max(...dashes) / total) * 5 + 0.2)}`}`];
 }
 
 /** How a size's lines look: for showing which one is which. */
@@ -74,11 +208,17 @@ export function lineLookOf(item: paper.Item): { look: LineLook; color: string } 
 
 /** Whether an item is a line that can be a size's: not text, an image, a mark of the app's own, or a fill with no outline. */
 export function isSizeLine(item: paper.Item): boolean {
-  return item.className !== "PointText" && item.className !== "Raster" && !!item.strokeColor && item.strokeWidth > 0 && sizeStyleKeyOf(item) !== null;
+  return item.className !== "PointText" && item.className !== "Raster" && !!item.strokeColor && item.strokeWidth > 0 && ownStyleKeyOf(item) !== null;
 }
 
-/** The dashes of one line come out this much longer on one path than another at most. */
+/** The dashes of one line come out this much longer on one path than another at most, on paths long enough to tell. */
 const SAME_DASHES = 1.15;
+
+/**
+ * How many times over a line has its dash pattern before its dashes' length says anything: they're
+ * stretched to end where the line does, and a short one's (a sample in the size key) by the most.
+ */
+const DASHES_TO_TELL = 4;
 
 /** A paper.js layer's lines as strokes for the geometry, each with the item it came from. */
 function linesOf(layer: paper.Layer) {
@@ -88,23 +228,31 @@ function linesOf(layer: paper.Layer) {
   const items = new Map<string, paper.Item>();
   const styles = new Map<string, StyleInfo>();
   const looks = new Map<string, LineLook>();
+  // How long each style's dash pattern is, on the first line long enough to tell.
+  const periods = new Map<string, number>();
+  // The longest line seen of each style: a corner piece has only some of its dashes.
+  const longest = new Map<string, number>();
+  const styleOf = sizeStyles();
   for (const item of leaves) {
     if (!isSizeLine(item)) continue;
-    const style = sizeStyleKeyOf(item)!;
+    const style = styleOf(item)!;
     const polylines = itemToPolylines(item);
     if (polylines.length === 0) continue;
     const id = String(item.id);
     strokes.push({ id, styleKey: style, polylines });
     items.set(id, item);
     const summary = getStrokeStyleKeyAndSummary(item);
-    const known = styles.get(style);
-    if (known) {
-      const [short, long] = [summary.dashPeriod * PX_SCALE, known.dashPeriod ?? 0].sort((a, b) => a - b);
-      if (long > short * SAME_DASHES) known.mixedDashes = true;
-    } else {
-      styles.set(style, { key: style, dashed: summary.dashed, dashPeriod: summary.dashPeriod * PX_SCALE });
+    const period = summary.dashPeriod * PX_SCALE;
+    const length = (item as paper.Path).length ?? 0;
+    if (length > (longest.get(style) ?? -1)) {
+      longest.set(style, length);
+      styles.set(style, { key: style, dashed: summary.dashed, dashPeriod: period });
       looks.set(style, lineLookOf(item).look);
     }
+    if (!polylines.some((l) => polylineLength(l.points, l.closed) >= period * DASHES_TO_TELL)) continue;
+    const [short, long] = [period, periods.get(style) ?? period].sort((a, b) => a - b);
+    if (long > short * SAME_DASHES) styles.get(style)!.mixedDashes = true;
+    if (!periods.has(style)) periods.set(style, period);
   }
   return { strokes, items, styles, looks };
 }
@@ -154,6 +302,86 @@ function sizedStrokes(layer: paper.Layer) {
 export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   const { keys, strokes } = sizedStrokes(layer);
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
+}
+
+/** One of a piece's sizes, and its outline. */
+interface SizeOfPiece {
+  /** Null, with no name, when the piece has only one. */
+  id: string | null;
+  name: string;
+  /** The pattern layer it's on, if it has one. */
+  layer?: string;
+  loop: Loop;
+}
+
+/** A piece's lines and its outline in every size, hidden ones too. */
+export interface PieceSizes {
+  /** Largest first. */
+  sizes: SizeOfPiece[];
+  /** The names of sizes with lines here, but no outline that closes. */
+  unclosed: string[];
+  strokes: Stroke[];
+  items: ReadonlyMap<string, paper.Item>;
+  /** The size something is drawn for, by its place in `sizes`: null for what's shared by all of them, -1 for a size that isn't one of them. */
+  sizeOf(item: paper.Item): number | null;
+}
+
+/** A size's lines count as part of the piece from this long, in pattern units. */
+const LEAST_OF_SIZE = 288;
+
+/** The biggest piece in a layer in each of its sizes (just the one, when it has no more or they can't be told apart), or null when there's none. */
+export function pieceSizesOf(layer: paper.Layer): PieceSizes | null {
+  const { sizes, keys, strokes, items } = sizedStrokes(layer);
+  const sized = keys.length < 2 ? [] : sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces.filter((p) => p.outlines.length >= 2);
+  if (sized.length === 0) {
+    const { pieces } = detectPieces(strokes, [...new Set(strokes.map((s) => s.styleKey))], EDIT_PIECE_OPTIONS);
+    const loop = pieces.map((p) => p.boundary).sort((a, b) => b.area - a.area)[0];
+    return loop ? { sizes: [{ id: null, name: "", loop }], unclosed: [], strokes, items, sizeOf: () => null } : null;
+  }
+  const { outlines } = sized.sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)[0];
+  const placeOf = new Map(outlines.map((o, i) => [keys[o.size], i]));
+  const styleOf = new Map(strokes.map((s) => [s.id, s.styleKey]));
+  const byLayer = new Map(sizes.flatMap((s, i) => (s.layer ? [[s.layer, keys[i]] as const] : [])));
+  const lengthOf = (key: string) => strokes.filter((s) => s.styleKey === key).reduce((sum, s) => sum + s.polylines.reduce((n, l) => n + polylineLength(l.points, l.closed), 0), 0);
+  return {
+    sizes: outlines.map((o, i) => ({ id: sizeIdOf(sizes[o.size]), name: sizes[o.size].style ? numbered(outlines.length - i) : sizes[o.size].name, layer: sizes[o.size].layer, loop: o.loop })),
+    unclosed: keys.flatMap((key, i) => (!placeOf.has(key) && sizes[i].layer && lengthOf(key) >= LEAST_OF_SIZE ? [sizes[i].name] : [])),
+    strokes,
+    items,
+    sizeOf(item) {
+      const layerOf = (i: paper.Item): string | undefined => i.data?.layer ?? i.children?.map(layerOf).find(Boolean);
+      const own = styleOf.get(String(item.id)) ?? byLayer.get(layerOf(item) ?? "");
+      return own === undefined || !keys.includes(own) ? null : (placeOf.get(own) ?? -1);
+    },
+  };
+}
+
+/** The lines a size is drawn with: its own, and those all the sizes share. */
+export function strokesOfSize({ sizes, strokes, items, sizeOf }: PieceSizes, size: number): Stroke[] {
+  return sizes.length === 1 ? strokes : strokes.filter((s) => [size, null].includes(sizeOf(items.get(s.id)!)));
+}
+
+/**
+ * The lines in a layer of sizes that weren't found, between the sizes a new one would be graded from.
+ * `order` has the pattern's sizes by id, from the end the new one is past.
+ */
+export function missedLinesOf(layer: paper.Layer, order: readonly string[]): paper.Item[] {
+  const { sizes, keys, strokes, items } = sizedStrokes(layer);
+  if (keys.length < 2) return [];
+  const placeOf = sizes.map((s) => order.indexOf(sizeIdOf(s)));
+  // Sizes picked but not found aren't in the order: their lines are missed ones.
+  const keysInOrder = order.map((id) => keys[sizes.findIndex((s) => sizeIdOf(s) === id)]).filter(Boolean);
+  const { pieces } = sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS);
+  const all = pieces.flatMap((p) => p.outlines).filter((o) => placeOf[o.size] >= 0);
+  const ids = pieces.flatMap(({ outlines }) => {
+    const from = outlines.filter((o) => placeOf[o.size] >= 0).sort((a, b) => placeOf[a.size] - placeOf[b.size]);
+    // A piece that isn't drawn in the size at that end isn't graded.
+    if (from.length === 0 || placeOf[from[0].size] !== 0) return [];
+    const used = from.slice(0, FIT_SIZES);
+    const elsewhere = new Set(all.filter((o) => !used.some((u) => u.size === o.size)).flatMap((o) => o.loop.strokeIds));
+    return missedBetween(from, strokes.filter((s) => !elsewhere.has(s.id)), keys, keysInOrder, FIT_SIZES);
+  });
+  return [...new Set(ids)].map((id) => items.get(id)!);
 }
 
 /** A size to clean up the outlines of: on a layer or, until it has one, in a line style. */

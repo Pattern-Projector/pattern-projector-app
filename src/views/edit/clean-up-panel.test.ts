@@ -2,9 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
 import { state } from "@/state";
-import { handleCleanUpTap, isCleaningUp, isCleanUpPaused, leaveCleaningUp, pauseCleaningUp, renderCleanUpPreview, renderCleanUpTab, startCleaningUp } from "./clean-up-panel";
+import { handleCleanUpTap, isCleaningUp, leaveCleaningUp, renderCleanUpPreview, startCleaningUp } from "./clean-up-panel";
+import { renderEditDrawer } from "./drawer";
+import { setOpenCuttingPiece } from "./cutting";
 
-describe("Clean up outlines in the Layers tab", () => {
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/dom", async (original) => ({ ...(await original<typeof import("@/lib/dom")>()), showToast: toast }));
+
+describe("Clean up in the Pieces tab", () => {
   let scope: paper.PaperScope;
   const actions = { refresh: vi.fn(), refreshCanvas: vi.fn(() => renderCleanUpPreview()), showRect: vi.fn() };
   const line = (d: string, layer?: string) => {
@@ -13,16 +18,15 @@ describe("Clean up outlines in the Layers tab", () => {
     path.data = layer ? { layer } : {};
     return path;
   };
-  const tab = () => renderCleanUpTab(actions);
-  const body = () => {
-    const div = document.createElement("div");
-    div.append(...tab().body);
-    return div;
-  };
-  const rows = () => Array.from(body().querySelectorAll<HTMLElement>(".edit-clean-up-row"));
-  const names = () => rows().map((r) => r.querySelector(".edit-clean-up-piece > span")!.textContent);
-  const ticked = (row: number) => rows()[row].querySelector<HTMLInputElement>(".edit-clean-up-tick input")!.checked;
-  const press = (el: Element | null) => (el as HTMLElement).click();
+  const drawer = () => renderEditDrawer(actions);
+  const press = (selector: string) => drawer().querySelector<HTMLElement>(selector)!.click();
+  /** The rows of pieces, and of those found in a pattern that isn't split. */
+  const rows = () => [...drawer().querySelectorAll<HTMLElement>(".edit-pieces .menu-item")];
+  const nameOf = (row: HTMLElement) => (row.querySelector(".edit-piece-name") ?? row).textContent!;
+  const pressRow = (name: string) => rows().find((r) => nameOf(r) === name)!.click();
+  const openRows = () => rows().filter((r) => r.getAttribute("aria-expanded") === "true").map(nameOf);
+  const redRows = () => rows().filter((r) => r.querySelector(".is-red")).map(nameOf);
+  const sizes = () => [...drawer().querySelectorAll<HTMLButtonElement>(".edit-clean-up-sizes button")].map((b) => (b.disabled ? `(${b.textContent})` : b.textContent));
   /** The pattern, without what the app draws over it. */
   const pattern = () => scope.project.layers.filter((l) => !l.data?.isHelper).map((l) => l.children.filter((c) => !c.data?.isHelper).map((c) => c.exportJSON()));
   const labels = () => Engine.getHistoryList().map((h) => h.label);
@@ -62,244 +66,139 @@ describe("Clean up outlines in the Layers tab", () => {
     state.currentFileName = "";
   });
 
-  it("shows the new outlines over the pattern without changing it, and lists the piece with a wide gap first", () => {
+  it("shows the new outlines over the pattern without changing it, with Cancel and Apply in place of the tab's buttons", () => {
     const before = pattern();
+    expect(drawer().querySelector(".edit-clean-up-apply")).toBeNull();
     startCleaningUp(actions);
-    expect(names()).toEqual(["Back", "Front"]);
-    expect(rows()[0].textContent).toContain("Filled a gap of 1/2 in");
-    expect(rows()[1].querySelector(".edit-clean-up-reason")).toBeNull();
+    const buttons = () => [...drawer().querySelectorAll(".edit-drawer-actions button, .edit-clean-up-cancel, .edit-clean-up-apply")].map((b) => b.textContent!.trim() || b.getAttribute("title"));
+    expect(buttons()).toEqual(["Cancel", "Apply"]);
+    expect(rows().map(nameOf)).toEqual(["Back", "Front"]);
+    expect(redRows()).toEqual(["Back"]);
     expect(preview()!.children.filter((c) => c.className === "Path" && (c as paper.Path).closed && !!c.strokeColor && (c as paper.Path).segments.length >= 4 && c.bounds.width > 300)).toHaveLength(4);
     // On a layer of its own that isn't a piece.
     expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Front", "Back"]);
 
-    press(tab().actions[0]);
+    press(".edit-clean-up-cancel");
     expect(isCleaningUp()).toBe(false);
     expect(preview()).toBeUndefined();
     expect(pattern()).toEqual(before);
     expect(Engine.settings.patternLayers).toHaveLength(2);
+    expect(buttons()).not.toContain("Cancel");
   });
 
-  it("cleans up only the pieces and sizes ticked", () => {
+  it("opens a piece to its sizes and nothing else, one at a time, and brings it into view", () => {
+    setOpenCuttingPiece("Front");
     startCleaningUp(actions);
-    press(rows()[0].querySelector(".edit-clean-up-tick input"));
-    expect(ticked(0)).toBe(false);
-    press(body().querySelectorAll(".edit-clean-up-sizes button")[1]);
-    press(tab().actions[1]);
-    expect(isCleaningUp()).toBe(false);
-    expect(lines("Front").map((l) => l.closed).sort()).toEqual([false, false, true]);
-    expect(lines("Back").every((l) => !l.closed)).toBe(true);
-
-    expect(labels()).toEqual(["Opened", "Started cleaning up", "Changed what to clean up", "Changed what to clean up", "Cleaned up outlines"]);
-    // Undo opens it again, as it was.
-    Engine.undo();
-    expect(isCleaningUp()).toBe(true);
-    expect(ticked(0)).toBe(false);
-    expect(lines("Front").some((l) => l.closed)).toBe(false);
-    expect(Engine.settings.patternLayers).toHaveLength(2);
-  });
-
-  it("can't be applied with nothing ticked", () => {
-    startCleaningUp(actions);
-    const applyButton = () => tab().actions[1] as HTMLButtonElement;
-    expect(applyButton().disabled).toBe(false);
-    for (let i = 0; i < 2; i++) press(rows()[i].querySelector(".edit-clean-up-tick input"));
-    expect(applyButton().disabled).toBe(true);
-  });
-
-  it("brings a piece into view from its name, without unticking it, and a tap on the pattern picks it in the list", () => {
-    startCleaningUp(actions);
-    press(rows()[1].querySelector(".edit-clean-up-piece"));
+    expect([openRows(), sizes(), drawer().querySelector(".edit-cutting")]).toEqual([[], [], null]);
+    pressRow("Front");
+    expect([openRows(), sizes()]).toEqual([["Front"], ["8", "10"]]);
     expect(actions.showRect).toHaveBeenCalledTimes(1);
-    expect(rows()[1].className).toContain("active");
-    expect(ticked(1)).toBe(true);
-    handleCleanUpTap(new scope.Point(900, 400), 10);
-    expect(rows().map((r) => r.className.includes("active"))).toEqual([true, false]);
-    handleCleanUpTap(new scope.Point(5, 5), 10);
-    expect(rows().some((r) => r.className.includes("active"))).toBe(false);
+    pressRow("Back");
+    expect(openRows()).toEqual(["Back"]);
+    pressRow("Back");
+    expect([openRows(), sizes()]).toEqual([[], []]);
+    expect(Engine.isPiecePicked()).toBe(false);
+    setOpenCuttingPiece(null);
   });
 
-  it("lists an altered piece last, with nothing to tick", () => {
-    scope.project.layers.find((l) => l.name === "Back")!.data = { isAlteredLayer: true };
+  it("opens the piece tapped on the pattern, away from its lines, and closes it with a tap on none", () => {
     startCleaningUp(actions);
-    expect(names()).toEqual(["Front", "Back"]);
-    expect(rows()[1].textContent).toContain("already altered");
-    expect(rows()[1].querySelector<HTMLButtonElement>(".edit-clean-up-tick input")!.disabled).toBe(true);
+    handleCleanUpTap(new scope.Point(900, 400), 10);
+    expect(openRows()).toEqual(["Back"]);
+    handleCleanUpTap(new scope.Point(5, 5), 10);
+    expect(openRows()).toEqual([]);
   });
 
-  it("undoes and redoes starting, each tick, and cancelling", () => {
+  it("applies every piece and size, and Undo and Redo go through each step", () => {
     const before = pattern();
     startCleaningUp(actions);
-    const sizeOn = () => body().querySelectorAll(".edit-clean-up-sizes button")[1].getAttribute("aria-pressed");
-    press(rows()[0].querySelector(".edit-clean-up-tick input"));
-    press(body().querySelectorAll(".edit-clean-up-sizes button")[1]);
-    expect([ticked(0), sizeOn()]).toEqual([false, "false"]);
+    press(".edit-clean-up-apply");
+    expect(isCleaningUp()).toBe(false);
+    for (const name of ["Front", "Back"]) expect(lines(name).map((l) => l.closed)).toEqual([false, false, false, false, true, true].slice(-lines(name).length));
+    expect(toast.mock.calls.at(-1)![0]).toBe("Cleaned up 2 pieces.");
+    expect(labels()).toEqual(["Opened", "Started cleaning up", "Cleaned up outlines"]);
     Engine.undo();
-    expect([ticked(0), sizeOn()]).toEqual([false, "true"]);
-    Engine.undo();
-    expect([ticked(0), sizeOn()]).toEqual([true, "true"]);
+    expect(isCleaningUp()).toBe(true);
     Engine.undo();
     expect(isCleaningUp()).toBe(false);
     expect(pattern()).toEqual(before);
-    for (let i = 0; i < 3; i++) Engine.redo();
-    expect([isCleaningUp(), ticked(0), sizeOn()]).toEqual([true, false, "false"]);
-
-    press(tab().actions[0]);
-    expect([isCleaningUp(), Engine.settings.cleanUp]).toEqual([false, null]);
+    Engine.redo();
+    expect(isCleaningUp()).toBe(true);
+    press(".edit-clean-up-cancel");
     expect(pattern()).toEqual(before);
     Engine.undo();
-    expect([isCleaningUp(), ticked(0), sizeOn()]).toEqual([true, false, "false"]);
+    expect(isCleaningUp()).toBe(true);
   });
 
-  it("is put aside by another tool, and goes on where it was", () => {
+  it("leaves an altered piece alone: its row doesn't open", () => {
+    scope.project.layers.find((l) => l.name === "Back")!.data = { isAlteredLayer: true };
     startCleaningUp(actions);
-    press(rows()[0].querySelector(".edit-clean-up-tick input"));
-    expect(pauseCleaningUp()).toBe(true);
-    expect([isCleaningUp(), isCleanUpPaused(), preview()]).toEqual([false, true, undefined]);
-    startCleaningUp(actions);
-    renderCleanUpPreview();
-    expect([isCleaningUp(), isCleanUpPaused(), ticked(0)]).toEqual([true, false, false]);
-    expect(preview()).toBeDefined();
-    expect(labels()).toEqual(["Opened", "Started cleaning up", "Changed what to clean up"]);
+    expect(rows().map(nameOf)).toEqual(["Back", "Front"]);
+    pressRow("Back");
+    expect([openRows(), redRows()]).toEqual([[], []]);
   });
 
-  it("numbers the pieces of a pattern that isn't split yet", () => {
+  it("doesn't draw a piece or size that's hidden", () => {
+    startCleaningUp(actions);
+    const drawn = () => {
+      renderCleanUpPreview();
+      return preview()!.children.filter((c) => c.className === "Path" && (c as paper.Path).closed && !!c.strokeColor && c.bounds.width > 300).length;
+    };
+    expect(drawn()).toBe(4);
+    Engine.setLayerVisible(scope.project.layers.find((l) => l.name === "Front")!, false);
+    expect(drawn()).toBe(2);
+    Engine.setPatternLayersVisible(["a"], false);
+    expect(drawn()).toBe(1);
+  });
+
+  it("lists the pieces found under the one row of a pattern that isn't split", () => {
     const [front, back] = Engine.getPatternLayers();
     front.addChildren(back.removeChildren());
     back.remove();
+    front.name = "Pattern";
     startCleaningUp(actions);
-    expect(names().sort()).toEqual(["Piece 1", "Piece 2"]);
+    expect(rows().map(nameOf)).toEqual(["Pattern", "Piece 1", "Piece 2"]);
+    pressRow("Pattern");
+    expect(openRows()).toEqual([]);
+    pressRow("Piece 2");
+    expect([openRows(), sizes()]).toEqual([["Piece 2"], ["8", "10"]]);
   });
 
-  it("lists sizes drawn in the same line style as one piece", () => {
+  it("lists sizes drawn in the same line style as one piece, numbered", () => {
+    scope.project.layers.find((l) => l.name === "Front")!.children.forEach((l) => (l.data = { layer: "a" }));
+    startCleaningUp(actions);
+    expect(rows().map(nameOf)).toEqual(["Back", "Front"]);
+    pressRow("Front");
+    expect(sizes()).toEqual(["8 1", "8 2"]);
+  });
+
+  it("greys out a size that couldn't be closed, and leaves its lines", () => {
     const front = scope.project.layers.find((l) => l.name === "Front")!;
-    front.children.forEach((l) => (l.data = { layer: "a" }));
+    front.removeChildren();
+    front.activate();
+    line("M200 700H100V100H500V700H400", "a");
+    line("M510 90H90V710H510V90", "b");
     startCleaningUp(actions);
-    expect(names().sort()).toEqual(["Back", "Front"]);
-    expect(body().textContent).not.toContain("Couldn't close");
-    press(rows().find((r) => r.textContent!.includes("Front"))!.querySelector(".edit-clean-up-tick input"));
-    press(tab().actions[1]);
-    expect(lines("Front").every((l) => !l.closed)).toBe(true);
-    expect(lines("Back").filter((l) => l.closed)).toHaveLength(2);
+    pressRow("Front");
+    expect(sizes()).toEqual(["(8)", "10"]);
+    press(".edit-clean-up-apply");
+    expect(lines("Front").map((l) => [l.data.layer, l.closed])).toEqual([["a", false], ["b", true]]);
   });
 
-  describe("fixed by hand", () => {
-    const tapAt = (x: number, y: number) => handleCleanUpTap(new scope.Point(x, y), 10);
-    const rowOf = (name: string) => rows().find((r) => r.textContent!.includes(name))!;
-    /** Undo or Redo, drawn again after as the app does. */
-    const step = (go: () => boolean) => {
-      const went = go();
-      if (went) renderCleanUpPreview();
-      return went;
-    };
-    const newLine = (name: string, layer: string) => lines(name).find((l) => l.closed && l.data.layer === layer);
-    const front = () => scope.project.layers.find((l) => l.name === "Front")!;
-    const redraw = (paths: [string, string][]) => {
-      front().removeChildren();
-      front().activate();
-      for (const [d, layer] of paths) line(d, layer);
-    };
-    it("leaves a line out of the outline and puts it back, with Undo and Redo for each tap", () => {
-      redraw([["M100 700V100H500V700H100", "a"], ["M90 710V90H510V710H90", "b"], ["M100 700V780H500V700", "a"]]);
-      startCleaningUp(actions);
-      const bottom = () => {
-        const all = preview()!.children.filter((c) => c.className === "Path" && (c as paper.Path).closed && c.bounds.x > 95 && c.bounds.x < 105 && c.bounds.width > 390 && c.bounds.width < 405);
-        return Math.max(...all.map((c) => Math.round(c.bounds.bottom)));
-      };
-      expect(bottom()).toBe(780);
-      tapAt(300, 780);
-      expect(bottom()).toBe(700);
-      tapAt(300, 780);
-      expect(bottom()).toBe(780);
-      expect(step(Engine.undo)).toBe(true);
-      expect(bottom()).toBe(700);
-      expect(step(Engine.undo)).toBe(true);
-      expect(bottom()).toBe(780);
-      expect(step(Engine.redo)).toBe(true);
-      expect(Engine.canRedo()).toBe(true);
-      expect(bottom()).toBe(700);
-
-      press(tab().actions[1]);
-      expect(newLine("Front", "a")!.bounds.bottom).toBeCloseTo(700, 0);
-      // The line left out is as it was.
-      expect(lines("Front").some((l) => !l.closed && Math.round(l.bounds.bottom) === 780)).toBe(true);
-    });
-
-    it("says which size couldn't be closed, and leaves its lines", () => {
-      redraw([["M200 700H100V100H500V700H400", "a"], ["M510 90H90V710H510V90", "b"]]);
-      startCleaningUp(actions);
-      expect(rowOf("Front").textContent).toContain("Couldn't close 8, so the old lines stay");
-      press(tab().actions[1]);
-      expect(lines("Front").map((l) => [l.data.layer, l.closed])).toEqual([["a", false], ["b", true]]);
-    });
-
-    it("gets a size that stops at the lengthen line back to the whole piece, keeping what's ticked", () => {
-      redraw([["M100 400V100H500V400", "a"], ["M100 400H500", "a"], ["M100 400V700H500V400", "a"], ["M510 90H90V710H510V90", "b"]]);
-      startCleaningUp(actions);
-      press(rowOf("Back").querySelector(".edit-clean-up-tick input"));
-      tapAt(300, 400);
-      expect(names().filter((n) => n !== "Back")).toHaveLength(1);
-      expect(rowOf("Back").querySelector<HTMLInputElement>(".edit-clean-up-tick input")!.checked).toBe(false);
-      press(tab().actions[1]);
-      expect(newLine("Front", "a")!.bounds.height).toBeCloseTo(600, 0);
-      expect(lines("Front").filter((l) => !l.closed).map((l) => Math.round(l.bounds.top))).toEqual([400]);
-      expect(lines("Back").every((l) => !l.closed)).toBe(true);
-    });
-
-    /** Front in size 8 stopping at a line across it, which is drawn twice in each size: the hem below has a gap. */
-    const withCopies = () => redraw([
-      ["M100 400V100H500V400", "a"], ["M100 400V700H200", "a"], ["M400 700H500V400", "a"], ["M510 90H90V710H510V90", "b"],
-      ["M100 400H500", "a"], ["M100 400.5H500", "a"], ["M90 400H510", "b"], ["M90 401H510", "b"],
-      // Neither is a copy: one is only a short mark on it, the other beside it.
-      ["M250 400H300", "b"], ["M100 406H500", "b"],
-    ]);
-    const leftOutLines = () => preview()!.children.filter((c) => c.className === "Path" && !(c as paper.Path).closed && c.bounds.height < 2 && c.bounds.width > 40 && Math.abs(c.bounds.y - 400) < 10).length;
-
-    it("leaves out the copies of a line on top of each other too, in every size", () => {
-      withCopies();
-      startCleaningUp(actions);
-      const before = [names(), body().textContent];
-      tapAt(300, 400);
-      expect(leftOutLines()).toBe(4);
-      // No copy is used in its place: size 8 is open now, at its hem.
-      expect(body().textContent).toContain("Couldn't close 8");
-      tapAt(300, 400);
-      expect(leftOutLines()).toBe(0);
-      expect([names(), body().textContent]).toEqual(before);
-    });
-
-    it("leaves the copies alone in sizes that are hidden", () => {
-      withCopies();
-      startCleaningUp(actions);
-      press([...body().querySelectorAll("button")].find((b) => b.textContent!.trim() === "10")!);
-      tapAt(300, 400);
-      expect(leftOutLines()).toBe(2);
-    });
-
-    it("leaves out a line drawn dash by dash as a whole", () => {
-      const dashes: [string, string][] = Array.from({ length: 20 }, (_, i) => [`M${102 + i * 20} 780h15`, "a"]);
-      redraw([["M100 700V100H500V700H100", "a"], ["M90 710V90H510V710H90", "b"], ["M100 700V780", "a"], ["M500 700V780", "a"], ...dashes]);
-      startCleaningUp(actions);
-      tapAt(309, 780);
-      press(tab().actions[1]);
-      expect(newLine("Front", "a")!.bounds.bottom).toBeCloseTo(700, 0);
-      expect(lines("Front").filter((l) => Math.round(l.bounds.bottom) === 780 && l.length < 16)).toHaveLength(20);
-    });
-  });
-
-  it("says so when no outline closes", () => {
+  it("says so when no outline closes, and is over", () => {
     scope.project.layers.forEach((l) => l.removeChildren());
     scope.project.layers.find((l) => l.name === "Front")!.activate();
     line("M100 100H500", "a");
     startCleaningUp(actions);
-    expect(rows()).toHaveLength(0);
-    expect(body().textContent).toContain("Couldn't find an outline that closes");
+    expect(toast.mock.calls.at(-1)![0]).toContain("Couldn't find an outline that closes");
+    expect(isCleaningUp()).toBe(false);
   });
 
-  it("says so when the outlines are clean already", () => {
+  it("says so when the outlines are clean already, and is over", () => {
     startCleaningUp(actions);
-    press(tab().actions[1]);
+    press(".edit-clean-up-apply");
     startCleaningUp(actions);
-    expect(rows()).toHaveLength(0);
-    expect(body().textContent).toContain("no outlines to clean up");
+    expect(toast.mock.calls.at(-1)![0]).toContain("no outlines to clean up");
+    expect(isCleaningUp()).toBe(false);
   });
 });

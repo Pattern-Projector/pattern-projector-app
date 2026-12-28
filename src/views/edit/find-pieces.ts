@@ -6,14 +6,15 @@ import { waitForCleanUp } from "@/views/edit/clean-up-wait";
 import { el } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
-import { bboxContainsPoint, pointInPolygon, polygonCentroid } from "@/lib/pattern-geometry/polygon";
+import { bboxContainsPoint, pointInPolygon, polygonCentroid, type BBox } from "@/lib/pattern-geometry/polygon";
 import * as Engine from "./engine";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { renderButton } from "@/components/button";
 import type { DrawerActions } from "./drawer";
-import { icon } from "@/lib/icons";
+import { hintCutLines } from "./alterations/cut-lines";
+import { icon, type IconName } from "@/lib/icons";
 import { withShortcut } from "@/lib/shortcuts";
-import { renderJoinToolbar } from "./join-toolbar";
+import { renderJoinToolbar, renderPickingToolbar } from "./join-toolbar";
 
 /** Colours for pieces on the canvas. */
 const PIECE_PALETTE = [
@@ -27,10 +28,17 @@ const PIECE_PALETTE = [
   "#4f46e5",
 ];
 
+type PlanPiece = Engine.PieceDetectionPlan["pieces"][number];
+
 interface FindPiecesState {
   active: boolean;
   plan: Engine.PieceDetectionPlan | null;
-  pickMode: "none" | "cut" | "name";
+  /** The next tap on text names the pieces from its style. */
+  pickingName: boolean;
+  /** The text style chosen to name the pieces from (null to number them). Undefined for the app's guess. */
+  chosenNameStyle: string | null | undefined;
+  /** Pieces given a name of their own, by where they are, as pieces are numbered again in each search. */
+  fixedNames: { box: BBox; name: string }[];
   highlightedPieceId: string | null;
   ignoreNestedPieces: boolean;
   /** A stitching line drawn inside a cut line is the piece's seam allowance, not another piece. */
@@ -56,7 +64,9 @@ let tooManyPieces = 0;
 export const findPiecesState: FindPiecesState = {
   active: false,
   plan: null,
-  pickMode: "none",
+  pickingName: false,
+  chosenNameStyle: undefined,
+  fixedNames: [],
   highlightedPieceId: null,
   ignoreNestedPieces: true,
   seamAllowanceLines: true,
@@ -198,7 +208,7 @@ function renderFindPiecesOverlay(): void {
   };
   markHelper(group);
   const zoom = Math.max(0.05, Engine.settings.zoom || 1);
-  const isPicking = findPiecesState.pickMode !== "none";
+  const isPicking = findPiecesState.pickingName;
 
   plan.pieces.forEach((piece, idx) => {
     const colorHex = PIECE_PALETTE[idx % PIECE_PALETTE.length];
@@ -337,7 +347,14 @@ function renderFindPiecesOverlay(): void {
           justification: "center",
         }),
       );
-      group.addChild(label);
+      // It looks like a button, as a tap on it changes the name.
+      const chip = markHelper(new scope.Path.Rectangle(label.bounds.expand(new scope.Size(14 / zoom, 8 / zoom)), new scope.Size(6 / zoom, 6 / zoom)));
+      chip.fillColor = new scope.Color("#ffffff");
+      chip.strokeColor = new scope.Color(colorHex);
+      chip.strokeWidth = 1.5;
+      chip.strokeScaling = false;
+      chip.data.labelOf = piece.id;
+      group.addChildren([chip, label]);
     }
   });
 
@@ -351,27 +368,51 @@ function renderFindPiecesOverlay(): void {
 function searchForPieces(options: Engine.PieceDetectionOptions): void {
   searching = true;
   Engine.findPiecesInBackground(
-    { seamAllowanceLines: findPiecesState.seamAllowanceLines, ...options },
+    { seamAllowanceLines: findPiecesState.seamAllowanceLines, nameStyleKey: findPiecesState.chosenNameStyle, ...options },
     (result) => {
       searching = false;
       if (!findPiecesState.active) return;
       tooManyPieces = result && !result.plan ? result.count : 0;
       findPiecesState.plan = result?.plan ?? (tooManyPieces ? null : findPiecesState.plan);
+      if (findPiecesState.plan) nameAgain(findPiecesState.plan);
       renderFindPiecesOverlay();
       wizardActions?.refresh();
       wizardActions?.refreshCanvas();
       refillCutLines?.();
+      refillNames?.();
     },
     MAX_WIZARD_PIECES,
   );
   wizardActions?.refresh();
 }
 
+/** Whether two boxes are round the same piece, give or take a little (another of its sizes, say). */
+function isSameBox(a: BBox, b: BBox): boolean {
+  const near = Math.hypot(a.maxX - a.minX, a.maxY - a.minY) * 0.05;
+  return (["minX", "minY", "maxX", "maxY"] as const).every((side) => Math.abs(a[side] - b[side]) <= near);
+}
+
+const fixedNameOf = (piece: PlanPiece) => findPiecesState.fixedNames.find((f) => isSameBox(f.box, piece.boundary.bbox))?.name;
+
+/** Names the pieces the way that's chosen, keeping the names given to single pieces. */
+function nameAgain(plan: Engine.PieceDetectionPlan): void {
+  Engine.namePieces(plan, plan.selectedNameStyleKey, fixedNameOf);
+}
+
+/** Gives one piece a name of its own, or with null the one it would have had. */
+function fixName(plan: Engine.PieceDetectionPlan, piece: PlanPiece, name: string | null): void {
+  const box = piece.boundary.bbox;
+  findPiecesState.fixedNames = findPiecesState.fixedNames.filter((f) => !isSameBox(f.box, box));
+  if (name) findPiecesState.fixedNames.push({ box, name });
+  nameAgain(plan);
+  renderFindPiecesOverlay();
+  wizardActions?.refreshCanvas();
+}
+
 /** The current choices, to work the pieces out again with some of them changed. */
 function choicesOf(plan: Engine.PieceDetectionPlan): Engine.PieceDetectionOptions {
   return {
     cutStyleKeys: plan.selectedCutStyleKeys,
-    nameStyleKey: plan.selectedNameStyleKey,
     ignoreNestedPieces: plan.ignoreNestedPieces,
     seamAllowanceLines: plan.seamAllowanceLines,
     grainlineChoices: plan.grainlineChoices,
@@ -385,7 +426,9 @@ export function openFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "
   Engine.clearPathHandles();
   wizardActions = actions;
   findPiecesState.active = true;
-  findPiecesState.pickMode = "none";
+  findPiecesState.pickingName = false;
+  findPiecesState.chosenNameStyle = undefined;
+  findPiecesState.fixedNames = [];
   findPiecesState.highlightedPieceId = null;
   findPiecesState.joining = null;
   findPiecesState.plan = null;
@@ -395,14 +438,14 @@ export function openFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "
 }
 
 export function closeFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
-  cutLinesMenu.close();
+  closeMenus();
   Engine.cancelPieceSearch();
   searching = false;
   tooManyPieces = 0;
   wizardActions = undefined;
   findPiecesState.active = false;
   findPiecesState.plan = null;
-  findPiecesState.pickMode = "none";
+  findPiecesState.pickingName = false;
   findPiecesState.highlightedPieceId = null;
   findPiecesState.joining = null;
   clearFindPiecesOverlay();
@@ -413,12 +456,13 @@ export function closeFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
 export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
   const plan = findPiecesState.plan;
   if (!plan || searching) return;
+  closeMenus();
   clearFindPiecesOverlay();
   wizardActions = undefined;
   const created = Engine.applyPieceDetectionPlan(plan);
   findPiecesState.active = false;
   findPiecesState.plan = null;
-  findPiecesState.pickMode = "none";
+  findPiecesState.pickingName = false;
   findPiecesState.highlightedPieceId = null;
   if (created.length > 0) {
     // Counted again if the split is undone, so the card can offer it again.
@@ -427,6 +471,7 @@ export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
   }
   actions?.refresh();
   actions?.refreshCanvas();
+  if (actions) void hintCutLines(created, actions);
 }
 
 export function isFindPiecesWizardActive(): boolean {
@@ -441,8 +486,29 @@ function setJoining(on: boolean): void {
   wizardActions?.refreshCanvas();
 }
 
-/** Stops picking pieces to join (Escape), if that's what's happening. */
-export function stopJoiningPieces(): boolean {
+/** Starts waiting for a tap on a piece's name, or stops without changing the names. */
+function setPickingName(on: boolean): void {
+  findPiecesState.pickingName = on;
+  renderFindPiecesOverlay();
+  wizardActions?.refresh();
+  wizardActions?.refreshCanvas();
+}
+
+/** Names the pieces from a text style, or numbers them when it's null. */
+function chooseNames(plan: Engine.PieceDetectionPlan, styleKey: string | null): void {
+  findPiecesState.chosenNameStyle = styleKey;
+  Engine.namePieces(plan, styleKey, fixedNameOf);
+  renderFindPiecesOverlay();
+  wizardActions?.refreshCanvas();
+  refillNames?.();
+}
+
+/** Stops picking pieces to join, or a piece's name (Escape), if that's what's happening. */
+export function stopPicking(): boolean {
+  if (findPiecesState.pickingName) {
+    setPickingName(false);
+    return true;
+  }
   if (!findPiecesState.joining) return false;
   setJoining(false);
   return true;
@@ -452,15 +518,42 @@ export function stopJoiningPieces(): boolean {
 function joinPickedPieces(): void {
   const plan = findPiecesState.plan;
   const ids = findPiecesState.joining;
-  if (plan && ids && ids.length >= 2) findPiecesState.plan = Engine.joinPiecesInPlan(plan, ids);
+  if (plan && ids && ids.length >= 2) {
+    const first = plan.pieces.find((p) => p.id === ids[0]);
+    const name = first && fixedNameOf(first);
+    const joined = Engine.joinPiecesInPlan(plan, ids);
+    findPiecesState.plan = joined;
+    // Joined, the piece keeps the name the first one was given.
+    const piece = first && joined.pieces.find((p) => p.outlines.includes(first.boundary));
+    if (piece && name) findPiecesState.fixedNames.push({ box: piece.boundary.bbox, name });
+    nameAgain(joined);
+  }
   setJoining(false);
 }
 
 /** The smallest piece with an outline around the point. */
-function pieceAt(plan: Engine.PieceDetectionPlan, pt: { x: number; y: number }): Engine.PieceDetectionPlan["pieces"][number] | undefined {
+function pieceAt(plan: Engine.PieceDetectionPlan, pt: { x: number; y: number }): PlanPiece | undefined {
   return [...plan.pieces]
     .sort((a, b) => a.boundary.area - b.boundary.area)
     .find((p) => p.outlines.some((o) => bboxContainsPoint(o.bbox, pt, 1) && pointInPolygon(pt, o.points)));
+}
+
+/** Leaves a piece out of the split, or puts it back. */
+function toggleIncluded(piece: PlanPiece): void {
+  piece.enabled = !piece.enabled;
+  renderFindPiecesOverlay();
+  wizardActions?.refresh();
+  wizardActions?.refreshCanvas();
+}
+
+/** The piece whose name label is at the point, and the label. */
+function labelAt(plan: Engine.PieceDetectionPlan, pt: paper.Point, zoom: number): { piece: PlanPiece; label: paper.Item } | null {
+  const slack = 6 / Math.max(0.05, zoom);
+  const labels = Engine.paperScope!.project.getItems({ match: (i: paper.Item) => !!i.data?.labelOf && i.bounds.expand(slack * 2).contains(pt) });
+  // Where labels overlap, the last one drawn is on top.
+  const label = labels[labels.length - 1];
+  const piece = label && plan.pieces.find((p) => p.id === label.data.labelOf);
+  return piece ? { piece, label } : null;
 }
 
 function canApplyFindPiecesWizard(): boolean {
@@ -493,7 +586,7 @@ export function autoOpenFindPiecesWizardIfEligible(
 /**
  * Handles a canvas tap when the Find Pieces wizard is open: tapping a line toggles its stroke style
  * in `selectedCutStyleKeys` (like Styles in Import), and tapping a text item toggles its style as
- * `selectedNameStyleKey`. Returns true if an item was picked and handled.
+ * `selectedNameStyleKey`. While picking a name, only text can be tapped. Returns true if an item was picked and handled.
  */
 export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boolean {
   const scope = Engine.paperScope;
@@ -518,6 +611,21 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
 
   const tol = 22 / Math.max(0.05, zoom);
 
+  // Picking a name: lines can't be tapped, and a tap that misses the text waits for another.
+  if (findPiecesState.pickingName) {
+    const text = Engine.findPatternTextAtPoint(pt, tol);
+    if (!text) return true;
+    chooseNames(plan, Engine.getTextStyleKeyAndSummary(text).key);
+    setPickingName(false);
+    return true;
+  }
+
+  const tapped = labelAt(plan, pt, zoom);
+  if (tapped) {
+    openPieceName(plan, tapped.piece, tapped.label);
+    return true;
+  }
+
   const applyCutStrokeToggle = (hitItem: paper.Item): boolean => {
     const st = Engine.getStrokeStyleKeyAndSummary(hitItem);
     const current = new Set(plan.selectedCutStyleKeys);
@@ -526,33 +634,9 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
     } else {
       current.add(st.key);
     }
-    findPiecesState.pickMode = "none";
     searchForPieces({ ...choicesOf(plan), cutStyleKeys: [...current] });
     return true;
   };
-
-  const applyNameTextToggle = (hitText: paper.PointText): boolean => {
-    const st = Engine.getTextStyleKeyAndSummary(hitText);
-    const nextNameKey =
-      findPiecesState.pickMode === "name"
-        ? st.key
-        : plan.selectedNameStyleKey === st.key
-          ? null
-          : st.key;
-    findPiecesState.pickMode = "none";
-    searchForPieces({ ...choicesOf(plan), nameStyleKey: nextNameKey });
-    return true;
-  };
-
-  if (findPiecesState.pickMode === "cut") {
-    const hitItem = Engine.findPatternStrokeAtPoint(pt, tol);
-    return hitItem ? applyCutStrokeToggle(hitItem) : false;
-  }
-
-  if (findPiecesState.pickMode === "name") {
-    const hitText = Engine.findPatternTextAtPoint(pt, tol);
-    return hitText ? applyNameTextToggle(hitText) : false;
-  }
 
   // Default direct-click mode while wizard is open: tap any line to select/deselect its cut style,
   // or tap pattern text to select/deselect the piece name text style.
@@ -563,14 +647,15 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
 
   const hitText = Engine.findPatternTextAtPoint(pt, tol);
   if (hitText) {
-    return applyNameTextToggle(hitText);
+    const { key } = Engine.getTextStyleKeyAndSummary(hitText);
+    chooseNames(plan, plan.selectedNameStyleKey === key ? null : key);
+    return true;
   }
 
   // Otherwise, tapping inside a detected piece toggles whether that piece is included.
   const piece = pieceAt(plan, { x: pt.x, y: pt.y });
   if (!piece) return false;
-  piece.enabled = !piece.enabled;
-  renderFindPiecesOverlay();
+  toggleIncluded(piece);
   return true;
 }
 
@@ -668,6 +753,17 @@ export function renderFindPiecesDiscoveryBanner(
 /** The Cut lines menu: open while its content is filled in again after each search. */
 const cutLinesMenu = anchoredPopover();
 let refillCutLines: (() => void) | null = null;
+/** The Names menu, filled in again the same way. */
+const namesMenu = anchoredPopover();
+let refillNames: (() => void) | null = null;
+/** One piece's name, opened from its label. */
+const pieceNameMenu = anchoredPopover();
+
+function closeMenus(): void {
+  cutLinesMenu.close();
+  namesMenu.close();
+  pieceNameMenu.close();
+}
 
 /** A short line drawn like a line style: its colour, width and dashes. */
 function lineSwatch(style: Engine.PieceDetectionPlan["strokeStyles"][number]): HTMLElement {
@@ -679,18 +775,18 @@ function lineSwatch(style: Engine.PieceDetectionPlan["strokeStyles"][number]): H
   });
 }
 
-/** One row of the Cut lines menu: a checkbox look, then what it's for. */
-function menuCheck(className: string, checked: boolean, content: (Node | string)[], onclick: () => void): HTMLElement {
+/** One row of the split's menus: a checkbox look (or a round one, for one choice of several), then what it's for. */
+function menuCheck(className: string, checked: boolean, content: (Node | string)[], onclick: () => void, radio = false): HTMLElement {
   return el("button", {
     type: "button",
-    role: "menuitemcheckbox",
+    role: radio ? "menuitemradio" : "menuitemcheckbox",
     "aria-checked": String(checked),
     class: `dropdown-item edit-cut-lines-item ${className} ${checked ? "active" : ""}`.trim(),
     onclick: (e: Event) => {
       e.stopPropagation();
       onclick();
     },
-  }, [icon(checked ? "check" : "crop_square"), ...content]);
+  }, [icon(checked ? "check" : radio ? "radio_button_unchecked" : "crop_square"), ...content]);
 }
 
 /**
@@ -756,9 +852,134 @@ function fillCutLinesMenu(menu: HTMLElement, actions: Pick<DrawerActions, "refre
 }
 
 /**
- * The split's controls, along the top: Cancel, the Cut lines menu, and Split with how many pieces
+ * What the Names menu holds: each set of names found (the app's guess first), numbering the pieces
+ * instead, and selecting a name on the pattern to use the text that looks like it.
+ */
+function fillNamesMenu(menu: HTMLElement) {
+  const plan = findPiecesState.plan;
+  if (!plan) {
+    namesMenu.close();
+    return;
+  }
+  const row = (className: string, styleKey: string | null, content: (Node | string)[]) =>
+    menuCheck(className, plan.selectedNameStyleKey === styleKey, content, () => chooseNames(plan, styleKey), true);
+  menu.replaceChildren(
+    ...plan.nameSets.map((set) => {
+      const names = set.names.join(", ");
+      return row("edit-names-set", set.styleKey, [
+        el("span", { class: "edit-names-sample", title: names }, [names]),
+        el("span", { class: "edit-cut-lines-count" }, [
+          t("Edit.namesCount").replace("{n}", String(set.count)).replace("{total}", String(plan.pieces.length)),
+        ]),
+      ]);
+    }),
+    row("edit-names-number", null, [t("Edit.numberPieces")]),
+    el("div", { class: "dropdown-divider", role: "separator" }),
+    el("button", {
+      type: "button",
+      role: "menuitem",
+      class: "dropdown-item edit-cut-lines-item edit-names-pick",
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        namesMenu.close();
+        setPickingName(true);
+      },
+    }, [icon("pan_tool_alt"), t("Edit.selectNameOnPattern")]),
+  );
+}
+
+/**
+ * Opens a piece's name beside its label: a box to type one in, the texts on the piece to choose
+ * from, and, once it has a name of its own, going back to the one from the Names menu. What's typed
+ * is kept on Enter or a tap elsewhere, and Escape leaves the name as it was.
+ */
+function openPieceName(plan: Engine.PieceDetectionPlan, piece: PlanPiece, label: paper.Item): void {
+  closeMenus();
+  const view = Engine.paperScope!.view;
+  const canvas = view.element?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+  const at = view.projectToView(label.bounds.rightCenter);
+
+  const input = el("input", { type: "text", class: "edit-piece-name-input", value: piece.name, "aria-label": t("Edit.rename") }) as HTMLInputElement;
+  let done = false;
+  const finish = (name: string | null | undefined) => {
+    if (done) return;
+    done = true;
+    pieceNameMenu.close();
+    if (name !== undefined) fixName(plan, piece, name);
+  };
+  const typed = () => {
+    const name = input.value.trim();
+    return name && name !== piece.name ? name : undefined;
+  };
+  input.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") finish(typed());
+    else if (e.key === "Escape") finish(undefined);
+  };
+
+  const menu = el("div", { class: "dropdown-menu edit-cut-lines-menu edit-names-menu edit-one-name-menu", role: "dialog", "aria-label": t("Edit.rename") }, [
+    input,
+    ...Engine.possiblePieceNames(plan, piece).map((name) =>
+      menuCheck("edit-piece-name-choice", piece.name === name, [el("span", { class: "edit-names-sample", title: name }, [name])], () => finish(name), true),
+    ),
+    ...(fixedNameOf(piece)
+      ? [el("button", {
+          type: "button",
+          class: "dropdown-item edit-cut-lines-item edit-piece-name-reset",
+          onclick: () => finish(null),
+        }, [icon("reset"), t("Common.reset")])]
+      : []),
+    // On a small piece the label can cover all there is to tap.
+    el("button", {
+      type: "button",
+      class: "dropdown-item edit-cut-lines-item edit-piece-leave-out",
+      onclick: () => {
+        finish(typed());
+        toggleIncluded(piece);
+      },
+    }, [icon("visibility_off"), t("Edit.leaveOut")]),
+  ]);
+  pieceNameMenu.show(menu, { x: canvas.left + at.x, y: canvas.top + at.y }, () => finish(typed()));
+  // On a touch screen the keyboard would cover the choices: it opens when the box is tapped.
+  if (window.matchMedia?.("(pointer: fine)").matches) {
+    input.focus();
+    input.select();
+  }
+}
+
+/** A toolbar button that opens one of the split's menus, or closes it. `onOpen` fills it in, and `onClose` runs after. */
+function menuButton(opts: {
+  menu: ReturnType<typeof anchoredPopover>;
+  className: string;
+  menuClass: string;
+  icon: IconName;
+  label: string;
+  onOpen: (menu: HTMLElement) => void;
+  onClose: () => void;
+}): HTMLElement {
+  const button = renderButton({
+    variant: "ghost",
+    className: opts.className,
+    icon: opts.icon,
+    onclick: () => {
+      if (opts.menu.isOpen()) {
+        opts.menu.close();
+        return;
+      }
+      const menu = el("div", { class: `dropdown-menu ${opts.menuClass}`, role: "menu", "aria-label": opts.label });
+      opts.onOpen(menu);
+      opts.menu.show(menu, button, opts.onClose);
+    },
+  });
+  button.setAttribute("aria-haspopup", "menu");
+  button.appendChild(el("span", { class: "edit-cut-lines-label" }, [opts.label, icon("expand_more")]));
+  return button;
+}
+
+/**
+ * The split's controls, along the top: Cancel, the Cut lines and Names menus, Join, and Split with how many pieces
  * it makes. What's found is shown on the canvas, where a tap on a line chooses its style, on text
- * names the pieces, and inside a piece leaves it out or puts it back.
+ * names the pieces, on a piece's label changes its name, and inside a piece leaves it out or puts it back.
  */
 export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | "refreshCanvas">): HTMLElement {
   wizardActions = actions;
@@ -770,7 +991,6 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
     text: t("Common.cancel"),
     title: withShortcut(t("Common.cancel"), "cancel"),
     onclick: () => {
-      cutLinesMenu.close();
       closeFindPiecesWizard(actions);
     },
   });
@@ -788,27 +1008,35 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
     ]);
   }
 
-  const menuButton = renderButton({
-    variant: "ghost",
+  const cutLinesButton = menuButton({
+    menu: cutLinesMenu,
     className: "edit-cut-lines-btn",
+    menuClass: "edit-cut-lines-menu",
     icon: "select_styles",
-    onclick: () => {
-      if (cutLinesMenu.isOpen()) {
-        cutLinesMenu.close();
-        return;
-      }
-      const menu = el("div", { class: "dropdown-menu edit-cut-lines-menu", role: "menu", "aria-label": t("Edit.cutLines") });
+    label: t("Edit.cutLines"),
+    onOpen: (menu) => {
       refillCutLines = () => fillCutLinesMenu(menu, actions);
       refillCutLines();
-      cutLinesMenu.show(menu, menuButton, () => {
-        refillCutLines = null;
-      });
     },
+    onClose: () => (refillCutLines = null),
   });
-  menuButton.setAttribute("aria-haspopup", "menu");
-  menuButton.appendChild(el("span", { class: "edit-cut-lines-label" }, [t("Edit.cutLines"), icon("expand_more")]));
+  const namesButton = menuButton({
+    menu: namesMenu,
+    className: "edit-names-btn",
+    menuClass: "edit-cut-lines-menu edit-names-menu",
+    icon: "label",
+    label: t("Edit.names"),
+    onOpen: (menu) => {
+      refillNames = () => fillNamesMenu(menu);
+      refillNames();
+    },
+    onClose: () => (refillNames = null),
+  });
 
-  // Picking pieces to join: the rest of the toolbar waits.
+  // Picking a name, or pieces to join: the rest of the toolbar waits.
+  if (findPiecesState.pickingName) {
+    return renderPickingToolbar({ name: "edit-pick-name", hint: t("Edit.selectNameHint"), onCancel: () => setPickingName(false) });
+  }
   const joining = findPiecesState.joining;
   if (joining) return renderJoinToolbar(joining.length, () => setJoining(false), joinPickedPieces);
 
@@ -819,7 +1047,7 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
     text: t("Edit.joinPieces"),
     disabled: plan.pieces.length < 2,
     onclick: () => {
-      cutLinesMenu.close();
+      closeMenus();
       setJoining(true);
     },
   });
@@ -827,7 +1055,8 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
   const count = plan.pieces.filter((p) => p.enabled).length;
   return el("div", { class: "edit-find-pieces-wizard" }, [
     cancel,
-    menuButton,
+    cutLinesButton,
+    ...(plan.textStyles.length > 0 ? [namesButton] : []),
     joinButton,
     ...(note ? [el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note])] : []),
     el("span", { class: "edit-find-pieces-spacer" }),
@@ -838,7 +1067,6 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
       text: tCount("Edit.splitPieces", count),
       disabled: !canApplyFindPiecesWizard(),
       onclick: () => {
-        cutLinesMenu.close();
         applyFindPiecesWizard(actions);
       },
     }),

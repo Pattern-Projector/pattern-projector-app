@@ -42,7 +42,7 @@ describe("an unfinished clean-up", () => {
     path.set({ strokeColor: new scope.Color(0, 0, 0), strokeWidth: 1, data: layer ? { layer } : {}, ...style });
     return path;
   };
-  /** A piece in two sizes, with a flap on its hem that's in the first size's outline until its bottom is left out. Told apart by their dashes, without layers. */
+  /** A piece in two sizes, with a flap on the first size's hem. Told apart by their dashes, without layers. */
   const drawPiece = (name: string, x: number, dashed: boolean) => {
     const layer = new scope.Layer({ name });
     for (const [i, size] of ["a", "b"].entries()) {
@@ -63,12 +63,6 @@ describe("an unfinished clean-up", () => {
   };
 
   const start = () => Engine.draftCleanUp(planCleanUp());
-  /** Leaves out the line at a point, or puts it back, as a tap does. */
-  const tapLine = (x: number, y: number) => {
-    const lines = Engine.cleanUpLineAt({ x, y }, 5)!;
-    const putBack = Engine.linesLeftOut().some((l) => lines.includes(String(l.id)));
-    Engine.findCleanUp((plan) => Engine.draftCleanUp(plan!), { lines, putBack });
-  };
   const listed = () => Engine.cleanUpPieces().map((p) => [p.name, p.outlines.map((o) => [o.state, Math.round(o.line!.bounds.width), Math.round(o.line!.bounds.height)])]);
   const reopen = async () => {
     const svg = Engine.exportSVG();
@@ -95,17 +89,11 @@ describe("an unfinished clean-up", () => {
   });
 
   describe.each([["with sizes on layers", false], ["with sizes told apart by dashes", true]])("%s", (_, dashed) => {
-    const halfway = () => {
-      start();
-      Engine.toggleCleanUpPiece(Engine.cleanUpPieces().find((p) => p.name === "Back")!.id);
-      tapLine(300, 780);
-    };
-
     it("comes back when it's saved and opened again, and applies the same", async () => {
       draw(dashed);
-      halfway();
+      start();
       const before = listed();
-      expect(before.find(([name]) => name === "Front")![1]).toContainEqual(["drawn", 400, 600]);
+      expect(before.find(([name]) => name === "Front")![1]).toContainEqual(["drawn", 400, 680]);
       const layers = Engine.settings.patternLayers!.length;
       Engine.applyCleanUp();
       const applied = everyLine();
@@ -113,33 +101,16 @@ describe("an unfinished clean-up", () => {
       scope.project.clear();
       Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
       draw(dashed);
-      halfway();
+      start();
       const draft = Engine.settings.cleanUp;
       await reopen();
       expect(Engine.settings.cleanUp).toEqual(draft);
       expect(listed()).toEqual(before);
-      expect(Engine.linesLeftOut()).toHaveLength(1);
       expect(Engine.settings.patternLayers).toHaveLength(layers);
       expect(drafts().every((i) => !i.visible && i.locked && !i.strokeColor && !i.fillColor)).toBe(true);
       Engine.applyCleanUp();
       expect(everyLine()).toEqual(applied);
       expect(drafts()).toHaveLength(0);
-    });
-
-    it("can be gone on with after it's opened again: a line put back, and another left out", async () => {
-      draw(dashed);
-      const kept = () => [listed(), Engine.linesLeftOut().length];
-      start();
-      const before = kept();
-      tapLine(300, 780);
-      const without = kept();
-      await reopen();
-      // It's opened from its drawing's corner.
-      const { x, y } = Engine.linesLeftOut()[0].bounds.bottomCenter;
-      tapLine(x, y);
-      expect(kept()).toEqual(before);
-      tapLine(x, y);
-      expect(kept()).toEqual(without);
     });
   });
 
@@ -147,7 +118,6 @@ describe("an unfinished clean-up", () => {
     draw();
     const before = scope.project.exportJSON();
     start();
-    tapLine(300, 780);
     expect(drafts().length).toBeGreaterThan(0);
     expect(Engine.settings.patternLayers).toHaveLength(2);
     Engine.dropDraft();
@@ -240,7 +210,7 @@ describe("an unfinished clean-up", () => {
       start();
       go();
       expect(went()).toBe(false);
-      expect(toast.mock.calls.map(([said]) => said)).toEqual(["Apply or cancel Clean up first. It's in Layers."]);
+      expect(toast.mock.calls.map(([said]) => said)).toEqual(["Apply or cancel Clean up first. It's in Pieces."]);
       Engine.dropDraft();
       go();
       expect(went()).toBe(true);

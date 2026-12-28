@@ -1,7 +1,7 @@
 /**
  * The top toolbar while picking things on the canvas: Cancel, what to do, and a button that uses
- * what's picked. For pieces to join (in the split and from a piece's menu alike) and for the lines
- * of each size.
+ * what's picked. For pieces to join (in the split and from a piece's menu alike), a piece's
+ * name, and the lines of each size.
  */
 import { el } from "@/lib/dom";
 import { renderButton } from "@/components/button";
@@ -15,7 +15,8 @@ export function renderPickingToolbar(opts: {
   hint: string;
   /** What's shown after the hint, such as what's picked so far. */
   extra?: HTMLElement[];
-  apply: { icon: IconName; text: string; disabled: boolean; onclick: () => void };
+  /** The button that uses what's picked. Left out when the first tap does. */
+  apply?: { icon: IconName; text: string; disabled: boolean; onclick: () => void };
   onCancel: () => void;
 }): HTMLElement {
   return el("div", { class: "edit-find-pieces-wizard" }, [
@@ -30,7 +31,7 @@ export function renderPickingToolbar(opts: {
     el("p", { class: "edit-drawer-note" }, [opts.hint]),
     ...(opts.extra ?? []),
     el("span", { class: "edit-find-pieces-spacer" }),
-    renderButton({ variant: "done", className: `${opts.name}-apply`, ...opts.apply }),
+    ...(opts.apply ? [renderButton({ variant: "done", className: `${opts.name}-apply`, ...opts.apply })] : []),
   ]);
 }
 

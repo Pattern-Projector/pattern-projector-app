@@ -2,7 +2,7 @@
 import type { MeasuredEnd, MeasuredLine } from "./tools/measure-follow";
 import type { EditLine } from "@/lib/math/geometry";
 import type { CleanUpDraft } from "@/lib/clean-up-draft";
-import type { PatternLayer } from "@/lib/pattern-layers";
+import type { PatternLayer, PieceLayers } from "@/lib/pattern-layers";
 import type { MeasurementSizes } from "@/lib/pattern-geometry/sizes";
 import { PATH_COLOR } from "./ink";
 import { MAIN_FABRIC_ID, newFabric, type Fabric } from "@/lib/cutting";
@@ -128,8 +128,12 @@ export interface EditSettings {
   paperJSON?: string;
   activeLayerName?: string;
   hiddenPieceNames?: string[];
+  /** The pieces' names in the order they're listed, once they've been put in one (see piece-order.ts). Null until then. */
+  pieceOrder: string[] | null;
   /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
   patternLayers?: PatternLayer[];
+  /** The layers each piece shows or hides for itself, by the piece's name. Like which layers are shown, it isn't a step in the history. */
+  pieceLayers: PieceLayers;
   /** The size picked for each body measurement, for blending between sizes. Null until one is picked. */
   measurementSizes: MeasurementSizes | null;
   /** The line styles picked as a size each, when a pattern's sizes weren't found (see blend sizes). Null until one is picked. */
@@ -212,7 +216,9 @@ export const defaultSettings: EditSettings = {
   svgBackgroundColor: "#ffffff",
   svgBounds: null,
   hiddenPieceNames: [],
+  pieceOrder: null,
   patternLayers: [],
+  pieceLayers: {},
   measurementSizes: null,
   styleSizes: null,
   cleanUp: null,

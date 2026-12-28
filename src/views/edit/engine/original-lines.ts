@@ -31,6 +31,9 @@ export function addOriginalLinesLayer() {
   settings.patternLayers = [...layers, { id: ORIGINAL_LINES_LAYER, name, visible: false }];
 }
 
+/** How many lines are put in a piece in one go. */
+const AT_A_TIME = 10000;
+
 /** Keeps lines, already in the piece's own units, as its old outlines, under the rest of it. */
 export function keepOriginalLines(piece: paper.Layer, lines: paper.Item[]) {
   for (const line of lines) {
@@ -38,7 +41,8 @@ export function keepOriginalLines(piece: paper.Layer, lines: paper.Item[]) {
     line.locked = true;
     line.data = { ...line.data, layer: ORIGINAL_LINES_LAYER };
   }
-  piece.insertChildren(0, lines);
+  // Some at a time: a pattern drawn as shapes can have more than fit in one call.
+  for (let end = lines.length; end > 0; end -= AT_A_TIME) piece.insertChildren(0, lines.slice(Math.max(0, end - AT_A_TIME), end));
 }
 
 /** Gives a piece made from another (an alteration's result) a copy of the old outlines the other has, as they were. */

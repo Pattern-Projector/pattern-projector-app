@@ -347,6 +347,31 @@ describe("findOutlines, where following one line at a time goes wrong", () => {
       expect(outline.strokeIds.sort()).toEqual(["body", "left", "right", "tip"]);
     });
 
+    it("is followed round its tip when the outline leaves one side before its end", () => {
+      const { loops } = findOutlines([
+        body,
+        line("left", [P(140, 0), at(-10, 270)]),
+        line("right", [P(160, 0), at(10, 250)]),
+        line("dash", [at(10, 256), at(10, 271)]),
+        line("tip", [at(-10, 276), point, at(10, 276)]),
+      ]);
+      const [outline] = [...loops].sort((a, b) => b.area - a.area);
+      expect(reaches(outline.points)).toBeCloseTo(300);
+      expect(outline.strokeIds.sort()).toEqual(["body", "dash", "left", "right", "tip"]);
+    });
+
+    it("is followed round a tiny tip drawn as a closed sliver", () => {
+      const { loops } = findOutlines([
+        body,
+        line("left", [P(140, 0), at(-10, 290)]),
+        line("right", [P(160, 0), at(10, 290)]),
+        { ...line("tip", []), polylines: [{ points: [at(-10, 295), point, at(10, 295), at(-10, 295)], closed: true }] },
+      ]);
+      const [outline] = [...loops].sort((a, b) => b.area - a.area);
+      expect(reaches(outline.points)).toBeCloseTo(300);
+      expect(outline.strokeIds).toContain("tip");
+    });
+
     it("still counts a line drawn twice, a hair apart, once", () => {
       const { loops } = findOutlines([
         line("square", [P(0, 0), P(300, 0), P(300, 300), P(0, 300), P(0, 0)]),

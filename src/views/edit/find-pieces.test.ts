@@ -12,7 +12,7 @@ import {
   renderFindPiecesDiscoveryBanner,
   renderFindPiecesWizard,
   resetDiscoveryCache,
-  stopJoiningPieces,
+  stopPicking,
 } from "./find-pieces";
 
 describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
@@ -564,7 +564,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const plan = findPiecesState.plan!;
     expect(plan.pieces).toHaveLength(3);
     // The piece apart is left out.
-    handleFindPiecesCanvasPick(new scope.Point(800, 250), 1);
+    handleFindPiecesCanvasPick(new scope.Point(750, 350), 1);
     expect(findPiecesState.plan!.pieces.filter((p) => !p.enabled)).toHaveLength(1);
 
     (renderFindPiecesWizard(actions).querySelector(".edit-join-pieces-btn") as HTMLButtonElement).click();
@@ -598,10 +598,10 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
     openFindPiecesWizard(actions);
     (renderFindPiecesWizard(actions).querySelector(".edit-join-pieces-btn") as HTMLButtonElement).click();
-    expect(stopJoiningPieces()).toBe(true);
+    expect(stopPicking()).toBe(true);
     expect(findPiecesState.joining).toBeNull();
     expect(findPiecesState.active).toBe(true);
-    expect(stopJoiningPieces()).toBe(false);
+    expect(stopPicking()).toBe(false);
   });
 
   it("remembers discovery banner dismissal per pattern", () => {
@@ -666,5 +666,157 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     (hint!.querySelector(".edit-find-pieces-card-close") as HTMLButtonElement).click();
     expect(actions.refresh).toHaveBeenCalled();
     expect(renderFindPiecesDiscoveryBanner(actions)).toBeNull();
+  });
+
+  describe("names", () => {
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
+    const names = () => findPiecesState.plan!.pieces.map((p) => p.name);
+
+    /** Three pieces, each with its name, a code in another style, and a line right under the code. */
+    function buildNamedPieces() {
+      new scope.Layer({ name: "Base Pattern" }).activate();
+      Engine.settings.activeLayerName = "Base Pattern";
+      ["Front", "Back", "Sleeve"].forEach((name, i) => {
+        const x = i * 400;
+        new scope.Path.Rectangle({ point: [x, 0], size: [300 + i * 10, 400], strokeColor: "#111111", strokeWidth: 2 });
+        new scope.PointText({ point: [x + 100, 100], content: name, fontSize: 20, fillColor: "#000000" });
+        new scope.PointText({ point: [x + 100, 300], content: `Linden ${name[0]}`, fontSize: 12, fillColor: "#333333" });
+        new scope.Path.Line({ from: [x + 90, 302], to: [x + 200, 302], strokeColor: "#777777", strokeWidth: 1 });
+      });
+      openFindPiecesWizard(actions);
+    }
+
+    function openNames() {
+      const bar = renderFindPiecesWizard(actions);
+      document.body.replaceChildren(bar);
+      (bar.querySelector(".edit-names-btn") as HTMLButtonElement).click();
+      return document.querySelector(".edit-names-menu")!;
+    }
+    const press = (menu: Element, selector: string, i = 0) => (menu.querySelectorAll(selector)[i] as HTMLButtonElement).click();
+
+    it("offers other names, best guess first, and keeps the pieces left out", () => {
+      buildNamedPieces();
+      expect(names()).toEqual(["Front", "Back", "Sleeve"]);
+      findPiecesState.plan!.pieces[1].enabled = false;
+      const menu = openNames();
+      const sets = [...menu.querySelectorAll(".edit-names-set")];
+      expect(sets.map((s) => s.textContent)).toEqual(["Front, Back, Sleeve3 of 3", "Linden F, Linden B, Linden S3 of 3"]);
+      expect(sets[0].getAttribute("aria-checked")).toBe("true");
+
+      press(menu, ".edit-names-set", 1);
+      expect(names()).toEqual(["Linden F", "Linden B", "Linden S"]);
+      expect(menu.querySelectorAll(".edit-names-set")[1].getAttribute("aria-checked")).toBe("true");
+      press(menu, ".edit-names-number");
+      expect(names()).toEqual(["Piece 1", "Piece 2", "Piece 3"]);
+      expect(findPiecesState.plan!.pieces.map((p) => p.enabled)).toEqual([true, false, true]);
+    });
+
+    it("names the pieces from text selected on the pattern, even with a line beside it", () => {
+      buildNamedPieces();
+      press(openNames(), ".edit-names-pick");
+      expect(document.querySelector(".edit-names-menu")).toBeNull();
+      expect(renderFindPiecesWizard(actions).textContent).toContain("Select a piece's name");
+      const cut = [...findPiecesState.plan!.selectedCutStyleKeys];
+      // Away from any text: still waiting for a name.
+      handleFindPiecesCanvasPick(new scope.Point(0, 200), 1);
+      expect(findPiecesState.pickingName).toBe(true);
+      handleFindPiecesCanvasPick(new scope.Point(100, 302), 1);
+      expect(findPiecesState.pickingName).toBe(false);
+      expect(names()).toEqual(["Linden F", "Linden B", "Linden S"]);
+      expect(findPiecesState.plan!.selectedCutStyleKeys).toEqual(cut);
+    });
+
+    it("counts a piece whose name is printed a little smaller", () => {
+      buildNamedPieces();
+      closeFindPiecesWizard(actions);
+      const sleeve = scope.project.getItems({ match: (i: paper.Item) => (i as paper.PointText).content === "Sleeve" })[0] as paper.PointText;
+      sleeve.fontSize = 15;
+      openFindPiecesWizard(actions);
+      const set = [...openNames().querySelectorAll<HTMLButtonElement>(".edit-names-set")].find((row) => row.textContent?.startsWith("Front"))!;
+      expect(set.textContent).toBe("Front, Back, Sleeve3 of 3");
+      set.click();
+      expect(names()).toEqual(["Front", "Back", "Sleeve"]);
+    });
+
+    describe("of one piece", () => {
+      /** Taps the label in the middle of the nth piece, and gives the menu it opens. */
+      function openLabel(i: number) {
+        const { minX, maxX, minY, maxY } = findPiecesState.plan!.pieces[i].boundary.bbox;
+        handleFindPiecesCanvasPick(new scope.Point((minX + maxX) / 2, (minY + maxY) / 2 - 4), 1);
+        return document.querySelector(".edit-one-name-menu");
+      }
+      const type = (menu: Element, value: string, key: string) => {
+        const input = menu.querySelector("input")!;
+        input.value = value;
+        input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      };
+
+      it("changes from its label to another text on it, and leaves the other pieces and what's split alone", () => {
+        buildNamedPieces();
+        const menu = openLabel(1)!;
+        expect([...menu.querySelectorAll(".edit-piece-name-choice")].map((c) => c.textContent)).toEqual(["Back", "Linden B"]);
+        expect(menu.querySelector(".edit-piece-name-reset")).toBeNull();
+        press(menu, ".edit-piece-name-choice", 1);
+        expect(document.querySelector(".edit-one-name-menu")).toBeNull();
+        expect(names()).toEqual(["Front", "Linden B", "Sleeve"]);
+        expect(findPiecesState.plan!.pieces.every((p) => p.enabled)).toBe(true);
+      });
+
+      it("can be typed, stays when the other names or the cut lines change, and can be reset", () => {
+        buildNamedPieces();
+        type(openLabel(0)!, "Yoke", "Enter");
+        expect(names()).toEqual(["Yoke", "Back", "Sleeve"]);
+        press(openNames(), ".edit-names-number");
+        expect(names()).toEqual(["Yoke", "Piece 2", "Piece 3"]);
+        handleFindPiecesCanvasPick(new scope.Point(0, 200), 1);
+        handleFindPiecesCanvasPick(new scope.Point(0, 200), 1);
+        expect(names()).toEqual(["Yoke", "Piece 2", "Piece 3"]);
+        press(openLabel(0)!, ".edit-piece-name-reset");
+        expect(names()).toEqual(["Piece 1", "Piece 2", "Piece 3"]);
+      });
+
+      it("can leave the piece out from its menu", () => {
+        buildNamedPieces();
+        press(openLabel(1)!, ".edit-piece-leave-out");
+        expect(findPiecesState.plan!.pieces.map((p) => p.enabled)).toEqual([true, false, true]);
+        // Left out, it has no label to change: a tap puts it back.
+        expect(openLabel(1)).toBeNull();
+        expect(findPiecesState.plan!.pieces[1].enabled).toBe(true);
+      });
+
+      it("keeps the name on Escape or when nothing's typed", () => {
+        buildNamedPieces();
+        type(openLabel(0)!, "Yoke", "Escape");
+        type(openLabel(0)!, "  ", "Enter");
+        expect(names()).toEqual(["Front", "Back", "Sleeve"]);
+        expect(findPiecesState.active).toBe(true);
+      });
+
+      it("keeps what's typed when Split is pressed, and a joined piece keeps the first one's name", () => {
+        buildNamedPieces();
+        type(openLabel(0)!, "Yoke", "Enter");
+        (renderFindPiecesWizard(actions).querySelector(".edit-join-pieces-btn") as HTMLButtonElement).click();
+        handleFindPiecesCanvasPick(new scope.Point(50, 350), 1);
+        handleFindPiecesCanvasPick(new scope.Point(450, 350), 1);
+        (renderFindPiecesWizard(actions).querySelector(".edit-join-pieces-apply") as HTMLButtonElement).click();
+        expect(names()).toEqual(["Yoke", "Sleeve"]);
+
+        openLabel(1)!.querySelector("input")!.value = "Cuff";
+        applyFindPiecesWizard(actions);
+        expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(expect.arrayContaining(["Yoke", "Cuff"]));
+      });
+    });
+
+    it("keeps the names chosen when the cut lines change, and Escape stops selecting a name", () => {
+      buildNamedPieces();
+      press(openNames(), ".edit-names-set", 1);
+      handleFindPiecesCanvasPick(new scope.Point(0, 200), 1);
+      handleFindPiecesCanvasPick(new scope.Point(0, 200), 1);
+      expect(names()).toEqual(["Linden F", "Linden B", "Linden S"]);
+      press(openNames(), ".edit-names-pick");
+      expect(stopPicking()).toBe(true);
+      expect(findPiecesState.pickingName).toBe(false);
+      expect(findPiecesState.active).toBe(true);
+    });
   });
 });

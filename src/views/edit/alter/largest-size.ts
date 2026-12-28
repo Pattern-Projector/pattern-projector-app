@@ -20,7 +20,7 @@ function findSizes(): string[] {
 
 /** Blending the sizes goes before a dart, which is done again on the blended line (startAlteration). */
 export function onLargestSize(): boolean {
-  const hidden = new Set((Engine.settings.patternLayers ?? []).filter((l) => !l.visible).map((l) => l.id));
+  const hidden = Engine.hiddenLayersOn(layerNamed(alterState.alteredLayerName));
   return (sizes ?? findSizes()).filter((id) => !hidden.has(id)).length > 1;
 }
 

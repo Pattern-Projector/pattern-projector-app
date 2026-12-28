@@ -105,6 +105,8 @@ self.addEventListener("fetch", (event) => {
 
   // Only handle GET requests for caching
   if (event.request.method !== "GET") return;
+  // A pattern opened from a link (src/lib/open-link.ts): kept as a pattern, not in the app's cache.
+  if (event.request.cache === "no-store") return;
 
   event.respondWith(
     (async () => {

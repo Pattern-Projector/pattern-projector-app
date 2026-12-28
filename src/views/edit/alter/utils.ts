@@ -324,11 +324,6 @@ export function alteredName(original: string): string {
   return name;
 }
 
-/** A piece's name without what an altered copy adds to it. */
-export function withoutAltered(name: string): string {
-  return name.replace(/ \(Altered( \d+)?\)$/, "");
-}
-
 /**
  * Rebuilds the altered layer as a fresh copy of the original piece (without helpers or the
  * fabric outline), so an alteration always starts from the unaltered piece. A princess seam's
@@ -406,11 +401,11 @@ export function isClosedShape(item: paper.Item): item is paper.PathItem {
   return (item.className === "Path" && (item as paper.Path).closed) || item.className === "CompoundPath";
 }
 
-/** Whether a line is a size that's turned off in the Layers tab, or an old outline kept to compare: alterations leave those alone. */
+/** Whether a line is a size that's hidden on its piece, or an old outline kept to compare: alterations leave those alone. */
 export function isHiddenSize(item: paper.Item): boolean {
   if (Engine.isSetAside(item)) return true;
-  const hidden = (Engine.settings.patternLayers ?? []).filter((l) => !l.visible).map((l) => l.id);
-  for (let at: paper.Item | null = item; at; at = at.parent) if (hidden.includes(at.data?.layer)) return true;
+  const hidden = Engine.hiddenLayersOn(item.layer);
+  for (let at: paper.Item | null = item; at; at = at.parent) if (hidden.has(at.data?.layer)) return true;
   return false;
 }
 

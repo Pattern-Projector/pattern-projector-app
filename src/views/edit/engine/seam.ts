@@ -542,6 +542,14 @@ export function restoreHiddenDrawnLines(root: paper.Item) {
   }
 }
 
+/** Makes a line of a seam allowance, or the line it's worked out from, a plain line that shows. */
+export function forgetSeamLink(path: paper.Item) {
+  if (path.data?.seamHidden) path.visible = true;
+  for (const key of ["isSeamAllowance", "sourcePathId", "seamAllowancePathId", "seamLinkId", "segmentOverrides", "seamDirection", "seamHidden", "seamFromSplit"]) {
+    delete path.data[key];
+  }
+}
+
 /**
  * Lets go of the line the allowance made: it stays on the piece as a line of its own, and the
  * allowance is no longer worked out from the piece's line.
@@ -552,10 +560,8 @@ export function detachSeamLine(): boolean {
   if (!path || !line) return false;
   pushHistory();
   path.visible = true;
-  for (const key of ["isSeamAllowance", "sourcePathId", "seamLinkId", "seamFromSplit"]) delete line.data[key];
-  for (const key of ["seamAllowancePathId", "seamLinkId", "segmentOverrides", "seamDirection", "seamHidden", "seamFromSplit"]) {
-    delete path.data[key];
-  }
+  forgetSeamLink(line);
+  forgetSeamLink(path);
   clearSeamSegmentHighlight();
   activeSeamAllowancePath = null;
   selectedSeamSegmentIndex = -1;

@@ -21,7 +21,6 @@ import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { addHaloText, GUIDE_BLUE } from "./draw";
 import { alterationSteps } from "./steps";
-import { withoutAltered } from "./utils";
 
 /** A blend line: how far along the axis it is from the piece's top, in pattern units, and the size (its id) the piece is there. */
 interface BlendLine {
@@ -119,7 +118,7 @@ const alongOf = (p: Point2D) => p.x * grain.x + p.y * grain.y - top;
 /** The piece's sizes whose layers are shown, smallest first. All of them when every one is turned off. A size told apart by line style has no layer to turn off. */
 function shownSizes(): BlendablePiece["sizes"] {
   const all = piece?.sizes ?? [];
-  const hidden = new Set((Engine.settings.patternLayers ?? []).filter((l) => !l.visible).map((l) => l.id));
+  const hidden = Engine.hiddenLayersOn(layerNamed(alterState.alteredLayerName));
   const shown = all.filter((s) => !hidden.has(s.id));
   return shown.length > 0 ? shown : all;
 }
@@ -394,7 +393,7 @@ function drawBlend() {
   const outlines = piece.outlines.filter((o) => picked.has(o.size));
   const result = blendPiece(outlines, value, scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72));
   if (!("outline" in result)) {
-    problem = whyNot(result.reason, withoutAltered(working.name));
+    problem = whyNot(result.reason, Engine.withoutAltered(working.name));
     for (const item of piece.sourceItems) item.opacity = 1;
     drawLines(widthOf(piece));
     return;

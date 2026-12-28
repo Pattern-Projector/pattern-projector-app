@@ -1,7 +1,8 @@
 /**
  * Picking a pattern's sizes by their lines, for New size: a tap on a line picks every line drawn
  * like it as one size, or lets it go, and Use sizes keeps them. For a pattern without size layers,
- * when its sizes weren't found or were found wrong. A drag still pans.
+ * when its sizes weren't found or were found wrong. Once the sizes have layers, it's the ones that
+ * were missed that are picked, and Add gives them layers too. A drag still pans.
  */
 import { el, showToast } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
@@ -9,6 +10,7 @@ import { renderButton } from "@/components/button";
 import * as Engine from "./engine";
 import { renderPickingToolbar } from "./join-toolbar";
 import { lineSample } from "./line-sample";
+import { sayNoSizes } from "./no-sizes";
 
 interface PickActions {
   refresh: () => void;
@@ -17,25 +19,41 @@ interface PickActions {
 
 /** The line styles picked, one for each size; null when not picking. */
 let picked: string[] | null = null;
-/** The highlights on the canvas, and the picks they show. */
-let marks: { of: string[]; items: paper.Item[] } | null = null;
+/** Whether they're sizes that were missed, to add to those with layers. */
+let isAdding = false;
+/** Lines highlighted to show sizes that weren't found; null when none are. */
+let missed: paper.Item[] | null = null;
+/** The highlights on the canvas, and the picks or lines they show. */
+let marks: { of: readonly unknown[]; items: paper.Item[] } | null = null;
 
 export function isPickingSizes(): boolean {
   return picked !== null;
 }
 
-/** Starts picking, with the sizes known so far picked. */
+/** Starts picking, with the sizes known so far picked, or the ones missed when the sizes have layers. */
 export function startPickingSizes(): void {
   Engine.deselectEverything();
-  picked = Engine.knownStyleSizes();
+  isAdding = Engine.canAddMissedSizes();
+  picked = isAdding ? [] : Engine.knownStyleSizes();
+  missed = null;
 }
 
-/** Stops without changing the sizes (Cancel, Escape, another tool), if picking. */
+/** Highlights the lines of sizes that weren't found, until a tap or another tool. */
+export function showMissedSizes(lines: paper.Item[]): void {
+  missed = lines;
+}
+
+export const isShowingMissedSizes = (): boolean => missed !== null;
+
+/** Stops without changing the sizes (Cancel, Escape, another tool), if picking or showing sizes that weren't found. */
 export function cancelPickingSizes(): boolean {
-  if (!picked) return false;
+  if (!picked && !missed) return false;
   picked = null;
+  missed = null;
   return true;
 }
+
+const linesPicked = (styles: readonly string[]) => (isAdding ? Engine.linesInStyles(styles, Engine.leftOverStyles()) : Engine.linesInStyles(styles));
 
 function toggle(style: string): void {
   if (!picked) return;
@@ -43,38 +61,43 @@ function toggle(style: string): void {
 }
 
 /** A tap while picking: the lines drawn like the one tapped are picked as a size, or let go. */
-export function handlePickSizesTap(pt: paper.Point, tolerance: number): void {
+export function handlePickSizesTap(pt: paper.Point, tolerance: number, cleanUp?: () => void): void {
   const line = Engine.findSizeLineAtPoint(pt, tolerance);
-  const style = line && Engine.sizeStyleKeyOf(line);
+  const style = line && (isAdding ? Engine.leftOverStyles() : Engine.sizeStyleKeyOf)(line);
   if (style) toggle(style);
+  // A line of a size there is can't be another's.
+  else if (line) showToast(t("Edit.sizeHasLayer"));
+  else if (Engine.isFilledDashAt(pt, tolerance, Engine.gradablePieces().filter((l) => l.visible))) {
+    showToast(t("Edit.filledDashCleanUp"), { durationMs: 8000, ...(cleanUp ? { action: { label: t("Edit.cleanUpOffer"), onClick: cleanUp } } : {}) });
+  }
 }
 
-/** The lines of the sizes picked, with a wide band of colour under each. */
+/** The lines of the sizes picked, or of those that weren't found, with a wide band of colour under each. */
 export function renderSizePicks(): void {
   const scope = Engine.paperScope;
   // Drawn already, and not taken away since (by Undo): a pattern can have thousands of lines.
-  if (!scope || (marks && marks.of === picked && marks.items.every((i) => i.isInserted()))) return;
+  if (!scope || (marks && marks.of === (picked ?? missed) && marks.items.every((i) => i.isInserted()))) return;
   marks?.items.forEach((i) => i.remove());
   marks = null;
-  if (!picked) return;
+  const of = picked ?? missed;
+  if (!of) return;
+  const lines = picked ? [...linesPicked(picked).values()].flat() : missed!;
   const items: paper.Item[] = [];
-  for (const lines of Engine.linesInStyles(picked).values()) {
-    for (const line of lines) {
-      if (!line.visible) continue;
-      const band = line.clone({ insert: false });
-      band.data = { isHelper: true, isSizePick: true };
-      band.selected = false;
-      band.fillColor = null;
-      band.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
-      band.dashArray = [];
-      band.opacity = 0.45;
-      band.strokeWidth = 8;
-      band.strokeScaling = false;
-      band.insertBelow(line);
-      items.push(band);
-    }
+  for (const line of lines) {
+    if (!line.visible || !line.isInserted()) continue;
+    const band = line.clone({ insert: false });
+    band.data = { isHelper: true, isSizePick: true };
+    band.selected = false;
+    band.fillColor = null;
+    band.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
+    band.dashArray = [];
+    band.opacity = 0.45;
+    band.strokeWidth = 8;
+    band.strokeScaling = false;
+    band.insertBelow(line);
+    items.push(band);
   }
-  marks = { of: picked, items };
+  marks = { of, items };
 }
 
 /** Keeps the sizes picked, and says how many were found from them once that's worked out. */
@@ -88,9 +111,39 @@ function useSizes(actions: PickActions): void {
   actions.refresh();
   actions.refreshCanvas();
   Engine.whenSizesFound((count) => {
-    showToast(count >= 2 ? tCount("Edit.sizesPicked", count) : t("Edit.sizesPickedNone"), 6000);
+    const found = count >= 2 ? Engine.styleSizes() : styles;
+    const lost = Engine.linesInStyles(styles.filter((s) => !found.includes(s)));
+    if (lost.size > 0) showMissedSizes([...lost.values()].flat());
+    const said = lost.size > 0 ? t("Edit.sizesPickedSome").replace("{n}", String(count)).replace("{total}", String(count + lost.size)) : tCount("Edit.sizesPicked", count);
+    if (count < 2 && lost.size === 0) sayNoSizes();
+    else showToast(said, lost.size > 0 ? 10000 : 6000);
     actions.refresh();
+    actions.refreshCanvas();
   });
+}
+
+/** Adds the missed sizes picked to the others, and says where they went. */
+function addSizes(actions: PickActions): void {
+  if (!picked || picked.length === 0) return;
+  const styles = picked;
+  // Nothing to undo when none can be: the lines stay picked, to try others.
+  if (Engine.placeMissedSizes(styles).every((s) => s.place === null)) {
+    showToast(t("Edit.missedSizeNoPlace"), 6000);
+    return;
+  }
+  picked = null;
+  Engine.pushHistory(t("Edit.historyAddMissedSizes"));
+  const { added, renumbered, notPlaced } = Engine.addMissedSizes(styles);
+  Engine.syncLayoutCopies();
+  Engine.saveSettings();
+  if (notPlaced.length > 0) showMissedSizes(notPlaced);
+  showToast([
+    t("Edit.missedSizesAdded").replace("{sizes}", added.join(", ")),
+    ...(renumbered ? [t("Edit.sizesRenumbered")] : []),
+    ...(notPlaced.length > 0 ? [t("Edit.missedSizesNotPlaced")] : []),
+  ].join(" "), 8000);
+  actions.refresh();
+  actions.refreshCanvas();
 }
 
 export function renderPickSizesToolbar(actions: PickActions): HTMLElement {
@@ -99,8 +152,10 @@ export function renderPickSizesToolbar(actions: PickActions): HTMLElement {
     actions.refresh();
     actions.refreshCanvas();
   };
-  const samples = [...Engine.linesInStyles(styles)].map(([style, lines]) => {
-    const { look, color } = Engine.lineLookOf(lines[0]);
+  const samples = [...linesPicked(styles)].map(([style, lines]) => {
+    // The longest line shows all of its dashes: a corner piece has only some.
+    const longest = lines.reduce((a, b) => (((b as paper.Path).length ?? 0) > ((a as paper.Path).length ?? 0) ? b : a));
+    const { look, color } = Engine.lineLookOf(longest);
     return renderButton({
       variant: "ghost",
       iconOnly: true,
@@ -117,9 +172,11 @@ export function renderPickSizesToolbar(actions: PickActions): HTMLElement {
   });
   return renderPickingToolbar({
     name: "edit-pick-sizes",
-    hint: t("Blend.pickSizes"),
+    hint: t(isAdding ? "Edit.pickMissedSizes" : "Blend.pickSizes"),
     extra: samples.length > 0 ? [el("div", { class: "edit-size-picks" }, samples)] : [],
-    apply: { icon: "check", text: tCount("Edit.useSizes", styles.length), disabled: styles.length < 2, onclick: () => useSizes(actions) },
+    apply: isAdding
+      ? { icon: "add", text: styles.length > 0 ? tCount("Edit.addSizes", styles.length) : t("Edit.addMissedSize"), disabled: styles.length === 0, onclick: () => addSizes(actions) }
+      : { icon: "check", text: tCount("Edit.useSizes", styles.length), disabled: styles.length < 2, onclick: () => useSizes(actions) },
     onCancel: () => {
       cancelPickingSizes();
       done();

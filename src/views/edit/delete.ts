@@ -22,6 +22,7 @@ export function deletePieceLayer(piece: paper.Layer, opts?: { redraw?: () => voi
   Engine.pushHistory(t("Edit.historyDeletePiece"));
   // The piece it was altered from goes too, unless another piece was altered from it.
   Engine.dropOrphanedOriginals(() => piece.remove());
+  Engine.dropPieceLayers([name]);
   Engine.dropUnusedFabrics();
   if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = Engine.getPatternLayers()[0]?.name;
   Engine.setPiecePicked(false);

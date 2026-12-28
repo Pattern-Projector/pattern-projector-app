@@ -19,7 +19,7 @@ import { renderEditDrawer, selectDrawerTab, getPatternDrawerScrollKey, loadPatte
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { canRedo, canUndo } from "@/views/edit/undo-redo";
 import { waitForCleanUp } from "@/views/edit/clean-up-wait";
-import { leaveCleaningUp, pauseCleaningUp, startCleaningUp, undoUnfinishedCleanUp } from "@/views/edit/clean-up-panel";
+import { leaveCleaningUp, letGoOfOutline, startCleaningUp, stopLooking } from "@/views/edit/clean-up-panel";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes, startPickingSizes } from "@/views/edit/pick-sizes";
@@ -51,7 +51,7 @@ export async function renderEditView(): Promise<ViewResult> {
   });
   stripSize?.observe(strip);
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
-  const unplaceDrawer = placeEditDrawer(drawerSlot);
+  const drawerPlace = placeEditDrawer(drawerSlot);
   const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
     spinner({ class: "spinner" }),
@@ -95,7 +95,9 @@ export async function renderEditView(): Promise<ViewResult> {
     onUIUpdate: () => refreshUI(),
     onSave: () => void saver.save(),
     onShortcut: (id) => handleShortcut(id),
+    cleanUp: () => actions.cleanUp?.(),
     onFabricPicked: () => {
+      drawerPlace.expand();
       if (!drawerOpen) {
         drawerOpen = true;
         savePatternDrawerOpen(drawerOpen, fileName);
@@ -125,9 +127,10 @@ export async function renderEditView(): Promise<ViewResult> {
     if (!destroyed) canvas.renderDrawings();
   });
 
-  const zoomBy = (factor: number) => {
+  const zoomBy = (factor: number) => zoomTo(Engine.settings.zoom * factor);
+  const zoomTo = (wanted: number) => {
     const s = Engine.settings;
-    const zoom = Math.max(0.1, Math.min(s.zoom * factor, 10));
+    const zoom = Math.max(0.1, Math.min(wanted, 10));
     const ratio = zoom / s.zoom;
     s.panX *= ratio;
     s.panY *= ratio;
@@ -155,6 +158,7 @@ export async function renderEditView(): Promise<ViewResult> {
       case "zoomIn": zoomBy(1.25); return true;
       case "zoomOut": zoomBy(1 / 1.25); return true;
       case "fit": fitToScreen(); return true;
+      case "actualSize": zoomTo(1); return true;
       default: return false;
     }
   };
@@ -274,7 +278,8 @@ export async function renderEditView(): Promise<ViewResult> {
     if (isFindPiecesWizardActive()) closeFindPiecesWizard();
     cancelJoiningPieces();
     cancelPickingSizes();
-    pauseCleaningUp();
+    stopLooking();
+    letGoOfOutline();
     setOpenCuttingPiece(null);
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
@@ -306,7 +311,7 @@ export async function renderEditView(): Promise<ViewResult> {
       if (AlterEngine.alterState.mode !== "none") {
         AlterEngine.cancelAlteration();
         afterChange();
-      } else if (undoUnfinishedCleanUp() || Engine.undo()) {
+      } else if (stopLooking() || Engine.undo()) {
         afterChange();
       }
     },
@@ -332,6 +337,7 @@ export async function renderEditView(): Promise<ViewResult> {
     },
     toggleDrawer: () => {
       drawerOpen = !drawerOpen;
+      if (drawerOpen) drawerPlace.expand();
       savePatternDrawerOpen(drawerOpen, fileName);
       refreshUI();
     },
@@ -340,10 +346,11 @@ export async function renderEditView(): Promise<ViewResult> {
     refresh: () => refreshUI(),
     refreshCanvas: () => canvas.renderDrawings(),
     showRect: (rect) => fitToScreen(rect),
+    centreRect: (rect) => fitToScreen(rect, { keepZoom: true }),
     cleanUp: () => {
       // Whatever else was under way is put away first.
       setTool("select");
-      selectDrawerTab("layers");
+      selectDrawerTab("pieces");
       showDrawer(true);
       startCleaningUp({ refresh: () => refreshUI(), refreshCanvas: () => canvas.renderDrawings(), showRect: (rect) => fitToScreen(rect), showDrawer });
       afterChange();
@@ -355,6 +362,7 @@ export async function renderEditView(): Promise<ViewResult> {
   setCuttingOpener((name) => {
     setOpenCuttingPiece(name);
     selectDrawerTab("pieces");
+    drawerPlace.expand();
     if (!drawerOpen) {
       drawerOpen = true;
       savePatternDrawerOpen(drawerOpen, fileName);
@@ -366,6 +374,7 @@ export async function renderEditView(): Promise<ViewResult> {
   });
 
   function showDrawer(open: boolean) {
+    if (open) drawerPlace.expand();
     if (drawerOpen === open) return;
     drawerOpen = open;
     savePatternDrawerOpen(drawerOpen, fileName);
@@ -400,6 +409,7 @@ export async function renderEditView(): Promise<ViewResult> {
             zoomOut: () => zoomBy(1 / 1.25),
             selectPenTool: () => setTool("trace"),
             showRect: (rect) => actions.showRect?.(rect),
+            centreRect: (rect) => actions.centreRect?.(rect),
             cleanUp: () => actions.cleanUp?.(),
             showDrawer,
             pickSizes: () => {
@@ -528,7 +538,7 @@ export async function renderEditView(): Promise<ViewResult> {
     element: container,
     destroy: () => {
       destroyed = true;
-      unplaceDrawer();
+      drawerPlace.destroy();
       stripSize?.disconnect();
       Engine.setHistoryHooks({ onChange: undefined });
       Engine.setSizesFoundHook(null);

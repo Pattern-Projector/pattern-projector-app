@@ -48,6 +48,7 @@ describe("shortcuts", () => {
     expect(findShortcut(press("5"), "import")).toBe("fit");
     expect(findShortcut(press("0", { metaKey: true }), "import")).toBe("fit");
     expect(findShortcut(press("5"), "edit")).toBe("fit");
+    expect(findShortcut(press("1"), "edit")).toBe("actualSize");
     expect(findShortcut(press("0", { metaKey: true }), "edit")).toBe("fit");
   });
 

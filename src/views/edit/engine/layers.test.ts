@@ -14,7 +14,7 @@ const LAYERED = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://
 describe("liftLayers", () => {
   it("tags what's in each layer and takes the layer groups away", () => {
     const svg = parse(LAYERED);
-    const layers = liftLayers(svg);
+    const { layers } = liftLayers(svg);
     expect(layers.map((l) => [l.name, l.visible])).toEqual([["Size 10", true], ["Size 12", false]]);
     expect(svg.querySelectorAll("g").length).toBe(0);
     expect(layerOf(svg.querySelector("#a")!)).toBe(layers[0].id);
@@ -27,9 +27,9 @@ describe("liftLayers", () => {
   });
 
   it("keeps the ids of layers the pattern already has", () => {
-    const first = liftLayers(parse(LAYERED));
+    const { layers: first } = liftLayers(parse(LAYERED));
     const svg = parse(LAYERED.replace("Size 10", "Size 14"));
-    const merged = liftLayers(svg, first);
+    const { layers: merged } = liftLayers(svg, first);
     expect(merged.map((l) => l.name)).toEqual(["Size 10", "Size 12", "Size 14"]);
     expect(new Set(merged.map((l) => l.id)).size).toBe(3);
     expect(layerOf(svg.querySelector("#b")!)).toBe(first[1].id);
@@ -64,7 +64,7 @@ describe("putLayersOutside", () => {
     const svg = parse(SAVED);
     putLayersOutside(svg, LAYERS);
     const reopened = parse(new XMLSerializer().serializeToString(svg));
-    const layers = liftLayers(reopened);
+    const { layers } = liftLayers(reopened);
     expect(layers.map((l) => [l.name, l.visible])).toEqual([["Size 10", true], ["Size 12", false]]);
     const pieces = Array.from(reopened.children).filter((c) => c.matches("g[data-piece]"));
     expect(pieces.map((g) => g.getAttribute("data-piece")).sort()).toEqual(["Back", "Front"]);

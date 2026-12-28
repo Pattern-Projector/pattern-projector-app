@@ -32,8 +32,10 @@ export function createPieces(env: GestureEnv) {
   };
 
   const select = (name: string | null) => {
+    const another = name !== null && name !== Engine.settings.selectedPiece;
     Engine.settings.selectedPiece = name;
     env.updateDraftingView();
+    if (another) callbacks.piecePicked?.(name);
   };
 
   /** Picks a piece and starts dragging it; letting go without moving only picks it. */

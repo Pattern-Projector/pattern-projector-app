@@ -13,6 +13,7 @@ import {
   type Quad,
   type Rect,
 } from "@/lib/piece-moves";
+import { COPY_OF } from "@/lib/pattern-layers";
 import * as Engine from "./engine";
 import { svgSize } from "./place-pattern";
 
@@ -154,6 +155,7 @@ function restyle(el: Element, front: PieceMove | null, back: PieceMove | null) {
 /** A copy on a fabric's page: what it's a copy of, which one, and the fabric. */
 interface Copy {
   el: Element;
+  of: string;
   key: string;
   fabric: string;
 }
@@ -170,7 +172,7 @@ function copiesOf(svg: Element): Copy[] {
     }
     if (!data.isLayoutCopy) continue;
     const fabric = el.closest("g[data-fabric]")!.getAttribute("data-fabric")!;
-    copies.push({ el, fabric, key: `${COPY}${fabric}:${data.layoutCopyOf}:${Number(data.layoutCopyIndex) || 0}` });
+    copies.push({ el, fabric, of: String(data.layoutCopyOf), key: `${COPY}${fabric}:${data.layoutCopyOf}:${Number(data.layoutCopyIndex) || 0}` });
   }
   return copies;
 }
@@ -178,6 +180,23 @@ function copiesOf(svg: Element): Copy[] {
 /** The <use>s in a copy: itself, or the ones in it (the piece and its part on each layer). */
 function leavesOf(el: Element): Element[] {
   return el.localName === "use" ? [el] : Array.from(el.querySelectorAll("use"));
+}
+
+/**
+ * Names the piece on each <use> of a copy, so the layers hidden on that piece are hidden on it too.
+ * Patterns saved before pieces could show their own layers don't have it.
+ */
+export function nameCopies(root: Element) {
+  const svg = patternSvgIn(root);
+  if (!svg) return;
+  for (const copy of copiesOf(svg)) for (const use of leavesOf(copy.el)) use.setAttribute(COPY_OF, copy.of);
+}
+
+/** The piece a picked box is of: the piece itself, or the one a copy on a fabric is of. */
+export function pieceNamed(name: string): string | null {
+  if (!name.startsWith(COPY)) return name;
+  const svg = shownSvg();
+  return (svg && copiesOf(svg).find((c) => c.key === name)?.of) ?? null;
 }
 
 /** What a <use> shows. */

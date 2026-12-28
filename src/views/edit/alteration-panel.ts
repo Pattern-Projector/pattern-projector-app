@@ -26,7 +26,7 @@ export function openAlterationPanel(layer: paper.Layer, redraw: () => void): voi
     Engine.setPendingHistoryLabel(label);
     redraw();
   };
-  const offered = AlterEngine.alterationIds().flatMap((id) => alterationUi(id).menu().map((item) => ({ id, ...item })));
+  const offered = AlterEngine.alterationIds().filter((id) => alterationUi(id).offered?.(layer) ?? true).flatMap((id) => alterationUi(id).menu().map((item) => ({ id, ...item })));
   const groups = MENU_GROUPS.map((group) =>
     el("section", { class: "edit-alteration-group" }, [
       el("h3", {}, [t(GROUP_TITLES[group])]),

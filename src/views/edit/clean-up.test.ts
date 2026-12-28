@@ -6,13 +6,15 @@ import * as AlterEngine from "./alter-engine";
 import { planCleanUp } from "./engine/clean-up";
 import { cleanUpOutlines as cleanUp } from "./engine/clean-up.testing";
 import { importInitialSvg } from "./import-initial";
+import { drawDashesAsFilled } from "./engine/filled-dashes.testing";
 
 vi.mock("@/worker/svg-processor", () => ({ inlineStyles: (svg: string) => svg }));
 
-/** Plans and applies it, for all the sizes or the ones on these layers. */
+/** Plans and applies it, for all the sizes or as if only the ones on these layers could be drawn again. */
 function cleanUpOutlines({ sizes }: { sizes?: string[] } = {}) {
   const plan = planCleanUp();
-  return cleanUp(plan, { sizes: plan.sizes.flatMap((s, i) => (!sizes || sizes.includes(s.layer!) ? [] : [i])) });
+  for (const o of plan.layers.flatMap((l) => l.pieces).flatMap((p) => p.outlines)) if (sizes && !sizes.includes(plan.sizes[o.outline.size].layer!)) o.clean = null;
+  return cleanUp(plan);
 }
 
 describe("cleaning up a pattern's outlines", () => {
@@ -60,6 +62,67 @@ describe("cleaning up a pattern's outlines", () => {
     scope.project.clear();
   });
 
+  describe("dashes drawn as filled shapes", () => {
+    const fills = () => scope.project.getItems({ match: (i: paper.Item) => !!i.fillColor && !i.strokeColor && !i.data?.isHelper });
+    /** Three sizes with no layers, each in dashes of its own, all of them shapes. */
+    const drawFilledSizes = () => {
+      Engine.settings.patternLayers = [];
+      [[12, 6], [24, 4], [4, 4]].forEach((dashArray, i) => line(`M${100 - 10 * i} 700V${100 - 10 * i}H${500 + 10 * i}V${700 + 10 * i}H${100 - 10 * i}Z`, {}, { dashArray: dashArray.map((n) => n * 0.75) }));
+      return drawDashesAsFilled(scope);
+    };
+
+    it("gives each size a solid line on a layer of its own, and keeps the shapes as original lines", () => {
+      const count = drawFilledSizes();
+      expect(count).toBeGreaterThan(200);
+      expect(cleanUpOutlines().cleaned).toEqual([{ piece: "Front", sizes: 3, widestGap: expect.any(Number) }]);
+      const sizes = Engine.settings.patternLayers!.filter((l) => l.id !== ORIGINAL_LINES_LAYER);
+      expect(sizes.map((l) => l.name)).toEqual(["Size 1", "Size 2", "Size 3"]);
+      sizes.forEach(({ id }, i) => {
+        const [outline, ...others] = onLayer(id);
+        expect(others).toEqual([]);
+        expect(outline.closed && !outline.dashArray?.length && !outline.fillColor).toBe(true);
+        expect(roundBox(outline.bounds)).toEqual([100 - 10 * i, 100 - 10 * i, 400 + 20 * i, 600 + 20 * i]);
+      });
+      expect(fills()).toHaveLength(count);
+      expect(fills().every(Engine.isOriginalLine)).toBe(true);
+      expect(Engine.newSizeChoices()).toHaveLength(2);
+    });
+
+    it("changes nothing until it's applied, and Cancel leaves the shapes as they were", () => {
+      drawFilledSizes();
+      const before = front.exportJSON();
+      const plan = planCleanUp();
+      expect(front.exportJSON()).toBe(before);
+      Engine.draftCleanUp(plan);
+      expect(Engine.isHeldLine(fills()[0])).toBe(true);
+      expect(lines().every((l) => !!l.fillColor || !l.visible)).toBe(true);
+      Engine.dropDraft();
+      expect(front.exportJSON()).toBe(before);
+    });
+
+    it("can be applied after the pattern's closed and opened again", () => {
+      drawFilledSizes();
+      Engine.draftCleanUp(planCleanUp());
+      const saved = front.exportJSON();
+      front.removeChildren();
+      front.importJSON(saved);
+      Engine.checkCleanUpDraft();
+      expect(Engine.settings.cleanUp).not.toBeNull();
+      expect(Engine.applyCleanUp().cleaned).toHaveLength(1);
+      expect(lines().filter((l) => l.closed && l.data.cleanedUp)).toHaveLength(3);
+    });
+
+    it("reads dashes drawn in one go, and leaves what else is in with them", () => {
+      drawFilledSizes();
+      const arrow = new scope.Path("M250 400H290L270 430Z");
+      new scope.CompoundPath({ children: [...(fills() as paper.Path[]), arrow], fillColor: "black" });
+      expect(cleanUpOutlines().cleaned[0].sizes).toBe(3);
+      const left = front.getItems({ match: (i: paper.Item) => i.className === "CompoundPath" && !Engine.isOriginalLine(i) });
+      expect(left).toHaveLength(1);
+      expect(roundBox(left[0].bounds)).toEqual([250, 400, 40, 30]);
+    });
+  });
+
   it("puts one solid closed line on each size's layer, and the old lines on a hidden one", () => {
     drawSizes();
     hem();
@@ -87,6 +150,19 @@ describe("cleaning up a pattern's outlines", () => {
     expect(onLayer("a").filter((l) => !l.closed).map((l) => Math.round(l.length))).toEqual([316]);
   });
 
+  it("says when a piece has lines of a size that wasn't found", () => {
+    drawSizes();
+    hem();
+    const missed = () => {
+      Engine.draftCleanUp(Engine.planCleanUp());
+      return Engine.cleanUpPieces().map((p) => p.missed);
+    };
+    expect(missed()).toEqual([false]);
+    Engine.dropDraft();
+    Engine.settings.patternLayers![1].name = "Info";
+    expect(missed()).toEqual([true]);
+  });
+
   it("leaves a size alone when its outline can't be followed", () => {
     line("M300 100H500V700H100", { layer: "a" });
     line("M80 700V80H520V700H80", { layer: "b" }, { dashArray: [12, 6] });
@@ -97,7 +173,7 @@ describe("cleaning up a pattern's outlines", () => {
     expect(onLayer("a")).toHaveLength(3);
   });
 
-  it("cleans only the sizes asked for, and leaves a line the others share", () => {
+  it("cleans only the sizes it can, and leaves a line the others share", () => {
     drawSizes();
     hem();
     cleanUpOutlines({ sizes: ["b"] });

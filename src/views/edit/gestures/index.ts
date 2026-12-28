@@ -1,9 +1,9 @@
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
-import { handlePickSizesTap, isPickingSizes } from "@/views/edit/pick-sizes";
-import { handleCleanUpTap, isCleaningUp } from "@/views/edit/clean-up-panel";
-import { handleTolerance } from "./hit-test";
+import { cancelPickingSizes, handlePickSizesTap, isPickingSizes, isShowingMissedSizes } from "@/views/edit/pick-sizes";
+import { handleCleanUpTap, showsCleanUp } from "@/views/edit/clean-up-panel";
+import { handleTolerance, lineTolerance } from "./hit-test";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
 import { pacePenMoves } from "@/lib/pen-moves";
 import { finishTextEditing } from "../text-editor";
@@ -229,16 +229,28 @@ export function setupEditGestures(
       // Picking a line of each size: a tap picks a line's style or lets it go. A drag pans.
       if (isPickingSizes()) {
         startDrag(panDrag(ctx, e, (at) => {
-          handlePickSizesTap(at, handleTolerance(e));
+          handlePickSizesTap(at, handleTolerance(e), deps.cleanUp);
           ctx.redraw();
         }));
         return;
       }
 
-      // Cleaning up outlines: a tap leaves a line out or picks a piece out in the list. A drag pans. (The points of
-      // one of its lines are edited with the Points tool, as any line's are.)
-      if (isCleaningUp() && !Engine.editedOutline()) {
-        startDrag(panDrag(ctx, e, (at) => handleCleanUpTap(at, handleTolerance(e))));
+      // Sizes that weren't found are highlighted: a tap puts that away. A drag pans, to look round.
+      if (isShowingMissedSizes()) {
+        startDrag(panDrag(ctx, e, () => {
+          cancelPickingSizes();
+          ctx.redraw();
+        }));
+        return;
+      }
+
+      // Cleaning up outlines: a tap shows the points of the new line there. A drag pans. (Then they're edited
+      // with the Points tool, as any line's are.)
+      if (showsCleanUp() && !Engine.editedOutline()) {
+        startDrag(panDrag(ctx, e, (at) => {
+          handleCleanUpTap(at, lineTolerance(e));
+          ctx.redraw();
+        }));
         return;
       }
 

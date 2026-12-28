@@ -818,7 +818,11 @@ function makeParts(): paper.Layer[] | null {
 
   layer.name = partName(original, 1);
   second.name = partName(original, 2);
-  for (const part of [layer, second]) part.visible = true;
+  const from = scope.project.layers.find((l) => l.name === original);
+  for (const part of [layer, second]) {
+    part.visible = true;
+    if (from) Engine.copyPieceLayers(from, part);
+  }
   alterState.alteredLayerName = layer.name;
   return [layer, second];
 }

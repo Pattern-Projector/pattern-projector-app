@@ -107,7 +107,7 @@ export function syncShownOriginal() {
   }
   // Its lines, not the drawn original's (a helper in it).
   const b = Engine.getLayerContentBounds(piece, true) ?? piece.bounds;
-  const key = [shown, piece.id, Engine.historyStamp(), b.x, b.y, b.width, b.height, ...(Engine.settings.patternLayers ?? []).map((l) => l.visible)].join("|");
+  const key = [shown, piece.id, Engine.historyStamp(), b.x, b.y, b.width, b.height, ...Engine.hiddenLayersOn(piece)].join("|");
   if (drawn?.key === key && drawn.group.parent === piece) {
     // Above the piece's lines; other helpers on top can stay there.
     if (piece.children.slice(drawn.group.index + 1).some((c) => !c.data?.isHelper)) piece.addChild(drawn.group);

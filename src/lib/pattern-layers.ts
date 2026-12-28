@@ -11,6 +11,12 @@ export interface PatternLayer {
 }
 
 /**
+ * The layers each piece shows or hides for itself: by the piece's name, then the layer's id. A layer
+ * that isn't here is shown on the piece as it is on the pattern.
+ */
+export type PieceLayers = Record<string, Record<string, boolean>>;
+
+/**
  * The id of the layer a pattern's old outlines are kept on, once they're drawn again as clean lines
  * (views/edit/engine/original-lines.ts). It's known by its id, not its name: it isn't a size, and
  * it's never projected.
@@ -35,6 +41,10 @@ const KINDS = {
   piece: { styleId: "pp-piece-visibility", attr: "data-piece", list: "data-hidden-pieces" },
 } as const;
 type Kind = keyof typeof KINDS;
+/** Where the layers' style keeps what each piece shows for itself. An older version of the app leaves it out when it writes the style again. */
+const PIECE_LAYERS = "data-piece-layers";
+/** On a <use> that shows a piece on a fabric: the piece's name. */
+export const COPY_OF = "data-copy-of";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape";
 
@@ -85,17 +95,40 @@ function readHiddenIds(svg: Element, kind: Kind): Set<string> {
   return new Set(parseHiddenList(svg.querySelector(`style#${styleId}`)?.getAttribute(list)));
 }
 
+function parsePieceLayers(raw: string | null | undefined): PieceLayers {
+  if (!raw) return {};
+  try {
+    const saved: unknown = JSON.parse(decodeURIComponent(raw));
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+    const pieces = Object.entries(saved).map(([piece, own]): [string, Record<string, boolean>] => [
+      piece,
+      Object.fromEntries(Object.entries(own ?? {}).filter((e): e is [string, boolean] => typeof e[1] === "boolean")),
+    ]);
+    return Object.fromEntries(pieces.filter(([, own]) => Object.keys(own).length > 0));
+  } catch {
+    return {};
+  }
+}
+
+/** The layers each piece shows for itself, as a pattern SVG has them. */
+export function readPieceLayers(svg: Element): PieceLayers {
+  return parsePieceLayers(svg.querySelector(`style#${KINDS.layer.styleId}`)?.getAttribute(PIECE_LAYERS));
+}
+
+/** An attribute of a visibility style, from the SVG's text. */
+function styleAttribute(svgText: string, kind: Kind, name: string): string | undefined {
+  const tag = svgText.match(new RegExp(`<style\\b[^>]*\\bid="${KINDS[kind].styleId}"[^>]*>`))?.[0];
+  return tag?.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1];
+}
+
 /**
- * The layers (by id) and pieces (by name) hidden in a pattern SVG, read from its text without
- * opening it, for a view that keeps the pattern its own way (the edit view).
+ * The layers (by id) and pieces (by name) hidden in a pattern SVG, and the layers each piece shows
+ * for itself, read from its text without opening it, for a view that keeps the pattern its own way
+ * (the edit view).
  */
-export function readHiddenInSvgText(svgText: string): { layers: string[]; pieces: string[] } {
-  const read = (kind: Kind) => {
-    const { styleId, list } = KINDS[kind];
-    const tag = svgText.match(new RegExp(`<style\\b[^>]*\\bid="${styleId}"[^>]*>`))?.[0];
-    return parseHiddenList(tag?.match(new RegExp(`\\b${list}="([^"]*)"`))?.[1]);
-  };
-  return { layers: read("layer"), pieces: read("piece") };
+export function readHiddenInSvgText(svgText: string): { layers: string[]; pieces: string[]; pieceLayers: PieceLayers } {
+  const read = (kind: Kind) => parseHiddenList(styleAttribute(svgText, kind, KINDS[kind].list));
+  return { layers: read("layer"), pieces: read("piece"), pieceLayers: parsePieceLayers(styleAttribute(svgText, "layer", PIECE_LAYERS)) };
 }
 
 /** Takes a layer's own display:none off it, returning whether it had one. */
@@ -150,9 +183,44 @@ export function readLayers(svg: Element): PatternLayer[] {
 
 const cssString = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
-function visibilityCss(kind: Kind, hidden: string[]): string {
-  if (!hidden.length) return "";
-  return `${hidden.map((id) => `[${KINDS[kind].attr}=${cssString(id)}]`).join(",\n")} { display: none !important; }\n`;
+const hide = (selectors: string[]) => (selectors.length ? `${selectors.join(",\n")} { display: none !important; }\n` : "");
+
+/**
+ * What hides layers, on the whole pattern and on single pieces. Nothing in a hidden group can be
+ * shown, so a hidden layer that a piece shows has everything else in it hidden instead (its groups
+ * are the pieces' parts, see putLayersOutside in the edit view). A copy on a fabric is a <use>,
+ * outside the layers' groups, so it's hidden by the piece it shows.
+ */
+function layerCss(hidden: string[], pieceLayers: PieceLayers): string {
+  const piecesWith = (id: string, shown: boolean) =>
+    isSetAsideLayer(id) ? [] : Object.keys(pieceLayers).filter((piece) => pieceLayers[piece][id] === shown);
+  const layer = (id: string) => `[${KINDS.layer.attr}=${cssString(id)}]`;
+  const part = (piece: string) => `[${KINDS.piece.attr}=${cssString(piece)}]`;
+  const copy = (piece: string) => `[${COPY_OF}=${cssString(piece)}]`;
+  const allBut = (pieces: string[], is: (piece: string) => string) => pieces.map((p) => `:not(${is(p)})`).join("");
+
+  const ownIds = new Set(Object.values(pieceLayers).flatMap((own) => Object.keys(own)));
+  return hide([
+    ...hidden.flatMap((id) => {
+      const showing = piecesWith(id, true);
+      return showing.length ? [`${layer(id)} > *${allBut(showing, part)}`, `use${layer(id)}${allBut(showing, copy)}`] : [layer(id)];
+    }),
+    ...[...ownIds].filter((id) => !hidden.includes(id)).flatMap((id) =>
+      piecesWith(id, false).flatMap((p) => [`${layer(id)} > ${part(p)}`, `use${layer(id)}${copy(p)}`]),
+    ),
+  ]);
+}
+
+/** A visibility style's attributes and its CSS, or null when there's nothing to say in it. */
+function visibilityStyle(kind: Kind, items: PatternLayer[], pieceLayers: PieceLayers): { attributes: Record<string, string>; css: string } | null {
+  const hidden = items.filter((l) => !l.visible).map((l) => l.id);
+  const own = kind === "layer" && Object.keys(pieceLayers).length > 0;
+  if (!hidden.length && !own) return null;
+  const encoded = (value: unknown) => encodeURIComponent(JSON.stringify(value));
+  return {
+    attributes: { [KINDS[kind].list]: encoded(hidden), ...(own ? { [PIECE_LAYERS]: encoded(pieceLayers) } : {}) },
+    css: kind === "layer" ? layerCss(hidden, pieceLayers) : hide(hidden.map((id) => `[${KINDS.piece.attr}=${cssString(id)}]`)),
+  };
 }
 
 /**
@@ -160,24 +228,24 @@ function visibilityCss(kind: Kind, hidden: string[]): string {
  * view keeps it up to date this way, so the edit view (and the project view, opened again)
  * shows what was hidden.
  */
-export function setHiddenInSvgText(svgText: string, kind: Kind, items: PatternLayer[]): string {
-  const { styleId, list } = KINDS[kind];
-  const hidden = items.filter((l) => !l.visible).map((l) => l.id);
+export function setHiddenInSvgText(svgText: string, kind: Kind, items: PatternLayer[], pieceLayers?: PieceLayers): string {
+  const { styleId } = KINDS[kind];
+  const style = visibilityStyle(kind, items, pieceLayers ?? parsePieceLayers(styleAttribute(svgText, "layer", PIECE_LAYERS)));
   const without = svgText.replace(new RegExp(`<style\\b[^>]*\\bid="${styleId}"[^>]*>[^<]*</style>`), "");
-  if (!hidden.length) return without;
-  const css = visibilityCss(kind, hidden).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const tag = `<style id="${styleId}" ${list}="${encodeURIComponent(JSON.stringify(hidden))}">${css}</style>`;
+  if (!style) return without;
+  const css = style.css.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const attributes = Object.entries(style.attributes).map(([name, value]) => ` ${name}="${value}"`).join("");
+  const tag = `<style id="${styleId}"${attributes}>${css}</style>`;
   return without.replace(/<svg\b[^>]*>/, (open) => `${open}${tag}`);
 }
 
-function applyVisibility(root: Element, kind: Kind, items: PatternLayer[]) {
-  const { styleId, list } = KINDS[kind];
-  const hidden = items.filter((l) => !l.visible).map((l) => l.id);
-  const css = visibilityCss(kind, hidden);
+function applyVisibility(root: Element, kind: Kind, items: PatternLayer[], pieceLayers?: PieceLayers) {
+  const { styleId } = KINDS[kind];
   const svgs = root.localName === "svg" ? [root] : Array.from(root.querySelectorAll("svg"));
   svgs.forEach((svg) => {
+    const wanted = visibilityStyle(kind, items, pieceLayers ?? readPieceLayers(svg));
     let style = svg.querySelector(`style#${styleId}`);
-    if (!css) {
+    if (!wanted) {
       style?.remove();
       return;
     }
@@ -186,14 +254,18 @@ function applyVisibility(root: Element, kind: Kind, items: PatternLayer[]) {
       style.setAttribute("id", styleId);
       svg.insertBefore(style, svg.firstChild);
     }
-    style.setAttribute(list, encodeURIComponent(JSON.stringify(hidden)));
-    style.textContent = css;
+    style.removeAttribute(PIECE_LAYERS);
+    for (const [name, value] of Object.entries(wanted.attributes)) style.setAttribute(name, value);
+    style.textContent = wanted.css;
   });
 }
 
-/** Shows and hides layers in every pattern SVG under root (or root itself). */
-export function applyLayerVisibility(root: Element, layers: PatternLayer[]) {
-  applyVisibility(root, "layer", layers);
+/**
+ * Shows and hides layers in every pattern SVG under root (or root itself). `pieceLayers` is what
+ * each piece shows for itself: left out, it stays as the SVG has it.
+ */
+export function applyLayerVisibility(root: Element, layers: PatternLayer[], pieceLayers?: PieceLayers) {
+  applyVisibility(root, "layer", layers, pieceLayers);
 }
 
 /** Shows and hides pieces (by name) in every pattern SVG under root (or root itself). */

@@ -2,6 +2,7 @@
  * Points, and what Pen shares with it: dragging points and waypoints, and bending a line by
  * dragging it between its points.
  */
+import { handleCleanUpTap } from "@/views/edit/clean-up-panel";
 import { lineWaitsForCleanUp } from "@/views/edit/clean-up-wait";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
@@ -275,13 +276,25 @@ export function pressPoints(ctx: ToolContext, hover: BendHover, e: PointerEvent,
   if (bend && (!boxOrLasso || bend.path === shown)) {
     return bendDrag(ctx, hover, bend, pt, () => {
       // With the lasso or rectangle, it's the line shown already.
-      if (!boxOrLasso) showPointsOf(ctx, bend.path);
+      if (!boxOrLasso) {
+        // Another size's new line can be nearer than the one being edited.
+        const edited = Engine.editedOutline();
+        if (edited) handleCleanUpTap(pt, lineTolerance(e));
+        if (edited?.id === Engine.editedOutline()?.id) showPointsOf(ctx, bend.path);
+        else ctx.redraw();
+      }
       ctx.magnifier.hideMagnifier();
     });
   }
   if (s.nodeSelectTool === "lasso") return lassoDrag(ctx, e, pt);
   if (s.nodeSelectTool === "rect") return boxDrag(ctx, e, pt);
   return panDrag(ctx, e, () => {
+    // A clean-up's line: the points picked are let go of first, then the line, or for another one.
+    if (Engine.editedOutline() && Engine.selectedNodeCount() === 0) {
+      handleCleanUpTap(pt, lineTolerance(e));
+      ctx.redraw();
+      return;
+    }
     lineWaitsForCleanUp(pathAt(pt, lineTolerance(e)));
     Engine.setSelectedWaypoint(null);
     Engine.clearSelectedSegmentsForHandles();

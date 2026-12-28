@@ -9,7 +9,7 @@
  */
 import { paperScope, settings, type EditGuideline } from "../state";
 import { alterationOriginalName } from "../layers";
-import { sizeStyleKeyOf } from "../size-outlines";
+import { sizeStyles } from "../size-outlines";
 import { collectLeafItems, itemToPolylines } from "../piece-detect";
 import { DEFAULT_MATCH_OPTIONS, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import { DEFAULT_CHAIN_OPTIONS, joinerOf, lineOf, pointOn, positionOn, stretchOf, type AlongLine, type Line } from "@/lib/pattern-geometry/along";
@@ -99,11 +99,12 @@ function weightOf(item: paper.Item): number {
 /** Lines as the measure along them sees them, flattened, each with its size: its layer and its look (sizes nested in one layer are told apart by their dashes). */
 export function alongLines(items: paper.Item[] = patternLines()): AlongLine[] {
   const out: AlongLine[] = [];
+  const styleOf = sizeStyles();
   for (const item of items) {
     // A shape that's only filled (the page, a filled mark) isn't a line to measure.
     const weight = weightOf(item);
     if (weight === 0) continue;
-    const key = `${item.data?.layer ?? ""}|${sizeStyleKeyOf(item) ?? ""}`;
+    const key = `${item.data?.layer ?? ""}|${styleOf(item) ?? ""}`;
     for (const { points, closed } of itemToPolylines(item)) out.push({ points, closed, key, weight });
   }
   return out;

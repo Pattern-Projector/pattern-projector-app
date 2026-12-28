@@ -20,7 +20,7 @@ export async function importInitialSvg(
   // A pattern saved with its layout: the fabric it was laid out on.
   const saved = Engine.readLayoutMetadata(svg);
   if (saved) Engine.settings.fabrics = saved.fabrics;
-  const { svg: prepared, wPx, hPx, viewBoxStr, layers, hiddenPieces } = Engine.prepareSvgForPaperImport(svg, [], { cleanUp: true });
+  const { svg: prepared, wPx, hPx, viewBoxStr, layers, hiddenPieces, pieceLayers } = Engine.prepareSvgForPaperImport(svg, [], { cleanUp: true });
   Engine.settings.patternLayers = layers;
   const detectedBg = Engine.detectSvgBackground(svg);
   Engine.settings.svgBackgroundColor = detectedBg || "#ffffff";
@@ -77,6 +77,7 @@ export async function importInitialSvg(
         Engine.settings.hiddenPieceNames = hiddenPieces;
         const pieces = Engine.unpackImportedSvgLayers(item, name);
         Engine.moveAlterationsWithImport(pieces, vb, scale, fabricCorner ? { x: -fabricCorner.x, y: -fabricCorner.y } : undefined);
+        Engine.takePieceLayers(pieceLayers);
         // The copies on the fabrics, where the file has them.
         Engine.takeImportedPlacements();
         Engine.updateStyleSizes();

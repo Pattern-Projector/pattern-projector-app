@@ -6,11 +6,13 @@ import { boxOfData, gridLinesData, MIN_BOXES_IN_GRID, type Box } from "@/lib/pdf
 import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings } from "./state";
 import { INK_KEY } from "./ink";
 import { embedAlterationOriginals, liftAlterationOriginals } from "./alteration-originals";
-import { alterationOriginalPairs, putAwayPieceNames, liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
-import { applyPieceVisibility, CLEAN_UP_DRAFT_LAYER, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
+import { alterationOriginalPairs, putAwayPieceNames, liftLayers, pieceLayersToSave, putLayersOutside, showPatternLayers, takePieceLayers, withEverythingShown } from "./layers";
+import { applyPieceVisibility, CLEAN_UP_DRAFT_LAYER, COPY_OF, readHiddenInSvgText, readPieces, type PatternLayer, type PieceLayers } from "@/lib/pattern-layers";
 import { isSetAside } from "./original-lines";
 import { addLayoutForSaving } from "./layout-copies";
+import { pieceOrderToSave } from "./piece-order";
 import { unnoted } from "./pattern-snapshot";
+import { removeHiddenLines } from "./hidden-lines";
 import { lineUpPages, type DrawnShape } from "./page-line-up";
 import { exportProjectSVG, layerStrokeBounds } from "./svg-parts";
 import { PATTERN_BLOCK_VERSION, readPatternBlock, writePatternBlock } from "@/lib/pattern-block";
@@ -80,6 +82,7 @@ function exportWithLayout(): string {
         fabrics: fabricsWorthSaving(settings.fabrics) ? settings.fabrics : undefined,
         // The pieces alterations started from are put away too, as the piece styles say.
         hiddenPieceNames: [...new Set([...(settings.hiddenPieceNames ?? []), ...putAwayPieceNames()])],
+        pieceOrder: pieceOrderToSave(),
         activeLayerName: settings.activeLayerName,
         svgBackgroundColor: settings.svgBackgroundColor,
         guidelines: settings.guidelines,
@@ -267,7 +270,7 @@ function exportPatternSvg(): string {
         });
     }
     // Layers first: a copy on a fabric shows the piece's part on each layer too.
-    putLayersOutside(doc.documentElement, settings.patternLayers || []);
+    putLayersOutside(doc.documentElement, settings.patternLayers || [], pieceLayersToSave(realLayers));
     writeFabricPages(doc.documentElement, fabrics, ids, exported.pattern);
     const hiddenPieces = new Set([...(settings.hiddenPieceNames || []), ...putAwayPieceNames()]);
     applyPieceVisibility(doc.documentElement, realLayers.map((l) => ({ id: l.name, name: l.name, visible: !hiddenPieces.has(l.name) })));
@@ -334,11 +337,13 @@ function writeFabricPages(svg: Element, fabrics: { g: Element; layer: paper.Laye
   }
   svg.setAttribute("xmlns:xlink", XLINK_NS);
   const targets = copyTargets(svg, ids);
-  const useOf = ({ id, layer }: { id: string; layer: string | null }) => {
+  const useOf = (piece: string, { id, layer }: { id: string; layer: string | null }) => {
     const el = doc.createElementNS(SVG_NS, "use");
     el.setAttribute("href", `#${id}`);
     el.setAttributeNS(XLINK_NS, "xlink:href", `#${id}`);
     if (layer) el.setAttribute("data-layer", layer);
+    // Whose copy it is, to hide the layers hidden on that piece.
+    el.setAttribute(COPY_OF, piece);
     return el;
   };
   const pages: SvgPage[] = [{ id: "pattern", title: t("Edit.pattern"), x: pattern.x, y: pattern.y, width: pattern.width, height: pattern.height }];
@@ -364,8 +369,9 @@ function writeFabricPages(svg: Element, fabrics: { g: Element; layer: paper.Laye
       if (!data.isLayoutCopy || data.isLayoutHalf || !Array.isArray(data.useMatrix) || !parts?.length) continue;
       const marks = { isLayoutCopy: true, layoutCopyOf: data.layoutCopyOf, layoutCopyIndex: data.layoutCopyIndex };
       const place = (matrix: unknown, extra: Record<string, unknown> = {}) => {
-        const el = parts.length === 1 ? useOf(parts[0]) : doc.createElementNS(SVG_NS, "g");
-        if (parts.length > 1) el.append(...parts.map(useOf));
+        const uses = parts.map((part) => useOf(String(data.layoutCopyOf), part));
+        const el = uses.length === 1 ? uses[0] : doc.createElementNS(SVG_NS, "g");
+        if (uses.length > 1) el.append(...uses);
         el.setAttribute("transform", `matrix(${(matrix as number[]).map((n) => +n.toFixed(6)).join(" ")})`);
         el.setAttribute("data-paper-data", JSON.stringify({ ...marks, ...extra }));
         el.setAttribute("inkscape:label", copy.getAttribute("id") || String(data.layoutCopyOf));
@@ -511,6 +517,10 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
   return createdLayers;
 }
 
+/** What pieces show for themselves, by their names as they are in the edit view. */
+const byPaperName = (pieceLayers: PieceLayers): PieceLayers =>
+  Object.fromEntries(Object.entries(pieceLayers).map(([piece, own]) => [paperSafeName(piece), own]));
+
 /**
  * What's hidden in the pattern's SVG, for a pattern the edit view already has: the project view
  * may have shown or hidden layers and pieces since.
@@ -527,6 +537,7 @@ export function showAsInSvg(svgText: string) {
   project.layers.forEach((l) => {
     if (l.name !== "Background" && !isLayoutCopy(l)) l.visible = !settings.hiddenPieceNames!.includes(l.name);
   });
+  takePieceLayers(byPaperName(hidden.pieceLayers));
   showPatternLayers();
 }
 
@@ -653,6 +664,8 @@ export function renamePiece(layer: paper.Layer, rawName: string, opts: { syncLab
     if (settings.hiddenPieceNames) {
       settings.hiddenPieceNames = settings.hiddenPieceNames.map((n) => (n === old ? next : n));
     }
+    if (settings.pieceOrder) settings.pieceOrder = settings.pieceOrder.map((n) => (n === old ? next : n));
+    settings.pieceLayers = Object.fromEntries(Object.entries(settings.pieceLayers).map(([n, own]) => [n === old ? next : n, own]));
     // Where its copies were put on each fabric stays with it.
     for (const fabric of settings.fabrics) {
       if (fabric.placements[old]) {
@@ -742,8 +755,8 @@ function isFlatColour(value: string | null): boolean {
   return /^(none|transparent|black|white|#000|#000000|#fff|#ffffff|rgb\(\s*0\s*,\s*0\s*,\s*0\s*\)|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))$/i.test(value.trim());
 }
 
-/** A path's stroke, fill or dashes as it's drawn: its own, or what it takes from the groups it's in. */
-function drawnStyle(el: Element, name: "stroke" | "fill" | "stroke-dasharray"): string | null {
+/** A path's stroke, its width, fill or dashes as it's drawn: its own, or what it takes from the groups it's in. */
+function drawnStyle(el: Element, name: "stroke" | "stroke-width" | "fill" | "stroke-dasharray"): string | null {
   for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
     const inStyle = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, "i").exec(e.getAttribute("style") || "");
     if (inStyle) return inStyle[1];
@@ -1268,15 +1281,36 @@ function printedSeamsToStitchLines(doc: Document) {
   });
 }
 
+/** Something painted with a pattern or gradient, kept in the <defs>. */
+const PATTERN_PAINT = /url\([^)]*\)/g;
+
+/**
+ * Takes off pattern fills (dots, say), which paper.js draws as solid black. A shape with an outline
+ * keeps it, like a notch's triangle, and one that's only a fill goes. An outline drawn in a pattern
+ * is made black, in the name of its style too, so its copies on other pages are the same line.
+ */
+function withoutPatternPaint(doc: Document) {
+  const inDrawing = (selector: string) => Array.from(doc.querySelectorAll(selector)).filter((el) => !el.closest("defs, clipPath, mask"));
+  for (const el of inDrawing("[stroke^='url(']")) {
+    el.setAttribute("stroke", "#000000");
+    const style = el.getAttribute("data-style-group-id");
+    if (style) el.setAttribute("data-style-group-id", style.replace(PATTERN_PAINT, "000000"));
+  }
+  for (const el of inDrawing("rect[fill^='url('], path[fill^='url(']")) {
+    if ((drawnStyle(el, "stroke") ?? "none") === "none") el.remove();
+    else el.setAttribute("fill", "none");
+  }
+}
+
 export function prepareSvgForPaperImport(
   svgText: string,
   existingLayers: PatternLayer[] = [],
   opts: { cleanUp?: boolean } = {},
-): { svg: string; wPx: number | null; hPx: number | null; viewBoxStr: string | null; layers: PatternLayer[]; hiddenPieces: string[] } {
+): { svg: string; wPx: number | null; hPx: number | null; viewBoxStr: string | null; layers: PatternLayer[]; hiddenPieces: string[]; pieceLayers: PieceLayers } {
   const parser = new DOMParser();
   const doc = parser.parseFromString(svgText, "image/svg+xml");
   const svgEl = doc.documentElement;
-  if (!svgEl) return { svg: svgText, wPx: null, hPx: null, viewBoxStr: null, layers: existingLayers, hiddenPieces: [] };
+  if (!svgEl) return { svg: svgText, wPx: null, hPx: null, viewBoxStr: null, layers: existingLayers, hiddenPieces: [], pieceLayers: {} };
 
   const viewBoxStr = svgEl.getAttribute("viewBox");
   const widthStr = svgEl.getAttribute("width") || "";
@@ -1304,7 +1338,8 @@ export function prepareSvgForPaperImport(
   // (before the layers are lifted, which puts the parts of a piece together).
   const liftedOriginals = liftAlterationOriginals(svgEl).map(paperSafeName);
   // 0. The pattern's layers become tags on what's in them; pieces are the groups.
-  const layers = liftLayers(svgEl, existingLayers);
+  const lifted = liftLayers(svgEl, existingLayers);
+  const { layers } = lifted;
   // Hidden pieces are kept, hidden (by name, as the pieces are named below).
   const hiddenPieces = [...new Set([...readPieces(svgEl).filter((p) => !p.visible).map((p) => paperSafeName(p.name)), ...liftedOriginals])];
   svgEl.querySelector("style#pp-piece-visibility")?.remove();
@@ -1404,6 +1439,9 @@ export function prepareSvgForPaperImport(
     }
   });
 
+  // 4a. Before copies of a line are compared: each page names its patterns differently.
+  withoutPatternPaint(doc);
+
   // 4b. Pages put together a little out of place: lined up, while their clips still say what's on each.
   if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) {
     lineUpPages(doc, {
@@ -1411,6 +1449,13 @@ export function prepareSvgForPaperImport(
       tolerance: SAME_PATH_TOLERANCE,
       shapeOf: shapeOnPage,
       matrixOf: matrixInDrawing,
+    });
+    // 4c. Lines the clips hide would show once they're off. After the pages are lined up, which goes by them.
+    removeHiddenLines(doc, {
+      matrixOf: matrixInDrawing,
+      widthOf: (el) => parseFloat(drawnStyle(el, "stroke-width") ?? "1") || 0,
+      shapeOf: (el) => (isSeeThrough(el) ? null : shapeOnPage(el)),
+      tolerance: SAME_PATH_TOLERANCE,
     });
   }
 
@@ -1493,9 +1538,6 @@ export function prepareSvgForPaperImport(
     }
   });
 
-  // 7. Remove rects with url pattern fills (they cause solid black boxes in Paper.js)
-  Array.from(doc.querySelectorAll("rect[fill^='url('], path[fill^='url(']")).forEach(el => el.remove());
-
   // 8. Flatten tspans into text
   Array.from(doc.querySelectorAll("text")).forEach(textEl => {
     const tspans = Array.from(textEl.querySelectorAll("tspan"));
@@ -1571,7 +1613,7 @@ export function prepareSvgForPaperImport(
   const wPx = widthStr && !widthStr.includes("%") ? parseSvgLengthToPixels(widthStr, null as any) : null;
   const hPx = heightStr && !heightStr.includes("%") ? parseSvgLengthToPixels(heightStr, null as any) : null;
 
-  return { svg: processed, wPx, hPx, viewBoxStr, layers, hiddenPieces };
+  return { svg: processed, wPx, hPx, viewBoxStr, layers, hiddenPieces, pieceLayers: byPaperName(lifted.pieceLayers) };
 }
 
 /** Waits (up to 1.5s) for images inside an imported SVG to load. Returns them. */
