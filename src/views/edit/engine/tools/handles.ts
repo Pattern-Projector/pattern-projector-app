@@ -84,24 +84,6 @@ export function clearSelectedSegmentsForHandles() {
   selectedSegmentsForHandles = [];
 }
 
-export function evaluateMathExpression(expr: string): number | null {
-  const trimmed = expr.trim();
-  if (!trimmed) return null;
-  if (!/^[\d\s+\-*/().%]+$/.test(trimmed)) {
-    return null;
-  }
-  try {
-    // eslint-disable-next-line no-new-func
-    const result = Function(`"use strict"; return (${trimmed})`)();
-    if (typeof result === "number" && Number.isFinite(result)) {
-      return result;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 export function projectToUnit(valPx: number, unit: "in" | "cm" | "px" | "pt"): number {
   switch (unit) {
     case "in":

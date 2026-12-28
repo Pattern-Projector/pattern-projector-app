@@ -2773,15 +2773,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(path.segments.length).toBe(2);
   });
 
-  it('evaluates math expressions safely and correctly converts units', () => {
-    expect(Engine.evaluateMathExpression("10 + 2")).toBe(12);
-    expect(Engine.evaluateMathExpression("10.5 - 2.5")).toBe(8);
-    expect(Engine.evaluateMathExpression("(10 + 2) * 3")).toBe(36);
-    expect(Engine.evaluateMathExpression("10 / 2")).toBe(5);
-    expect(Engine.evaluateMathExpression("alert(1)")).toBe(null);
-    expect(Engine.evaluateMathExpression("abc")).toBe(null);
-    expect(Engine.evaluateMathExpression("")).toBe(null);
-
+  it('converts units', () => {
     // Unit conversions (96 px = 1 in = 72 pt = 2.54 cm)
     expect(Engine.projectToUnit(96, "in")).toBe(1);
     expect(Engine.unitToProject(1, "in")).toBe(96);

@@ -42,6 +42,7 @@ when that matters.
 
 ### Fixed
 
+- The nudge amount in Project now reads mixed fractions like 1 1/2 correctly.
 - Splitting into pieces no longer names every piece after the pattern's title on many patterns.
 - Small pieces with their names in smaller text, like straps, get the right name more often when splitting.
 - New size finds more of the sizes in patterns without size layers whose lines are dashed.

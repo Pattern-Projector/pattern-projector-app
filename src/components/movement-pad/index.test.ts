@@ -107,6 +107,11 @@ describe("movement-pad", () => {
     expect(evaluateMoveAmount("2", "in")).toBe(2);
     expect(evaluateMoveAmount("", "in")).toBe(0.125);
     expect(evaluateMoveAmount("invalid", "cm")).toBe(0.5);
+    expect(evaluateMoveAmount("1 1/2", "in")).toBe(1.5);
+    expect(evaluateMoveAmount("1½", "in")).toBe(1.5);
+    expect(evaluateMoveAmount("1/2 + 1/8", "in")).toBe(0.625);
+    expect(evaluateMoveAmount("1/4 in", "in")).toBe(0.25);
+    expect(evaluateMoveAmount("-1", "in")).toBe(0.125);
   });
 
   it("cycles through the corners, then the inset point, in calibrate mode", () => {
@@ -197,6 +202,13 @@ describe("movement-pad", () => {
     amountInput.dispatchEvent(new Event("input", { bubbles: true }));
     expect(settings.moveAmount).toBe("1/4");
     expect(saveCalled).toBe(true);
+
+    // Half typed, the last good amount stays, and leaving the box shows it again.
+    amountInput.value = "1/";
+    amountInput.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(settings.moveAmount).toBe("1/4");
+    amountInput.dispatchEvent(new FocusEvent("blur"));
+    expect(amountInput.value).toBe("1/4");
   });
 
   it("pans pattern by chosen move amount in projecting mode", () => {

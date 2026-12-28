@@ -9,6 +9,7 @@ import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
 import type { IconName } from "@/lib/icons";
 import { renderButton } from "@/components/button";
 import { renderInput } from "@/components/input";
+import { evaluateMath } from "@/components/stepper";
 import { attachFractionAccessory } from "@/components/fraction-accessory-bar";
 
 export const PIXEL_LIST = [1, 4, 8, 16];
@@ -29,19 +30,16 @@ interface MovementPadOptions {
   onPutAwayChange?: (putAway: boolean) => void;
 }
 
+/** A typed nudge amount as a number, worked out as the steppers do ("1 1/2", "1/2 + 1/8"), or null if it isn't one. */
+function readMoveAmount(raw: string): number | null {
+  // A unit typed after it is left out: the unit menu says which it is.
+  const amount = evaluateMath(raw.replace(/[a-z"″]/gi, ""), true);
+  return amount !== null && amount > 0 ? amount : null;
+}
+
+/** How far a nudge goes: the amount given, or the unit's default if it can't be read. */
 export function evaluateMoveAmount(raw: string | number | undefined, defaultUnit: "in" | "cm" = "in"): number {
-  if (typeof raw === "number" && !isNaN(raw) && raw > 0) return raw;
-  if (!raw || typeof raw !== "string") return defaultUnit === "in" ? 1 / 8 : 0.5;
-  try {
-    const sanitized = raw.replace(/[^0-9\.\+\-\*\/\(\) ]/g, "");
-    if (!sanitized) return defaultUnit === "in" ? 1 / 8 : 0.5;
-    const evaluated = new Function(`return ${sanitized}`)();
-    if (typeof evaluated === "number" && !isNaN(evaluated) && isFinite(evaluated) && evaluated > 0) {
-      return evaluated;
-    }
-  } catch {}
-  const parsed = parseFloat(raw);
-  return (!isNaN(parsed) && parsed > 0) ? parsed : (defaultUnit === "in" ? 1 / 8 : 0.5);
+  return readMoveAmount(String(raw ?? "")) ?? (defaultUnit === "in" ? 1 / 8 : 0.5);
 }
 
 /** The nudge amounts a fresh pad offers, in each unit. */
@@ -244,6 +242,8 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     },
     oninput: (e: Event) => {
       const val = (e.target as HTMLInputElement).value;
+      // Half typed ("1/"), the last good amount stays.
+      if (readMoveAmount(val) === null) return;
       (s as any).moveAmount = val;
       options.onSave?.();
     },
@@ -254,6 +254,10 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     },
   });
 
+  // Left half typed, it goes back to the last good amount.
+  amountInput.addEventListener("blur", () => {
+    if (readMoveAmount(amountInput.value) === null) amountInput.value = s.moveAmount || DEFAULT_MOVE[state.unit === "cm" ? "cm" : "in"];
+  });
   attachFractionAccessory(amountInput);
 
   // A dropdown, not a tap-to-switch button, so it isn't changed by a missed arrow. It's only
