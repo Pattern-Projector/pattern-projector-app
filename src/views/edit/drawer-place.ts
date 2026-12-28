@@ -1,22 +1,28 @@
 /**
  * Where the edit view's drawer floats: in the top right below the toolbar until it's dragged by a
  * grip somewhere else (it can go off any edge, as long as one of its two grips stays on screen),
- * and shrunk above the on-screen keyboard while something in it is being typed. Like the nudge
- * pad, a tap on its top grip puts it away in the bottom right, with only its header showing, and
- * another tap brings it back.
+ * and shrunk above the on-screen keyboard while something in it is being typed. A tap on its top
+ * grip rolls it up to just its header, where it is, and another tap opens it out again.
  */
 import { makeDraggable } from "@/lib/dom";
 import { clampToReach, gripBoxes, inflate, isKeyboardUp, isReachable, onViewportChange, safeArea } from "@/lib/reach";
 
 /** Where it was dragged to, from the top right of the view. Kept while the app is open. */
 let place: { right: number; top: number } | null = null;
-/** Where it was before it was put away, to bring it back to. */
-let placeBeforePutAway: { right: number; top: number } | null = null;
-/** Whether it's put away in the bottom right. */
-let putAway = false;
+/** Whether it's rolled up, with only its header showing. Kept while the app is open. */
+let collapsed = false;
 
-/** Makes the drawer's slot draggable by its grip, snapped to the nearest edge, or pushed down until only its grip shows. */
-export function placeEditDrawer(slot: HTMLElement): () => void {
+/** How long rolling up or opening out takes (ms). */
+const FOLD_MS = 200;
+
+export interface DrawerPlace {
+  /** Opens it out if it's rolled up, so something in it can be shown. */
+  expand: () => void;
+  destroy: () => void;
+}
+
+/** Makes the drawer's slot draggable by its grip, and rolled up or opened out with a tap on its top grip. */
+export function placeEditDrawer(slot: HTMLElement): DrawerPlace {
   const apply = () => {
     if (place) {
       slot.style.setProperty("--drawer-right", `${place.right}px`);
@@ -27,6 +33,7 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
     }
   };
   apply();
+  slot.classList.toggle("is-collapsed", collapsed);
 
   /** The view the drawer floats in: its size, and where it starts on the page. */
   const viewBox = () => {
@@ -45,25 +52,53 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
   /** Where it was when a drag began, to go back to if it's dropped where it can't be grabbed. */
   let placeBeforeDrag = place;
 
-  /** Slides it to `to` (null: its usual place). */
-  const slideTo = (to: { right: number; top: number } | null) => {
-    slot.classList.add("is-returning");
-    place = to;
+  /** Moves an opened out drawer up just enough that its bottom edge is on screen. */
+  const bringBottomIntoView = () => {
+    if (!place) return;
+    const from = place;
+    // Its full height is what it has in its usual place: lower down, a short screen squeezes it.
+    place = null;
     apply();
-    window.setTimeout(() => slot.classList.remove("is-returning"), 250);
+    const height = slot.getBoundingClientRect().height;
+    place = from;
+    apply();
+    const margin = 8;
+    const visible = safeArea({ margin });
+    const view = viewBox();
+    const top = Math.round(Math.max(visible.top, visible.bottom - height) - view.top);
+    if (top >= from.top) return;
+    slot.getBoundingClientRect(); // so it slides from where it was
+    slot.classList.add("is-returning");
+    place = { right: from.right, top };
+    apply();
+    window.setTimeout(() => slot.classList.remove("is-returning"), FOLD_MS + 50);
   };
 
-  /** Puts it away in the bottom right, as far down as leaves its header (and top grip) showing. */
-  const putAwayInCorner = () => {
-    const header = slot.querySelector(".edit-drawer-header");
-    const r = slot.getBoundingClientRect();
-    const h = header?.getBoundingClientRect();
-    const headerBox = { left: 0, top: 0, width: r.width, height: h ? h.bottom - r.top : 52 };
-    const at = clampToReach(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, [headerBox], area());
-    const view = viewBox();
-    placeBeforePutAway = place;
-    putAway = true;
-    slideTo({ right: Math.round(view.left + view.width - (at.left + r.width)), top: Math.round(at.top - view.top) });
+  let folding: Animation | null = null;
+  /** Rolls it up to its header, or opens it out again. Its top edge stays put if there's room under it. */
+  const setCollapsed = (to: boolean) => {
+    if (collapsed === to) return;
+    const height = () => slot.querySelector(".edit-drawer")?.getBoundingClientRect().height ?? 0;
+    const from = height();
+    folding?.cancel();
+    slot.classList.remove("is-folding");
+    collapsed = to;
+    slot.classList.toggle("is-collapsed", to);
+    if (!to) bringBottomIntoView();
+    if (!from || !slot.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const end = height();
+    // What's in it stays drawn while it rolls up. The slot is what's animated: the drawer in it can
+    // be drawn again part way through.
+    slot.classList.add("is-folding");
+    const animation = slot.animate([{ height: `${from}px` }, { height: `${end}px` }], { duration: FOLD_MS, easing: "ease-out" });
+    folding = animation;
+    const done = () => {
+      if (folding !== animation) return;
+      folding = null;
+      slot.classList.remove("is-folding");
+    };
+    animation.onfinish = done;
+    animation.oncancel = done;
   };
 
   /** Whether the press that's about to be a tap began on the top grip. */
@@ -82,41 +117,15 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
     area,
     onDragStart: () => {
       placeBeforeDrag = place;
-      putAway = false;
     },
-    // A tap on the top grip puts it away, or brings it back if it's put away.
     onTap: () => {
-      if (!pressedTopGrip) return;
-      if (putAway) {
-        putAway = false;
-        slideTo(placeBeforePutAway);
-      } else {
-        putAwayInCorner();
-      }
+      if (pressedTopGrip) setCollapsed(!collapsed);
     },
     onDragEnd: () => {
       const r = slot.getBoundingClientRect();
       const view = viewBox();
-      const margin = 8;
-      let right = view.left + view.width - r.right;
-      let topOffset = r.top - view.top;
-
-      // Wholly on screen: it settles against the nearest edge. Part off screen: it stays where it was left.
-      const onScreen = r.left >= view.left && r.right <= view.left + view.width && r.top >= view.top && r.bottom <= view.top + view.height;
-      if (onScreen) {
-        const dLeft = Math.max(0, r.left - (view.left + margin));
-        const dRight = Math.max(0, view.left + view.width - margin - r.right);
-        const dTop = Math.max(0, r.top - (view.top + margin));
-        const dBottom = Math.max(0, view.top + view.height - margin - r.bottom);
-        const min = Math.min(dLeft, dRight, dTop, dBottom);
-        right = Math.max(margin, right);
-        topOffset = Math.max(margin, topOffset);
-        if (min === dLeft) right = Math.max(margin, view.width - margin - r.width);
-        else if (min === dRight) right = margin;
-        else if (min === dTop) topOffset = margin;
-      }
-
-      place = { right: Math.round(right), top: Math.round(topOffset) };
+      // It stays where it's dropped.
+      place = { right: Math.round(view.left + view.width - r.right), top: Math.round(r.top - view.top) };
       for (const prop of ["left", "top", "right", "bottom", "transform"]) slot.style.removeProperty(prop);
       apply();
       // Dropped under the rail or the system's bars: back to where it was.
@@ -145,7 +154,6 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
       const kept = clampToReach(r.left, r.top, gripBoxes(slot, grips()).map((g) => inflate(g)), area());
       if (Math.abs(kept.left - r.left) > 1 || Math.abs(kept.top - r.top) > 1 || !isReachable(grips(), area())) {
         place = null;
-        putAway = false;
         apply();
       }
     }
@@ -157,12 +165,15 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
   slot.addEventListener("focusin", fitSoon);
   slot.addEventListener("focusout", fitSoon);
 
-  return () => {
-    stopDragging();
-    slot.removeEventListener("pointerdown", notePress, true);
-    vv?.removeEventListener("scroll", fit);
-    stopWatchingViewport();
-    slot.removeEventListener("focusin", fitSoon);
-    slot.removeEventListener("focusout", fitSoon);
+  return {
+    expand: () => setCollapsed(false),
+    destroy: () => {
+      stopDragging();
+      slot.removeEventListener("pointerdown", notePress, true);
+      vv?.removeEventListener("scroll", fit);
+      stopWatchingViewport();
+      slot.removeEventListener("focusin", fitSoon);
+      slot.removeEventListener("focusout", fitSoon);
+    },
   };
 }

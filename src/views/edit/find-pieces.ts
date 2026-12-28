@@ -11,6 +11,7 @@ import * as Engine from "./engine";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { renderButton } from "@/components/button";
 import type { DrawerActions } from "./drawer";
+import { hintCutLines } from "./alterations/cut-lines";
 import { icon, type IconName } from "@/lib/icons";
 import { withShortcut } from "@/lib/shortcuts";
 import { renderJoinToolbar, renderPickingToolbar } from "./join-toolbar";
@@ -470,6 +471,7 @@ export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
   }
   actions?.refresh();
   actions?.refreshCanvas();
+  if (actions) void hintCutLines(created, actions);
 }
 
 export function isFindPiecesWizardActive(): boolean {

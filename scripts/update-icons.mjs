@@ -171,6 +171,8 @@ const CUSTOM = {
   sleeve_cap: { viewBox: "0 0 256 256", body: '<path d="M24 120C64 120 72 40 128 40S192 120 232 120Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M24 120C64 120 72 40 128 40S192 120 232 120L196 224H60ZM24 120H232M55 70L85 90M201 70L171 90"/>' },
   // A trouser piece with a wedge (the tone) spread into its centre.
   tummy: { viewBox: "0 0 256 256", body: '<path d="M70 80L176 112L79 152Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M64 32H176V96C176 128 192 144 220 146L180 160L168 224H88ZM70 80L176 112L79 152"/>' },
+  // A piece with another place to cut it, dashed, above its hem (the tone is what that cuts off).
+  cut_lines: { viewBox: "0 0 256 256", body: '<path d="M50 144H206L216 216H40Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M64 40H192L216 216H40Z"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="20 32" d="M76 144H190"/>' },
   // A piece parted across, with arrows in the gap.
   lengthen: { viewBox: "0 0 256 256", body: '<path d="M56 80H200V176H56Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M56 32H200V80H56ZM56 176H200V224H56ZM128 100V156M108 116L128 96L148 116M108 140L128 160L148 140"/>' },
   // A piece with a dart cut into its top edge (the tone), and a plus below it.

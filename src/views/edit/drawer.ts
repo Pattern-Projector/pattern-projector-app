@@ -142,6 +142,8 @@ export interface DrawerActions {
   showDrawer?: (open: boolean) => void;
   /** Brings part of the pattern into view, clear of the drawer. */
   showRect?: (rect: paper.Rectangle) => void;
+  /** Moves part of the pattern to the middle of the screen, zooming out only if it doesn't fit. */
+  centreRect?: (rect: paper.Rectangle) => void;
   /** Picks a fabric on the canvas (Select, with its settings in the top bar) and shows its page. */
   pickFabric?: (id: string) => void;
 }
@@ -1154,7 +1156,7 @@ function dragGrip(end: "top" | "bottom"): HTMLElement {
     "span",
     {
       class: `floating-drag-handle floating-drag-handle-vertical edit-drawer-grip edit-drawer-grip-${end}`,
-      title: t("Common.dragToMove"),
+      title: end === "top" ? t("Common.dragToMoveOrCollapse") : t("Common.dragToMove"),
       "aria-hidden": "true",
     },
     [el("span", { class: "floating-drag-pill" })],

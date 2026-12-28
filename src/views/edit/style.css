@@ -248,7 +248,25 @@ html[data-theme="dark"] .view-edit {
   --fold-line-color: #c09be8;
 }
 
-/* Put away or brought back with a tap on its top grip: it slides there. */
+/* Rolled up with a tap on its top grip: only its header shows. */
+.view-edit .edit-drawer-slot:is(.is-collapsed, .is-folding) {
+  min-height: 0;
+}
+
+.view-edit .edit-drawer-slot.is-collapsed:not(.is-folding) :is(.edit-drawer-tabs, .edit-drawer-panel, .edit-drawer-grip-bottom) {
+  display: none;
+}
+
+.view-edit .edit-drawer-slot.is-collapsed:not(.is-folding) .edit-drawer {
+  padding-bottom: 0;
+}
+
+/* The header keeps its height while the rest rolls up under it. */
+.view-edit .edit-drawer-slot.is-folding .edit-drawer-header {
+  flex-shrink: 0;
+}
+
+/* Opened out near the bottom of the screen: it slides up to fit. */
 .view-edit .edit-drawer-slot.is-returning {
   transition: right 0.2s ease, top 0.2s ease;
 }

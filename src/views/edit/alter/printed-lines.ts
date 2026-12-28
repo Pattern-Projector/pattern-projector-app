@@ -4,6 +4,7 @@
  */
 import paper from "paper";
 import * as Engine from "@/views/edit/engine";
+import type { PieceSizes } from "@/views/edit/engine/size-outlines";
 import type { XY } from "./saved-points";
 import { cuttingLine, findCentreFrontSide, isGrainPart, isHiddenSize, joinedOutline } from "./utils";
 
@@ -104,12 +105,31 @@ function levelStretch(line: paper.Path, turn: number): Stretch | null {
   return { y: (a.y + b.y) / 2, from: Math.min(a.x, b.x), to: Math.max(a.x, b.x) };
 }
 
-function shapeOf(piece: paper.Layer, turn: number): Shape | null {
+/** Whether lines joined end to end go round more than one size, or round one and back along another. */
+function mixesSizes({ outline, ring }: NonNullable<ReturnType<typeof joinedOutline>>): boolean {
+  return new Set(ring.map(({ source }) => source.data?.layer)).size > 1 || Math.abs(outline.area) < outline.bounds.area * 0.25;
+}
+
+/** The outline of the largest size shown. Null if the sizes can't be told apart: the one outline found could be the smallest, and a cut across it would miss the rest. */
+function largestShown(piece: paper.Layer, known?: PieceSizes): paper.Path | null {
+  // A hidden piece's lines aren't looked at, and it's hidden while it's altered.
+  const { visible } = piece;
+  piece.visible = true;
+  const found = known ?? Engine.pieceSizesOf(piece);
+  piece.visible = visible;
+  if (!found || found.sizes.length < 2) return null;
+  const size = found.sizes.find(({ loop }) => loop.strokeIds.every((id) => !isHiddenSize(found.items.get(id)!)));
+  return size ? new paper.Path({ segments: size.loop.points.map(({ x, y }) => [x, y]), closed: true, insert: false }) : null;
+}
+
+/** `found` is the piece's sizes, if they're already known: they take a while to find. */
+function shapeOf(piece: paper.Layer, turn: number, found?: PieceSizes): Shape | null {
   const drawn = shownLines(piece).filter((l) => l.length > 1);
   if (!drawn.length) return null;
   const all = unite(drawn.map((l) => l.bounds));
   const closed = cuttingLine(piece);
-  const joined = joinedOutline(drawn)?.outline;
+  const ring = joinedOutline(drawn);
+  const joined = ring && ((mixesSizes(ring) && largestShown(piece, found)) || ring.outline);
   const outline = joined && (!closed || joined.bounds.area > closed.bounds.area) ? joined : closed;
   // A closed line that's most of the piece is its cutting line, not a mark drawn closed.
   if (outline && outline.bounds.area >= all.area * 0.25) return { bounds: outline.bounds, lines: [outline] };
@@ -147,9 +167,9 @@ function printedBands(piece: paper.Layer, shape: Shape, frame: Frame): Band[] {
   return bands;
 }
 
-export function placeOf(piece: paper.Layer): PiecePlace | null {
+export function placeOf(piece: paper.Layer, found?: PieceSizes): PiecePlace | null {
   const turn = grainTurn(piece);
-  const shape = shapeOf(piece, turn);
+  const shape = shapeOf(piece, turn, found);
   if (!shape || shape.bounds.width < 1 || shape.bounds.height < 1) return null;
   const side = findCentreFrontSide(piece);
   const grain = frameOf(shape, turn, side);
@@ -188,6 +208,29 @@ function cutAlong(place: PiecePlace, a: paper.Point, b: paper.Point): Cut | null
 const LENGTHEN_WORDS = /lengthen|shorten|verlänger|kürzen|rallong|raccourci|alarg|acort|allung|accorci|verleng|inkort/i;
 /** How far a label can be from the line it names, in pattern units. */
 const LABEL_REACH = 144;
+/** How far off its band, in pattern units, a lengthen line's points can be: it can be drawn a little off level. */
+const ON_BAND = 4;
+
+const nearestBand = (bands: Band[], distance: (b: Band) => number) => [...bands].sort((m, n) => distance(m) - distance(n))[0] as Band | undefined;
+
+/** The piece's lengthen or shorten line, if one's labelled. */
+function labelledBand(piece: paper.Layer, { grain, bands }: PiecePlace): Band | undefined {
+  const labels = (piece.getItems({ match: (i: paper.Item) => i.className === "PointText" && LENGTHEN_WORDS.test((i as paper.PointText).content) }) as paper.PointText[])
+    .map((l) => turned(l.bounds.center, grain.turn).y);
+  const toLabel = (b: Band) => Math.min(...labels.map((y) => Math.max(b.top - y, y - b.bottom, 0)));
+  return nearestBand(bands.filter((b) => labels.length > 0 && toLabel(b) <= LABEL_REACH), toLabel);
+}
+
+/** Tells whether a line is the piece's labelled lengthen or shorten line, or one of the two it's drawn as. */
+export function isLengthenLine(piece: paper.Layer, found?: PieceSizes): (line: readonly XY[]) => boolean {
+  const place = placeOf(piece, found);
+  const band = place && labelledBand(piece, place);
+  if (!band) return () => false;
+  return (line) => line.every((p) => {
+    const { y } = turned(p, place.grain.turn);
+    return y >= band.top - ON_BAND && y <= band.bottom + ON_BAND;
+  });
+}
 
 /**
  * The piece's printed lengthen or shorten line: the one labelled so, or else two lines close
@@ -198,14 +241,10 @@ export function printedCut(piece: paper.Layer): Cut | null {
   const place = placeOf(piece);
   if (!place) return null;
   const { turn, bounds } = place.grain;
-  const labels = (piece.getItems({ match: (i: paper.Item) => i.className === "PointText" && LENGTHEN_WORDS.test((i as paper.PointText).content) }) as paper.PointText[])
-    .map((l) => turned(l.bounds.center, turn).y);
-  const nearest = (bands: Band[], distance: (b: Band) => number) => [...bands].sort((m, n) => distance(m) - distance(n))[0] as Band | undefined;
-  const toLabel = (b: Band) => Math.min(...labels.map((y) => Math.max(b.top - y, y - b.bottom, 0)));
   const margin = bounds.height * 0.1;
   const band =
-    nearest(place.bands.filter((b) => labels.length > 0 && toLabel(b) <= LABEL_REACH), toLabel) ??
-    nearest(
+    labelledBand(piece, place) ??
+    nearestBand(
       place.bands.filter((b) => b.bottom - b.top > 4 && b.top > bounds.top + margin && b.bottom < bounds.bottom - margin),
       (b) => Math.abs((b.top + b.bottom) / 2 - bounds.center.y),
     );

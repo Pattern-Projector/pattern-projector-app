@@ -10,6 +10,8 @@ when that matters.
 
 ## [Unreleased]
 
+## 2026-12-28
+
 ### Added
 
 - Clean up, in the Pieces tab, redraws each piece's outline as one solid line. Check the new outlines on the pattern, then press Apply.
@@ -23,25 +25,19 @@ when that matters.
 - Show a different size on each piece in Project: choose the piece beside the layers, then its size. In Edit, the menu is in the Layers tab.
 - Hold a size in Project to show only that size.
 - With pieces unlocked in Project, picking a piece on the pattern also chooses it beside the layers.
-- New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
 - If New size missed one of the pattern's sizes, add it with Add a missed size in the New size menu.
-- Add a seam can split a piece down or across its centre with one tap: press Centre V or Centre H.
-- Add a seam shows how far the seam is from the piece's edges. Type a distance in the toolbar to move the seam, or select a distance on the pattern to type that one.
-- Add a seam also shows the distance as a percentage you can type, like 50% or 33.33%, and one in/cm menu changes the distance and the seam allowance.
-- Alterations with a seam allowance have one in/cm menu for all their measurements.
-- The ends of a seam settle on corners, notches, the middle of an edge and the centre of the piece as you drag them, and level or upright with each other.
-- Measure has a Keep showing button. With it on, measurements stay on the pattern while you use the other tools, and each new one is added to the rest. Line lengths stay too, and update as you alter a piece.
-- With several measurements, select one to move or delete it, or press Clear all.
-- Measurements follow the piece they're on. Move, turn, flip, reshape or alter it, and each one moves with it and shows its new length. One is faint if what it measured is gone, and hidden while its piece is hidden.
 - If splitting into pieces picks the wrong names, choose other names from the new Names menu, or select a piece's name on the pattern.
 - To change one piece's name before splitting, tap its label, then choose another name or type one.
 - Drag a piece by its grip in the Pieces tab to change its place in the list. Project lists the pieces in the same order.
 - Lengthen or shorten starts on the piece's printed lengthen or shorten line. Select any other line across the piece to use that one.
+- Choose cut lines, in Add alteration, trims a piece printed with several places to cut, like a higher leg or a shorter length. Select a line to cut on, on every size at once, and press Swap side to keep the other part. Keep as another piece starts a second version from the whole piece. Afterwards, you can match the lines on the piece it's sewn to. After Split, a message tells you when a piece has lines labelled "cut here".
 - In Edit, press 1 to see the pattern at 100%.
 - A link can open a pattern: add ?open= and the file's web address to the app's address. You're asked before it downloads, and the file's site has to allow it.
 
 ### Fixed
 
+- Edit's drawer stays where you drag it, instead of snapping to the side.
+- Tapping the grip at the top of Edit's drawer now collapses it upward to its header, and tapping again expands it.
 - The nudge amount in Project now reads mixed fractions like 1 1/2 correctly.
 - Splitting into pieces no longer names every piece after the pattern's title on many patterns.
 - Small pieces with their names in smaller text, like straps, get the right name more often when splitting.
@@ -53,9 +49,27 @@ when that matters.
 - After you pick a line of each size for New size, it says how many were found and highlights the rest.
 - Lines that are hidden in a PDF no longer show up as extra or double lines in Edit.
 - Notches and other shapes filled with dots or stripes keep their outlines in Edit.
+- Sizes drawn in dashes that look alike each get their own layer, instead of two sharing one.
+- Lengthen or shorten now starts on the printed line on more pieces that have several sizes.
+
+## 2026-12-26
+
+### Added
+
+- New size works on more patterns that have a line style for each size instead of layers. If the sizes aren't found, or the wrong lines are, tap a line of each size to show which they are.
+- Add a seam can split a piece down or across its centre with one tap: press Centre V or Centre H.
+- Add a seam shows how far the seam is from the piece's edges. Type a distance in the toolbar to move the seam, or select a distance on the pattern to type that one.
+- Add a seam also shows the distance as a percentage you can type, like 50% or 33.33%, and one in/cm menu changes the distance and the seam allowance.
+- Alterations with a seam allowance have one in/cm menu for all their measurements.
+- The ends of a seam settle on corners, notches, the middle of an edge and the centre of the piece as you drag them, and level or upright with each other.
+- Measure has a Keep showing button. With it on, measurements stay on the pattern while you use the other tools, and each new one is added to the rest. Line lengths stay too, and update as you alter a piece.
+- With several measurements, select one to move or delete it, or press Clear all.
+- Measurements follow the piece they're on. Move, turn, flip, reshape or alter it, and each one moves with it and shows its new length. One is faint if what it measured is gone, and hidden while its piece is hidden.
+
+### Fixed
+
 - The toolbar in Edit stays in one row, so more of the pattern shows on a phone. Drag it sideways to reach the rest.
 - Sizes drawn in different dashes are found on more patterns.
-- Sizes drawn in dashes that look alike each get their own layer, instead of two sharing one.
 - When one piece is drawn over another, like a side panel on a front, both are found in more sizes.
 - Sizes and pieces that share most of their edge with a bigger one are no longer missed.
 - A piece with a line down its centre is found whole in every size, not just half of it.
@@ -102,7 +116,7 @@ when that matters.
 - Tracing with an Apple stylus no longer lags.
 - Show original works on pieces with a white or coloured background.
 
-## 2016-12-20
+## 2026-12-20
 
 ### Added
 
@@ -115,7 +129,7 @@ when that matters.
 - Calibration corners stay where you set them when the window changes size or the screen turns, so the grid can't be stretched by it. If a corner ends up off screen, turn back or press Reset.
 
 
-## 2016-12-19
+## 2026-12-19
 
 ### Added
 - Grade between sizes on one piece, like a smaller waist and bigger hip.

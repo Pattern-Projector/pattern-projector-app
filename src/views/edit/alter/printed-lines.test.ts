@@ -49,6 +49,24 @@ describe("Lengthen on a line printed on the piece", () => {
     expect(depths()).toEqual([450, 450]);
   });
 
+  it("finds the line on a piece drawn in several sizes, whose lines would join up across them", () => {
+    piece.removeChildren();
+    const draw = (layer: string, ...segments: number[][]) => new scope.Path({ segments, strokeColor: "black", parent: piece, data: { layer } } as object);
+    // The centre front is shared, but each size's lines end nearer the next size's than they do its top.
+    draw("all", [100, 30], [100, 550]);
+    const insets = [0, 12, 24, 36];
+    Engine.settings.patternLayers = insets.map((inset, i) => ({ id: `size-${inset}`, name: `${20 - 2 * i}`, visible: true }));
+    for (const inset of insets) {
+      draw(`size-${inset}`, [100, 50 + inset], [500 - inset, 50 + inset], [500 - inset, 550], [100, 550]);
+      draw(`size-${inset}`, [100, 400], [500 - inset, 400]);
+    }
+    label("Lengthen or shorten here", 396);
+    start();
+    expect(depths()).toEqual([400, 400]);
+    expect(alter.slashStart!.x).toBeLessThan(100);
+    expect(alter.slashEnd!.x).toBeGreaterThan(500);
+  });
+
   it("doesn't take a single line with no label, which could be the waist", () => {
     level(400);
     start();

@@ -198,6 +198,26 @@ export function pasteClipboard(): paper.Item[] {
 /** How far a duplicate is put from what it copies, so both can be seen. */
 const DUPLICATE_OFFSET = 24;
 
+/** Makes a new piece with everything on `from`, a little below and to the right, showing the same layers. It's the piece being worked on. */
+export function copyPiece(from: paper.Layer, name: string): paper.Layer {
+  const copy = new paperScope!.Layer({ name });
+  markMadeByHand(copy);
+  copyPieceLayers(from, copy);
+  for (const item of from.children.filter((i) => i.name !== "fabricBoundary" && !i.data?.isHelper)) {
+    const clone = item.clone();
+    clone.translate(new paperScope!.Point(DUPLICATE_OFFSET, DUPLICATE_OFFSET));
+    syncGrainlineDataInItem(clone);
+    copy.addChild(clone);
+  }
+  // The copy isn't part of an unfinished clean-up.
+  withoutDraftLines(copy);
+  copy.activate();
+  settings.activeLayerName = copy.name;
+  // Its printed name too.
+  renamePiece(copy, name);
+  return copy;
+}
+
 /** Duplicates what's selected (either a whole picked piece into a new piece, or selected items
  * in the same piece), a little below and to the right, and selects the copies. */
 export function duplicateSelection(): paper.Item[] {
@@ -205,27 +225,12 @@ export function duplicateSelection(): paper.Item[] {
   if (isPiecePicked()) {
     const activeLayer = (transformHooks.getActiveLayer ? transformHooks.getActiveLayer() : null) || paperScope.project.activeLayer;
     if (!activeLayer || activeLayer.name === "Background") return [];
-    const items = activeLayer.children.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper);
-    if (items.length === 0) return [];
+    if (!activeLayer.children.some((item) => item.name !== "fabricBoundary" && !item.data?.isHelper)) return [];
     // A copy is numbered, even the first: "Front 2".
     const copyName = uniquePieceName(activeLayer.name);
     pushHistory();
     paperScope.project.deselectAll();
-    const newLayer = new paperScope.Layer({ name: copyName });
-    markMadeByHand(newLayer);
-    copyPieceLayers(activeLayer, newLayer);
-    const duplicated = items.map((item) => {
-      const clone = item.clone();
-      clone.translate(new paperScope!.Point(DUPLICATE_OFFSET, DUPLICATE_OFFSET));
-      syncGrainlineDataInItem(clone);
-      newLayer.addChild(clone);
-      return clone;
-    });
-    // The copy isn't part of an unfinished clean-up.
-    withoutDraftLines(newLayer);
-    newLayer.activate();
-    settings.activeLayerName = newLayer.name;
-    renamePiece(newLayer, copyName);
+    const duplicated = [...copyPiece(activeLayer, copyName).children];
     setPiecePicked(true);
     transformHooks.clearPathHandles?.();
     transformHooks.updatePathHandles?.();

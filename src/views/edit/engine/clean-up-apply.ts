@@ -60,10 +60,11 @@ function styleOutline(path: paper.Path, strokeIds: readonly string[], items: Lay
 }
 
 /** A part of a line that's still in the piece, drawn as the line was. */
-function keepPart(part: paper.Path, line: paper.Item, layer: paper.Layer) {
+export function keepPart(part: paper.Path, line: paper.Item, layer: paper.Layer) {
   part.style = line.style;
   part.fillColor = null;
   part.opacity = line.opacity;
+  part.visible = line.visible;
   part.data = { ...line.data };
   layer.addChild(part);
 }

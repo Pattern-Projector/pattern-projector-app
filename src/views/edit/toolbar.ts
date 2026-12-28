@@ -61,6 +61,8 @@ export interface EditActions {
   refreshCanvas: () => void;
   /** Pans and zooms to show this part of the canvas. */
   showRect?: (rect: paper.Rectangle) => void;
+  /** Moves this part of the canvas to the middle of the screen, zooming out only if it doesn't fit. */
+  centreRect?: (rect: paper.Rectangle) => void;
   /** Opens Clean up outlines, in the Layers tab. */
   cleanUp?: () => void;
   /** Whether there are unsaved edits to the pattern. */
@@ -109,7 +111,10 @@ function alterModeButtons(actions: EditActions): HTMLElement {
       text: t("Common.apply"),
       disabled: !AlterEngine.isAlterationReady(),
       onclick: () => {
-        AlterEngine.commitAlteration();
+        const { mode } = AlterEngine.alterState;
+        const apply = mode === "none" ? undefined : alterationUi(mode).apply;
+        if (apply) apply(actions);
+        else AlterEngine.commitAlteration();
         redraw();
       },
     }),

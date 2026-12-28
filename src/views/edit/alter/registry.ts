@@ -1,6 +1,6 @@
 /**
  * Every alteration: slash and spread (and lengthen or shorten), adding a seam, the bust
- * adjustment, the bicep adjustment, the tummy or seat adjustment, fitting the sleeve cap, blending between sizes and darts. Each is made on a copy of a piece, worked out again from
+ * adjustment, the bicep adjustment, the tummy or seat adjustment, fitting the sleeve cap, blending between sizes, darts and choosing cut lines. Each is made on a copy of a piece, worked out again from
  * the piece as it was whenever something changes, and saved with what it was made from (its
  * settings), so it can be opened and changed later. lifecycle.ts starts, applies, cancels and
  * reopens them all the same way.
@@ -29,6 +29,7 @@ import { tummyAdjustment } from "./tummy";
 import { capFit } from "./cap-fit";
 import { blendSizes } from "./blend-sizes";
 import { dart } from "./dart";
+import { cutLines } from "./cut-lines";
 
 /** A template shown to put on the piece, with Move, Turn and Flip buttons (template-buttons.ts). */
 interface TemplateOps {
@@ -95,11 +96,11 @@ export interface AlterationDef<Settings = unknown> {
 
 /**
  * In the order they're offered within each group of the menu: about the order they're done in when
- * fitting, so grading comes first and the sleeve cap after what changes the armhole. Read when needed, so
+ * fitting, so choosing where it's cut and grading come first and the sleeve cap after what changes the armhole. Read when needed, so
  * the files can import each other.
  */
 function definitions(): Record<AlterationId, AlterationDef> {
-  return { blend_sizes: blendSizes, slash_spread: slashSpread, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, cap_fit: capFit, tummy_adjustment: tummyAdjustment, dart, add_seam: addSeam };
+  return { cut_lines: cutLines, blend_sizes: blendSizes, slash_spread: slashSpread, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, cap_fit: capFit, tummy_adjustment: tummyAdjustment, dart, add_seam: addSeam };
 }
 
 export function alterationIds(): AlterationId[] {

@@ -10,7 +10,8 @@ import { dashedStyles, type DashedLine } from "@/lib/pattern-geometry/corner-das
 import { FIT_SIZES } from "@/lib/pattern-geometry/grade-sizes";
 import { DEFAULT_MATCH_OPTIONS, notchHits, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
-import type { StyleInfo } from "@/lib/pattern-geometry/pieces";
+import type { Loop } from "@/lib/pattern-geometry/loops";
+import { detectPieces, type StyleInfo } from "@/lib/pattern-geometry/pieces";
 import { stylesByPlace } from "@/lib/pattern-geometry/style-places";
 import { polylineLength } from "@/lib/pattern-geometry/polygon";
 import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
@@ -301,6 +302,63 @@ function sizedStrokes(layer: paper.Layer) {
 export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   const { keys, strokes } = sizedStrokes(layer);
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
+}
+
+/** One of a piece's sizes, and its outline. */
+interface SizeOfPiece {
+  /** Null, with no name, when the piece has only one. */
+  id: string | null;
+  name: string;
+  /** The pattern layer it's on, if it has one. */
+  layer?: string;
+  loop: Loop;
+}
+
+/** A piece's lines and its outline in every size, hidden ones too. */
+export interface PieceSizes {
+  /** Largest first. */
+  sizes: SizeOfPiece[];
+  /** The names of sizes with lines here, but no outline that closes. */
+  unclosed: string[];
+  strokes: Stroke[];
+  items: ReadonlyMap<string, paper.Item>;
+  /** The size something is drawn for, by its place in `sizes`: null for what's shared by all of them, -1 for a size that isn't one of them. */
+  sizeOf(item: paper.Item): number | null;
+}
+
+/** A size's lines count as part of the piece from this long, in pattern units. */
+const LEAST_OF_SIZE = 288;
+
+/** The biggest piece in a layer in each of its sizes (just the one, when it has no more or they can't be told apart), or null when there's none. */
+export function pieceSizesOf(layer: paper.Layer): PieceSizes | null {
+  const { sizes, keys, strokes, items } = sizedStrokes(layer);
+  const sized = keys.length < 2 ? [] : sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces.filter((p) => p.outlines.length >= 2);
+  if (sized.length === 0) {
+    const { pieces } = detectPieces(strokes, [...new Set(strokes.map((s) => s.styleKey))], EDIT_PIECE_OPTIONS);
+    const loop = pieces.map((p) => p.boundary).sort((a, b) => b.area - a.area)[0];
+    return loop ? { sizes: [{ id: null, name: "", loop }], unclosed: [], strokes, items, sizeOf: () => null } : null;
+  }
+  const { outlines } = sized.sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)[0];
+  const placeOf = new Map(outlines.map((o, i) => [keys[o.size], i]));
+  const styleOf = new Map(strokes.map((s) => [s.id, s.styleKey]));
+  const byLayer = new Map(sizes.flatMap((s, i) => (s.layer ? [[s.layer, keys[i]] as const] : [])));
+  const lengthOf = (key: string) => strokes.filter((s) => s.styleKey === key).reduce((sum, s) => sum + s.polylines.reduce((n, l) => n + polylineLength(l.points, l.closed), 0), 0);
+  return {
+    sizes: outlines.map((o, i) => ({ id: sizeIdOf(sizes[o.size]), name: sizes[o.size].style ? numbered(outlines.length - i) : sizes[o.size].name, layer: sizes[o.size].layer, loop: o.loop })),
+    unclosed: keys.flatMap((key, i) => (!placeOf.has(key) && sizes[i].layer && lengthOf(key) >= LEAST_OF_SIZE ? [sizes[i].name] : [])),
+    strokes,
+    items,
+    sizeOf(item) {
+      const layerOf = (i: paper.Item): string | undefined => i.data?.layer ?? i.children?.map(layerOf).find(Boolean);
+      const own = styleOf.get(String(item.id)) ?? byLayer.get(layerOf(item) ?? "");
+      return own === undefined || !keys.includes(own) ? null : (placeOf.get(own) ?? -1);
+    },
+  };
+}
+
+/** The lines a size is drawn with: its own, and those all the sizes share. */
+export function strokesOfSize({ sizes, strokes, items, sizeOf }: PieceSizes, size: number): Stroke[] {
+  return sizes.length === 1 ? strokes : strokes.filter((s) => [size, null].includes(sizeOf(items.get(s.id)!)));
 }
 
 /**

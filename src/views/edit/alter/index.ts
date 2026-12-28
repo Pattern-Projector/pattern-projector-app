@@ -8,6 +8,7 @@ export { capFitPiece, capFitPieces, setCapFitPiece, swapCapHalf } from "./cap-fi
 export { setTummyDarts, tummyDarts } from "./tummy";
 export { onLargestSize } from "./largest-size";
 export * from "./blend-sizes";
+export { cutsMade, hasCutLinePicked, hasCutLines, hasLabelledCutLine, isMatchTied, pickCutLine, sizesNotCut, swapCutSide } from "./cut-lines";
 export { dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartKeepsSeamLength } from "./dart";
 export { fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";
 export { layerNamed } from "./dart-geometry";
@@ -17,6 +18,8 @@ export * from "./bust";
 export * from "./seam-allowance";
 export * from "./registry";
 export * from "./lifecycle";
+export { keepAsAnotherPiece } from "./another-piece";
+export { pieceToMatch, startCutLines } from "./match-cut-lines";
 export * from "./steps";
 export { canRepeat, repeatPieces } from "./repeat";
 export { isOriginalShown, setOriginalShown, syncShownOriginal } from "./show-original";

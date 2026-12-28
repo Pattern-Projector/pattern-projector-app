@@ -16,6 +16,7 @@
     "download": "Download",
     "dragToMove": "Drag to move",
     "dragToMoveOrTurn": "Drag to move. Double-tap to turn.",
+    "dragToMoveOrCollapse": "Drag to move. Tap to collapse or expand.",
     "dragToMoveOrPutAway": "Drag to move. Tap to put away.",
     "duplicate": "Duplicate",
     "flipH": "Flip H",
@@ -964,6 +965,21 @@
     "capSeamLonger": "Cap seam {amount} longer",
     "capSeamShorter": "Cap seam {amount} shorter",
     "keepCapHeight": "Keep cap height"
+  },
+  "CutLines": {
+    "name": "Choose cut lines",
+    "pick": "Select the lines to cut on",
+    "notFound": "Not found on {sizes}. Select the line there, or it stays whole.",
+    "swapSide": "Swap side",
+    "swapSideTitle": "Keep the other side of the line",
+    "keep": "Keep as another piece",
+    "keepTitle": "Apply, then choose other lines on a new copy of the whole piece",
+    "hint": "{piece} has other cut lines.",
+    "hintMore": "{piece} and {count} more have other cut lines.",
+    "matches": "{piece} has lines that end at the same place.",
+    "match": "Match them",
+    "tied": "More than one line ends at the same place. Select the one to cut on.",
+    "kept": "{piece} is kept. Now choose the lines for {next}."
   },
   "Tummy": {
     "centre": "Centre",
