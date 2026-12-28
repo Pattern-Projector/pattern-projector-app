@@ -13,6 +13,7 @@ import { initTooltip } from "@/components/tooltip";
 import { installShortcutSheetKey } from "@/components/shortcut-sheet";
 import * as ProjectEngine from "@/views/project/engine";
 import { handleGlobalError } from "@/lib/error-handler";
+import { openLinkedPattern } from "@/lib/open-link";
 import { initOpenedFiles } from "@/lib/opened-files";
 import { el, isNativeApp, isStandalonePWA, showToast, isFullscreen, canUseFullscreen, requestFullscreen } from "@/lib/dom";
 import { getProjectorLaunch } from "@/lib/extend/protocol";
@@ -372,6 +373,7 @@ async function bootstrap() {
   if (shareId) {
     window.history.replaceState({}, "", "/");
   }
+  await openLinkedPattern();
 }
 
 // Start the app, or (in extended mode) the projector window it opened.

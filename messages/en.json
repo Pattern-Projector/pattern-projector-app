@@ -754,6 +754,15 @@
     "style": "Style",
     "selectOnPattern": "Select lines to hide sizes or markings."
   },
+  "OpenLink": {
+    "title": "Open this pattern?",
+    "body": "This link downloads {name} from {site}. Only open patterns from sites you trust.",
+    "open": "Open",
+    "failedTitle": "Couldn't open the pattern",
+    "badLink": "The link to the pattern isn't right. It has to start with https.",
+    "downloadFailed": "{name} couldn't be downloaded from {site}. The site may not allow it. Download the file from there, then open it here.",
+    "notPattern": "{name} isn't a PDF, SVG, JPEG or PNG."
+  },
   "Files": {
     "svgFiles": "SVG files",
     "patternFiles": "Pattern files",
