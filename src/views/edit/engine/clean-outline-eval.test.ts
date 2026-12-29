@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import paper from "paper";
-import { inlineStyles } from "@/worker/svg-processor";
 import { DEFAULT_GUESS_OPTIONS, guessOutline, scaleGuessOptions } from "@/lib/pattern-geometry/guess-outline";
 import { cornersOf, DEFAULT_MATCH_OPTIONS, matchOutlines, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
+import { recordCounts } from "@/lib/pattern-geometry/corpus-counts";
+import { betweenFiles } from "@/lib/pattern-geometry/corpus-strokes";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import { bboxOf, polygonArea, samplePolyline } from "@/lib/pattern-geometry/polygon";
 import type { Loop } from "@/lib/pattern-geometry/loops";
@@ -15,11 +15,10 @@ import { cleanUpOutlines } from "./clean-up.testing";
 import { giveStyleSizesLayers } from "./grade-size";
 import { isOriginalLine } from "./original-lines";
 import { besideOutlines, cleanOutline, flatPoints, fromOutlines, type CleanOutline } from "./clean-outline";
-import { normalizeImportedStrokes, prepareSvgForPaperImport, scaleImportedSvg, unpackImportedSvgLayers } from "./io";
 import { pathsInLayer } from "./piece-detect";
 import { piecesFound, searchForOutlines } from "./size-order";
 import { isSizeLine, outlinesToClean, sizeOutlinesOf, sizesToClean } from "./size-outlines";
-import { defaultSettings, setPaperScope, settings } from "./state";
+import { openCorpusSvg } from "./corpus-open.testing";
 
 /**
  * Drawing outlines again as one line each, on the pattern corpus: `npm run outline-eval`. The
@@ -35,34 +34,20 @@ import { defaultSettings, setPaperScope, settings } from "./state";
  * lists the sizes found cut short (short-sizes.ts), and those really guessed.
  *
  * `OUTLINE_ONLY=cedar npm run outline-eval` runs only the files with that in their name (or any of several, with
- * commas between), so the slow ones can run beside the rest.
+ * commas between), so the slow ones can run beside the rest. `OUTLINE_PART=1/4` runs a quarter of them: all of them at
+ * once don't fit in memory.
  */
 const CORPUS = "corpus";
 const OVERLAY = `${CORPUS}/outline-eval`;
 const ONLY = process.env.OUTLINE_ONLY?.toLowerCase().split(",");
-const files = () => fs.readdirSync(CORPUS).filter((f) => /\.svg$/i.test(f) && (!ONLY || ONLY.some((o) => f.toLowerCase().includes(o)))).sort();
+const [PART, PARTS] = (process.env.OUTLINE_PART ?? "1/1").split("/").map(Number);
+const files = () => fs.readdirSync(CORPUS).filter((f) => /\.svg$/i.test(f) && (!ONLY || ONLY.some((o) => f.toLowerCase().includes(o)))).sort().filter((_, i) => i % PARTS === PART - 1);
 /** The most a new line may stray, in pattern units: 1/96 in. */
 const MOST_STRAY = 1;
 /** Close enough to a line to be on it, for lines drawn twice a little apart. */
 const DRAWN_AGAIN = 8;
 
 const options = scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72);
-
-/** Opens an SVG as the edit view does when one is added. */
-function open(file: string): paper.PaperScope {
-  Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
-  const scope = new paper.PaperScope();
-  scope.setup(new paper.Size(1000, 1000));
-  setPaperScope(scope);
-  const { svg, wPx, hPx, viewBoxStr, layers } = prepareSvgForPaperImport(fs.readFileSync(`${CORPUS}/${file}`, "utf8"), [], { cleanUp: true });
-  settings.patternLayers = layers;
-  const doc = new DOMParser().parseFromString(inlineStyles(svg), "image/svg+xml");
-  const item = scope.project.importSVG(doc.documentElement as unknown as SVGElement, { expandShapes: false });
-  scaleImportedSvg(item, scope, { wPx, hPx, viewBoxStr });
-  normalizeImportedStrokes(item, scope);
-  unpackImportedSvgLayers(item, file);
-  return scope;
-}
 
 const loopOf = (path: paper.Path): Loop => {
   const flat = path.clone({ insert: false }) as paper.Path;
@@ -126,7 +111,7 @@ function guessHidden(piece: SizedPiece, strokes: readonly Stroke[], keys: readon
 
 function analyse(file: string): string[] {
   const t0 = Date.now();
-  const scope = open(file);
+  const scope = openCorpusSvg(file);
   // As cleaning up does first.
   giveStyleSizesLayers();
   const report: string[] = [];
@@ -281,10 +266,28 @@ function afterCleaningUp(scope: paper.PaperScope): string[] {
 describe.runIf(process.env.OUTLINE_EVAL)("drawing outlines again, on the pattern corpus", () => {
   const report: string[] = [];
 
-  it.each(process.env.OUTLINE_EVAL ? files() : [])("%s", (file) => {
+  it.each(process.env.OUTLINE_EVAL ? files() : [])("%s", async (file) => {
+    await betweenFiles();
     fs.mkdirSync(OVERLAY, { recursive: true });
+    const before = { ...totals };
+    const [refused, guessed] = [guesses.refused, guesses.guessed.length];
     report.push(...analyse(file));
-    expect(totals.lost).toBe(0);
+    const added = (count: keyof typeof totals) => totals[count] - before[count];
+    recordCounts("outline", file, {
+      more: { "outlines cleaned up": added("cleaned"), "neighbouring sizes that match after": added("matchedAfter") },
+      less: {
+        "outlines that stray": added("strayed"),
+        "gaps filled with a bend": added("bent"),
+        "line lost beside outlines": Math.round(added("lost")),
+        "line gone after cleaning up": added("gone"),
+        "outlines cleaned up a second time": added("again"),
+        "outlines with different corners": added("cornersDiffer"),
+        "hidden sizes not guessed": guesses.refused - refused,
+        "hidden sizes guessed over 1/8 in off": guesses.guessed.slice(guessed).filter((off) => off > 12).length,
+      },
+      same: { outlines: added("outlines"), "gaps filled": added("gaps"), "outlines found after cleaning up": added("foundAfter") },
+    });
+    expect(added("lost")).toBe(0);
   }, 300000);
 
   it("reports how close the new lines are to the old", () => {

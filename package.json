@@ -35,6 +35,8 @@
     "grade-eval": "GRADE_EVAL=1 vitest run src/lib/pattern-geometry/grade-eval.test.ts",
     "flat-size-eval": "FLAT_SIZE_EVAL=1 vitest run src/views/edit/engine/flat-size-eval.test.ts",
     "outline-eval": "OUTLINE_EVAL=1 vitest run src/views/edit/engine/clean-outline-eval.test.ts src/views/edit/engine/filled-dashes-eval.test.ts",
+    "review": "node scripts/review.mjs",
+    "corpus-check": "node scripts/corpus-check.mjs",
     "dart-eval": "DART_EVAL=1 vitest run src/lib/pattern-geometry/dart-eval.test.ts",
     "demo-pattern": "node marketing/demo-pattern/build.mjs",
     "feature-graphic": "node marketing/feature-graphic/build.mjs",

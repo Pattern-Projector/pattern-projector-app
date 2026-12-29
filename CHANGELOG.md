@@ -10,6 +10,10 @@ when that matters.
 
 ## [Unreleased]
 
+### Fixed
+
+- Clean up is much faster on patterns with a lot of dashed lines.
+
 ## 2026-12-28
 
 ### Added

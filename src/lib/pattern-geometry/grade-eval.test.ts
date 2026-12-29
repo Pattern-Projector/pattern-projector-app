@@ -3,7 +3,9 @@ import fs from "node:fs";
 import { detectPieces } from "./pieces";
 import { bboxOf, signedArea } from "./polygon";
 import type { Point2D, Stroke } from "./types";
+import { recordCounts } from "./corpus-counts";
 import {
+  betweenFiles,
   corpusSizes,
   pdfPages,
   readStrokes,
@@ -136,8 +138,27 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
   const report = [
     `${file}: ${strokes.length} lines, ${sizeKeys.length} sizes by ${by}`,
   ];
-  if (sizeKeys.length < 2)
+  const before = { ...totals };
+  const record = () =>
+    recordCounts("grade", file, {
+      more: {
+        "pieces with every size closed": totals.allClosed - before.allClosed,
+        "pieces with corners that match": totals.cornersMatch - before.cornersMatch,
+        "pieces with notches that match": totals.notchesMatch - before.notchesMatch,
+        "pieces with every size matched": totals.matched - before.matched,
+        "pairs of sizes that match": totals.pairsMatched - before.pairsMatched,
+      },
+      same: {
+        sizes: sizeKeys.length,
+        pieces: totals.pieces - before.pieces,
+        "pieces in one size only": totals.oneSize - before.oneSize,
+        "pieces with gaps bridged": totals.bridged - before.bridged,
+      },
+    });
+  if (sizeKeys.length < 2) {
+    record();
     return [...report, "  only one size: nothing to blend"];
+  }
   report.push(
     `  sizes: ${sizeKeys
       .map(
@@ -249,6 +270,7 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
           : "")
     );
   }
+  record();
   report.push(`  (${Date.now() - t0} ms)`);
   fs.writeFileSync(
     `${OVERLAY}/${file.replace(/\.(svg|pdf)$/i, "")}.svg`,
@@ -266,6 +288,7 @@ describe.runIf(process.env.GRADE_EVAL)(
       const files = fs.readdirSync(CORPUS).sort();
       const wanted = (f: string) => !ONLY || f.toLowerCase().includes(ONLY);
       for (const file of files.filter((f) => /\.svg$/i.test(f) && wanted(f))) {
+        await betweenFiles();
         const svg = fs.readFileSync(`${CORPUS}/${file}`, "utf8");
         const pages = svgPages(svg);
         report.push(

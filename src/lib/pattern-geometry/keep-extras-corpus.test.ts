@@ -5,7 +5,8 @@ import { guessCutStyles } from "./pieces";
 import { computeStrokeComponents, DEFAULT_CONNECTIVITY_OPTIONS } from "./connectivity";
 import { polylineLength } from "./polygon";
 import type { Stroke } from "./types";
-import { pdfPages, readStrokes, svgPages } from "./corpus-strokes";
+import { recordCounts } from "./corpus-counts";
+import { betweenFiles, pdfPages, readStrokes, svgPages } from "./corpus-strokes";
 
 /**
  * What's kept with a size, on the pattern corpus: `npm run keep-eval`. The patterns aren't in the
@@ -99,11 +100,16 @@ function analyse(file: string, strokes: Stroke[], dashed: Map<string, boolean>):
   // drawn in more than one colour); without it, each guessed cut style is a size.
   const matching = process.env.KEEP_SIZE ? [...new Set(strokes.map((s) => s.styleKey))].filter((k) => k.includes(process.env.KEEP_SIZE!)) : [];
   const sizes = matching.length > 0 ? [matching] : guess.styleKeys.slice(0, 3).map((k) => [k]);
+  const kept = { pieces: 0, grainlines: 0, folds: 0, edges: 0 };
   for (const [n, keys] of sizes.entries()) {
     const key = keys[0];
     const keySet = new Set(keys);
     const t0 = Date.now();
     const found = findExtrasToKeep(strokes, keys);
+    kept.pieces += found.pieceCount;
+    kept.grainlines += found.grainlineIds.length;
+    kept.folds += found.foldMarkIds.length;
+    kept.edges += found.sharedEdgeIds.length;
     const styleOf = (ids: string[]) => {
       const counts = new Map<string, number>();
       for (const id of ids) counts.set(byId.get(id)!, (counts.get(byId.get(id)!) ?? 0) + 1);
@@ -118,6 +124,7 @@ function analyse(file: string, strokes: Stroke[], dashed: Map<string, boolean>):
     );
     fs.writeFileSync(`${OVERLAY}/${file.replace(/\.(svg|pdf)$/i, "")}-${n}.svg`, overlay(strokes, keySet, new Set(found.grainlineIds), new Set(found.sharedEdgeIds), new Set(found.foldMarkIds)));
   }
+  recordCounts("keep", file, { same: { "cut styles": guess.styleKeys.length, "pieces": kept.pieces, "grainlines kept": kept.grainlines, "fold marks kept": kept.folds, "shared edges kept": kept.edges } });
   return report;
 }
 
@@ -128,6 +135,7 @@ describe.runIf(process.env.KEEP_EVAL)("what's kept with a size, on the pattern c
     const files = fs.readdirSync(CORPUS).sort();
     const wanted = (f: string) => !ONLY || f.toLowerCase().includes(ONLY);
     for (const file of files.filter((f) => /\.svg$/i.test(f) && wanted(f))) {
+      await betweenFiles();
       const { strokes, dashed } = readStrokes(svgPages(fs.readFileSync(`${CORPUS}/${file}`, "utf8")));
       report.push(...analyse(file, strokes, dashed));
     }

@@ -43,9 +43,9 @@ const LEAST_DRAWN = 0.3;
 const ON_LEG = 3;
 
 const dist = (a: Point2D, b: Point2D) => Math.hypot(b.x - a.x, b.y - a.y);
-/** How far `p` is from the line through `a` and `b`, and how far along it from `a`. */
-const across = (p: Point2D, a: Point2D, b: Point2D) => ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / dist(a, b);
-const along = (p: Point2D, a: Point2D, b: Point2D) => ((b.x - a.x) * (p.x - a.x) + (b.y - a.y) * (p.y - a.y)) / dist(a, b);
+/** How far `p` is from the line through `a` and `b`, and how far along it from `a`. `length` is from `a` to `b`, for where it's known: it's slow to work out thousands of times. */
+const across = (p: Point2D, a: Point2D, b: Point2D, length = dist(a, b)) => ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length;
+const along = (p: Point2D, a: Point2D, b: Point2D, length = dist(a, b)) => ((b.x - a.x) * (p.x - a.x) + (b.y - a.y) * (p.y - a.y)) / length;
 
 interface Leg {
   a: Point2D;
@@ -88,11 +88,12 @@ function joinDashes(parts: { a: Point2D; b: Point2D; strokeId: string }[]): Leg[
       for (let j = i + 1; j < left.length; j++) {
         if (used.has(j)) continue;
         const { a, b, length, strokeId } = left[j];
-        const gap = Math.min(DASH_GAP[1], Math.max(DASH_GAP[0], leg.length));
-        const [from, to] = [along(a, leg.a, leg.b), along(b, leg.a, leg.b)].sort((m, n) => m - n);
-        if (to < -gap || from > leg.length + gap || to - from < SAME_WAY * length) continue;
+        // Most dashes are of other lines: this leaves them out first, as there can be thousands.
         const near = Math.max(1.5, Math.min(ON_LEG, 0.03 * leg.length));
-        if (Math.abs(across(a, leg.a, leg.b)) > near || Math.abs(across(b, leg.a, leg.b)) > near) continue;
+        if (Math.abs(across(a, leg.a, leg.b, leg.length)) > near || Math.abs(across(b, leg.a, leg.b, leg.length)) > near) continue;
+        const gap = Math.min(DASH_GAP[1], Math.max(DASH_GAP[0], leg.length));
+        const [from, to] = [along(a, leg.a, leg.b, leg.length), along(b, leg.a, leg.b, leg.length)].sort((m, n) => m - n);
+        if (to < -gap || from > leg.length + gap || to - from < SAME_WAY * length) continue;
         used.add(j);
         grew = true;
         leg.parts++;

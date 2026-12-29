@@ -6,8 +6,9 @@ import fs from "node:fs";
 import { multiplyMatrix, parsePathSubpaths, parseSvgTransformAttr } from "./svg-path";
 import { guessCutStyles } from "./pieces";
 import { guessSizes } from "./sizes";
+import { sizeOutlines, type SizedPiece } from "./size-outlines";
 import { IDENTITY_MATRIX, type Matrix2D, type Stroke } from "./types";
-import { detectStitching, type PageOutline } from "@/lib/auto-stitch";
+import { detectStitching, type PageOutline, type StitchGuess } from "@/lib/auto-stitch";
 import { getPageNumbers } from "@/lib/pagination";
 import { pdfjsEngine } from "@/worker/pdf-engine/pdfjs-engine";
 import { processSvgContent } from "@/worker/svg-processor";
@@ -25,6 +26,25 @@ interface CorpusStrokes {
   dashed: Map<string, boolean>;
   layerOf: Map<string, string>;
 }
+
+/**
+ * Every element inside `root` that passes, in order. The tests' DOM (jsdom) never lets go of a document once
+ * querySelectorAll has searched it, and the whole corpus doesn't fit in memory.
+ */
+function elementsIn(root: Element, passes: (el: Element) => boolean): Element[] {
+  const found: Element[] = [];
+  const walk = (parent: Element) => {
+    for (let el = parent.firstElementChild; el; el = el.nextElementSibling) {
+      if (passes(el)) found.push(el);
+      walk(el);
+    }
+  };
+  walk(root);
+  return found;
+}
+
+/** Waited for before each file: vitest reports an error when a test keeps it from running for a minute. */
+export const betweenFiles = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** The name of the pattern layer (a size, often) an element is in: its nearest layer group's label. */
 function layerNameOf(el: Element): string | null {
@@ -51,7 +71,7 @@ export function readStrokes(pages: readonly PageSpot[]): CorpusStrokes {
   const layerOf = new Map<string, string>();
   pages.forEach(({ root, x, y }, pageIndex) => {
     const m: Matrix2D = [1, 0, 0, 1, x, y];
-    root.querySelectorAll("path[data-element-id]").forEach((p) => {
+    elementsIn(root, (el) => el.localName === "path" && el.hasAttribute("data-element-id")).forEach((p) => {
       const d = p.getAttribute("d");
       const id = p.getAttribute("data-element-id");
       const styleKey = p.getAttribute("data-style-group-id");
@@ -81,7 +101,7 @@ export function savedSvgStrokes(svg: string): CorpusStrokes {
   const strokes: Stroke[] = [];
   const dashed = new Map<string, boolean>();
   const layerOf = new Map<string, string>();
-  doc.querySelectorAll("path[data-paper-data]").forEach((p, i) => {
+  elementsIn(doc.documentElement, (el) => el.localName === "path" && el.hasAttribute("data-paper-data")).forEach((p, i) => {
     const d = p.getAttribute("d");
     let data: { styleGroupId?: string } = {};
     try {
@@ -105,25 +125,35 @@ export function savedSvgStrokes(svg: string): CorpusStrokes {
 /** The pages of an SVG from the import view: each page's place is on it. */
 export function svgPages(svg: string): PageSpot[] {
   const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-  return [...doc.querySelectorAll("svg.pattern-page")].map((root) => ({
+  return elementsIn(doc.documentElement, (el) => el.localName === "svg" && el.classList.contains("pattern-page")).map((root) => ({
     root,
     x: Number(root.getAttribute("data-x")) || 0,
     y: Number(root.getAttribute("data-y")) || 0,
   }));
 }
 
-/** The pages of a PDF, stitched as auto stitch guesses and processed as the import view does. */
-export async function pdfPages(path: string): Promise<PageSpot[]> {
+/** A page of a PDF that's been stitched: its number, from 0, and its size. */
+interface StitchedPage extends PageSpot {
+  number: number;
+  width: number;
+  height: number;
+}
+
+/** A PDF's pages, stitched as auto stitch guesses and processed as the import view does, with the guess and how many pages it has. */
+export async function stitchedPdf(path: string): Promise<{ guess: StitchGuess | null; pageCount: number; pages: StitchedPage[] }> {
   const doc = await pdfjsEngine.open(new Uint8Array(fs.readFileSync(path)), "pdf");
   const outlines: PageOutline[] = [];
   for (let i = 0; i < doc.pageCount; i++) outlines.push(await doc.outline(i));
   const guess = detectStitching(outlines);
-  const { width, height } = await doc.pageSize(0);
   const lineCount = Math.max(1, guess?.lineCount ?? 1);
   const numbers = guess ? getPageNumbers(guess.pageRange, outlines.length, lineCount) : outlines.map((_, i) => i);
+  // The grid's squares are as big as the biggest page in it, as in the import view.
+  const placed = numbers.filter((n) => n >= 0).map((n) => outlines[n]);
+  const width = Math.max(0, ...placed.map((p) => p.width));
+  const height = Math.max(0, ...placed.map((p) => p.height));
   const byColumn = (guess?.lineDirection ?? "column") !== "row";
   const rows = byColumn ? Math.ceil(numbers.length / lineCount) : lineCount;
-  const pages: PageSpot[] = [];
+  const pages: StitchedPage[] = [];
   for (const [idx, number] of numbers.entries()) {
     // A blank page still takes its place in the grid.
     if (number < 0) continue;
@@ -135,11 +165,17 @@ export async function pdfPages(path: string): Promise<PageSpot[]> {
       root: new DOMParser().parseFromString(svg, "image/svg+xml").documentElement,
       x: col * (width - (guess?.horizontalMargin ?? 0)),
       y: visualRow * (height - (guess?.verticalMargin ?? 0)),
+      number,
+      width: outlines[number].width,
+      height: outlines[number].height,
     });
   }
   doc.close();
-  return pages;
+  return { guess, pageCount: outlines.length, pages };
 }
+
+/** The pages of a PDF, stitched as auto stitch guesses. */
+export const pdfPages = async (path: string): Promise<PageSpot[]> => (await stitchedPdf(path)).pages;
 
 /**
  * A pattern's sizes: its size layers, smallest first, when it has two or more, with all of each
@@ -158,4 +194,12 @@ export function corpusSizes({ strokes, dashed, layerOf }: CorpusStrokes): { stro
     return layer && layers.includes(layer) ? { ...s, styleKey: `size ${layer}` } : s;
   });
   return { strokes: keyed, sizeKeys: layers.map((l) => `size ${l}`), by: "layer" };
+}
+
+/** A pattern's pieces, with the lines and sizes they were found by. One with no sizes can still have them by its dashes, as the edit view finds with one piece. */
+export function sizedPieces(read: CorpusStrokes): { strokes: Stroke[]; sizeKeys: string[]; by: string; pieces: SizedPiece[]; outlineStrokeIds: ReadonlySet<string> } {
+  const { strokes, sizeKeys: named, by } = corpusSizes(read);
+  const dashed = named.length < 2 ? guessCutStyles(strokes, [...read.dashed].map(([key, d]) => ({ key, dashed: d })), undefined, true).styleKeys : [];
+  const sizeKeys = dashed.length > 1 ? dashed : named;
+  return { strokes, sizeKeys, by, ...sizeOutlines(strokes, sizeKeys) };
 }

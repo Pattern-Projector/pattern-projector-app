@@ -1,16 +1,16 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
-import paper from "paper";
-import { inlineStyles } from "@/worker/svg-processor";
 import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
+import { recordCounts } from "@/lib/pattern-geometry/corpus-counts";
+import { betweenFiles } from "@/lib/pattern-geometry/corpus-strokes";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import type { SizedPiece } from "@/lib/pattern-geometry/size-outlines";
 import { guessSizes } from "@/lib/pattern-geometry/sizes";
 import { missedForSize } from "./grade-size";
-import { normalizeImportedStrokes, prepareSvgForPaperImport, scaleImportedSvg, unpackImportedSvgLayers } from "./io";
 import { piecesFound, searchForOutlines, styleSizeOrder } from "./size-order";
 import { isSizeLine, outlinesToClean, sizeOrderPieceOf, sizeStyles, type SizeToClean } from "./size-outlines";
-import { defaultSettings, setPaperScope, settings } from "./state";
+import { openCorpusSvg } from "./corpus-open.testing";
+import { settings } from "./state";
 
 /**
  * Finding a pattern's sizes without its layers, on the pattern corpus: `npm run flat-size-eval`. The patterns aren't in the
@@ -22,25 +22,13 @@ import { defaultSettings, setPaperScope, settings } from "./state";
  * refused for it. With the layers on, nothing is missed, so none should be refused.
  *
  * `FLAT_ONLY=core npm run flat-size-eval` runs only the files with that in their name (or any of several, with commas between).
+ * `FLAT_PART=1/4` runs a quarter of them: all of them at once don't fit in memory.
  */
 const CORPUS = "corpus";
 const ONLY = process.env.FLAT_ONLY?.toLowerCase().split(",");
+const [PART, PARTS] = (process.env.FLAT_PART ?? "1/1").split("/").map(Number);
 /** None unless asked for: the list is read even when the tests are skipped, and the folder may not be there. */
-const files = () => !process.env.FLAT_SIZE_EVAL ? [] : fs.readdirSync(CORPUS).filter((f) => /\.svg$/i.test(f) && (!ONLY || ONLY.some((o) => f.toLowerCase().includes(o)))).sort();
-
-function open(file: string): paper.PaperScope {
-  Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
-  const scope = new paper.PaperScope();
-  scope.setup(new paper.Size(1000, 1000));
-  setPaperScope(scope);
-  const { svg, wPx, hPx, viewBoxStr, layers } = prepareSvgForPaperImport(fs.readFileSync(`${CORPUS}/${file}`, "utf8"), [], { cleanUp: true });
-  settings.patternLayers = layers;
-  const item = scope.project.importSVG(new DOMParser().parseFromString(inlineStyles(svg), "image/svg+xml").documentElement as unknown as SVGElement, { expandShapes: false });
-  scaleImportedSvg(item, scope, { wPx, hPx, viewBoxStr });
-  normalizeImportedStrokes(item, scope);
-  unpackImportedSvgLayers(item, file);
-  return scope;
-}
+const files = () => !process.env.FLAT_SIZE_EVAL ? [] : fs.readdirSync(CORPUS).filter((f) => /\.svg$/i.test(f) && (!ONLY || ONLY.some((o) => f.toLowerCase().includes(o)))).sort().filter((_, i) => i % PARTS === PART - 1);
 
 /** Each layer's pieces in some sizes, and how many of the gaps between a piece's sizes have a missed size in them. */
 function piecesIn(scope: paper.PaperScope, sizes: readonly SizeToClean[]) {
@@ -74,9 +62,12 @@ const OF_ANY_LENGTH = 2000;
 
 function analyse(file: string): string[] {
   const t0 = Date.now();
-  const scope = open(file);
+  const scope = openCorpusSvg(file);
   const named = guessSizes(settings.patternLayers ?? []);
-  if (named.length < 2) return [];
+  if (named.length < 2) {
+    recordCounts("flat", file, { more: { "size layers": named.length } });
+    return [];
+  }
   const names = named.map((s) => s.name);
   const real = piecesIn(scope, named.map((s) => ({ name: s.name, layer: s.id })));
   // Which size each line was really of, to say whose lines a size is refused for.
@@ -125,6 +116,7 @@ function analyse(file: string): string[] {
     return said;
   };
   const report = [`${file}: ${names.length} sizes; ${astray.length} of ${inSize.length} lines in another's style; sharing one: ${mixed.join(", ") || "none"}; in two: ${twice.join(", ") || "none"}`];
+  const counts = { more: { "size layers": named.length } as Record<string, number>, less: { "gaps wrongly said to have a size missed, with layers": falseAlarms } as Record<string, number> };
   for (const [how, picked] of [["found", []], [`picked ${picks.length}`, picks]] as const) {
     const styles = styleSizeOrder({ pieces, picked: [...picked] });
     const sizes = styles.map(sizeOf);
@@ -133,18 +125,27 @@ function analyse(file: string): string[] {
     const stray = found.flatMap(({ piece }) => piece.outlines.map((o) => strayFrom(real.map((r) => r.piece), sizes[o.size], o.loop.points)));
     const off = found.flatMap(({ piece }) => piece.outlines.map((o) => o.size)).filter((_, i) => stray[i] > 3).map((s) => names[sizes[s]] ?? "not a size");
     const said = gaps(found, (size) => sizes[size]);
+    const when = picked.length > 0 ? "picked by hand" : "found";
+    counts.more[`sizes, ${when}`] = new Set(sizes.filter((s) => s >= 0)).size;
+    counts.more[`outlines right, ${when}`] = stray.filter((s) => s <= 3).length;
+    counts.more[`missed sizes noticed, ${when}`] = said.filter((g) => g.really && g.said).length;
+    counts.less[`outlines wrong, ${when}`] = stray.filter((s) => s > 3).length;
+    counts.less[`times out of order, ${when}`] = inOrder ? 0 : 1;
+    counts.less[`gaps wrongly said to have a size missed, ${when}`] = said.filter((g) => !g.really && g.said).length;
     report.push(
       `  ${how}: ${new Set(sizes.filter((s) => s >= 0)).size} [${sizes.map((s) => names[s] ?? "not a size").join(", ")}]${inOrder ? "" : ", out of order"}; ${stray.filter((s) => s <= 3).length} of ${stray.length} outlines right${off.length ? ` (not ${[...new Set(off)].map((n) => `${n} ×${off.filter((o) => o === n).length}`).join(", ")})` : ""}`,
       `    gaps with a size missed: ${said.filter((g) => g.really && g.said).length} said of ${said.filter((g) => g.really).length}, and ${said.filter((g) => !g.really && g.said).length} wrongly of ${said.filter((g) => !g.really).length}`,
       `    a smaller and a larger size: ${refusedWith([...picked])}`,
     );
   }
+  recordCounts("flat", file, counts);
   report.push(`  with its layers: ${falseAlarms} gaps wrongly said to have a size missed; a smaller and a larger size: ${refusedLayered} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   return report;
 }
 
 describe.runIf(process.env.FLAT_SIZE_EVAL)("sizes found without layers", () => {
-  it.each(files())("%s", (file) => {
+  it.each(files())("%s", async (file) => {
+    await betweenFiles();
     const report = analyse(file);
     if (report.length) console.log(report.join("\n"));
     expect(true).toBe(true);
