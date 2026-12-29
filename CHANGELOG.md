@@ -37,7 +37,7 @@ when that matters.
 - To change one piece's name before splitting, tap its label, then choose another name or type one.
 - Drag a piece by its grip in the Pieces tab to change its place in the list. Project lists the pieces in the same order.
 - Lengthen or shorten starts on the piece's printed lengthen or shorten line. Select any other line across the piece to use that one.
-- Choose cut lines, in Add alteration, trims a piece printed with several places to cut, like a higher leg or a shorter length. Select a line to cut on, on every size at once, and press Swap side to keep the other part. Keep as another piece starts a second version from the whole piece. Afterwards, you can match the lines on the piece it's sewn to. After Split, a message tells you when a piece has lines labelled "cut here".
+- Choose cut lines, in Add alteration, trims a piece printed with several places to cut, like a higher leg or a shorter length. Select a line to cut on, on every size at once, and press Swap side to keep the other part. Keep as another piece starts a second version from the whole piece, which you can cut on other lines or keep whole. Afterwards, you can match the lines on the piece it's sewn to. After Split, a message tells you when a piece has lines labelled "cut here".
 - In Edit, press 1 to see the pattern at 100%.
 - A link can open a pattern: add ?open= and the file's web address to the app's address. You're asked before it downloads, and the file's site has to allow it.
 

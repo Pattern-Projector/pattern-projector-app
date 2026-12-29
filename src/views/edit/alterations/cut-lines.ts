@@ -13,6 +13,7 @@ import type { AlterationUi } from "./index";
 /** What's still to do: pick a line, or pick it on the sizes it wasn't found on. */
 function notes(): string[] {
   if (AlterEngine.isMatchTied()) return [t("CutLines.tied")];
+  if (AlterEngine.isKeptWhole()) return [t("CutLines.pickOrWhole")];
   if (!AlterEngine.hasCutLinePicked()) return [t("CutLines.pick")];
   const without = AlterEngine.sizesNotCut();
   return without.length > 0 ? [t("CutLines.notFound").replace("{sizes}", without.join(", "))] : [];
@@ -63,6 +64,11 @@ export async function hintCutLines(pieces: readonly paper.Layer[], actions: Redr
 
 /** Applies it, then offers the lines that match on a piece it's sewn to. */
 async function applyCutLines(actions: EditActions) {
+  if (AlterEngine.isKeptWhole()) {
+    // The copy is whole already: there's nothing to do to it.
+    AlterEngine.cancelAlteration();
+    return;
+  }
   const made = AlterEngine.cutsMade();
   // A piece with other alterations goes by the name it has with them.
   const { originalLayerName, stepPieceName } = AlterEngine.alterState;
@@ -116,6 +122,7 @@ export const cutLinesUi: AlterationUi = {
         const made = AlterEngine.keepAsAnotherPiece();
         Engine.setPendingHistoryLabel(t("CutLines.name"));
         if (made) {
+          AlterEngine.allowWholePiece();
           setOpenCuttingPiece(made.next);
           showToast(t("CutLines.kept").replace("{piece}", made.kept).replace("{next}", made.next));
         }

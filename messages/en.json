@@ -969,6 +969,7 @@
   "CutLines": {
     "name": "Choose cut lines",
     "pick": "Select the lines to cut on",
+    "pickOrWhole": "Select the lines to cut on, or press Apply to keep it whole",
     "notFound": "Not found on {sizes}. Select the line there, or it stays whole.",
     "swapSide": "Swap side",
     "swapSideTitle": "Keep the other side of the line",
@@ -979,7 +980,7 @@
     "matches": "{piece} has lines that end at the same place.",
     "match": "Match them",
     "tied": "More than one line ends at the same place. Select the one to cut on.",
-    "kept": "{piece} is kept. Now choose the lines for {next}."
+    "kept": "{piece} is kept. Now choose the lines for {next}, or press Apply to keep it whole."
   },
   "Tummy": {
     "centre": "Centre",

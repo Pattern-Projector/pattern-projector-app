@@ -610,7 +610,37 @@ describe("Choose cut lines", () => {
       pick(480, 1000);
       button().click();
       expect(alter.originalLayerName).toBe("Leg 2");
-      expect(document.body.textContent).toContain("Leg (Altered) is kept. Now choose the lines for Leg 2.");
+      expect(document.body.textContent).toContain("Leg (Altered) is kept. Now choose the lines for Leg 2, or press Apply to keep it whole.");
+    });
+
+    it("keeps the second version whole when it's applied with no line picked", () => {
+      const actions = { refresh: () => {}, refreshCanvas: () => {} } as unknown as EditActions;
+      const says = () => alterationUi("cut_lines").controls(actions).map((c) => c.textContent).join(" ");
+      start();
+      expect(says()).not.toContain("keep it whole");
+      pick(480, 1000);
+      button().click();
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(says()).toContain("or press Apply to keep it whole");
+      // A line picked and let go of again.
+      pick(504, 1024);
+      expect(says()).not.toContain("keep it whole");
+      pick(504, 1024);
+      alterationUi("cut_lines").apply!(actions);
+      expect(alter.mode).toBe("none");
+      expect(listed()).toEqual(["Leg (Altered)", "Leg 2"]);
+      expect(AlterEngine.alterationSteps(named("Leg 2"))).toEqual([]);
+      expect(named("Leg 2").visible).toBe(true);
+      expect(named("Leg 2").children.filter((c) => !c.data?.isHelper)).toHaveLength(piece.children.length);
+      expect(Math.round(outline(named("Leg (Altered)")).bounds.height)).toBe(1000);
+    });
+
+    it("needs a line again once a cut version is opened to change", () => {
+      makeBoth();
+      AlterEngine.changeStep(named("Leg 2 (Altered)"), 0);
+      pick(504, 1569);
+      expect(AlterEngine.hasCutLinePicked()).toBe(false);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
     });
   });
 

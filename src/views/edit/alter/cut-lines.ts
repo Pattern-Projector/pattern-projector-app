@@ -85,6 +85,8 @@ let lines: Line[] = [];
 let chosen: Line[] = [];
 /** Lines that match another piece's equally well, in groups: one of each is for the person to pick. */
 let tied: Line[][] = [];
+/** Whether Apply can leave the piece whole: it's a second version, and the first one is cut already. */
+let canStayWhole = false;
 
 const outlineOf = (size: number) => sizes[size].loop.points;
 
@@ -277,6 +279,14 @@ export function pickCutLine(pt: Point2D, tolerance: number): boolean {
 }
 
 export const hasCutLinePicked = () => chosen.length > 0;
+
+/** Lets the piece that's open be kept whole. Lasts until it's applied or cancelled. */
+export function allowWholePiece() {
+  canStayWhole = true;
+}
+
+/** Whether Apply would keep the whole piece: nothing's picked, and nothing has to be. */
+export const isKeptWhole = () => canStayWhole && chosen.length === 0;
 
 /** The names of the sizes, smallest first, that a line picked wasn't found on, or that can't be trimmed at all. */
 export function sizesNotCut(): string[] {
@@ -565,6 +575,7 @@ function reset() {
   lines = [];
   chosen = [];
   tied = [];
+  canStayWhole = false;
 }
 
 export const cutLines: AlterationDef<CutLinesSettings> = {
@@ -578,7 +589,7 @@ export const cutLines: AlterationDef<CutLinesSettings> = {
   },
   refresh: drawGuides,
   drawGuides,
-  isReady: hasCutLinePicked,
+  isReady: () => hasCutLinePicked() || isKeptWhole(),
   current: settings,
   finish() {
     const layer = layerNamed(alterState.alteredLayerName);
