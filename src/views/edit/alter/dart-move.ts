@@ -18,8 +18,8 @@ import type { MoveDartSettings } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { piecesOf, renderOriginalGhost, resetAlteredLayer } from "./utils";
 import { pointAt, smoothAcross } from "./true-up";
-import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN } from "./draw";
-import { capPoint, dartsOn, joinOutline, layerNamed, onLeg, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
+import { capPoint, dartsOn, joinOutline, layerNamed, onLeg, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
 
 /** How far from a dart's legs the source can be picked to pick that dart. */
 const PICK_REACH = 1.5 * PX_PER_IN;
@@ -289,7 +289,7 @@ export function refreshMove() {
 /** The guides: the piece as it was, the source, apex and target with lines from the apex, and why it can't be made. */
 export function drawMoveGuides() {
   clearHelpers();
-  if (!source || !apex || !target) return;
+  if (sayNoCuttingLine(originalOutline()) || !source || !apex || !target) return;
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();

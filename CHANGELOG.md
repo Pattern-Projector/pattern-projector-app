@@ -10,6 +10,11 @@ when that matters.
 
 ## [Unreleased]
 
+### Added
+
+- When a dart isn't found on your pattern, you can now drag marks onto it to make it deeper or shallower.
+- Alterations tell you when they can't find a piece's cutting line.
+
 ### Fixed
 
 - Clean up is much faster on patterns with a lot of dashed lines.

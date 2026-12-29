@@ -148,8 +148,8 @@ describe("A dart", () => {
     drawnDart(skirt());
     AlterEngine.startAlteration("dart");
     const handles = Object.fromEntries(AlterEngine.openDefinition()!.handles!().map((h) => [h.key, h.point.round()]));
-    expect(handles.seam).toEqual(P(580, 100));
-    expect(handles.point).toEqual(P(580, 484));
+    expect([handles.leg0.x, handles.leg1.x].sort()).toEqual([530, 630]);
+    expect(handles.tip).toEqual(P(580, 484));
     deepen(0.5);
     expect(has(corners(), 506, 100)).toBe(true);
     expect(has(corners(), 654, 100)).toBe(true);
@@ -223,8 +223,8 @@ describe("A dart", () => {
       openSkirt();
       AlterEngine.startAlteration("dart");
       const handles = Object.fromEntries(AlterEngine.openDefinition()!.handles!().map((h) => [h.key, h.point.round()]));
-      expect(handles.seam).toEqual(P(580, 100));
-      expect(handles.point).toEqual(P(580, 484));
+      expect([handles.leg0.x, handles.leg1.x].sort()).toEqual([530, 630]);
+      expect(handles.tip).toEqual(P(580, 484));
       deepen(0.5);
       expect(AlterEngine.isAlterationReady()).toBe(true);
       const waist = points(lineAt(300, 100));
@@ -342,6 +342,182 @@ describe("A dart", () => {
       AlterEngine.changeStep(piece, 0);
       expect(AlterEngine.dartKeepsSeamLength()).toBe(true);
       expect(has(corners(), 500, 160)).toBe(true);
+    });
+  });
+
+  describe("marked by hand", () => {
+    const def = () => AlterEngine.openDefinition()!;
+    const mark = (tip: paper.Point, a: paper.Point, b: paper.Point) => {
+      def().moveHandle!("leg0", a);
+      def().moveHandle!("leg1", b);
+      def().moveHandle!("tip", tip);
+      def().dropHandle!();
+    };
+    const texts = () => alter.helperGroup!.children.filter((c) => c.className === "PointText").map((c) => (c as paper.PointText).content);
+    /** Drawn with a gap at the point too wide for the app to take it for a dart. */
+    function missedDart(piece: paper.Layer) {
+      new scope.Path({ segments: [[530, 100], [566, 440]], strokeColor: "black", parent: piece });
+      new scope.Path({ segments: [[630, 100], [594, 440]], strokeColor: "black", parent: piece });
+    }
+
+    it("offers a new dart where none was found, and a shape to drag onto one that was missed", () => {
+      missedDart(skirt());
+      AlterEngine.startAlteration("dart");
+      expect(AlterEngine.dartIsOnPattern()).toBe(false);
+      AlterEngine.setDartOnPattern(true);
+      expect(def().handles!().map((h) => h.key)).toEqual(["leg0", "leg1", "tip"]);
+      expect(def().template!.area()).not.toBeNull();
+      expect(alter.helperGroup!.children.some((c) => c.data?.isTemplateMove)).toBe(true);
+      expect(texts().some((s) => s.includes("Drag the legs"))).toBe(true);
+      // Nothing changes until it's on a dart.
+      deepen(0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      expect(openLines()).toHaveLength(2);
+    });
+
+    for (const direction of ["add", "remove"] as const) {
+      it(`makes a missed dart ${direction === "add" ? "deeper" : "shallower"}, as one that was found, with its old legs gone`, () => {
+        drawnDart(skirt());
+        AlterEngine.startAlteration("dart");
+        expect(AlterEngine.dartIsOnPattern()).toBe(true);
+        deepen(0.5, direction);
+        const want = corners().map((p) => p.round().toString());
+        AlterEngine.cancelAlteration();
+        scope.project.clear();
+
+        missedDart(skirt());
+        AlterEngine.startAlteration("dart");
+        AlterEngine.setDartOnPattern(true);
+        // A little off: the legs go onto the edge, where the drawn ones meet it.
+        mark(P(580, 484), P(534, 92), P(627, 107));
+        expect(def().template!.area()).toBeNull();
+        expect(alter.helperGroup!.children.filter((c) => c.data?.isReplacedLeg)).toHaveLength(2);
+        deepen(0.5, direction);
+        expect(AlterEngine.isAlterationReady()).toBe(true);
+        expect(corners().map((p) => p.round().toString()).sort()).toEqual(want.sort());
+        expect(openLines()).toHaveLength(1);
+        expect(openLines()[0].data.isDartLegs).toBe(true);
+      });
+    }
+
+    it("goes to where the legs would meet when they stop short, near the end of just one, and whichever mark's placed last", () => {
+      missedDart(skirt());
+      AlterEngine.startAlteration("dart");
+      AlterEngine.setDartOnPattern(true);
+      const tip = () => def().handles!().find((h) => h.key === "tip")!.point;
+      const drop = (key: string, at: paper.Point) => {
+        def().moveHandle!(key, at);
+        def().dropHandle!();
+      };
+      drop("leg0", P(530, 100));
+      drop("leg1", P(630, 100));
+      drop("tip", P(592, 442));
+      expect(tip().getDistance(P(580, 572.2))).toBeLessThan(1);
+      drop("leg1", P(800, 100));
+      drop("tip", P(566, 440));
+      expect(tip().round()).toEqual(P(566, 440));
+      drop("leg1", P(630, 100));
+      expect(tip().getDistance(P(580, 572.2))).toBeLessThan(1);
+    });
+
+    it("goes onto a V in the cutting line, which stays a V", () => {
+      skirt([[100, 100], [530, 100], [580, 484], [630, 100], [1060, 100], [1060, 2020], [100, 2020]]);
+      AlterEngine.startAlteration("dart");
+      mark(P(300, 400), P(200, 100), P(300, 100));
+      mark(P(583, 480), P(533, 100), P(628, 100));
+      deepen(0.5);
+      expect(has(corners(), 506, 100)).toBe(true);
+      expect(has(corners(), 654, 100)).toBe(true);
+      expect(openLines()).toHaveLength(0);
+    });
+
+    it("can be dragged off a dart that was found, and stays off it", () => {
+      drawnDart(skirt());
+      AlterEngine.startAlteration("dart");
+      def().moveHandle!("leg1", P(700, 100));
+      def().moveHandle!("tip", P(590, 440));
+      def().moveHandle!("tip", P(581, 483));
+      def().dropHandle!();
+      const at = Object.fromEntries(def().handles!().map((h) => [h.key, h.point.round()]));
+      expect([at.leg0.x, at.leg1.x].sort()).toContain(700);
+      expect(at.tip).toEqual(P(580, 484));
+    });
+
+    it("takes the legs of another dart found, when its tip's dropped on that one", () => {
+      const piece = skirt();
+      drawnDart(piece);
+      new scope.Path({ segments: [[800, 100], [850, 400]], strokeColor: "black", parent: piece });
+      new scope.Path({ segments: [[900, 100], [850, 400]], strokeColor: "black", parent: piece });
+      AlterEngine.startAlteration("dart");
+      const tip = def().handles!().find((h) => h.key === "tip")!.point.x;
+      const [x, legs] = Math.abs(tip - 580) < 1 ? [850, [800, 900]] : [580, [530, 630]];
+      def().moveHandle!("tip", P(x, x === 850 ? 401 : 485));
+      def().dropHandle!();
+      expect(def().handles!().filter((h) => h.key !== "tip").map((h) => Math.round(h.point.x)).sort()).toEqual(legs);
+    });
+
+    it("adds a new dart beside one that's drawn, leaving that one alone", () => {
+      drawnDart(skirt());
+      AlterEngine.startAlteration("dart");
+      AlterEngine.setDartOnPattern(false);
+      def().moveHandle!("seam", P(700, 100));
+      deepen(0.5);
+      expect(has(corners(), 676, 100)).toBe(true);
+      expect(openLines()).toHaveLength(3);
+      AlterEngine.commitAlteration();
+      const piece = scope.project.layers.find((l) => l.name === "Skirt front (Altered)")!;
+      AlterEngine.changeStep(piece, 0);
+      expect(AlterEngine.dartIsOnPattern()).toBe(false);
+    });
+
+    it("takes away curved and dashed legs, and leaves a line down the middle and one across a leg", () => {
+      const piece = skirt();
+      new scope.Path({ segments: [new scope.Segment(P(530, 100), undefined, P(25, 125)), P(566, 440)], strokeColor: "black", parent: piece });
+      for (const [from, to] of [[0, 0.2], [0.3, 0.5], [0.6, 0.85]]) {
+        const at = (k: number) => P(630 - 50 * k, 100 + 384 * k);
+        new scope.Path({ segments: [at(from), at(to)], strokeColor: "black", parent: piece });
+      }
+      const middle = new scope.Path({ segments: [[580, 100], [580, 484]], strokeColor: "black", parent: piece });
+      const tick = new scope.Path({ segments: [[540, 250], [560, 246]], strokeColor: "black", parent: piece });
+      AlterEngine.startAlteration("dart");
+      AlterEngine.setDartOnPattern(true);
+      mark(P(580, 484), P(530, 100), P(630, 100));
+      deepen(0.5);
+      const left = openLines().filter((l) => !l.data.isDartLegs).map((l) => l.length).sort();
+      expect(left).toEqual([tick.length, middle.length].sort());
+    });
+
+    it("is saved with its marks, and opens again on them; the shape turns and flips until it's placed", () => {
+      missedDart(skirt());
+      AlterEngine.startAlteration("dart");
+      AlterEngine.setDartOnPattern(true);
+      const tip = () => def().handles!().find((h) => h.key === "tip")!.point;
+      const before = tip().clone();
+      def().template!.flip(true);
+      expect(tip().y).toBeLessThan(before.y);
+      def().template!.turn(180, def().template!.area()!.bounds.center);
+      expect(tip().getDistance(before)).toBeLessThan(1);
+      def().template!.move(P(10, 5));
+      expect(tip().getDistance(before.add(P(10, 5)))).toBeLessThan(1);
+      mark(P(580, 484), P(530, 100), P(630, 100));
+      deepen(0.5);
+      AlterEngine.commitAlteration();
+      const piece = scope.project.layers.find((l) => l.name === "Skirt front (Altered)")!;
+      expect(AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0])).toMatchObject({ marked: { found: false } });
+      AlterEngine.changeStep(piece, 0);
+      expect(AlterEngine.dartIsOnPattern()).toBe(true);
+      expect(has(corners(), 506, 100)).toBe(true);
+    });
+
+    it("opens a dart saved before there were marks as it did", () => {
+      drawnDart(skirt());
+      AlterEngine.startAlteration("dart");
+      const old = { seamAt: { x: 575, y: 100 }, point: { x: 580, y: 484 }, amount: 0.5, unit: "in", direction: "add", press: 0 };
+      def().start(old);
+      expect(has(corners(), 506, 100)).toBe(true);
+      def().start({ ...old, seamAt: { x: 900, y: 100 }, point: { x: 900, y: 388 } });
+      expect(AlterEngine.dartIsOnPattern()).toBe(false);
+      expect(has(corners(), 876, 100)).toBe(true);
     });
   });
 });

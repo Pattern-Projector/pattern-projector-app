@@ -70,6 +70,12 @@ export interface AddDartSettings {
   /** Keep seam length: the seam's lengthened by what the dart takes up, at its end `lengthenEnd` (0 before the dart, 1 after; unset, the end farther from it). */
   keepLength?: boolean;
   lengthenEnd?: 0 | 1;
+  /**
+   * The dart on the pattern that's made deeper or shallower, by its legs' ends (its tip is `point`), and
+   * whether it's one the app found, to find again after an earlier step has changed. Null for a new
+   * dart. Unset on ones saved before darts could be marked: the dart found near `seamAt`, or a new one.
+   */
+  marked?: { legs: [{ x: number; y: number }, { x: number; y: number }]; found: boolean } | null;
 }
 
 /** A dart moved, by turning part of the piece about the apex, as saved. */

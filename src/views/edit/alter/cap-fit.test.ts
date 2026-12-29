@@ -250,6 +250,8 @@ describe("Fit the sleeve cap", () => {
     expect(before).toBeCloseTo(0, 0);
     pick(altered().name);
     AlterEngine.startAlteration("dart");
+    // Not the waist dart that's there.
+    AlterEngine.setDartOnPattern(false);
     def().moveHandle!("seam", outlineOf(altered())!.getNearestPoint(at(7.45, 5.2)));
     alter.spreadAmount = 0.5;
     AlterEngine.refreshAlteration();

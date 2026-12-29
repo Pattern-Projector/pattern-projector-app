@@ -1,17 +1,20 @@
 /**
- * A dart. Adding or deepening: deeper or shallower, how much, keeping the seam's length, and which
+ * A dart. Adding or deepening: a new one, or one on the pattern made deeper or shallower, how much, keeping the seam's length, and which
  * way it's pressed. Moving: how much of the dart (or the wedge's depth, where there's none), how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
  * how wide, the piece across the seam to carry it onto, and which way it's pressed there.
  */
 import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { DartSettings } from "@/views/edit/alter-engine";
+import { anchoredPopover } from "@/components/anchored-popover";
 import { renderDropdown } from "@/components/dropdown";
+import { renderSegmentedControl } from "@/components/segmented-control";
 import { renderStepper } from "@/components/stepper";
+import { openMenuPopover } from "@/views/edit/menu-popover";
 import { textButton } from "@/views/edit/toolbar-buttons";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, sizesNote, toggleAmountUnit, amountUnit } from "./controls";
+import { alterAmount, sizesNote, toggleAmountUnit, amountUnit } from "./controls";
 
 function pressButton(actions: EditActions) {
   return textButton({
@@ -23,6 +26,45 @@ function pressButton(actions: EditActions) {
       actions.refreshCanvas();
     },
   });
+}
+
+const moreMenu = anchoredPopover();
+
+/** What's changed less often when adding or deepening a dart: keeping the seam's length, and which way it's pressed. */
+function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
+  const keeps = AlterEngine.dartKeepsSeamLength();
+  const button = textButton({
+    icon: "more_horiz",
+    text: t("Common.more"),
+    // Lit when it's on, so it isn't forgotten there.
+    active: keeps,
+    className: "edit-alter-more",
+    onclick: () => openMenuPopover(moreMenu, button, t("Common.more"), "edit-piece-menu", [
+      {
+        label: t("Dart.keepLength"),
+        title: t("Dart.keepLengthTitle"),
+        className: "edit-dart-keep-length",
+        checked: keeps,
+        run: () => {
+          AlterEngine.setDartKeepsSeamLength(!keeps);
+          redraw();
+        },
+      },
+      {
+        label: t("Dart.pressOtherWay"),
+        title: t("Dart.pressOtherWayTitle"),
+        className: "edit-dart-press",
+        checked: AlterEngine.dartPress() === 1,
+        run: () => {
+          AlterEngine.pressDartOtherWay();
+          actions.refreshCanvas();
+        },
+      },
+    ]),
+  });
+  button.setAttribute("aria-haspopup", "menu");
+  button.setAttribute("aria-expanded", "false");
+  return button;
 }
 
 /** How much of the dart moves, in percent: less than all of it splits it in two. */
@@ -126,27 +168,26 @@ export const dartUi: AlterationUi = {
         ...sizesNote(),
       ];
     }
+    const alter = AlterEngine.alterState;
     return [
-      alterDirection(
-        { text: t("Dart.deeperShort"), label: t("Dart.deeper") },
-        { text: t("Dart.shallowerShort"), label: t("Dart.shallower") },
-        () => {
-          apply();
-          actions.refresh();
-        },
-      ),
-      alterAmount(apply, redraw),
-      textButton({
-        text: t("Dart.keepLength"),
-        title: t("Dart.keepLengthTitle"),
-        active: AlterEngine.dartKeepsSeamLength(),
-        className: "edit-dart-keep-length",
-        onclick: () => {
-          AlterEngine.setDartKeepsSeamLength(!AlterEngine.dartKeepsSeamLength());
+      // Deeper and shallower are for a dart that's on the pattern.
+      renderSegmentedControl<"new" | "add" | "remove">({
+        options: [
+          { value: "new", text: t("Dart.newShort"), label: t("Dart.new") },
+          { value: "add", text: t("Dart.deeperShort"), label: t("Dart.deeper") },
+          { value: "remove", text: t("Dart.shallowerShort"), label: t("Dart.shallower") },
+        ],
+        value: !AlterEngine.dartIsOnPattern() ? "new" : alter.spreadDirection === "remove" ? "remove" : "add",
+        onChange: (v) => {
+          alter.spreadDirection = v === "remove" ? "remove" : "add";
+          AlterEngine.setDartOnPattern(v !== "new");
           redraw();
         },
+        ariaLabel: t("Dart.which"),
+        className: "edit-dart-which",
       }),
-      pressButton(actions),
+      alterAmount(apply, redraw),
+      moreButton(actions, redraw),
       ...sizesNote(),
     ];
   },

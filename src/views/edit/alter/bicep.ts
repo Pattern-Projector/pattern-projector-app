@@ -13,7 +13,7 @@ import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { cuttingLine, formatFractionOrDecimal, isGrainPart, joinedOutline, renderOriginalGhost, resetAlteredLayer, templateBox, useSeamAllowance } from "./utils";
-import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, guideTint } from "./draw";
+import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, guideTint, sayNoCuttingLine } from "./draw";
 import { moveParts } from "./parts";
 import { halvesAlong, lengthAlong, replaceStretch, seamNear, smoothAcross } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
@@ -208,7 +208,7 @@ function drawHelpers(original: paper.Layer | null, altered: paper.Layer | null) 
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   clearHelpers();
-  if (!marks) return;
+  if (sayNoCuttingLine(original && outlineOf(original)) || !marks) return;
   const group = getHelperGroup();
   const spread = amountPx() !== 0 && !!plan;
   const shape = templateShape(marks);

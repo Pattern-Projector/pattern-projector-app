@@ -14,8 +14,8 @@ import type { AlterationDef } from "./registry";
 import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { findCentreFrontSide, formatFractionOrDecimal, isGrainPart, renderOriginalGhost, resetAlteredLayer, useSeamAllowance } from "./utils";
-import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN } from "./draw";
-import { capPoint, dartsOn, joinOutline, layerNamed, linesOf, onLeg, outlineOf, PX_PER_IN, rayHit, seamEnd, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
+import { capPoint, dartsOn, joinOutline, layerNamed, linesOf, onLeg, originalOutline, outlineOf, PX_PER_IN, rayHit, seamEnd, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { moveParts } from "./parts";
 import { pointAt, replaceStretch, smoothAcross } from "./true-up";
 import { BELOW, tummyPlan, type TummyPlan } from "./tummy-plan";
@@ -196,7 +196,7 @@ function refresh() {
 /** The cuts, the gap (or overlap) at the level one, the marks, and why it can't be made. */
 function drawGuides() {
   clearHelpers();
-  if (!centre || !side) return;
+  if (sayNoCuttingLine(originalOutline()) || !centre || !side) return;
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();

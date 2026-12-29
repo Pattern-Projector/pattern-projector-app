@@ -13,8 +13,8 @@ import { t } from "@/lib/i18n";
 import type { FishEyeDartSettings } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { renderOriginalGhost, resetAlteredLayer } from "./utils";
-import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN } from "./draw";
-import { capPoint, layerNamed, outlineOf, PX_PER_IN, replaceSeam, seamEnd, toPoint, toXY } from "./dart-geometry";
+import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
+import { capPoint, layerNamed, originalOutline, outlineOf, PX_PER_IN, replaceSeam, seamEnd, toPoint, toXY } from "./dart-geometry";
 import { chooseOtherPiece, clearOtherPiece, finishOtherPiece } from "./other-piece";
 import { alterationSteps } from "./steps";
 
@@ -202,7 +202,7 @@ function refresh() {
 /** The guides: the piece as it was once it's made, the diamond dashed, its handles, and why it can't be made. */
 function guides() {
   clearHelpers();
-  if (!ends) return;
+  if (sayNoCuttingLine(originalOutline()) || !ends) return;
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();

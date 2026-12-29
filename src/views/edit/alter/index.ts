@@ -9,7 +9,7 @@ export { setTummyDarts, tummyDarts } from "./tummy";
 export { onLargestSize } from "./largest-size";
 export * from "./blend-sizes";
 export { allowWholePiece, cutsMade, hasCutLinePicked, hasCutLines, hasLabelledCutLine, isKeptWhole, isMatchTied, pickCutLine, sizesNotCut, swapCutSide } from "./cut-lines";
-export { dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartKeepsSeamLength } from "./dart";
+export { dartIsOnPattern, dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartKeepsSeamLength, setDartOnPattern } from "./dart";
 export { fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";
 export { layerNamed } from "./dart-geometry";
 export { CUP_SET_BACK, movePart, moveSetBack, moveSourceIsDart, setMovePart, setMoveSetBack } from "./dart-move";

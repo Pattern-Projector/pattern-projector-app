@@ -2,6 +2,7 @@
 import * as Engine from "@/views/edit/engine";
 import { findDarts } from "@/lib/pattern-geometry/darts";
 import { CORNER_REACH, cuttingLine, isGrainPart, isHiddenSize, joinedOutline } from "./utils";
+import { alterState } from "./state";
 import { replaceStretch, seamNear } from "./true-up";
 
 export const PX_PER_IN = 96;
@@ -46,6 +47,12 @@ export function outlineOf(layer: paper.Layer): paper.Path | null {
   const joined = joinedLines(layer)?.outline;
   if (joined && (!closed || joined.bounds.area > closed.bounds.area)) return joined;
   return closed && closed.className === "Path" ? (closed as paper.Path) : null;
+}
+
+/** The cutting line of the piece being altered, as it was. */
+export function originalOutline(): paper.Path | null {
+  const original = layerNamed(alterState.originalLayerName);
+  return original && outlineOf(original);
 }
 
 /** The cutting line as one line on the piece, put in place of its open lines if it's drawn as those. */
@@ -138,10 +145,10 @@ export function capPoint(tip: paper.Point, legs: [paper.Point, paper.Point], tow
   return tip.add(middle.multiply(reach));
 }
 
-/** Whether `pt` is on the straight line from `a` to `b`. */
-export function onLeg(pt: paper.Point, a: paper.Point, b: paper.Point): boolean {
+/** Whether `pt` is on the straight line from `a` to `b`, or `within` this of it. */
+export function onLeg(pt: paper.Point, a: paper.Point, b: paper.Point, within = 2): boolean {
   const leg = new Engine.paperScope!.Path.Line({ from: a, to: b, insert: false });
-  return leg.getNearestPoint(pt).getDistance(pt) < 2;
+  return leg.getNearestPoint(pt).getDistance(pt) < within;
 }
 
 /** Where a line from `from` going `dir` first meets `outline`. */

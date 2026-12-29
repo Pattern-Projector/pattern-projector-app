@@ -5,6 +5,10 @@
  * settings), so it can be opened and changed later. lifecycle.ts starts, applies, cancels and
  * reopens them all the same way.
  *
+ * Finding things on a pattern (a dart, a seam, the cutting line) only saves time: it doesn't work on
+ * every pattern. So what an alteration finds is where its marks start, and they can all be dragged
+ * somewhere else. With nothing found, it shows marks to place or says what to do (nothing-found.test.ts).
+ *
  * To add one:
  * - its id in AlterationId (types.ts), and its definition in its own file, listed below;
  * - its toolbar, menu item and canvas presses in views/edit/alterations (alterationUi);

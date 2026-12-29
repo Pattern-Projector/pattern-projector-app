@@ -15,8 +15,8 @@ import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, isGrainPart, piecesOf, renderOriginalGhost, resetAlteredLayer } from "./utils";
-import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, PIECE_TINTS } from "./draw";
-import { isCorner, layerNamed, outlineOf, PX_PER_IN, seamEnd, toPoint, toXY } from "./dart-geometry";
+import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, PIECE_TINTS, sayNoCuttingLine } from "./draw";
+import { isCorner, layerNamed, originalOutline, outlineOf, PX_PER_IN, seamEnd, toPoint, toXY } from "./dart-geometry";
 import { lengthAlong, pointAt } from "./true-up";
 import { seamChange, type SeamChange } from "./armhole";
 import { alterationSteps, originalOf } from "./steps";
@@ -185,13 +185,18 @@ function lengthText(px: number): string {
 /** The marks, the half that changes, what it does to the sleeve, and the armhole it was measured from. */
 function drawGuides() {
   clearHelpers();
-  if (!marks) return;
+  const outline = originalOutline();
+  if (sayNoCuttingLine(outline)) return;
+  if (!marks) {
+    // It has a cutting line, but no corners to be its underarms.
+    addHaloText(getHelperGroup(), outline!.bounds.center, t("CapFit.noCorners"), 11, GUIDE_WARN);
+    return;
+  }
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();
   const below = (n: number) => new scope.Point(0, (16 * n) / zoom);
   if (made) renderOriginalGhost();
-  const outline = originalPiece() ? outlineOf(originalPiece()!) : null;
   const line = new scope.Path.Line({ from: marks.cap, to: marks[half], strokeColor: problem ? GUIDE_WARN : GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [6 / zoom, 4 / zoom] });
   line.data = { isHelper: true };
   group.addChild(line);
@@ -200,7 +205,7 @@ function drawGuides() {
     const away = marks[key].subtract(key === "cap" ? middle : marks.cap);
     addMark(group, marks[key], key, t(key === "cap" ? "CapFit.cap" : "CapFit.underarm"), GUIDE_BLUE, away.length > 1 ? away.normalize(22).add(new scope.Point(0, 3)) : undefined);
   }
-  const noteAt = (outline?.bounds.center ?? middle).add(below(-1));
+  const noteAt = outline!.bounds.center.add(below(-1));
   if (problem) addHaloText(group, noteAt, t(`CapFit.${problem}`), 10, GUIDE_WARN);
   else if (made) addHaloText(group, noteAt, t(wider > 0 ? "CapFit.wider" : "CapFit.narrower").replace("{amount}", lengthText(wider)), 10);
 
