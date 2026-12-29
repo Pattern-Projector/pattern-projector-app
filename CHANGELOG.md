@@ -13,6 +13,8 @@ when that matters.
 ### Fixed
 
 - Clean up is much faster on patterns with a lot of dashed lines.
+- The dart tools find darts with slightly curved legs, both ends of a fish-eye dart, and darts whose legs stop just short of the point. They no longer take a zigzag or part of a number for a dart.
+- Clean up redraws wide darts, and darts with a circle at the point.
 
 ## 2026-12-28
 
