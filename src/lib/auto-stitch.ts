@@ -82,10 +82,16 @@ const LOOSE_END_COST = 0.5;
 const BLANK_COST = 1;
 /** What leaving out a page at the start costs. */
 const SKIPPED_PAGE_COST = 0.5;
-/** The most pages left out at the start (covers, instructions). */
+/** The most pages left out at the start (covers), besides a run of instructions. */
 const MAX_SKIPPED = 4;
 /** A blank goes in only when it joins up this many more lines. */
 const BLANK_GAIN = 2;
+/** A line running off this many pages at the same place is a border or a mark, when the page is likely instructions. */
+const SHARED_MARK = 3;
+/** A mark at least this share of the page long is a line to trim or overlap at. */
+const LONG_MARK = 0.8;
+/** The overlap the marks give has to join up at least this share of the lines the lines' own does. */
+const MARKED_FIT = 0.95;
 /** How many other overlaps are tried, and the least they need of the votes the first has. */
 const MAX_OTHERS = 4;
 const OTHER_SHARE = 0.3;
@@ -387,17 +393,32 @@ function stepTally(tiles: Edges[], step: number, far: Side, near: Side, flip: bo
 const MAX_CANDIDATES = 8;
 /** Fewer lines than this carrying on between pages isn't enough to go on. */
 const MIN_MATCHED = 3;
-/** A last page with this much more text than most, and no lines running off it, is not pattern. */
+/** A page with this much more text than most of the pattern's is instructions, when no lines run from it to another page. */
 const TEXT_PAGE_FACTOR = 5;
 const TEXT_PAGE_MIN = 300;
+/** Pages whose sizes are within this share of each other are the same size: some files trim each page a little differently. */
+const SAME_SIZE = 0.01;
 /** Below this, the pages may not be in reading order: try fitting them together in any order. */
 const SURE = 0.6;
 /** Any-order fitting must beat the in-order layout by this much to be used. */
 const ANY_ORDER_LEAD = 0.15;
+/** Below this, a place printed on every page is trusted more than the lines. */
+const SURE_WITH_LABELS = 0.7;
 /** A guess with less than this share of lines joined up isn't offered. */
 const MIN_CONFIDENCE = 0.45;
+/**
+ * Dashed lines on pages that repeat a strip often have a gap where the page ends, so many of them lead nowhere. With this
+ * share of the lines joined up, a guess is still offered when neighbours share at least LIFT times what any two pages do.
+ */
+const MIN_DASHED_CONFIDENCE = 0.35;
+const LIFT = 3;
+const MIN_LIFT_MATCHED = 50;
 /** Page labels must be on this share of the pages to be trusted. */
 const LABEL_SHARE = 0.8;
+/** How far a page's label may be from where it is on the pattern's first page, in points. */
+const LABEL_SHIFT = 20;
+/** A layout read from labels must fill this share of its places. */
+const LEAST_FILLED = 0.5;
 
 /** A layout found one way or another, before it becomes a StitchGuess. */
 interface Found {
@@ -410,10 +431,28 @@ interface Found {
   overlapX: number | null;
   overlapY: number | null;
   confidence: number;
+  /** Whether pages side by side share far more lines than pages that aren't, which is no accident. */
+  standsOut?: boolean;
+}
+
+/** Which pages have so much text that they're likely instructions. */
+function textPages(outlines: PageOutline[], tiles: Edges[]): boolean[] {
+  // Compared with the pages lines run off: with many pages of instructions, those would be the usual ones.
+  const lined = outlines.filter((_, i) => cutCount(tiles[i]) > 0);
+  const texts = (lined.length ? lined : outlines).map((p) => p.textLength).sort((a, b) => a - b);
+  const limit = Math.max(TEXT_PAGE_MIN, texts[Math.floor(texts.length / 2)] * TEXT_PAGE_FACTOR);
+  return outlines.map((p) => p.textLength > limit);
+}
+
+/** How many pages come before the pattern: a run no lines run off, up to its last page of instructions. */
+function instructionsFirst(tiles: Edges[], isText: boolean[]): number {
+  let count = 0;
+  for (let i = 0; i < tiles.length && cutCount(tiles[i]) === 0; i++) if (isText[i]) count = i + 1;
+  return count;
 }
 
 /** The pages in the order they come, some number to a line. */
-function inOrder(tiles: Edges[], outlines: PageOutline[], group: number[], maxX: number, maxY: number): Found | null {
+function inOrder(tiles: Edges[], outlines: PageOutline[], isText: boolean[], group: number[], maxX: number, maxY: number, marked: Record<"x" | "y", number | null>): Found | null {
   const n = tiles.length;
   // Do the pages run across (each next page to the right) or down?
   const nextX = stepTally(tiles, 1, "right", "left", false, maxX);
@@ -445,10 +484,12 @@ function inOrder(tiles: Edges[], outlines: PageOutline[], group: number[], maxX:
     candidates.push({ lineCount: n, flipped, x: null, y, support: 0 });
   }
 
+  const lead = instructionsFirst(tiles, isText);
   let best: { layout: Layout; skipped: number; candidate: Candidate; score: number } | null = null;
   for (const candidate of candidates) {
     const matcher = new Matcher(tiles, candidate.x?.overlap ?? 0, candidate.y?.overlap ?? 0);
-    for (let skipped = 0; skipped <= Math.min(MAX_SKIPPED, n - 2); skipped++) {
+    for (let skipped = 0; skipped <= Math.min(lead + MAX_SKIPPED, n - 2); skipped++) {
+      if (skipped > MAX_SKIPPED && skipped < lead) continue;
       const order = tiles.map((_, i) => i).slice(skipped);
       const layout = layOut(tiles, order, matcher, Math.min(candidate.lineCount, order.length), across ? "column" : "row", candidate.flipped ? "bottom" : "top");
       // A page left out still has its lines: they lead nowhere.
@@ -471,7 +512,21 @@ function inOrder(tiles: Edges[], outlines: PageOutline[], group: number[], maxX:
     for (const overlap of first?.others ?? []) {
       const tried = { ...candidate, [axis]: { ...first!, overlap } };
       const other = withOverlaps(tried.x, tried.y);
-      if (other.score > layout.score && other.matched >= layout.matched * OTHER_GAIN) {
+      // Pages that simply meet are the most common, so that needs less to go on.
+      const gain = Math.abs(overlap - first!.base) <= SNAP ? 1 : OTHER_GAIN;
+      if (other.score > layout.score && other.matched >= layout.matched * gain) {
+        layout = other;
+        candidate = tried;
+      }
+    }
+  }
+  // Registration marks that give the same overlap both ways are right when the lines fit it as well.
+  if (candidate.x && candidate.y && marked.x !== null && marked.y !== null && Math.abs(marked.x - marked.y) <= SNAP) {
+    const { x, y } = candidate;
+    if (Math.abs(x.overlap - marked.x) > SNAP || Math.abs(y.overlap - marked.y) > SNAP) {
+      const tried = { ...candidate, x: { ...x, overlap: marked.x, unsure: false }, y: { ...y, overlap: marked.y, unsure: false } };
+      const other = withOverlaps(tried.x, tried.y);
+      if (other.matched >= layout.matched * MARKED_FIT) {
         layout = other;
         candidate = tried;
       }
@@ -492,18 +547,20 @@ function inOrder(tiles: Edges[], outlines: PageOutline[], group: number[], maxX:
       }
     }
   }
-  // Text pages after the pattern.
-  const texts = outlines.map((p) => p.textLength).sort((a, b) => a - b);
-  const textLimit = Math.max(TEXT_PAGE_MIN, texts[Math.floor(texts.length / 2)] * TEXT_PAGE_FACTOR);
-  while (order.length > 2 && cutCount(tiles[order[order.length - 1]]) === 0 && outlines[order[order.length - 1]].textLength > textLimit) order.pop();
+  // Instructions before and after the pattern that ended up in the grid.
+  const { cells } = layout;
+  const matcher = new Matcher(tiles, candidate.x?.overlap ?? 0, candidate.y?.overlap ?? 0);
+  const { from, to } = patternPages(order, layout, matcher, isText, withoutOwnLines(outlines));
 
   const flat: string[] = [];
-  order.forEach((tile, i) => {
-    while (flat.length < layout.cells[i]) flat.push("0");
-    flat.push(String(group[tile] + 1));
-  });
+  const firstCell = from === 0 ? 0 : cells[cells.length - 1] < layout.lineCount ? cells[from] : cells[from] - (cells[from] % layout.lineCount);
+  for (let i = from; i < to; i++) {
+    while (flat.length < cells[i] - firstCell) flat.push("0");
+    flat.push(String(group[order[i]] + 1));
+  }
   let loose = layout.loose;
-  for (let i = 0; i < skipped; i++) loose += cutCount(tiles[i]);
+  for (let i = 0; i < skipped; i++) if (!isText[i]) loose += cutCount(tiles[i]);
+  for (let i = 0; i < order.length; i++) if (i < from || i >= to) loose -= cutCount(tiles[order[i]]);
   const found: Found = {
     flat,
     lineCount: Math.min(layout.lineCount, flat.length),
@@ -513,12 +570,93 @@ function inOrder(tiles: Edges[], outlines: PageOutline[], group: number[], maxX:
     overlapY: candidate.y && candidate.y.support > 0 ? candidate.y.overlap : null,
     confidence: layout.matched / Math.max(1, layout.matched + loose),
   };
+  if (found.confidence >= MIN_DASHED_CONFIDENCE && found.confidence < MIN_CONFIDENCE) found.standsOut = standsOut(order, layout, tiles, matcher);
   // One line of pages running down is one page to a row.
   if (found.lineDirection === "row" && found.lineCount >= flat.length) {
     found.lineDirection = "column";
     found.lineCount = 1;
   }
-  return found;
+  return withoutBlankSides(found);
+}
+
+/** Whether the pages a layout puts side by side share many more of their lines than any two pages do. */
+function standsOut(order: number[], layout: Layout, tiles: Edges[], matcher: Matcher): boolean {
+  const { cells, lineCount } = layout;
+  const across = layout.lineDirection === "column", flipped = layout.verticalAlignment === "bottom";
+  const at = new Map(cells.map((cell, i) => [cell, order[i]]));
+  const beside = { x: new Map<number, number>(), y: new Map<number, number>() };
+  cells.forEach((cell, i) => {
+    const along = cell % lineCount < lineCount - 1 ? at.get(cell + 1) : undefined, next = at.get(cell + lineCount);
+    const [right, down] = across ? [along, next] : [next, along];
+    if (right !== undefined) beside.x.set(order[i], right);
+    if (down !== undefined) beside.y.set(flipped ? down : order[i], flipped ? order[i] : down);
+  });
+  const near = { matched: 0, lines: 0 }, far = { matched: 0, lines: 0 };
+  for (const axis of ["x", "y"] as const) {
+    for (const a of order) for (const b of order) {
+      const lines = axis === "x" ? Math.min(tiles[a].right.length, tiles[b].left.length) : Math.min(tiles[a].bottom.length, tiles[b].top.length);
+      if (a === b || lines === 0) continue;
+      const sum = beside[axis].get(a) === b ? near : far;
+      sum.matched += matcher.between(a, b, axis).matched;
+      sum.lines += lines;
+    }
+  }
+  return near.matched >= MIN_LIFT_MATCHED && near.matched * far.lines >= LIFT * far.matched * near.lines;
+}
+
+/** Which pages have no lines running off them, but for ones at the same place on several pages: borders and marks. */
+function withoutOwnLines(outlines: PageOutline[]): boolean[] {
+  const opposite: Record<Side, Side> = { left: "right", right: "left", top: "bottom", bottom: "top" };
+  // A mark is often drawn at the opposite side too, the other way round.
+  const alike = (a: EdgeCut, b: EdgeCut) => Math.abs(a.pos - b.pos) <= JITTER && Math.abs(a.inset - b.inset) <= JITTER
+    && (a.side === b.side ? angleGap(a.angle, b.angle) : a.side === opposite[b.side] ? angleGap(a.angle, Math.PI - b.angle) : Infinity) <= ANGLE_TOLERANCE;
+  return outlines.map((page) => page.cuts.every((c) => outlines.filter((p) => p.cuts.some((d) => alike(c, d))).length >= SHARED_MARK));
+}
+
+/**
+ * The part of a layout that's pattern, from `from` up to `to`. Instructions at the start fill whole lines, or
+ * they'd have been skipped, unless there's only one line. What's left out at either end is mostly pages of
+ * text, with no lines carrying on to or from any of them. The one next to the pattern has no lines of its own
+ * running off it: those could be pattern, and an extra page does less harm than a missing one.
+ */
+function patternPages(order: number[], layout: Layout, matcher: Matcher, isText: boolean[], bare: boolean[]): { from: number; to: number } {
+  const { cells, lineCount } = layout;
+  const across = layout.lineDirection === "column", flipped = layout.verticalAlignment === "bottom";
+  const at = new Map(cells.map((cell, i) => [cell, i]));
+  const joined = new Array<boolean>(order.length).fill(false);
+  const check = (i: number, j: number | undefined, along: boolean) => {
+    if (j === undefined) return;
+    const [a, b] = along === across || !flipped ? [i, j] : [j, i];
+    if (matcher.between(order[a], order[b], along === across ? "x" : "y").matched > 0) joined[i] = joined[j] = true;
+  };
+  cells.forEach((cell, i) => {
+    if (cell % lineCount < lineCount - 1) check(i, at.get(cell + 1), true);
+    check(i, at.get(cell + lineCount), false);
+  });
+  let to = order.length;
+  for (let i = order.length - 1, texts = 0; i >= 2 && !joined[i]; i--) {
+    if (!isText[order[i]]) continue;
+    texts++;
+    if (texts * 2 > order.length - i && bare[order[i]]) to = i;
+  }
+  const oneLine = cells[cells.length - 1] < lineCount;
+  let from = 0;
+  for (let i = 0, texts = 0; i < to - 2 && !joined[i]; i++) {
+    if (isText[order[i]]) texts++;
+    const lineEnds = oneLine || Math.floor(cells[i + 1] / lineCount) > Math.floor(cells[i] / lineCount);
+    if (texts * 2 > i + 1 && isText[order[i]] && bare[order[i]] && lineEnds) from = i + 1;
+  }
+  return { from, to };
+}
+
+/** The layout without the columns that are blank all the way down at either side. */
+function withoutBlankSides(found: Found): Found {
+  if (found.lineDirection !== "column") return found;
+  const { flat, lineCount } = found;
+  const cols = flat.flatMap((page, i) => (page === "0" ? [] : [i % lineCount]));
+  const first = Math.min(...cols), last = Math.max(...cols);
+  if (first === 0 && last === lineCount - 1) return found;
+  return { ...found, flat: flat.filter((_, i) => i % lineCount >= first && i % lineCount <= last), lineCount: last - first + 1 };
 }
 
 /**
@@ -621,41 +759,99 @@ function anyOrder(tiles: Edges[], group: number[], maxX: number, maxY: number): 
   };
 }
 
+interface Place { row: number; col: number }
+
+/** The place a label gives, as a letter for the row and a number for the column ("B5"). */
+const letterFirst = (text: string): Place | null => (/^[A-Z]\d{1,2}$/.test(text) ? { row: text.charCodeAt(0) - 65, col: Number(text.slice(1)) - 1 } : null);
+
+/**
+ * Where a page says it goes by naming what meets at each of its corners: "2B", "2C", "3B" and "3C" on the page in
+ * row 2, column B.
+ */
+function cornerPlace(page: PageOutline): Place | null {
+  const corners = page.labels.filter((l) => /^\d{1,2}[A-Z]$/.test(l.text)).map((l) => ({ row: parseInt(l.text) - 1, col: l.text.charCodeAt(l.text.length - 1) - 65 }));
+  if (corners.length !== 4) return null;
+  const rows = new Set(corners.map((c) => c.row)), cols = new Set(corners.map((c) => c.col));
+  const row = Math.min(...rows), col = Math.min(...cols);
+  return rows.size === 2 && cols.size > 1 && rows.has(row + 1) && cols.has(col + 1) ? { row, col } : null;
+}
+
 /** Where a page says it goes: "row: 2, col: 5", or a letter for the row and a number for the column ("B5"). */
-function labelledPlace(page: PageOutline): { row: number; col: number } | null {
+function labelledPlace(page: PageOutline): Place | null {
   const text = page.labels.map((l) => l.text).join(" ");
   const named = text.match(/\brow\W*(\d{1,3})\W+col(?:umn)?\W*(\d{1,3})\b/i);
   if (named) return { row: Number(named[1]) - 1, col: Number(named[2]) - 1 };
   let best: PageLabel | null = null;
   for (const l of page.labels) {
-    if (/^[A-Z]\d{1,2}$/.test(l.text) && (!best || l.size > best.size)) best = l;
+    if (letterFirst(l.text) && (!best || l.size > best.size)) best = l;
   }
   // Only as the page's biggest text: small ones are piece names and sizes.
   if (!best || page.labels.some((l) => l.size > best!.size * 1.5)) return null;
-  return { row: best.text.charCodeAt(0) - 65, col: Number(best.text.slice(1)) - 1 };
+  return letterFirst(best.text);
 }
 
-/** The layout printed on the pages themselves, for pages with no lines to go by (scans). */
-function fromLabels(outlines: PageOutline[], group: number[]): Found | null {
-  const places = outlines.map(labelledPlace);
-  const known = places.filter((p) => p && p.row >= 0 && p.col >= 0).length;
-  if (known < 2 || known < outlines.length * LABEL_SHARE) return null;
-  const lineCount = Math.max(...places.map((p) => (p ? p.col + 1 : 0)));
-  const flat: string[] = [];
-  const taken = new Set<number>();
-  places.forEach((p, i) => {
-    if (!p || p.row < 0 || p.col < 0) return;
-    const cell = p.row * lineCount + p.col;
-    if (taken.has(cell)) return;
-    taken.add(cell);
-    while (flat.length <= cell) flat.push("0");
-    flat[cell] = String(group[i] + 1);
+/** The place each page gives in small text, at the same spot on every page. */
+function placesAtOneSpot(outlines: PageOutline[], isText: boolean[]): (Place | null)[] {
+  let best: (Place | null)[] = outlines.map(() => null), most = 0;
+  for (const spot of outlines[isText.indexOf(false)]?.labels ?? []) {
+    if (!letterFirst(spot.text)) continue;
+    const places = outlines.map((p) => {
+      const there = p.labels.find((l) => letterFirst(l.text) && Math.hypot(l.x - spot.x, l.y - spot.y) <= LABEL_SHIFT);
+      return there ? letterFirst(there.text) : null;
+    });
+    const known = places.filter(Boolean).length;
+    if (known > most) { best = places; most = known; }
+  }
+  return best;
+}
+
+/** The layouts printed on the pages themselves, for pages whose lines don't settle it (scans have none). */
+function fromLabels(outlines: PageOutline[], isText: boolean[], group: number[]): Found[] {
+  const swap = (places: (Place | null)[]) => places.map((p) => p && { row: p.col, col: p.row });
+  const biggest = outlines.map(labelledPlace), oneSpot = placesAtOneSpot(outlines, isText), corners = outlines.map(cornerPlace);
+  // Some patterns have a letter for the column and a number for the row.
+  return [biggest, oneSpot, corners, swap(biggest), swap(oneSpot)].flatMap((places) => {
+    const known = places.flatMap((p, i) => (p && p.row >= 0 && p.col >= 0 ? [{ ...p, i }] : []));
+    const pattern = known.filter((p) => !isText[p.i]);
+    if (pattern.length < 2 || pattern.length < isText.filter((t) => !t).length * LABEL_SHARE) return [];
+    const lineCount = Math.max(...pattern.map((p) => p.col + 1)), rows = Math.max(...pattern.map((p) => p.row + 1));
+    const byCell = new Map(pattern.map((p) => [p.row * lineCount + p.col, p.i]));
+    // Names of pieces can look like places, but two pages have the same one, or they don't fill the grid from the first to the last.
+    const used = (lineCount - Math.min(...pattern.map((p) => p.col))) * (rows - Math.min(...pattern.map((p) => p.row)));
+    if (byCell.size < pattern.length || pattern.length < used * LEAST_FILLED) return [];
+    // A page with a lot of text is part of the pattern when it says it goes in a place that would be empty.
+    for (const p of known) {
+      const cell = p.row * lineCount + p.col;
+      if (isText[p.i] && p.col < lineCount && p.row < rows && !byCell.has(cell)) byCell.set(cell, p.i);
+    }
+    const flat = Array.from({ length: Math.max(...byCell.keys()) + 1 }, (_, cell) => (byCell.has(cell) ? String(group[byCell.get(cell)!] + 1) : "0"));
+    return [{
+      flat, lineCount, lineDirection: "column" as const, verticalAlignment: "top" as const,
+      overlapX: null, overlapY: null, confidence: Math.min(1, pattern.length / isText.filter((t) => !t).length),
+    }];
   });
-  if (taken.size !== known) return null;
-  return {
-    flat, lineCount, lineDirection: "column", verticalAlignment: "top",
-    overlapX: null, overlapY: null, confidence: known / outlines.length,
-  };
+}
+
+/** Each page's row and column in a layout, to tell if two are the same whichever way they're said to run. */
+function placesIn({ flat, lineCount, lineDirection, verticalAlignment }: Found): string {
+  const lines = Math.ceil(flat.length / lineCount);
+  return flat.flatMap((page, cell) => {
+    if (page === "0") return [];
+    const line = Math.floor(cell / lineCount), along = cell % lineCount;
+    const [row, col] = lineDirection === "column" ? [line, along] : [along, line];
+    const rows = lineDirection === "column" ? lines : lineCount;
+    return [`${page.padStart(4, "0")}:${verticalAlignment === "bottom" ? rows - 1 - row : row},${col}`];
+  }).sort().join(" ");
+}
+
+/** The sides that meet in a layout that runs across: each page's right and the next one's left ("x"), or its bottom and the top below ("y"). */
+function* sideBySide({ flat, lineCount }: Found, tiles: Edges[], group: number[], axis: "x" | "y"): Generator<[Cut[], Cut[]]> {
+  const tileAt = (cell: number) => tiles[group.indexOf(Number(flat[cell]) - 1)] as Edges | undefined;
+  for (let cell = 0; cell < flat.length; cell++) {
+    if (axis === "x" && cell % lineCount === lineCount - 1) continue;
+    const a = tileAt(cell), b = tileAt(cell + (axis === "x" ? 1 : lineCount));
+    if (a && b) yield axis === "x" ? [a.right, b.left] : [a.bottom, b.top];
+  }
 }
 
 /**
@@ -672,14 +868,15 @@ function markOverlap(outlines: PageOutline[], axis: "x" | "y"): number | null {
   const need = Math.max(2, Math.ceil(outlines.length * FURNITURE_SHARE));
   const size = axis === "x" ? outlines[0].width : outlines[0].height;
   // Each mark as where it starts along the axis, and the rest of its shape.
-  const marks: { at: number; shape: string }[] = [];
+  const marks: { at: number; shape: string; long: boolean }[] = [];
   for (const [key, count] of counts) {
     if (count < need) continue;
     const [x0, y0, x1, y1] = key.split(",").map(Number);
     const at = axis === "x" ? x0 : y0, end = axis === "x" ? x1 : y1;
     // A line along the page's very edge is its border: it says the pages meet, not how they overlap.
     if (end - at < 0.01 && (at < 1 || at > size - 1)) continue;
-    marks.push({ at, shape: axis === "x" ? `${x1 - x0},${y0},${y1}` : `${y1 - y0},${x0},${x1}` });
+    const length = axis === "x" ? y1 - y0 : x1 - x0;
+    marks.push({ at, long: length >= (axis === "x" ? outlines[0].height : outlines[0].width) * LONG_MARK, shape: axis === "x" ? `${x1 - x0},${y0},${y1}` : `${y1 - y0},${x0},${x1}` });
   }
   const votes = new Map<number, number>();
   for (const far of marks) {
@@ -687,7 +884,8 @@ function markOverlap(outlines: PageOutline[], axis: "x" | "y"): number | null {
       if (far.shape !== near.shape || far.at <= size / 2 || near.at >= size / 2) continue;
       const overlap = Math.round(size - (far.at - near.at));
       if (overlap < 0 || overlap > size * MAX_OVERLAP) continue;
-      votes.set(overlap, (votes.get(overlap) ?? 0) + 1);
+      // A line down most of the page is enough by itself: it's where the pages go over each other.
+      votes.set(overlap, (votes.get(overlap) ?? 0) + (far.long ? 2 : 1));
     }
   }
   let best: number | null = null, bestVotes = 1;
@@ -695,20 +893,29 @@ function markOverlap(outlines: PageOutline[], axis: "x" | "y"): number | null {
   return best;
 }
 
+/** The pages of the size the pattern is on: the one with the most pages that lines run off, or the most pages. */
+function patternSize(pages: PageOutline[]): number[] {
+  let best: number[] = [], bestLined = 0;
+  for (const { width, height } of pages) {
+    const alike = pages.flatMap((p, i) => (Math.abs(p.width - width) <= width * SAME_SIZE && Math.abs(p.height - height) <= height * SAME_SIZE ? [i] : []));
+    const lined = alike.filter((i) => pages[i].cuts.length > 0).length;
+    if (lined > bestLined || (lined === bestLined && alike.length > best.length)) { best = alike; bestLined = lined; }
+  }
+  return best;
+}
+
 /**
  * Works out how a PDF's pages go together: which pages are pattern, how many to a row, and how
  * far they overlap. It goes by where lines run off each page and carry on on another; for pages
- * with no lines (scans), by the row and column printed on them. Null when there is nothing to
+ * whose lines leave doubt (scans have none), by the row and column printed on them. Null when there is nothing to
  * stitch or too little to go on.
  */
 export function detectStitching(pages: PageOutline[]): StitchGuess | null {
-  // The pattern pages: the most common page size.
-  const bySize = new Map<string, number[]>();
-  pages.forEach((p, i) => {
-    const key = `${Math.round(p.width)}x${Math.round(p.height)}`;
-    bySize.set(key, [...(bySize.get(key) ?? []), i]);
-  });
-  const group = [...bySize.values()].sort((a, b) => b.length - a.length)[0] ?? [];
+  return stitch(pages, patternSize(pages));
+}
+
+/** `detectStitching` for the pages of one size, given by their place in the file. */
+function stitch(pages: PageOutline[], group: number[]): StitchGuess | null {
   if (group.length < 2) return null;
   const outlines = group.map((i) => pages[i]);
   const { width, height } = outlines[0];
@@ -716,17 +923,41 @@ export function detectStitching(pages: PageOutline[]): StitchGuess | null {
   const tiles = outlines.map((p) => edgesOf(p, furniture));
   const maxX = width * MAX_OVERLAP, maxY = height * MAX_OVERLAP;
 
-  let found = inOrder(tiles, outlines, group, maxX, maxY);
+  const isText = textPages(outlines, tiles);
+  const marked = { x: markOverlap(outlines, "x"), y: markOverlap(outlines, "y") };
+  let found = inOrder(tiles, outlines, isText, group, maxX, maxY, marked);
+  // With the instructions gone, what's the same on every page of the pattern is easier to see.
+  if (found && isText.includes(true)) {
+    const placed = new Set(found.flat);
+    const kept = group.filter((i) => placed.has(String(i + 1)));
+    if (kept.length < group.length) {
+      const guess = stitch(pages, kept);
+      if (guess) return guess;
+    }
+  }
   if (!found || found.confidence < SURE) {
     const fitted = anyOrder(tiles, group, maxX, maxY);
     if (fitted && fitted.confidence >= (found?.confidence ?? 0) + ANY_ORDER_LEAD) found = fitted;
   }
-  if (!found || found.confidence < MIN_CONFIDENCE) found = fromLabels(outlines, group);
-  if (!found) return null;
+  // When the lines leave doubt, pages that all say where they go settle it.
+  if (!found || found.confidence < SURE_WITH_LABELS) {
+    let most = -1;
+    const byLines = found;
+    for (const labelled of fromLabels(outlines, isText, group)) {
+      const x = tallyPairs(sideBySide(labelled, tiles, group, "x"), maxX), y = tallyPairs(sideBySide(labelled, tiles, group, "y"), maxY);
+      if (x.support + y.support <= most) continue;
+      most = x.support + y.support;
+      // The same layout as the lines give is better told their way, which is the order the pages come in.
+      const same = byLines !== null && placesIn(labelled) === placesIn(byLines);
+      found = same ? { ...byLines, confidence: labelled.confidence }
+        : { ...labelled, overlapX: x.support >= MIN_MATCHED ? x.overlap : null, overlapY: y.support >= MIN_MATCHED ? y.overlap : null };
+    }
+  }
+  if (!found || (found.confidence < MIN_CONFIDENCE && !found.standsOut)) return null;
 
   // With one row or one column there's only one overlap to find; the marks may give the other.
-  const overlapX = found.overlapX ?? markOverlap(outlines, "x");
-  const overlapY = found.overlapY ?? markOverlap(outlines, "y");
+  const overlapX = found.overlapX ?? marked.x;
+  const overlapY = found.overlapY ?? marked.y;
   return {
     pageRange: compressRangeArray(found.flat),
     lineCount: found.lineCount,
