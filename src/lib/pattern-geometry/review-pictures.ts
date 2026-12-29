@@ -7,6 +7,8 @@ import { bboxOf, pointToSegment, polygonArea, polylineLength } from "./polygon";
 import type { Point2D } from "./types";
 
 const CORPUS = "corpus";
+/** Git-ignored, and each checkout's own, so one branch's results aren't taken for another's. */
+const REVIEW = "corpus-review";
 type Place = [number, number];
 
 /** Something found: a dart, a notch, a size's outline. */
@@ -70,7 +72,7 @@ export function reviewFiles(source: string, passes: RegExp): string[] {
   const files = fs.readdirSync(CORPUS).filter((f) => passes.test(f)).sort();
   // The biggest are shared out first, so the parts take about as long as each other.
   const bySize = [...files].sort((a, b) => fs.statSync(`${CORPUS}/${b}`).size - fs.statSync(`${CORPUS}/${a}`).size);
-  const folder = `${CORPUS}/review/${source}`;
+  const folder = `${REVIEW}/${source}`;
   fs.mkdirSync(folder, { recursive: true });
   for (const old of fs.readdirSync(folder)) if (!files.includes(old.replace(/\.json$/, ""))) fs.rmSync(`${folder}/${old}`, { force: true });
   const [part, parts] = (process.env.REVIEW_PART ?? "1/1").split("/").map(Number);
@@ -78,5 +80,5 @@ export function reviewFiles(source: string, passes: RegExp): string[] {
 }
 
 export function writeReview(source: string, file: string, pattern: ReviewPattern): void {
-  fs.writeFileSync(`${CORPUS}/review/${source}/${file}.json`, JSON.stringify({ file, ...pattern }));
+  fs.writeFileSync(`${REVIEW}/${source}/${file}.json`, JSON.stringify({ file, ...pattern }));
 }

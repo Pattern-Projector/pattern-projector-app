@@ -3,12 +3,14 @@
 // It's only for this computer. Answers go in corpus/answers.json as they're given, with a copy of what was there each time it starts.
 //   REVIEW_ANSWERS=<file>   keeps the answers somewhere else, for trying the page out
 //   REVIEW_NO_OPEN=1        doesn't open the browser
+// Reading the patterns again waits for any corpus check, or other gathering, to finish (turn.mjs).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { nextQuestion, patternsOf, questions, readAnswers, readSource, score, withAnswer, writeAnswers } from "./review-answers.mjs";
+import { nextQuestion, patternsOf, questions, readAnswers, readSource, REVIEW_FOLDER, score, withAnswer, writeAnswers } from "./review-answers.mjs";
 import { KINDS, SOURCES } from "./review-kinds.mjs";
+import { askForTurn, describeHolder } from "./turn.mjs";
 
 const PORT = Number(process.env.PORT) || 5188;
 /** How many evals are run at a time. */
@@ -31,7 +33,7 @@ const newest = (folder, passes) => Math.max(0, ...fs.readdirSync(folder).filter(
 /** Whether the patterns, or the code that reads them, changed since a source was last gathered. */
 function outOfDate(source) {
   const { files, code, test } = SOURCES[source];
-  const folder = path.join(corpus, "review", source);
+  const folder = path.join(root, REVIEW_FOLDER, source);
   const wanted = fs.readdirSync(corpus).filter((f) => files.test(f));
   if (wanted.some((f) => !fs.existsSync(path.join(folder, `${f}.json`)))) return true;
   const written = Math.min(...wanted.map((f) => fs.statSync(path.join(folder, `${f}.json`)).mtimeMs));
@@ -43,9 +45,30 @@ function outOfDate(source) {
 const sources = Object.fromEntries(Object.keys(SOURCES).map((source) => [source, { state: outOfDate(source) ? "old" : "ready", done: 0, patterns: null }]));
 const waiting = [];
 let running = 0;
+/** This computer's turn at heavy runs, while there's something to gather. */
+let turn = null;
+/** Who has it instead, or null. */
+let waitingFor = null;
+let retry = null;
 
 function runNext() {
+  if (running === 0 && waiting.length === 0) {
+    turn?.done();
+    turn = null;
+    return;
+  }
   if (running >= AT_ONCE || waiting.length === 0) return;
+  turn ??= askForTurn("review", root);
+  const holder = turn.ahead();
+  if (holder) {
+    const who = describeHolder(holder);
+    if (who !== waitingFor) console.log(`Waiting for ${who} to finish.`);
+    waitingFor = who;
+    clearTimeout(retry);
+    retry = setTimeout(runNext, 2000);
+    return;
+  }
+  waitingFor = null;
   running++;
   const { source, part, parts } = waiting.shift();
   const { test, on } = SOURCES[source];
@@ -82,7 +105,7 @@ function gather(source) {
 }
 process.on("exit", () => (waiting.length = 0));
 
-const patternsFor = (kind) => patternsOf(kind, (sources[kind.source].patterns ??= readSource(corpus, kind.source)));
+const patternsFor = (kind) => patternsOf(kind, (sources[kind.source].patterns ??= readSource(root, kind.source)));
 
 function scoreOf(kind) {
   const { looked, right, misshapen, missed, wrong } = score(kind, answers, patternsFor(kind));
@@ -93,14 +116,14 @@ function scoreOf(kind) {
 const home = () =>
   KINDS.map((kind) => {
     const { state, done } = sources[kind.source];
-    const there = fs.existsSync(path.join(corpus, "review", kind.source)) && state !== "gathering";
+    const there = fs.existsSync(path.join(root, REVIEW_FOLDER, kind.source)) && state !== "gathering";
     const { id, name, about, type, noun } = kind;
     return { id, name, about, type, noun, state, done, parts: SOURCES[kind.source].parts ?? 1, left: there ? questions(kind, answers, patternsFor(kind)).length : null, score: there ? scoreOf(kind) : null };
   });
 
 function ask(kind) {
   const { state, done } = sources[kind.source];
-  if (state !== "ready") return { state, done, parts: SOURCES[kind.source].parts ?? 1 };
+  if (state !== "ready") return { state, done, parts: SOURCES[kind.source].parts ?? 1, waitingFor };
   const left = questions(kind, answers, patternsFor(kind));
   const given = before.filter((b) => b.kind === kind.id).length;
   return { state, kind, next: nextQuestion(left, given), left: left.length, score: scoreOf(kind) };

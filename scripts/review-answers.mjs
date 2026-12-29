@@ -7,10 +7,13 @@
 // `box` says which piece it is, and `key` which line. `at` is where a thing is, and `found` whether the app found it when last saved.
 // `ends` is its shape when it was looked at, and `shape` whether that was "right" or "wrong": null for one that was missed.
 // `was` is what was shown, `right` whether it was right, and `places` where it wasn't.
-// Everything is in points, 72 to the inch, as in what the review evals write to corpus/review/: { file, pieces, kinds }, where
+// Everything is in points, 72 to the inch, as in what the review evals write to corpus-review/: { file, pieces, kinds }, where
 // `kinds[kind]` is a list of { piece?, items, ... } and `piece` is the place in `pieces` of what's drawn under it.
 import fs from "node:fs";
 import path from "node:path";
+
+/** Where the review evals write what the page shows, in each checkout: see review-pictures.ts. */
+export const REVIEW_FOLDER = "corpus-review";
 
 /** Boxes sharing at least this much of the two together are the same piece. */
 const SAME_PIECE = 0.8;
@@ -216,9 +219,9 @@ export function score(kind, answers, patterns) {
   return { ...out, saved: { ...answers, [kind.id]: saved } };
 }
 
-/** What the review evals wrote for a kind's source: [{ file, pieces, kinds }]. */
-export function readSource(corpus, source) {
-  const folder = path.join(corpus, "review", source);
+/** What the review evals wrote for a kind's source, run from `root`: [{ file, pieces, kinds }]. */
+export function readSource(root, source) {
+  const folder = path.join(root, REVIEW_FOLDER, source);
   if (!fs.existsSync(folder)) return [];
   return fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort().map((f) => JSON.parse(fs.readFileSync(path.join(folder, f), "utf8")));
 }

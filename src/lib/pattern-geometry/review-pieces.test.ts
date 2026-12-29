@@ -16,7 +16,7 @@ import type { Point2D, Stroke } from "./types";
 
 /**
  * What's found on each piece of the pattern corpus, for Courtney to say what's right: `npm run review` runs this and shows it.
- * It writes corpus/review/pieces/<file>.json with the pieces, their sizes, darts, notches, grainlines and folds, the lines to cut
+ * It writes corpus-review/pieces/<file>.json with the pieces, their sizes, darts, notches, grainlines and folds, the lines to cut
  * on, and new sizes. Darts and marks are looked for in one size of a piece, the middle one, as the rest have the same.
  * `REVIEW_PART=1/3` does a third of the patterns, to run the parts side by side.
  */

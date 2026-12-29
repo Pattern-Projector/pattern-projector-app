@@ -40,6 +40,8 @@ CLAUDE.md
 
 coverage/
 corpus/
+# What npm run review shows, for this checkout
+corpus-review/
 # Store screenshots (npm run shots)
 marketing/shots/out/
 

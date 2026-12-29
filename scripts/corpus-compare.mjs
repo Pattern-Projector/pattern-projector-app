@@ -1,5 +1,12 @@
 // Compares what the corpus evals counted with the saved baseline, for corpus-check.mjs.
 
+/** Counts that move without anything being wrong, so they're neither compared nor saved. */
+const NOT_COUNTED = {
+  // Each note is counted only in the first pattern that has it, so adding or leaving out a pattern moves others' counts.
+  "review-notes": ["cutting notes to ask about"],
+};
+const isCounted = (name) => (count) => !NOT_COUNTED[name]?.includes(count);
+
 /**
  * The baseline is { [eval]: { [file]: { [count]: number } | null } }: null for a pattern the eval didn't finish.
  * `results` is the same for this run, but each count is { n, better: "more" | "less" | "same" }.
@@ -31,7 +38,7 @@ export function compareCounts(baseline, results, inCorpus) {
         better.push(`${where}: finishes now`);
         continue;
       }
-      for (const count of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      for (const count of [...new Set([...Object.keys(was), ...Object.keys(now)])].filter(isCounted(name))) {
         if (!(count in was) || !(count in now)) {
           notes.push(`${where}: "${count}" is only in ${count in was ? "the baseline" : "this run"}`);
           continue;
@@ -57,7 +64,7 @@ export function updatedBaseline(baseline, results) {
     next[name] = Object.fromEntries(
       Object.keys(files).sort().map((file) => [
         file,
-        files[file] && Object.fromEntries(Object.entries(files[file]).map(([count, { n }]) => [count, n])),
+        files[file] && Object.fromEntries(Object.entries(files[file]).filter(([count]) => isCounted(name)(count)).map(([count, { n }]) => [count, n])),
       ]),
     );
   }

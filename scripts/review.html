@@ -319,8 +319,8 @@
     if (state.state !== "ready") {
       view("waiting");
       const failed = state.state === "failed";
-      $("wait-title").textContent = failed ? "That didn't work" : "Reading the patterns again";
-      $("wait-text").textContent = failed ? "The patterns couldn't be read. What went wrong is in the terminal." : "The patterns or the app changed since last time. This takes a minute or two.";
+      $("wait-title").textContent = failed ? "That didn't work" : state.waitingFor ? "Waiting its turn" : "Reading the patterns again";
+      $("wait-text").textContent = failed ? "The patterns couldn't be read. What went wrong is in the terminal." : state.waitingFor ? `This starts after ${state.waitingFor} finishes.` : "The patterns or the app changed since last time. This takes a minute or two.";
       $("wait-bar").hidden = failed;
       $("wait-bar").max = state.parts;
       if (state.done > 0) $("wait-bar").value = state.done;

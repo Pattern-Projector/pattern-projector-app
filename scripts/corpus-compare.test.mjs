@@ -32,6 +32,13 @@ describe("comparing corpus counts with the baseline", () => {
     expect(compareCounts(saved, { grade: {} }, () => false)).toEqual({ worse: [], better: [], notes: ["grade: a.svg: no longer in the corpus"] });
   });
 
+  it("leaves out a count that moves without anything being wrong", () => {
+    const notes = { "cutting notes to ask about": { n: 7, better: "same" } };
+    const was = { "review-notes": { "a.svg": { "cutting notes to ask about": 6 } } };
+    expect(compareCounts(was, { "review-notes": { "a.svg": notes } }, all)).toEqual({ worse: [], better: [], notes: [] });
+    expect(updatedBaseline(was, { "review-notes": { "a.svg": notes } })).toEqual({ "review-notes": { "a.svg": {} } });
+  });
+
   it("updates only the evals that ran, and reads back the same", () => {
     const next = updatedBaseline({ ...saved, dart: { "b.svg": null } }, run(7, "more"));
     expect(next).toEqual({ dart: { "b.svg": null }, grade: { "a.svg": { things: 7 } } });
