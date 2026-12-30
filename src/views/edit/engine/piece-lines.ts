@@ -54,7 +54,8 @@ export function setGrainlineAt(layer: paper.Layer, a: paper.Point, b: paper.Poin
 
 /**
  * The line a tap is on, nearest first: a line inside the piece (it can be the grainline) or a side
- * of its outline (it can be the fold, but only while something is cut on the fold).
+ * of its outline (it can be the fold, but only while something is cut on the fold). While choosing the
+ * fold, any straight line will do if there's no side there, as the outline isn't always found.
  */
 export function findLineAt(
   layer: paper.Layer,
@@ -68,16 +69,22 @@ export function findLineAt(
     return a.add(along.multiply(t)).getDistance(pt);
   };
   const foldable = getCutting(layer).rows.some((row) => row.onFold);
-  let best: { kind: "grain" | "fold"; a: paper.Point; b: paper.Point; dist: number } | null = null;
+  type Hit = { kind: "grain" | "fold"; a: paper.Point; b: paper.Point; dist: number };
+  let best: Hit | null = null;
+  let inside: Hit | null = null;
   for (const line of getStraightLines(layer)) {
+    const dist = near(line.a, line.b);
+    if (dist > tolerance) continue;
+    if (only === "fold" && !line.outline) {
+      if (!inside || dist < inside.dist) inside = { kind: "fold", a: line.a, b: line.b, dist };
+      continue;
+    }
     const kind = line.outline
       ? only === "fold" || (only !== "grain" && foldable) ? "fold" : null
-      : only !== "fold" ? "grain" : null;
-    if (!kind) continue;
-    const dist = near(line.a, line.b);
-    if (dist <= tolerance && (!best || dist < best.dist)) best = { kind, a: line.a, b: line.b, dist };
+      : "grain";
+    if (kind && (!best || dist < best.dist)) best = { kind, a: line.a, b: line.b, dist };
   }
-  return best;
+  return best ?? inside;
 }
 
 /**

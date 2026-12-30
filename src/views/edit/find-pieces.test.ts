@@ -297,6 +297,37 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(base.getItems({ match: (i: paper.Item) => i.className === "Path" && i.bounds.left >= 999 })).toHaveLength(0);
   });
 
+  it("puts hidden sizes with their pieces, even where they're bigger than the sizes shown", () => {
+    const base = new scope.Layer({ name: "Pattern" });
+    const names = ["8", "10", "12", "14"];
+    Engine.settings.patternLayers = names.map((name, i) => ({ id: `layer-${i}`, name, visible: i < 2 }));
+    names.forEach((_, i) => {
+      // Hidden sizes are a group each, with lines of both pieces in it.
+      const group = new scope.Group({ parent: base, data: { layer: `layer-${i}` } });
+      for (const x of [100, 900]) {
+        const w = 300 + 60 * i;
+        const side = (from: number[], to: number[]) => new scope.Path.Line({ from, to, strokeColor: "#111111", strokeWidth: 2, parent: group });
+        side([x, 100], [x + w, 100]);
+        side([x + w, 100], [x + w, 700]);
+        side([x + w, 700], [x, 700]);
+        side([x, 700], [x, 100]);
+      }
+      group.visible = i < 2;
+    });
+    Engine.resetHistory("Opened");
+
+    const created = Engine.applyPieceDetectionPlan(Engine.runPieceDetection());
+    expect(created.map((l) => l.name)).toEqual(["Piece 1", "Piece 2"]);
+    for (const piece of created) {
+      for (const [i] of names.entries()) {
+        const lines = piece.getItems({ match: (item: paper.Item) => item.className === "Path" && item.data?.layer === `layer-${i}` });
+        const shown = piece.getItems({ match: (item: paper.Item) => item.className === "Path" && item.visible });
+        expect(lines.length).toBe(i < 2 ? 0 : 4);
+        expect(shown).toHaveLength(8);
+      }
+    }
+  });
+
   it("leaves pieces made by hand alone", () => {
     buildSamplePattern();
     const mine = new scope.Layer({ name: "My collar" });

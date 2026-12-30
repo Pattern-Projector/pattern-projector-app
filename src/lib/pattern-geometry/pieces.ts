@@ -32,6 +32,11 @@ export interface PieceOptions {
   sizeAreaRatio: number;
   /** ...or their boxes overlap at least this much (intersection over union). */
   sizeOverlapRatio: number;
+  /**
+   * Close a dashed line's outlines across the usual gaps first, and across wide ones only in what's left: a gap as
+   * wide as a long dash can reach the next piece. For lines that are all one size's.
+   */
+  smallGapsFirst?: boolean;
 }
 
 /**
@@ -186,14 +191,16 @@ function dashOptions(options: PieceOptions, style: StyleInfo | undefined): Piece
  */
 function loopsForStyle(strokes: readonly Stroke[], options: PieceOptions, style?: StyleInfo) {
   const wide = dashOptions(options, style);
-  const { loops, openChains } = findOutlines(strokes, (wide ?? options).loop);
+  const near = wide && options.smallGapsFirst ? withoutPages(findOutlines(strokes, options.loop).loops.filter((l) => isPieceSized(l, options)), options) : [];
+  const closed = new Set(near.flatMap((l) => l.strokeIds));
+  const { loops, openChains } = findOutlines(closed.size > 0 ? strokes.filter((s) => !closed.has(s.id)) : strokes, (wide ?? options).loop);
   const usual = options.loop.cornerGapTolerance;
   const isSliver = (l: Loop) => {
     const width = (2 * l.area) / polylineLength(l.points, true);
     return l.bridgedGaps.some((g) => g.length > usual && g.length >= MAX_GAP_SHARE_OF_WIDTH * width);
   };
   // Nor are pages.
-  return { loops: withoutPages(loops.filter((l) => isPieceSized(l, options) && !(wide && isSliver(l))), options), openChains };
+  return { loops: [...near, ...withoutPages(loops.filter((l) => isPieceSized(l, options) && !(wide && isSliver(l))), options)], openChains };
 }
 
 /**
@@ -340,6 +347,51 @@ export function detectPieces(
   });
 
   return { pieces, openChains: leftover };
+}
+
+/**
+ * The pieces of a pattern with a layer for each size: each size's lines are put together on their
+ * own, whatever they're drawn in, so sizes in much the same dashes don't run into each other.
+ * `byStyle` is what was found by line style: a piece drawn in one size, on some other layer, is
+ * kept from it. Null when fewer than two of the layers have lines.
+ */
+export function detectPiecesByLayer(
+  strokes: readonly Stroke[],
+  sizeLayers: readonly string[],
+  byStyle: PieceDetection,
+  options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+): PieceDetection | null {
+  const sizes = new Set(sizeLayers);
+  const sized = strokes.filter((s) => s.layer !== undefined && sizes.has(s.layer));
+  const layers = new Map<string, StyleInfo>();
+  for (const { layer, dashPeriod = 0 } of sized) {
+    const longest = Math.max(dashPeriod, layers.get(layer!)?.dashPeriod ?? 0);
+    layers.set(layer!, { key: layer!, dashed: longest > 0, dashPeriod: longest });
+  }
+  if (layers.size < 2) return null;
+  const found = detectPieces(sized.map((s) => ({ ...s, styleKey: s.layer! })), [...layers.keys()], { ...options, smallGapsFirst: true }, [...layers.values()]);
+  if (found.pieces.length === 0) return null;
+
+  // Back to the styles the lines are drawn in.
+  const styleOf = new Map(sized.map((s) => [s.id, s.styleKey]));
+  const drawnIn = (l: Loop): Loop => ({ ...l, styleKeys: [...new Set(l.strokeIds.map((id) => styleOf.get(id)!))] });
+  const pieces = found.pieces.map((p): DetectedPiece => {
+    const outlines = p.outlines.map(drawnIn);
+    return { ...p, outlines, boundary: outlines[p.outlines.indexOf(p.boundary)] };
+  });
+
+  // The rest: not one in the sizes' own lines, which has been looked for better here, unless it's somewhere nothing was found.
+  const outlines = pieces.flatMap((p) => p.outlines);
+  const isOfSizes = (p: DetectedPiece) => p.boundary.strokeIds.filter((id) => styleOf.has(id)).length * 2 >= p.boundary.strokeIds.length;
+  const isFound = (p: DetectedPiece) => outlines.some((l) => isSamePieceOtherSize(l, p.boundary, options)) || (isOfSizes(p) && isWithinFound(p.boundary, outlines));
+  const rest = byStyle.pieces.filter((p) => !isFound(p));
+  const kept = new Set(rest.map((p) => p.id));
+  const restId = (id: string) => `${id}-by-style`;
+  const parentOf = (p: DetectedPiece) =>
+    p.parentId && kept.has(p.parentId)
+      ? restId(p.parentId)
+      : pieces.filter((q) => isInside(p.boundary, q.boundary, options.loop.overlapTolerance)).sort((a, b) => a.boundary.area - b.boundary.area)[0]?.id;
+  return { pieces: [...pieces, ...rest.map((p) => ({ ...p, id: restId(p.id), parentId: parentOf(p) }))], openChains: found.openChains };
 }
 
 interface CutStyleGuess {

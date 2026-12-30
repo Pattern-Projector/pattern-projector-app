@@ -29,6 +29,10 @@ export interface Stroke {
   /** Lines with the same style key are the same kind of line (a size's cut line, a stitching line…). */
   styleKey: string;
   polylines: Polyline[];
+  /** The pattern layer it's on, when it's on one: often a size. */
+  layer?: string;
+  /** How long one run of its dash pattern is, in drawing units. Left out or 0 when it's solid. */
+  dashPeriod?: number;
   /** The page it was on, when the pattern is still in pages. Joins across pages are more forgiving. */
   pageIndex?: number;
   /** That page's rectangle: closed shapes sliced at its edge can join the next page's. */

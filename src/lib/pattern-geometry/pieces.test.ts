@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assignItemsToPieces, DEFAULT_PIECE_OPTIONS, detectPieces, guessCutStyles, scalePieceOptions } from "./pieces";
+import { assignItemsToPieces, DEFAULT_PIECE_OPTIONS, detectPieces, detectPiecesByLayer, guessCutStyles, scalePieceOptions } from "./pieces";
 import {
   detectGrainlineForPiece,
   findGrainlineCandidates,
@@ -19,6 +19,39 @@ const rect = (id: string, styleKey: string, x: number, y: number, w: number, h: 
   open(`${id}a`, styleKey, [P(x, y), P(x + w, y), P(x + w, y + h)]),
   open(`${id}b`, styleKey, [P(x + w, y + h), P(x, y + h), P(x, y)]),
 ];
+
+describe("detectPiecesByLayer", () => {
+  const NOTHING = { pieces: [], openChains: [] };
+  const on = (layer: string, strokes: Stroke[], dashPeriod = 0): Stroke[] => strokes.map((s) => ({ ...s, id: `${layer}-${s.id}`, layer, dashPeriod }));
+  /** A band and a cuff in three sizes, all in the same dashes. */
+  const sizes = ["s8", "s10", "s12"];
+  const pattern = sizes.flatMap((layer, i) => on(layer, [...rect("band", "dashed", 0, 0, 120, 600 + 20 * i), ...rect("cuff", "dashed", 300, 0, 200 + 10 * i, 200)]));
+
+  it("finds each piece with all its sizes, though they're drawn in one style", () => {
+    const { pieces } = detectPiecesByLayer(pattern, sizes, NOTHING)!;
+    expect(pieces.map((p) => p.outlines.length)).toEqual([3, 3]);
+    expect(pieces[0].boundary.styleKeys).toEqual(["dashed"]);
+  });
+
+  it("doesn't join a piece to its neighbour across a gap as wide as a long dash", () => {
+    const strokes = sizes.flatMap((layer, i) => on(layer, [...rect("a", "dashed", 0, 0, 120, 600 + 20 * i), ...rect("b", "dashed", 160, 0, 120, 600 + 20 * i)], 60));
+    const { pieces } = detectPiecesByLayer(strokes, sizes, NOTHING)!;
+    expect(pieces.map((p) => p.boundary.bbox.maxX - p.boundary.bbox.minX)).toEqual([120, 120]);
+  });
+
+  it("keeps a piece in one size that's on another layer, once", () => {
+    const strokes = [...pattern, ...rect("tab", "solid", 300, 400, 150, 150)];
+    const byStyle = detectPieces(strokes, ["solid", "dashed"]);
+    const { pieces } = detectPiecesByLayer(strokes, sizes, byStyle)!;
+    expect(pieces).toHaveLength(3);
+    expect(pieces.filter((p) => p.outlines.length === 1).map((p) => p.boundary.bbox.minY)).toEqual([400]);
+  });
+
+  it("is for patterns with more than one size layer", () => {
+    expect(detectPiecesByLayer(pattern, ["s8"], NOTHING)).toBeNull();
+    expect(detectPiecesByLayer(pattern, [], NOTHING)).toBeNull();
+  });
+});
 
 describe("detectPieces", () => {
   it("finds each piece and puts them in reading order", () => {

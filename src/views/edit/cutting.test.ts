@@ -183,6 +183,28 @@ describe("Edit View: a piece's cutting", () => {
     expect(handleCuttingTap(new scope.Point(900, 900), 1, onChange)).toBe(false);
   });
 
+  it("finds a fold drawn on its own, which the rest of the outline stops short of", () => {
+    const back = new scope.Layer({ name: "Back", data: { cutInfo: { count: 1, onFold: true, raw: "" } } });
+    // Each side is a dashed line, with gaps at the corners too wide to join up.
+    const line = (...segments: number[][]) => new scope.Path({ segments, strokeColor: "#000", parent: back });
+    line([100, 900], [100, 200]);
+    line([160, 100], [300, 40]);
+    line([380, 80], [360, 300], [420, 380]);
+    line([480, 420], [470, 860]);
+    // A line across, and a "place on fold" bracket
+    line([100, 600], [470, 600]);
+    line([102, 300], [150, 300], [150, 800], [102, 800]);
+    // The box round its name, with a note by it, is the only closed shape
+    new scope.Path.Rectangle({ from: [250, 440], to: [400, 480], strokeColor: "#000", parent: back });
+    new scope.PointText({ point: [260, 470], content: "Place on fold", fontSize: 12, parent: back });
+    const fold = Engine.getFoldEdge(back)!;
+    expect([fold.a.x, fold.b.x].map(Math.round)).toEqual([100, 100]);
+    expect(Engine.findLineAt(back, new scope.Point(103, 500), 10, "fold")?.kind).toBe("fold");
+    // Any other straight line can be chosen by hand
+    expect(Engine.findLineAt(back, new scope.Point(300, 602), 10, "fold")?.a.y).toBe(600);
+    expect(Engine.findLineAt(back, new scope.Point(300, 602), 10, "grain")?.kind).toBe("grain");
+  });
+
   it("takes the outline's sides as the fold only while something is cut on the fold", () => {
     const sleeve = addPiece("Sleeve", 100, { count: 2, raw: "" });
     expect(Engine.findLineAt(sleeve, new scope.Point(300, 300), 10)).toBeNull();

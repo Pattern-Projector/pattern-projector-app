@@ -239,7 +239,12 @@ function hasFoldBracket(side: StraightRun, lines: paper.Path[]): boolean {
  * straight side.
  */
 function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | null {
-  const sides = straightSides(outline);
+  const edges = edgeLines(layer, pieceLines(layer).map(({ side }) => side));
+  // When the piece's own outline can't be put together, the largest there is can be the box round its name.
+  const whole = getLayerContentBounds(layer, true);
+  const isInnerBox = edges.length > 0 && !!whole && outline.bounds.width * outline.bounds.height < whole.width * whole.height * 0.25;
+  const ofOutline = isInnerBox ? [] : straightSides(outline);
+  const sides = [...ofOutline, ...edges];
   if (sides.length === 0) return null;
   const foldTexts = (layer.getItems({ match: (i: paper.Item) => i.className === "PointText" }) as paper.PointText[])
     .filter((txt) => isFoldLabel(txt.content))
@@ -259,7 +264,7 @@ function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | n
       along = diff <= 5;
     }
     // A fold has no seam allowance, so a side without any is likely it.
-    const bare = hasNoAllowance(outline, side) ? 1.5 : 0;
+    const bare = ofOutline.includes(side) && hasNoAllowance(outline, side) ? 1.5 : 0;
     const bracket = hasFoldBracket(side, lines) ? 3 : 0;
     return near + bracket + bare + (along ? 1 : 0) + (side.length / longest) * 0.5;
   };
@@ -299,6 +304,37 @@ function openSide(path: paper.Path): StraightRun | null {
   if (length < 96) return null;
   const index = path.curves.length;
   return { length, from: from.clone(), to: to.clone(), first: index, last: index };
+}
+
+/** How far past a piece's edge something drawn on it can reach, in pattern units: an arrowhead, or the width of a line. */
+const PAST_EDGE = 6;
+
+/**
+ * The lines that are an edge of the piece: an inch long or more, with everything drawn on it to one side. A fold
+ * drawn on its own, with gaps where the other lines stop short of it, isn't in the outline that's put together.
+ * None when the cutting line has been set: only its own sides are the piece's edges then.
+ */
+function edgeLines(layer: paper.Layer, lines: readonly StraightRun[]): StraightRun[] {
+  const long = lines.filter((l) => l.from.getDistance(l.to) >= 96);
+  const shapes = getPieceShapes(layer);
+  if (long.length === 0 || shapes.some(({ item }) => item.data?.isCuttingLine)) return [];
+  const points = shapes
+    .filter(({ item }) => !item.data?.isNotch && !isInHalf(item, layer))
+    .flatMap(({ path }) => (path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path]))
+    .flatMap((path) => path.curves.flatMap((c) => (c.isStraight() ? [c.point1, c.point2] : [0, 0.25, 0.5, 0.75, 1].map((t) => c.getPointAtTime(t)))));
+  return long.filter(({ from, to }) => {
+    const dir = to.subtract(from).normalize();
+    let least = 0;
+    let most = 0;
+    for (const pt of points) {
+      const off = (pt.x - from.x) * dir.y - (pt.y - from.y) * dir.x;
+      least = Math.min(least, off);
+      most = Math.max(most, off);
+      if (least < -PAST_EDGE && most > PAST_EDGE) return false;
+    }
+    // Not when there's nothing on either side of it.
+    return most - least > 2 * PAST_EDGE;
+  });
 }
 
 /** The fold picked for a piece (a line tapped on it), or null. */
@@ -372,7 +408,9 @@ export function isFoldPicked(layer: paper.Layer): boolean {
 export function getStraightLines(layer: paper.Layer): { a: paper.Point; b: paper.Point; outline: boolean }[] {
   const outline = findOutline(layer);
   const onOutline = (pt: paper.Point) => !!outline && outline.getNearestPoint(pt).getDistance(pt) < 0.5;
-  const lines = pieceLines(layer).map(({ side }) => ({ a: side.from.clone(), b: side.to.clone(), outline: onOutline(side.from) && onOutline(side.to) }));
+  const sides = pieceLines(layer).map(({ side }) => side);
+  const edges = new Set(edgeLines(layer, sides));
+  const lines = sides.map((side) => ({ a: side.from.clone(), b: side.to.clone(), outline: edges.has(side) || (onOutline(side.from) && onOutline(side.to)) }));
   const inside = joinInLine(lines.filter((l) => !l.outline && l.a.getDistance(l.b) >= 32));
   return [...lines.filter((l) => l.outline), ...inside].filter((l) => l.a.getDistance(l.b) >= 96);
 }

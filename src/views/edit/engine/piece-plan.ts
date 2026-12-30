@@ -6,6 +6,7 @@ import {
   assignItemsToPieces,
   DEFAULT_PIECE_OPTIONS,
   detectPieces,
+  detectPiecesByLayer,
   guessCutStyles,
   scalePieceOptions,
   type DetectedPiece,
@@ -287,6 +288,8 @@ export interface PieceScene {
   pieceItems: PieceItem[];
   strokeStyles: StrokeStyleSummary[];
   textStyles: TextStyleSummary[];
+  /** The pattern layers that are each a size. */
+  sizeLayers: string[];
 }
 
 export interface PiecePlanRequest {
@@ -326,7 +329,10 @@ export function computePiecePlan(req: PiecePlanRequest): PiecePlanResult {
 
   const ignoreNestedPieces = req.ignoreNestedPieces ?? false;
   const seamAllowanceLines = req.seamAllowanceLines ?? true;
-  const found = detectPieces(scene.strokes, cutStyleKeys, EDIT_PIECE_OPTIONS, styleInfos);
+  const byStyle = detectPieces(scene.strokes, cutStyleKeys, EDIT_PIECE_OPTIONS, styleInfos);
+  // Lines chosen by hand are looked for by their style.
+  const byLayer = req.cutStyleKeys ? null : detectPiecesByLayer(scene.strokes, scene.sizeLayers, byStyle, EDIT_PIECE_OPTIONS);
+  const found = byLayer ?? byStyle;
   const rawPieces = seamAllowanceLines ? joinStitchLines(found.pieces, EDIT_SEAM_OPTIONS) : found.pieces;
   const openChains = found.openChains;
   const detected = ignoreNestedPieces ? rawPieces.filter((p) => !p.parentId) : rawPieces;
