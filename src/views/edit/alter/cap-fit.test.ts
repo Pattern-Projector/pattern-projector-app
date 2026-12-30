@@ -336,7 +336,8 @@ describe("Fit the sleeve cap", () => {
     const altered = () => scope.project.layers.find((l) => AlterEngine.alterationSteps(l).length > 0)!;
     const change = () => seamChange(altered(), layer(AlterEngine.originalOf(altered())!), null)!.change;
     const before = change();
-    expect(before).toBeCloseTo(0, 0);
+    // The armhole's trued where the bust adjustment opened it, which takes out a little of the seam allowance's edge.
+    expect(Math.abs(before)).toBeLessThan(5);
     pick(altered().name);
     AlterEngine.startAlteration("dart");
     // Not the waist dart that's there.

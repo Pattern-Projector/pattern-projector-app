@@ -9,7 +9,9 @@ import { backupUpperNodes, insertLandmarkNodesIntoPath, moveWaistDartNotch, perf
 import { bustLandmarkBounds, drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
 import { computeWaistPointFromCf, reinitBustTemplate } from "./init";
 import { applyPrincessAdjust } from "./princess";
-import { moveForSideDart, putBackPiece } from "./side-dart";
+import { putBackPiece } from "./in-parts";
+import { moveForSideDart } from "./side-dart";
+import { moveForWaistDart } from "./waist-dart";
 import { clearPrincessCentreFront } from "../centre-front";
 import { isPrincessMark, movePrincessMark } from "./princess-template";
 
@@ -1080,7 +1082,8 @@ export function applyBustAdjust(
       t.extraPoints.waistDartRight = truedW.rightLeg.clone();
       t.extraPoints.waistDartCentre = displayExtras.waistDartCentre.clone();
     }
-    if (alterState.bustEndsAtWaist) moveWaistDartNotch(baseT.extraPoints || {}, displayExtras);
+    if (inParts) moveForWaistDart({ base: baseT, hinge: H[0], turn: thetas[0], drop: cfShift, tip: displayExtras.waistDartPoint, endsAtWaist: alterState.bustEndsAtWaist });
+    else if (alterState.bustEndsAtWaist) moveWaistDartNotch(baseT.extraPoints || {}, displayExtras);
   }
 
   drawBustTemplateHelpers(displayTemplate);

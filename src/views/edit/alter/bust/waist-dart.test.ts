@@ -209,10 +209,10 @@ describe("bust adjustment: angled/curved waist & ends at waist", () => {
     placeCurvedMarks();
     AlterEngine.setBustEndsAtWaist(true);
 
-    const waistHem = AlterEngine.alterState.lowerSectionItems.find((i) => i.data?.isWaistHem) as paper.Path | undefined;
-    expect(waistHem).toBeDefined();
-    expect(waistHem!.opacity).toBe(1);
-    expect(waistHem!.dashArray).toEqual([]);
+    const outlineNow = scope.project.layers.find((l) => l.name === AlterEngine.alterState.alteredLayerName)!
+      .getItem({ match: (i: paper.Item) => i instanceof scope.Path && i.closed && !i.data?.isHelper }) as paper.Path;
+    expect(outlineNow.opacity).toBe(1);
+    expect(outlineNow.dashArray).toEqual([]);
 
     AlterEngine.applyBustAdjust(1, "in", "add");
     AlterEngine.commitAlteration();
@@ -520,5 +520,87 @@ describe("bust adjustment: the grainline", () => {
       expect(lines.some((l) => l.closed)).toBe(false);
       expect(Math.max(...lines.map((l) => l.bounds.width))).toBeLessThan(IN / 2);
     }
+  });
+});
+
+describe("bust adjustment with a waist dart: the rest of the piece", () => {
+  let scope: paper.PaperScope;
+  type Points = [number, number][];
+  const FRONT: Points = [[0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 21], [0, 21]];
+  const SHORT: Points = FRONT.map(([x, y]) => [x, Math.min(y, 17.5)]);
+  const smaller = (points: Points): Points => points.map(([x, y]) => [x > 5 ? x - 1.5 : x, y > 15 ? y - 0.4 : y + 0.2]);
+  const piece = () => scope.project.layers.find((l) => l.name === AlterEngine.alterState.alteredLayerName)!;
+  const line = (name: string) => piece().getItem({ match: (i: paper.Item) => i.data?.called === name }) as paper.Path;
+  const draw = (name: string, points: Points, closed: boolean) =>
+    new scope.Path({ segments: points.map(([x, y]) => at(x, y)), closed, data: { called: name }, strokeColor: "black" });
+  const crossings = (name: string) => line(name).getIntersections(line(name), (c: paper.CurveLocation) => c.isCrossing()).length;
+
+  const adjust = (lines: Record<string, Points>, endsAtWaist: boolean, direction: "add" | "remove", amount: number, more = () => {}) => {
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1200, 2200));
+    Engine.setPaperScope(scope);
+    Engine.settings.zoom = 1;
+    Engine.resetHistory("Opened");
+    const layer = new scope.Layer({ name: "Bodice" });
+    layer.activate();
+    for (const [name, points] of Object.entries(lines)) draw(name, points, true);
+    more();
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("waist_dart");
+    AlterEngine.setBustEndsAtWaist(endsAtWaist);
+    AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+    for (const [mark, x, y] of [
+      ["cfNeck", 0, 3.5], ["waistCenter", 0, 17.5], ["waistSide", 10, 17.5], ["armholePoint1", 10, 8.5], ["armholePoint5", 7.6, 6.6],
+      ["apex", 4.5, 10.5], ["waistDartPoint", 4.5, 12], ["waistDartLeft", 4, 17.5], ["waistDartRight", 5, 17.5],
+    ] as const) AlterEngine.updateBustHandle(mark, at(x, y));
+    AlterEngine.settleBustMarks();
+    AlterEngine.applyBustAdjust(amount, "in", direction);
+  };
+
+  for (const endsAtWaist of [true, false]) {
+    it.each([["add", 2], ["remove", 0.5], ["remove", 1.5]] as const)(`alters every size, and none crosses itself (ends at the waist: ${endsAtWaist}, %s %s)`, (direction, amount) => {
+      const front = endsAtWaist ? SHORT : FRONT;
+      adjust({ cut: front, smaller: smaller(front) }, endsAtWaist, direction, amount);
+      const moved = (name: string, was: Points) => (line(name).bounds.right - at(Math.max(...was.map(([x]) => x)), 0).x) / IN;
+      for (const name of ["cut", "smaller"]) expect(crossings(name)).toBe(0);
+      const sign = direction === "add" ? 1 : -1;
+      expect(sign * moved("cut", front)).toBeGreaterThan(0.05);
+      expect(moved("smaller", smaller(front))).toBeCloseTo(moved("cut", front), 0);
+    });
+  }
+
+  it("sews a waist seam back together when more is taken in than the dart was", () => {
+    adjust({ cut: SHORT }, true, "remove", 1.5);
+    // From the side to the centre, the waist only ever goes one way.
+    const waist = line("cut").segments.map((s) => s.point).filter((p) => p.y > at(0, 16).y).sort((a, b) => a.x - b.x);
+    const order = line("cut").segments.map((s) => s.point).filter((p) => p.y > at(0, 16).y);
+    expect([waist.map(String), waist.map(String).reverse()]).toContainEqual(order.map(String));
+    // And there's no dart left to draw.
+    AlterEngine.commitAlteration();
+    expect(scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isDartLeg })).toHaveLength(0);
+  });
+
+  it("moves the dart on every size that has it as a notch", () => {
+    const notched = (points: Points, y: number): Points => [...points.slice(0, -1), [5, y], [4.5, 12], [4, y], points.at(-1)!];
+    adjust({ cut: notched(SHORT, 17.5), smaller: notched(smaller(SHORT), 17.1) }, true, "add", 1);
+    const tip = AlterEngine.alterState.bustTemplate!.extraPoints!.waistDartPoint;
+    for (const name of ["cut", "smaller"]) {
+      expect(Math.min(...line(name).segments.map((seg) => seg.point.getDistance(tip)))).toBeLessThan(1);
+      expect(crossings(name)).toBe(0);
+    }
+  });
+
+  it("turns what's on the side with it, and leaves a mark beside the dart", () => {
+    const more = () => {
+      new scope.Group({ children: [draw("notch", [[8.8, 7.55], [8.6, 7.8]], false)], data: { isNotch: true } });
+      draw("button", [[4.55, 14], [4.7, 14]], false);
+    };
+    const angle = () => line("notch").lastSegment.point.subtract(line("notch").firstSegment.point).angle;
+    adjust({ cut: FRONT }, false, "add", 0, more);
+    const was = angle();
+    AlterEngine.applyBustAdjust(1, "in", "add");
+    expect(Math.abs(angle() - was)).toBeGreaterThan(1);
+    expect(line("button")).toBeTruthy();
   });
 });

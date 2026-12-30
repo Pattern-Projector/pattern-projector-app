@@ -82,15 +82,15 @@ type Spot = [across: number, down: number];
 const BUST_FRONTS: { file: string; piece: string; marks: Record<string, Spot> }[] = [
   {
     file: "evergreen", piece: "FRONT",
-    marks: { apex: [0.691, 0.417], cfNeck: [0.997, 0.125], neckPoint: [0.795, 0.086], shoulderPoint: [0.503, 0.038], armholePoint4: [0.322, 0.158], armholePoint5: [0.281, 0.293], armholePoint1: [0.002, 0.373], waistCenter: [0.997, 0.611], waistSide: [0.008, 0.611], sideDartPoint: [0.300, 0.450], sideDartUpper: [0.005, 0.470], sideDartLower: [0.007, 0.500] },
+    marks: { apex: [0.691, 0.417], cfNeck: [0.997, 0.125], neckPoint: [0.795, 0.086], shoulderPoint: [0.503, 0.038], armholePoint4: [0.322, 0.158], armholePoint5: [0.281, 0.293], armholePoint1: [0.002, 0.373], waistCenter: [0.997, 0.611], waistSide: [0.008, 0.611], sideDartPoint: [0.300, 0.450], sideDartUpper: [0.005, 0.470], sideDartLower: [0.007, 0.500], waistDartPoint: [0.691, 0.470], waistDartLeft: [0.730, 0.611], waistDartRight: [0.655, 0.611] },
   },
   {
     file: "bluse-schnitt", piece: "Vordert teil 1",
-    marks: { apex: [0.569, 0.454], cfNeck: [1.001, 0.114], neckPoint: [0.609, 0.007], shoulderPoint: [0.434, 0.041], armholePoint4: [0.263, 0.134], armholePoint5: [0.259, 0.216], armholePoint1: [0.057, 0.350], waistCenter: [1.001, 0.729], waistSide: [0.021, 0.729], sideDartPoint: [0.200, 0.454], sideDartUpper: [0.005, 0.441], sideDartLower: [0.037, 0.512] },
+    marks: { apex: [0.569, 0.454], cfNeck: [1.001, 0.114], neckPoint: [0.609, 0.007], shoulderPoint: [0.434, 0.041], armholePoint4: [0.263, 0.134], armholePoint5: [0.259, 0.216], armholePoint1: [0.057, 0.350], waistCenter: [1.001, 0.729], waistSide: [0.021, 0.729], sideDartPoint: [0.200, 0.454], sideDartUpper: [0.005, 0.441], sideDartLower: [0.037, 0.512], waistDartPoint: [0.569, 0.520], waistDartLeft: [0.610, 0.729], waistDartRight: [0.530, 0.729] },
   },
   {
     file: "bluse-schnitt", piece: "Vorderteil 2",
-    marks: { apex: [0.830, 0.440], cfNeck: [0.971, 0.011], neckPoint: [0.963, 0.004], shoulderPoint: [0.672, 0.032], armholePoint4: [0.499, 0.112], armholePoint5: [0.499, 0.209], armholePoint1: [0.107, 0.334], waistCenter: [0.971, 0.726], waistSide: [0.036, 0.726], sideDartPoint: [0.390, 0.440], sideDartUpper: [0.000, 0.424], sideDartLower: [0.060, 0.499] },
+    marks: { apex: [0.830, 0.440], cfNeck: [0.971, 0.011], neckPoint: [0.963, 0.004], shoulderPoint: [0.672, 0.032], armholePoint4: [0.499, 0.112], armholePoint5: [0.499, 0.209], armholePoint1: [0.107, 0.334], waistCenter: [0.971, 0.726], waistSide: [0.036, 0.726], sideDartPoint: [0.390, 0.440], sideDartUpper: [0.000, 0.424], sideDartLower: [0.060, 0.499], waistDartPoint: [0.830, 0.520], waistDartLeft: [0.870, 0.726], waistDartRight: [0.790, 0.726] },
   },
 ];
 const bustFront = (file: string, piece: string) => BUST_FRONTS.find((b) => file.toLowerCase().includes(b.file) && piece.startsWith(b.piece));

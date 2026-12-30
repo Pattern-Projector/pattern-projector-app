@@ -9,6 +9,7 @@ import type { BustTemplate } from "../types";
 import { alterState, clearHelpers } from "../state";
 import { formatFractionOrDecimal } from "../utils";
 import { choosePrincessCentreFront } from "../centre-front";
+import { outlineOf } from "../dart-geometry";
 import { finishOtherPiece } from "../other-piece";
 import { bustFrame, cloneBustTemplate, ensureBustExtras, getBustVariant, isPrincess, trueDart, trueWaistDart } from "./variants";
 import { outlineHasWaistDart } from "./cut";
@@ -363,10 +364,15 @@ function finishBust(): paper.Layer[] | null {
 
       // The pattern's own dart lines were taken off when the piece was cut at the waist. A dart
       // that's a notch in the outline is already there, moved with the adjustment.
-      const outlines = alteredLayer?.getItems({
-        match: (i: paper.Item) => i instanceof scope.Path && !i.data?.isHelper && !i.data?.isDartLeg,
-      }) as paper.Path[] | undefined;
-      if (alteredLayer && !(outlines && outlineHasWaistDart(outlines.filter((p) => p.closed || p.segments.length > 3), truedW.dartPoint))) {
+      const outline = alteredLayer && variant.inParts ? outlineOf(alteredLayer) : null;
+      const outlines = outline
+        ? [outline]
+        : alteredLayer?.getItems({
+            match: (i: paper.Item) => i instanceof scope.Path && !i.data?.isHelper && !i.data?.isDartLeg && (i.closed || i.segments.length > 3),
+          }) as paper.Path[] | undefined;
+      // Nor one that's shut, when all of it was taken out.
+      const isShut = truedW.leftLeg.getDistance(truedW.rightLeg) < 1;
+      if (alteredLayer && !isShut && !(outlines && outlineHasWaistDart(outlines, truedW.dartPoint))) {
         const strokeColor = new scope.Color("#000000");
         const wLeg1 = new scope.Path.Line(truedW.dartPoint, truedW.leftLeg);
         wLeg1.strokeColor = strokeColor;

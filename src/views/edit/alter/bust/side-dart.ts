@@ -12,11 +12,11 @@
 import paper from "paper";
 import { alterState } from "../state";
 import type { BustTemplate } from "../types";
-import { freshCopy, isCorner, joinOutline, layerNamed, linesOf } from "../dart-geometry";
+import { joinOutline, layerNamed } from "../dart-geometry";
 import { moveParts, type PartsPlan } from "../parts";
 import { pointAt, replaceStretch } from "../true-up";
 import { isGrainPart } from "../utils";
-import { liesAlongDart } from "./cut";
+import { across, cornersOf, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, SIZE_REACH } from "./in-parts";
 import { bustFrame, trueDart } from "./variants";
 
 interface SideDartMove {
@@ -43,29 +43,12 @@ const [TOP, ARM, MIDRIFF, BELOW] = [0, 1, 2, 3];
 /** Which of the plan's cuts is the dart's. */
 const DART = 1;
 
-/** How near the cutting line the armhole's marks have to be for the template to be on the piece, in pattern units. */
-const ON_PIECE = 144;
-/** How near a corner of the outline a dart mark goes to that corner: the piece's own dart has one at each leg. */
-const LEG_REACH = 30;
-/** The same for another size, where the mark is only worked out. */
-const SIZE_REACH = 48;
-/** A line at least this much of the cutting line's size each way is another size, or its stitching line. */
-const LIKE_OUTLINE = 0.55;
-
-/** Whether the template's on the piece, which is put back as it was, to be worked out again. */
-export function putBackPiece(base: BustTemplate): boolean {
-  const { alteredLayer } = freshCopy();
-  const outline = alteredLayer && joinOutline(alteredLayer);
-  return !!outline && [base.armholePoint5, base.armholePoint1].every((mark) => outline.getNearestPoint(mark).getDistance(mark) < ON_PIECE);
-}
-
 /** The cuts, and how the parts between them move. */
 function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: number): PartsPlan {
-  const { apex, waistCenter, waistSide } = base;
+  const { apex, waistSide } = base;
   const { sideDartUpper, sideDartLower } = base.extraPoints!;
   const { cfDown: down, uSide } = bustFrame(base);
-  const past = (to: paper.Point) => to.add(to.subtract(apex).normalize(reach));
-  const across = (from: paper.Point, to: paper.Point, pt: paper.Point) => to.subtract(from).normalize().cross(pt.subtract(from));
+  const { armhole, centre, waistLine, past, aboveWaist, fromCentre } = frontCuts(base, hinge, reach);
   const dartMiddle = sideDartUpper.add(sideDartLower).multiply(0.5);
   /** Which side of a line from the bust point a point is on, more than nothing for the side `like` is on. */
   const sideOf = (to: paper.Point, like: paper.Point) => {
@@ -74,9 +57,7 @@ function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: num
   };
   const belowDart = sideOf(dartMiddle, waistSide);
   const belowArmhole = sideOf(base.armholePoint5, base.armholePoint1);
-  /** How far above the waist, and below the dart's lower leg, a point is. */
-  const waistWay = Math.sign(across(waistCenter, waistSide, apex));
-  const aboveWaist = (pt: paper.Point) => waistWay * across(waistCenter, waistSide, pt);
+  /** How far below the dart's lower leg a point is. */
   const belowLeg = sideOf(sideDartLower, waistSide);
   const [legHeight, waistDepth] = [aboveWaist(sideDartLower), belowLeg(waistSide)];
 
@@ -85,7 +66,6 @@ function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: num
     if (from.dot(uSide) > 0 ? belowDart(pt) > 0 : from.dot(down) > 0) return aboveWaist(pt) > 0 ? MIDRIFF : BELOW;
     return belowArmhole(pt) > 0 ? ARM : TOP;
   };
-  const fromCentre = (pt: paper.Point) => pt.subtract(waistCenter).dot(uSide);
   /** Below the bust: all the way out from the bust point to the dart, and none of the way at the waist, or in the half by the centre front, where the fold and grainline are. */
   const stretch = (pt: paper.Point) => {
     const [up, below] = [Math.max(0, aboveWaist(pt) / legHeight), Math.max(0, belowLeg(pt) / waistDepth)];
@@ -96,8 +76,8 @@ function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: num
   const moveDown = new paper.Matrix().translate(drop);
   return {
     // The dart's is at DART.
-    cuts: [[past(base.armholePoint5), hinge, apex], dart, [apex, apex.subtract(uSide.multiply(reach))]],
-    bends: [[waistCenter.add(waistCenter.subtract(waistSide).normalize(reach)), waistSide.add(waistSide.subtract(waistCenter).normalize(reach))]],
+    cuts: [armhole, dart, centre],
+    bends: [waistLine],
     partAt,
     moves: [new paper.Matrix(), new paper.Matrix().rotate(turn, hinge), moveDown, moveDown],
     stretches: { [MIDRIFF]: stretch },
@@ -116,12 +96,9 @@ interface DartOn {
   waist: paper.Point;
 }
 
-const nearest = (points: paper.Point[], to: paper.Point): paper.Point | undefined =>
-  points.reduce<paper.Point | undefined>((best, p) => (best && best.getDistance(to) <= p.getDistance(to) ? best : p), undefined);
-
 /** Where the dart is on `line`, the cutting line (without `main`) or another size, given where it is on the cutting line. Null if it isn't there. */
 function findDartOn(line: paper.Path, base: BustTemplate, main?: DartOn): DartOn | null {
-  const corners = line.segments.filter((seg) => isCorner(line, seg)).map((seg) => seg.point.clone());
+  const corners = cornersOf(line);
   const underarm = nearest(corners, base.armholePoint1) ?? line.getNearestPoint(base.armholePoint1);
   const waistLine = new paper.Path.Line({ from: base.waistCenter, to: base.waistSide.add(base.waistSide.subtract(base.waistCenter)), insert: false });
   const waist = nearest(line.getIntersections(waistLine).map((hit) => hit.point), base.waistSide) ?? line.getNearestPoint(base.waistSide);
@@ -132,8 +109,7 @@ function findDartOn(line: paper.Path, base: BustTemplate, main?: DartOn): DartOn
   const reach = Math.min(main ? SIZE_REACH : LEG_REACH, marks.upper.getDistance(marks.lower) / 2);
   const legAt = (mark: paper.Point) => {
     const at = mark.add(shift);
-    const corner = nearest(corners.filter((c) => c.getDistance(underarm) > 1), at);
-    const pt = corner && corner.getDistance(at) < reach ? corner : line.getNearestPoint(at);
+    const pt = legOn(line, corners.filter((c) => c.getDistance(underarm) > 1), at, reach);
     return !main || pt.getDistance(at) < SIZE_REACH ? pt : null;
   };
   const [upper, lower] = [legAt(marks.upper), legAt(marks.lower)];
@@ -152,12 +128,6 @@ function centredOn(dart: DartOn, dartCut: paper.Path, way: number): DartOn | nul
   const half = (way * upper.getDistance(lower)) / 2;
   const along = (d: number) => line.getPointAt(line.closed ? (at + d + line.length) % line.length : Math.min(line.length, Math.max(0, at + d)));
   return { ...dart, upper: along(-half), lower: along(half) };
-}
-
-/** The lines round the piece like its cutting line: other sizes, and its stitching line. */
-function linesLikeIt(layer: paper.Layer, outline: paper.Path): paper.Path[] {
-  const { width, height } = outline.bounds;
-  return linesOf(layer).filter((l) => l !== outline && l.bounds.width >= width * LIKE_OUTLINE && l.bounds.height >= height * LIKE_OUTLINE);
 }
 
 /** Draws the seam from `from` to `to` as one curve toward `by`. */
@@ -215,9 +185,7 @@ export function moveForSideDart(move: SideDartMove): { upperLeg: paper.Point; lo
   if (!layer || !outline || !marks) return null;
 
   // The piece's own dart goes: its lines, and its notch in the outline. The new one's drawn in its place.
-  for (const line of linesOf(layer)) {
-    if (line !== outline && !line.closed && liesAlongDart(line, marks.sideDartPoint, [marks.sideDartUpper, marks.sideDartLower])) line.remove();
-  }
+  removeOwnDart(layer, outline, marks.sideDartPoint, [marks.sideDartUpper, marks.sideDartLower]);
   const main = findDartOn(outline, base);
   if (!main) return null;
   const legsOn = { sideDartUpper: main.upper, sideDartLower: main.lower };

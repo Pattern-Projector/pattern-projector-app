@@ -35,7 +35,7 @@ interface BustVariantDef {
    */
   rigidSide?: boolean;
   /**
-   * It's cut into parts and moved by the code every alteration shares (side-dart.ts). The others still
+   * It's cut into parts and moved by the code every alteration shares (in-parts.ts). The others still
    * do it their own way (cut.ts), until they're moved over too: plans/next-steps.md, task 26.
    */
   inParts?: boolean;
@@ -79,6 +79,7 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     lengthRef: "armholePoint5",
     extras: WAIST_DART,
     rigidSide: true,
+    inParts: true,
   },
   waist_darted: {
     id: "waist_darted",

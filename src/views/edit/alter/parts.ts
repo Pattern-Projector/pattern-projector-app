@@ -10,7 +10,7 @@ import { closeUp, overlapsAt, trueSeam } from "./true-up";
 import { isHiddenSize } from "./utils";
 
 /** A cut, as the points it runs through: its two ends, and any corners between them. Lines that cross it open there. */
-type Cut = paper.Point[];
+export type Cut = paper.Point[];
 
 export interface PartsPlan {
   cuts: Cut[];
