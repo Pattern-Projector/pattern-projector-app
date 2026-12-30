@@ -306,12 +306,26 @@ describe("guessCutStyles", () => {
     ];
     const styles = [{ key: "solid", dashed: false }, ...sizes.flatMap((key) => [{ key, dashed: true }, { key: `${key}-thin`, dashed: true }])];
     expect(guessCutStyles(strokes, styles, undefined, true).styleKeys.sort()).toEqual([...sizes].sort());
-    // Not when a style draws several sizes: then they can't be told apart.
+    // A style with dashes of different lengths can still be one size's.
     const mixed = styles.map((s) => (s.key === "dots" ? { ...s, mixedDashes: true } : s)).filter((s) => !s.key.endsWith("-thin"));
-    expect(guessCutStyles(strokes.filter((s) => !s.styleKey.endsWith("-thin")), mixed, undefined, true).styleKeys).toEqual(["solid"]);
+    const big = strokes.filter((s) => !s.styleKey.endsWith("-thin"));
+    expect(guessCutStyles(big, mixed, undefined, true).styleKeys.sort()).toEqual([...sizes].sort());
+    // Not when it draws several sizes: then they can't be told apart.
+    expect(guessCutStyles([...big, ...rect("dots2", "dots", 30, 30, 240, 240)], mixed, undefined, true).styleKeys).toEqual(["solid"]);
     // Not when it's one cut line that's wanted, nor for two styles: those can be stitching lines.
     expect(guessCutStyles(strokes, styles).styleKeys).toEqual(["solid"]);
     expect(guessCutStyles(strokes.filter((s) => !s.styleKey.startsWith("long")), styles, undefined, true).styleKeys).toEqual(["solid"]);
+  });
+
+  it("takes the pattern's sizes, not those of a small picture of it that also draws the page's frame", () => {
+    const sizes = ["dots", "short", "long"];
+    const strokes = [
+      ...rect("frame", "dots-thin", 2000, 0, 1300, 1900),
+      ...sizes.flatMap((key, i) => rect(key, key, 1000 + 10 * i, 1000 + 10 * i, 900 - 20 * i, 1300 - 20 * i)),
+      ...sizes.flatMap((key, i) => rect(`${key}-small`, `${key}-thin`, 100 + 5 * i, 100 + 5 * i, 450 - 10 * i, 650 - 10 * i)),
+    ];
+    const styles = sizes.flatMap((key) => [{ key, dashed: true }, { key: `${key}-thin`, dashed: true }]);
+    expect(guessCutStyles(strokes, styles, undefined, true).styleKeys.sort()).toEqual([...sizes].sort());
   });
 
   it("takes the dashed styles that match each other for sizes, not the pages' edges in a solid and a dashed line", () => {

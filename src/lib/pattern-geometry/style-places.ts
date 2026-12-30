@@ -4,6 +4,8 @@
  * so each has the same sizes beside it.
  */
 import { linesBeside, type Beside, type BesideLine } from "./line-neighbours";
+import { distanceToLines } from "./near-lines";
+import { polylineLength, samplePolyline } from "./polygon";
 import type { Point2D } from "./types";
 
 /** A line, its style and what it's drawn in (colour and width). */
@@ -35,6 +37,14 @@ const AGREE = 0.9;
 const NEVER = 0.02;
 /** How many places along a line, or a chain of them, have to say what it is. */
 const PLACES = 2;
+
+/** Two lines are a seam allowance apart when they're within this share of the same distance from each other at this share of the places looked at. Of two sizes it's up to two thirds. */
+const STEADY_WITHIN = 0.1;
+const STEADY = 0.8;
+/** How far apart those places are, how close is on the same line (a fold), and the furthest the largest size is from the smallest. */
+const STEADY_EVERY = 60;
+const SAME_LINE = 2;
+const FURTHEST_SIZE = 400;
 
 /** Things in groups, by a key of each. */
 function groupBy<T, K>(things: Iterable<T>, keyOf: (thing: T) => K): Map<K, T[]> {
@@ -139,6 +149,18 @@ function twoSizes(style: string, places: readonly Beside[], styleOf: (line: numb
   return sizeOf;
 }
 
+/** Whether one of two solid lines is the stitching line of the other: the same distance from it nearly all the way, which sizes aren't. */
+function isSeamAllowance(a: readonly PlacedLine[], b: readonly PlacedLine[]): boolean {
+  const runOf = ({ points, closed }: PlacedLine) => (closed ? [...points, points[0]] : [...points]);
+  const toOther = distanceToLines(b.map(runOf), FURTHEST_SIZE);
+  const apart = a
+    .flatMap((l) => samplePolyline(runOf(l), Math.max(3, Math.ceil(polylineLength(l.points, l.closed) / STEADY_EVERY))).map(toOther))
+    .filter((d) => d > SAME_LINE && d < Infinity)
+    .sort((x, y) => x - y);
+  const usual = apart[Math.floor(apart.length / 2)] ?? 0;
+  return apart.filter((d) => Math.abs(d - usual) <= STEADY_WITHIN * usual).length >= STEADY * apart.length;
+}
+
 /** Pairs of dashed styles that are one size each: never seen past each other, with the same sizes beside them, or ones that are such pairs too. */
 function sameSizes(styles: readonly string[], seen: (a: string, b: string) => boolean, besideOf: (style: string) => string[]): [string, string][] {
   let pairs: [string, string][] = styles.flatMap((a, i) =>
@@ -164,8 +186,10 @@ export function stylesByPlace(lines: readonly PlacedLine[]): StylePlaces {
   const places = linesBeside(lines);
   const placesOf = groupBy(places, (p) => p.line);
   const linesIn = () => groupBy(lines.keys(), styleOf);
+  const firstOf = new Map([...linesIn()].map(([style, of]) => [style, of[0]]));
   const placesIn = (of: readonly number[]) => of.flatMap((n) => placesOf.get(n) ?? []);
 
+  const isDashed = (style: string) => lines[firstOf.get(style)!].dashed;
   const name = (n: number, style: string) => {
     styles[n] = style;
     found.lines.set(lines[n].id, style);
@@ -174,17 +198,21 @@ export function stylesByPlace(lines: readonly PlacedLine[]): StylePlaces {
   // Two sizes in one style.
   const besideFirst = besideEachOther(places, styleOf);
   for (const [style, of] of linesIn()) {
-    const beside = besideFirst(style);
-    if (!lines[of[0]].dashed || beside.length < 2) continue;
+    // Solid lines are all sorts of things: only the dashed sizes beside them count, and only the largest and smallest size, with one of those beside each.
+    const solid = !lines[of[0]].dashed;
+    const beside = besideFirst(style).filter((s) => !solid || isDashed(s));
+    if (beside.length < 2 || (solid && beside.length > 2)) continue;
     const sizes = twoSizes(style, placesIn(of), styleOf, beside, chainOf, lines);
     if (!sizes) continue;
     const sizeOf = (n: number) => sizes.get(chainOf(n)) ?? -1;
-    const names = [`${style}@1`, `${style}@2`];
+    if (solid && isSeamAllowance(of.filter((n) => sizeOf(n) === 0).map((n) => lines[n]), of.filter((n) => sizeOf(n) === 1).map((n) => lines[n]))) continue;
+    // A solid line's first size keeps its name, with what's drawn once (whole pieces, often), as it was before the two were told apart.
+    const names = [solid ? style : `${style}@1`, `${style}@2`];
     // The first of them in the drawing is 1, so they're called the same each time.
     const first = Math.max(0, sizeOf(of.find((n) => sizeOf(n) >= 0)!));
     for (const n of of) {
       const size = sizeOf(n);
-      if (size >= 0) name(n, names[size === first ? 0 : 1]);
+      if (size >= 0 && names[size === first ? 0 : 1] !== style) name(n, names[size === first ? 0 : 1]);
     }
     found.split.set(style, names);
   }

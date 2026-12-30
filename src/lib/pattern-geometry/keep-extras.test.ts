@@ -56,6 +56,31 @@ describe("what's kept along with a size", () => {
     expect(found.pieceCount).toBe(1);
   });
 
+  it("finds an edge that's drawn in two lines, one on each page", () => {
+    const halves = [line("top", [P(0, 0), P(0, 180)], "shared"), line("bottom", [P(0, 180), P(0, 400)], "shared too")];
+    const { pieces, sharedEdgeIds } = findExtrasToKeep([size, bigger, ...halves], ["size 8"]);
+    expect(pieces).toHaveLength(1);
+    expect(sharedEdgeIds.sort()).toEqual(["bottom", "top"]);
+  });
+
+  it("fills a gap in the size's own line with the stretch of a longer one it runs along", () => {
+    // The size draws the edge from the bottom up to 300, and a line for every size carries on far past both ends.
+    const own = line("own", [P(0, 0), P(300, 0), P(300, 400), P(0, 400), P(0, 300)], "size 8");
+    const long = line("long", [P(0, -900), P(0, 900)], "shared");
+    const { pieces, sharedEdgeIds } = findExtrasToKeep([own, long], ["size 8"]);
+    expect(pieces.map((p) => Math.round(p.boundary.area))).toEqual([300 * 400]);
+    expect(sharedEdgeIds).toEqual(["long"]);
+    // One the size only meets at its corners, both ends, could be a guide or a page's edge.
+    expect(findExtrasToKeep([size, long], ["size 8"]).pieces).toEqual([]);
+  });
+
+  it("doesn't take a strip up to another size's line for a piece", () => {
+    // One side and a bit of the ends are the size's, and the rest is the next size's line beside it, on two pages.
+    const own = line("own", [P(20, 0), P(0, 0), P(0, 400), P(20, 400)], "size 8");
+    const beside = [line("top", [P(20, 0), P(20, 180)], "size 10"), line("bottom", [P(20, 180), P(20, 400)], "size 10")];
+    expect(findExtrasToKeep([own, ...beside], ["size 8"]).pieces).toEqual([]);
+  });
+
   it("keeps no edge when the size is closed already", () => {
     const closed = line("closed", [P(0, 0), P(300, 0), P(300, 400), P(0, 400), P(0, 0)], "size 8");
     expect(findExtrasToKeep([closed, edge], ["size 8"]).sharedEdgeIds).toEqual([]);

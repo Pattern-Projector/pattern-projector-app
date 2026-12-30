@@ -6,6 +6,7 @@
 //   whole, list: { box or key, sure, right, places, was, date }
 // `box` says which piece it is, and `key` which line. `at` is where a thing is, and `found` whether the app found it when last saved.
 // `ends` is its shape when it was looked at, and `shape` whether that was "right" or "wrong": null for one that was missed.
+// `look` is the kind's `look` when it was answered, where it had one.
 // `was` is what was shown, `right` whether it was right, and `places` where it wasn't.
 // Everything is in points, 72 to the inch, as in what the review evals write to corpus-review/: { file, pieces, kinds }, where
 // `kinds[kind]` is a list of { piece?, items, ... } and `piece` is the place in `pieces` of what's drawn under it.
@@ -122,6 +123,7 @@ export function withAnswer(answers, kind, file, piece, said, date, pieces = [pie
   } else {
     answer = { ...which, sure: said.sure, right: said.right, places: said.places, was: shown(piece), date };
   }
+  if (kind.look) answer.look = kind.look;
   const forKind = answers[kind.id] ?? {};
   return { ...answers, [kind.id]: { ...forKind, [file]: [...(forKind[file] ?? []).filter((a) => a !== old), answer] } };
 }
@@ -129,7 +131,8 @@ export function withAnswer(answers, kind, file, piece, said, date, pieces = [pie
 /** Why to ask about a piece: null when it's been answered and nothing's new, else "new" or "changed". */
 function whyAsk(kind, piece, answer) {
   if (!answer) return "new";
-  if (!answer.sure) return null;
+  // Not being sure stands, unless it's drawn in a clearer way since.
+  if (!answer.sure) return (answer.look ?? 1) < (kind.look ?? 1) ? "new" : null;
   if (kind.type !== "marks") return sameShown(kind, shown(piece), answer.was) ? null : "changed";
   const known = [...answer.yes, ...answer.no];
   const isNew = piece.items.some((i) => !known.some((k) => isIt(kind, i, k)));

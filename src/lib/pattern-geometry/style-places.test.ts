@@ -37,6 +37,28 @@ describe("two sizes in one style", () => {
   });
 });
 
+describe("two sizes in one solid line", () => {
+  /** A piece as `piece` draws it, with its left edge shared, so its sizes aren't as far apart all round. */
+  const onFold = (name: string, styles: string[], x = 0) =>
+    piece(name, styles, x).map((l, i) => ({ ...l, points: l.points.map((p) => ({ x: Math.max(p.x, x), y: p.y < 0 ? p.y : p.y + 25 * i })) }));
+
+  it("are told apart when they're the smallest and the largest, and the first keeps its name", () => {
+    const lines = [...onFold("a", ["black", "s", "m", "l", "black"]), ...onFold("b", ["black", "s", "m", "l", "black"], 3000), ...piece("once", ["black"], 6000)];
+    expect(stylesOf(lines, "a")).toEqual(["black", "s", "m", "l", "black@2"]);
+    expect(stylesOf(lines, "b")).toEqual(["black", "s", "m", "l", "black@2"]);
+    // A piece drawn once stays in it.
+    expect(stylesOf(lines, "once")).toEqual(["black"]);
+  });
+
+  it("are left as one when a line is always as far from the other, as a stitching line is", () => {
+    expect(stylesByPlace(piece("a", ["black", "s", "m", "l", "black"])).split).toEqual(new Map());
+  });
+
+  it("are left as one when there are sizes on both sides of one", () => {
+    expect(stylesByPlace(onFold("a", ["s", "black", "m", "l", "xl", "black"])).split).toEqual(new Map());
+  });
+});
+
 describe("one size in two styles", () => {
   it("is found by having the same sizes beside it, in pieces of its own", () => {
     const lines = [...piece("a", ["s", "m", "l", "xl"]), ...piece("b", ["s", "m", "l", "xl"], 3000), ...piece("c", ["s", "other", "l", "xl"], 6000)];

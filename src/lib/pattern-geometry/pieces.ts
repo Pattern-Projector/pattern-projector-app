@@ -424,8 +424,8 @@ const DASHED_SIZES_AT_LEAST = 3;
  * a pattern can draw its sizes in solid, long dashes, dots and so on, and it's one piece's, so one
  * matching outline is enough. The style with the most outlines can then be one the pieces with no
  * sizes are drawn in, or the edges of the pages (in two styles, one of them dashed), so when it has
- * no more than those the sizes are the styles that match each other, if each is one size's (not
- * `mixedDashes`).
+ * no more than those the sizes are the styles that match each other, if each is one size's: a style
+ * whose dashes aren't all as long (`mixedDashes`) that draws a piece more than once has several.
  */
 export function guessCutStyles(
   strokes: readonly Stroke[],
@@ -489,6 +489,21 @@ export function guessCutStyles(
   };
   if (main && dashedSizes) keys.push(...alikeFrom(main, scored).slice(1).map((s) => s.key));
   else keys.push(...scored.slice(1).filter((o) => (mainDashed || !dashed.get(o.key)) && isSizeOf(mainLoops, o)).map((o) => o.key));
+  const areaOf = (family: readonly Scored[]) => family.reduce((sum, s) => sum + s.loops.reduce((a, l) => a + l.area, 0), 0);
+  const hasSeveralSizes = ({ key, loops }: Scored) => infoOf.get(key)?.mixedDashes && loops.some((a, i) => loops.slice(i + 1).some((b) => isSamePieceOtherSize(a, b, options)));
+  if (main && dashedSizes && keys.length >= DASHED_SIZES_AT_LEAST && keys.some((k) => dashed.get(k))) {
+    // A small picture of the pattern can have its sizes too, in thinner lines, and score more for a frame drawn in one of them. The
+    // sizes are the ones that draw the most of what they share.
+    const sharedArea = (family: readonly Scored[]) =>
+      areaOf(family.map((s) => ({ ...s, loops: s.loops.filter((l) => family.some((o) => o !== s && o.loops.some((m) => isSamePieceOtherSize(l, m, options)))) })));
+    const rest = scored.filter((s) => !keys.includes(s.key));
+    const own = scored.filter((s) => keys.includes(s.key));
+    const [other] = rest
+      .map((s) => alikeFrom(s, rest))
+      .filter((f) => f.length >= keys.length && f.some((s) => dashed.get(s.key)) && !f.some(hasSeveralSizes))
+      .sort((a, b) => sharedArea(b) - sharedArea(a));
+    if (other && sharedArea(other) > sharedArea(own)) return { styleKeys: other.map((s) => s.key), confidence: Math.max(...other.map((s) => s.closedShare)) };
+  }
   if (dashedSizes && (keys.length < DASHED_SIZES_AT_LEAST || !keys.some((k) => dashed.get(k)))) {
     // Each dashed style's outlines, with those its lines close by crossing.
     const others = [...ownChains].flatMap(([key, chains]): Scored[] => {
@@ -497,9 +512,8 @@ export function guessCutStyles(
       const loops = [...closed.loops, ...closeAtCrossings(chains, closed.loops, options).loops];
       return loops.length > 0 ? [{ ...closed, loops }] : [];
     });
-    const areaOf = (family: readonly Scored[]) => family.reduce((sum, s) => sum + s.loops.reduce((a, l) => a + l.area, 0), 0);
     // The one that draws the most: a small picture of the pattern can have its sizes too.
-    const alike = others.map((s) => alikeFrom(s, others)).filter((f) => f.length >= Math.max(DASHED_SIZES_AT_LEAST, keys.length + 1) && !f.some((s) => infoOf.get(s.key)?.mixedDashes)).sort((a, b) => areaOf(b) - areaOf(a))[0];
+    const alike = others.map((s) => alikeFrom(s, others)).filter((f) => f.length >= Math.max(DASHED_SIZES_AT_LEAST, keys.length + 1) && !f.some(hasSeveralSizes)).sort((a, b) => areaOf(b) - areaOf(a))[0];
     if (alike) return { styleKeys: alike.map((s) => s.key), confidence: Math.max(...alike.map((s) => s.closedShare)) };
   }
   // Pieces drawn in lines that cross instead of meeting, often in more than one style (a solid

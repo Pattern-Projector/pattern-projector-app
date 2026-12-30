@@ -297,7 +297,7 @@
     } else {
       const wrong = marks.filter((m) => m.wrong).length;
       says = wrong ? (several ? `${wrong} wrong` : "wrong here") : "";
-      hint = kind.type === "list" ? "Click any that were read wrong, or that are cutting notes and weren't read." : several ? "Click where one's wrong. Scroll to zoom." : "Click where it's wrong, or press N if it's not one place. Scroll to zoom.";
+      hint = kind.type === "list" ? "Click any that were read wrong, or that are cutting notes and weren't read." : kind.wrongHint ? `${kind.wrongHint} Scroll to zoom.` : several ? "Click where one's wrong. Scroll to zoom." : "Click where it's wrong, or press N if it's not one place. Scroll to zoom.";
     }
     $("yes").textContent = says ? `Save: ${says}` : question.why === "none" ? "Right, none" : "All right";
     $("yes").insertAdjacentHTML("beforeend", "<kbd>Y</kbd>");

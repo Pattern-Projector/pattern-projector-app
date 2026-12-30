@@ -5,8 +5,12 @@
 import type { Loop } from "./loops";
 import { distanceToPolygon, samplePolyline } from "./polygon";
 
-/** A picture is drawn at most this big, next to the pattern. */
-const MAX_SCALE = 1 / 3;
+/** A picture is drawn at most this big, next to the pattern: half size, on some that also use it to say how pages go together. */
+const MAX_SCALE = 0.52;
+/** Bigger than this, a small piece could be the shape of a big one (a half-size doll's), so its pieces have to be laid out as the big ones are too. */
+const SMALL_SCALE = 1 / 3;
+/** How far off its place in the layout a piece can be, as a share of the big one's size: the pages of a pattern can be put together a little out. */
+const LAYOUT_TOLERANCE = 0.02;
 /** How far the scale may differ across and down, and between a picture's pieces (as a share). */
 const SCALE_TOLERANCE = 0.03;
 /** How far a copy's outline may be from the piece's, once it's the same size (as a share of the piece's size). */
@@ -38,9 +42,16 @@ function scaleOfCopy(small: Loop, large: Loop): number | null {
   return follows(blownUp, large.points) && follows(large.points, blownUp) ? (across + down) / 2 : null;
 }
 
+/** Whether two copies are as far from each other as the pieces they're of are, at their scale. */
+function isLaidOutAlike(a: { scale: number; loops: [Loop, Loop] }, b: { loops: [Loop, Loop] }): boolean {
+  const from = ([small, large]: [Loop, Loop], edge: "minX" | "minY") => small.bbox[edge] - a.scale * large.bbox[edge];
+  const reach = LAYOUT_TOLERANCE * Math.hypot(widthOf(a.loops[1]), heightOf(a.loops[1]));
+  return Math.hypot(from(a.loops, "minX") - from(b.loops, "minX"), from(a.loops, "minY") - from(b.loops, "minY")) <= reach;
+}
+
 /** The pieces, without those of a small picture of the pattern: copies of bigger pieces, all at one scale. */
 export function withoutLayoutPicture<T>(pieces: readonly T[], outlinesOf: (piece: T) => readonly OutlineOfSize[]): T[] {
-  const copies: { small: T; large: T; scale: number; plain: boolean }[] = [];
+  const copies: { small: T; large: T; scale: number; plain: boolean; loops: [Loop, Loop] }[] = [];
   for (const small of pieces) {
     for (const large of pieces) {
       if (small === large) continue;
@@ -49,14 +60,14 @@ export function withoutLayoutPicture<T>(pieces: readonly T[], outlinesOf: (piece
         const whole = bySize.get(size);
         const scale = whole ? scaleOfCopy(loop, whole) : null;
         if (scale === null) continue;
-        copies.push({ small, large, scale, plain: isRectangle(loop) });
+        copies.push({ small, large, scale, plain: isRectangle(loop), loops: [loop, whole!] });
         break;
       }
     }
   }
   const inPicture = new Set<T>();
-  for (const { scale } of copies) {
-    const alike = copies.filter((c) => near(c.scale, scale));
+  for (const copy of copies) {
+    const alike = copies.filter((c) => near(c.scale, copy.scale) && (copy.scale <= SMALL_SCALE || isLaidOutAlike(copy, c)));
     const smalls = new Set(alike.map((c) => c.small));
     if (smalls.size < MIN_COPIES || new Set(alike.map((c) => c.large)).size < MIN_COPIES || alike.every((c) => c.plain)) continue;
     for (const s of smalls) inPicture.add(s);

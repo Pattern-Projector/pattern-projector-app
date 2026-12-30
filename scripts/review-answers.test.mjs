@@ -31,6 +31,17 @@ describe("asking about marks", () => {
     expect(whys(darts, say(darts, p, { sure: false }), p)).toEqual([]);
   });
 
+  it("asks once more about one that wasn't sure when it's drawn in a clearer way", () => {
+    const p = piece([dart(200, 200)]);
+    const clearer = { ...darts, look: 2 };
+    const unsure = say(darts, p, { sure: false });
+    expect(whys(clearer, unsure, p)).toEqual(["found"]);
+    expect(whys(clearer, allRight(p), p)).toEqual([]);
+    const again = withAnswer(unsure, clearer, "a.svg", p, { sure: false, yes: [], no: [] }, "2026-12-29");
+    expect(again.darts["a.svg"]).toHaveLength(1);
+    expect(whys(clearer, again, p)).toEqual([]);
+  });
+
   it("asks again when its shape changes, or a missed one is found", () => {
     const p = piece([dart(200, 200)]);
     expect(whys(darts, allRight(p), piece([dart(200, 200, 300)]))).toEqual(["changed"]);

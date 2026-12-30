@@ -21,6 +21,8 @@ when that matters.
 - The dart tools find darts with slightly curved legs, both ends of a fish-eye dart, and darts whose legs stop just short of the point. They no longer take a zigzag or part of a number for a dart.
 - Clean up redraws wide darts, and darts with a circle at the point.
 - Auto stitch works on more patterns: ones with many pages of instructions, a place like A1 printed on each page, or pages trimmed to slightly different sizes.
+- Sizes drawn in dashed lines are found on more patterns, and a piece whose sizes get wider as they get shorter is no longer taken for two pieces.
+- Sizes are found when the largest and smallest are drawn in the same solid line, and when their shared edge has gaps in it or runs over more than one page. A half-size picture of the pattern is no longer taken for its pieces.
 
 ## 2026-12-28
 

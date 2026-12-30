@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sizeOutlines } from "./size-outlines";
+import { sizeMarks, sizeOutlines } from "./size-outlines";
 import type { Point2D, Stroke } from "./types";
 
 const P = (x: number, y: number): Point2D => ({ x, y });
@@ -30,6 +30,13 @@ describe("sizeOutlines", () => {
     const { pieces } = sizeOutlines(strokes, KEYS.slice(0, 2));
     expect(pieces).toHaveLength(2);
     expect(pieces.map((p) => p.outlines.map((o) => o.size))).toEqual([[1, 0], [1, 0]]);
+  });
+
+  it("keeps a piece's sizes together when they get wider as they get shorter, all about as big", () => {
+    const box = (id: string, styleKey: string, w: number, h: number) => line(id, [P(700 - w, 1000 - h), P(700, 1000 - h), P(700, 1000), P(700 - w, 1000), P(700 - w, 1000 - h)], styleKey);
+    // The largest by area is the middle size, then the narrow one: the wide one is only like the middle one.
+    const { pieces } = sizeOutlines([box("a", "size 8", 500, 1000), box("b", "size 10", 600, 850), box("c", "size 12", 680, 720)], KEYS);
+    expect(pieces.map((p) => p.outlines.map((o) => o.size))).toEqual([[1, 0, 2]]);
   });
 
   it("closes a size with a line all the sizes share, and says so", () => {
@@ -106,5 +113,23 @@ describe("sizeOutlines", () => {
       ]);
       expect(sizeOutlines([...strokes, line("edge", [P(0, 300), P(0, 500)], "shared")], KEYS.slice(0, 2)).pieces).toHaveLength(2);
     });
+  });
+});
+
+describe("sizeMarks", () => {
+  const notch = (id: string, styleKey: string, x: number) => line(id, [P(x, 0), P(x + 6, 12), P(x + 12, 0)], styleKey);
+  const sizesOf = (strokes: Stroke[]) => sizeMarks(strokes, new Set(), KEYS).map((m) => m.size);
+
+  it("gives each size the marks in its own line, and every size the rest", () => {
+    expect(sizesOf([notch("a", "size 8", 0), notch("b", "size 10", 50), notch("c", "other", 100)])).toEqual([0, 1, -1]);
+  });
+
+  it("gives every size the marks in the one solid size's line, when the others are dashed", () => {
+    const strokes = [notch("a", "size 8", 0), notch("b", "size 8", 50), square("c", "size 10", 100, 0, 40), square("d", "size 12", 200, 0, 40)];
+    expect(sizeMarks(strokes, new Set(["c", "d"]), KEYS, (s) => s.styleKey === "size 8").map((m) => m.size)).toEqual([-1, -1]);
+    // A scrap of the solid size's own line isn't one of theirs.
+    expect(sizeMarks([...strokes, line("e", [P(80, 0), P(83, 3)], "size 8")], new Set(["c", "d"]), KEYS, (s) => s.styleKey === "size 8").map((m) => m.size)).toEqual([-1, -1, 0]);
+    // With every size solid, each would have its own.
+    expect(sizeMarks(strokes, new Set(["c", "d"]), KEYS).map((m) => m.size)).toEqual([0, 0]);
   });
 });

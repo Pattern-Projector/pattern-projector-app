@@ -84,7 +84,11 @@ function reviewOf(file: string) {
     kinds.pieces.push({
       box: boxOf(all.flatMap((l) => l.points)),
       lines: all.map(drawn).join(""),
-      items: found.map(({ outlines: [{ loop }] }) => ({ at: placeOf(polygonCentroid(loop.points)), ends: measured(loop.points), line: [...simpler(loop.points), loop.points[0]].map(placeOf), d: drawn({ points: loop.points, closed: true }) })),
+      // Placed and measured by its largest size, with every size drawn: the others' lines would look left out.
+      items: found.map(({ outlines }) => {
+        const [{ loop }] = outlines;
+        return { at: placeOf(polygonCentroid(loop.points)), ends: measured(loop.points), line: [...simpler(loop.points), loop.points[0]].map(placeOf), d: outlines.map((o) => drawn({ points: o.loop.points, closed: true })).join("") };
+      }),
     });
   }
   for (const { outlines, missing } of found) {
