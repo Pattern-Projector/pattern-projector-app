@@ -116,6 +116,26 @@ describe("sizeOutlines", () => {
   });
 });
 
+describe("an outline with a gap in it filled by another size's line", () => {
+  // Size 8 stops partway up its left edge, and size 10's line runs along there and on past both ends.
+  const own = line("own", [P(0, 0), P(300, 0), P(300, 400), P(0, 400), P(0, 300)], "size 8");
+  const theirs = line("theirs", [P(0, -900), P(0, 900)], "size 10");
+  const linesOf = (strokes: Stroke[], keys: string[], size: number) => sizeOutlines(strokes, keys).pieces.flatMap((p) => p.outlines.filter((o) => o.size === size)).map((o) => ({ ids: [...o.loop.strokeIds].sort(), area: Math.round(o.loop.area) }));
+
+  it("keeps its shape, but doesn't say the line is its own: cleaning up would take it from the other size", () => {
+    expect(linesOf([own, theirs], KEYS.slice(0, 2), 0)).toEqual([{ ids: ["own"], area: 300 * 400 }]);
+    // Nor when the other size closes elsewhere.
+    expect(linesOf([own, theirs, square("elsewhere", "size 10", 2000, 0, 300)], KEYS.slice(0, 2), 0)).toEqual([{ ids: ["own"], area: 300 * 400 }]);
+  });
+
+  it("has the line when the other size's outline does too, or when it's drawn for every size", () => {
+    const rest = line("rest", [P(0, 900), P(-400, 900), P(-400, -900), P(0, -900)], "size 10");
+    expect(linesOf([own, theirs, rest], KEYS.slice(0, 2), 0)).toEqual([{ ids: ["own", "theirs"], area: 300 * 400 }]);
+    const shared = { ...theirs, styleKey: "other" };
+    expect(linesOf([own, shared, square("elsewhere", "size 10", 2000, 0, 300)], KEYS.slice(0, 2), 0)).toEqual([{ ids: ["own", "theirs"], area: 300 * 400 }]);
+  });
+});
+
 describe("sizeMarks", () => {
   const notch = (id: string, styleKey: string, x: number) => line(id, [P(x, 0), P(x + 6, 12), P(x + 12, 0)], styleKey);
   const sizesOf = (strokes: Stroke[]) => sizeMarks(strokes, new Set(), KEYS).map((m) => m.size);

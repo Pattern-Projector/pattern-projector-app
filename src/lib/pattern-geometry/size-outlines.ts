@@ -23,6 +23,9 @@ export interface SizeOutline {
   loop: Loop;
   /** Whether it needed a line drawn once for every size to close. */
   shared: boolean;
+  /** The line style of its size, and of each line in it that's drawn in another, by the line's id. */
+  styleKey?: string;
+  borrowed?: ReadonlyMap<string, string>;
 }
 
 /** A piece: each size's outline of it, largest first, and the sizes it has none for. */
@@ -70,12 +73,38 @@ function groupIntoPieces(outlines: readonly SizeOutline[], tolerance: number): S
 export function outlinesOfSize(strokes: readonly Stroke[], key: string, size: number, options: PieceOptions = DEFAULT_PIECE_OPTIONS): SizeOutline[] {
   const extras = findExtrasToKeep(strokes, [key], options);
   const shared = new Set(extras.sharedEdgeIds);
-  return extras.pieces.map((p) => ({ size, loop: p.boundary, shared: p.boundary.strokeIds.some((id) => shared.has(id)) }));
+  const styleOf = new Map(strokes.map((s) => [s.id, s.styleKey]));
+  return extras.pieces.map((p) => {
+    const borrowed = new Map(p.boundary.strokeIds.map((id) => [id, styleOf.get(id)!] as const).filter(([, style]) => style !== key));
+    return { size, loop: p.boundary, shared: p.boundary.strokeIds.some((id) => shared.has(id)), styleKey: key, ...(borrowed.size > 0 ? { borrowed } : {}) };
+  });
+}
+
+/**
+ * The outlines, without the lines each only borrows: one of another size's that fills a gap here, and that no outline of
+ * that size has. It's still that size's line, and cleaning up would take it away with this outline's. The shape stays.
+ */
+function withOwnLines(found: readonly SizeOutline[], sizes: number): SizeOutline[] {
+  const sizeOf = new Map(found.flatMap(({ styleKey, size }) => (styleKey === undefined ? [] : [[styleKey, size] as const])));
+  const linesOf = new Map<number, Set<string>>();
+  for (const { size, loop } of found) linesOf.set(size, new Set([...(linesOf.get(size) ?? []), ...loop.strokeIds]));
+  // The style of a size with no outlines at all isn't known, so any style could be its.
+  const allKnown = linesOf.size >= sizes;
+  const isBorrowed = (id: string, style: string) => {
+    const size = sizeOf.get(style);
+    return size === undefined ? !allKnown : !linesOf.get(size)!.has(id);
+  };
+  return found.map((o) => {
+    const { borrowed, loop } = o;
+    if (!borrowed) return o;
+    const strokeIds = loop.strokeIds.filter((id) => !borrowed.has(id) || !isBorrowed(id, borrowed.get(id)!));
+    return strokeIds.length === loop.strokeIds.length ? o : { ...o, loop: { ...loop, strokeIds } };
+  });
 }
 
 /** The outlines of `sizes` sizes as pieces, each with the sizes it has none for. A small picture of the pattern isn't one. */
 export function piecesOfOutlines(found: readonly SizeOutline[], sizes: number, options: PieceOptions = DEFAULT_PIECE_OPTIONS): SizedPiece[] {
-  const pieces = groupIntoPieces(found, options.loop.endpointTolerance / 2);
+  const pieces = groupIntoPieces(withOwnLines(found, sizes), options.loop.endpointTolerance / 2);
   return withoutLayoutPicture(pieces, (outlines) => outlines).map((outlines) => {
     const present = new Set(outlines.map((o) => o.size));
     return { outlines, missing: Array.from({ length: sizes }, (_, size) => size).filter((size) => !present.has(size)) };
