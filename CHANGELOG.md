@@ -50,6 +50,7 @@ when that matters.
 - Notches drawn as part of the cutting line keep their shape when you blend between sizes.
 - Corners of dashed lines are no longer taken for notches when you blend sizes or add a new size.
 - Sizes are found on more patterns: ones with sizes A, B, C and on past K, or AA before A, ones with a dash after the size, like "XS-", and ones with a word before it in any language, like "EU38" or "Taille 38".
+- After you add a seam or a dart, the app keeps the right cutting line on pieces drawn as separate lines, so the next alteration and laying out follow it.
 
 ## 2026-12-28
 
