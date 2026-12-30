@@ -19,14 +19,33 @@ export function safeSvg(text: string): string | null {
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
   const svg = doc.documentElement;
   if (!svg || svg.localName !== "svg" || doc.querySelector("parsererror")) return null;
-  const clean = (e: Element) => {
+  clean(svg);
+  // Illustrator only says it made a file in a comment, and the file's size goes by that (svg-scale.ts).
+  if (/Adobe Illustrator/i.test(text.slice(0, 4000))) svg.setAttribute("data-made-with", "Adobe Illustrator");
+  return new XMLSerializer().serializeToString(svg);
+}
+
+/**
+ * A drawing sent to the projector from another device, made safe to put on the page. It's read as
+ * the page would read it, and what's left is put there as it is, not written out and read again.
+ */
+export function safeDrawing(html: string): Node[] {
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  clean(body);
+  return [...body.childNodes];
+}
+
+/** Takes out everything inside an element that isn't kept, and what it could run or load. */
+function clean(root: Element) {
+  const doc = root.ownerDocument;
+  const visit = (e: Element) => {
     for (const a of [...e.attributes]) {
       const name = a.localName.toLowerCase();
       if (name.startsWith("on") || (name === "href" && !isInside(a.value))) e.removeAttributeNode(a);
     }
     for (const child of [...e.childNodes]) {
       if (child.nodeType === Node.ELEMENT_NODE) {
-        if (isKept(child as Element)) clean(child as Element);
+        if (isKept(child as Element)) visit(child as Element);
         else child.remove();
       } else if (child.nodeType === Node.CDATA_SECTION_NODE) {
         child.replaceWith(doc.createTextNode(child.nodeValue ?? ""));
@@ -36,8 +55,5 @@ export function safeSvg(text: string): string | null {
       }
     }
   };
-  clean(svg);
-  // Illustrator only says it made a file in a comment, and the file's size goes by that (svg-scale.ts).
-  if (/Adobe Illustrator/i.test(text.slice(0, 4000))) svg.setAttribute("data-made-with", "Adobe Illustrator");
-  return new XMLSerializer().serializeToString(svg);
+  visit(root);
 }

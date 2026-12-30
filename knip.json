@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
+    "src/cast/index.ts",
     "src/worker/pdf-worker.ts",
     "src/worker/piece-worker.ts",
     "src/worker/size-worker.ts",

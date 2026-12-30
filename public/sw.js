@@ -117,7 +117,8 @@ self.addEventListener("fetch", (event) => {
           if (preloadResponse) return preloadResponse;
 
           const networkResponse = await fetch(event.request);
-          if (networkResponse && networkResponse.status === 200) {
+          // Only the app itself: another page here would open in its place offline.
+          if (networkResponse && networkResponse.status === 200 && (url.pathname === "/" || url.pathname === "/index.html")) {
             const cache = await caches.open(CACHE_NAME);
             cache.put("/", networkResponse.clone());
           }
