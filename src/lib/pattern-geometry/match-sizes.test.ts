@@ -6,6 +6,7 @@ import {
   matchOutlines,
   notchesOn,
   pointOnB,
+  withoutCorners,
   type Mark,
   type OutlineMatch,
 } from "./match-sizes";
@@ -242,5 +243,84 @@ describe("matchNotches", () => {
     const m = matchOutlines(small, big);
     if (!isMatch(m)) throw new Error("no match");
     expect(matchNotches(m, [P(100, 0), P(300, 0)], [P(110, -20)])).toBeNull();
+  });
+});
+
+/** An outline with a tab drawn in its top edge: out 10, along 8 and back, starting that far along it. */
+const withTab = (outline: Point2D[], from: number, out = -10): Point2D[] => {
+  const top = outline[0].y;
+  const at = outline.findIndex((p) => p.y === top && p.x >= from);
+  const after = outline.findIndex((p) => p.y === top && p.x > from + 8);
+  return [...outline.slice(0, at), P(from, top), P(from, top + out), P(from + 8, top + out), P(from + 8, top), ...outline.slice(after)];
+};
+
+describe("notches drawn in the outline", () => {
+  it("finds a tab or a triangle, out of the piece or into it, and nothing on a plain outline", () => {
+    expect(notchesOn(loopOf(dense(0, 0, 400)), 0, [])).toEqual([]);
+    for (const out of [-10, 10]) expect(notchesOn(loopOf(withTab(dense(0, 0, 400), 110, out)), 0, [])).toEqual([P(114, 0)]);
+    const triangle = dense(0, 0, 400).flatMap((p) => (p.x === 200 && p.y === 0 ? [P(195, 0), P(200, 9), P(205, 0)] : [p]));
+    expect(notchesOn(loopOf(triangle), 0, [])).toEqual([P(200, 0)]);
+  });
+
+  it("finds both of a double notch", () => {
+    expect(notchesOn(loopOf(withTab(withTab(dense(0, 0, 400), 110), 145)), 0, [])).toEqual([P(114, 0), P(149, 0)]);
+  });
+
+  it("doesn't take the end of a narrow strap, or a jog, for a notch", () => {
+    const strap = [P(0, 0), P(200, 0), P(200, -60), P(215, -60), P(215, 0), P(400, 0), P(400, 400), P(0, 400)];
+    expect(notchesOn(loopOf(strap), 0, [])).toEqual([]);
+    const jog = [P(0, 0), P(200, 0), P(200, 10), P(400, 10), P(400, 400), P(0, 400)];
+    expect(notchesOn(loopOf(jog), 0, [])).toEqual([]);
+  });
+
+  it("doesn't take a round label the outline goes round for a notch", () => {
+    const round = Array.from({ length: 13 }, (_, k) => P(200 - 8 * Math.cos((Math.PI * k) / 12), -8 * Math.sin((Math.PI * k) / 12)));
+    expect(notchesOn(loopOf(dense(0, 0, 400).flatMap((p) => (p.x === 200 && p.y === 0 ? round : [p]))), 0, [])).toEqual([]);
+  });
+
+  it("counts a notch once when it's drawn as a mark too", () => {
+    const points = [P(114, 0), P(114, -10)];
+    expect(notchesOn(loopOf(withTab(dense(0, 0, 400), 110)), 0, [{ id: "m", size: 0, points, box: bboxOf(points) }])).toHaveLength(1);
+  });
+
+  it("matches one with the same one of the other size, wherever it is along the edge", () => {
+    const small = withTab(dense(0, 0, 400), 110);
+    for (const big of [withTab(dense(-20, -20, 440), 150), withTab(dense(-20, -20, 440), 150).reverse()]) {
+      const m = matchOutlines(loopOf(small), loopOf(big));
+      if (!isMatch(m)) throw new Error("no match");
+      const q = pointOnB(m, 110 + 10 + 4);
+      expect(q.x).toBeCloseTo(154, 6);
+      expect(q.y).toBeCloseTo(-30, 6);
+    }
+  });
+
+  it("matches the outlines without them when one size has more, or they're on other sides", () => {
+    const plain = matchOutlines(loopOf(dense(0, 0, 400)), loopOf(withTab(dense(-20, -20, 440), 150)));
+    const other = matchOutlines(loopOf(withTab(dense(0, 0, 400), 110, 10)), loopOf(withTab(dense(-20, -20, 440), 150)));
+    for (const m of [plain, other]) {
+      if (!isMatch(m)) throw new Error("no match");
+      expect(m.a.corners).not.toContain(110);
+    }
+  });
+});
+
+describe("withoutCorners", () => {
+  const mark = (id: string, points: Point2D[]): Mark => ({ id, size: 0, points, box: bboxOf(points) });
+  const kept = (points: Point2D[], outline: Point2D[]) => withoutCorners([mark("m", points)], [loopOf(outline)]).length === 1;
+
+  it("leaves out a corner drawn on its own, where the outline goes round it or cuts across", () => {
+    const corner = [P(394, 0), P(400, 0), P(400, 6)];
+    expect(kept(corner, dense(0, 0, 400))).toBe(false);
+    expect(kept(corner, dense(0, 0, 400).flatMap((p) => (p.x === 400 && p.y === 0 ? [P(394, 0), P(400, 6)] : [p])))).toBe(false);
+  });
+
+  it("keeps a notch at a corner or along an edge, even one that runs along the outline as well as across it", () => {
+    expect(kept([P(400, 0), P(394, 6)], dense(0, 0, 400))).toBe(true);
+    expect(kept([P(200, 0), P(200, 12)], dense(0, 0, 400))).toBe(true);
+    expect(kept([P(197, 0), P(200, 0), P(200, 3)], dense(0, 0, 400))).toBe(true);
+  });
+
+  it("keeps a part of a notch that's drawn in another outline", () => {
+    expect(kept([P(110, -4), P(110, -10), P(114, -10)], withTab(dense(0, 0, 400), 110))).toBe(true);
   });
 });

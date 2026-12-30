@@ -17,7 +17,7 @@ import {
   cornersOf,
   matchNotches,
   matchOutlines,
-  notchesOn,
+  notchHits,
   pointAtPlace,
   sameInOrder,
   type OutlineMatch,
@@ -191,13 +191,14 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
         ...detectPieces(strokes, [key]).openChains.map((c) => c.points)
       );
   const { pieces, outlineStrokeIds } = sizeOutlines(strokes, sizeKeys);
-  const marks = sizeMarks(strokes, outlineStrokeIds, sizeKeys, (s) => !dashed.get(s.styleKey));
+  const marks = sizeMarks(strokes, { pieces, outlineStrokeIds }, sizeKeys, (s) => !dashed.get(s.styleKey));
 
   const reports: PieceReport[] = pieces.map(({ outlines: sized, missing }) => {
     const group = sized.map((o) => ({
       ...o,
       corners: cornersOf(o.loop.points),
-      notches: notchesOn(o.loop, o.size, marks),
+      // As the app does: the notches drawn in an outline are matched with it (see `withNotches`).
+      notches: notchHits(o.loop, o.size, marks).map((h) => h.p),
     }));
     // Each size against the next one down.
     let cornersMatch = true;

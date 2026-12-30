@@ -138,7 +138,7 @@ describe("an outline with a gap in it filled by another size's line", () => {
 
 describe("sizeMarks", () => {
   const notch = (id: string, styleKey: string, x: number) => line(id, [P(x, 0), P(x + 6, 12), P(x + 12, 0)], styleKey);
-  const sizesOf = (strokes: Stroke[]) => sizeMarks(strokes, new Set(), KEYS).map((m) => m.size);
+  const sizesOf = (strokes: Stroke[]) => sizeMarks(strokes, { pieces: [], outlineStrokeIds: new Set() }, KEYS).map((m) => m.size);
 
   it("gives each size the marks in its own line, and every size the rest", () => {
     expect(sizesOf([notch("a", "size 8", 0), notch("b", "size 10", 50), notch("c", "other", 100)])).toEqual([0, 1, -1]);
@@ -146,10 +146,15 @@ describe("sizeMarks", () => {
 
   it("gives every size the marks in the one solid size's line, when the others are dashed", () => {
     const strokes = [notch("a", "size 8", 0), notch("b", "size 8", 50), square("c", "size 10", 100, 0, 40), square("d", "size 12", 200, 0, 40)];
-    expect(sizeMarks(strokes, new Set(["c", "d"]), KEYS, (s) => s.styleKey === "size 8").map((m) => m.size)).toEqual([-1, -1]);
+    expect(sizeMarks(strokes, { pieces: [], outlineStrokeIds: new Set(["c", "d"]) }, KEYS, (s) => s.styleKey === "size 8").map((m) => m.size)).toEqual([-1, -1]);
     // A scrap of the solid size's own line isn't one of theirs.
-    expect(sizeMarks([...strokes, line("e", [P(80, 0), P(83, 3)], "size 8")], new Set(["c", "d"]), KEYS, (s) => s.styleKey === "size 8").map((m) => m.size)).toEqual([-1, -1, 0]);
+    expect(sizeMarks([...strokes, line("e", [P(80, 0), P(83, 3)], "size 8")], { pieces: [], outlineStrokeIds: new Set(["c", "d"]) }, KEYS, (s) => s.styleKey === "size 8").map((m) => m.size)).toEqual([-1, -1, 0]);
     // With every size solid, each would have its own.
-    expect(sizeMarks(strokes, new Set(["c", "d"]), KEYS).map((m) => m.size)).toEqual([0, 0]);
+    expect(sizeMarks(strokes, { pieces: [], outlineStrokeIds: new Set(["c", "d"]) }, KEYS).map((m) => m.size)).toEqual([0, 0]);
+  });
+
+  it("leaves out the corners of an outline drawn on their own", () => {
+    const strokes = [square("a", "size 8", 0, 0, 300), line("corner", [P(294, 0), P(300, 0), P(300, 6)], "size 8"), line("n", [P(100, 0), P(100, 12)], "size 8")];
+    expect(sizeMarks(strokes, sizeOutlines(strokes, KEYS.slice(0, 1)), KEYS).map((m) => m.id)).toEqual(["n"]);
   });
 });

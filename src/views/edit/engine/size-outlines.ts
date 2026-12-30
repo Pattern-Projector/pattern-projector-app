@@ -472,7 +472,7 @@ export function sizedPiecesOf(layer: paper.Layer): BlendablePiece[] {
   if (keys.length < 2) return [];
   const { pieces, outlineStrokeIds } = sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS);
   const options = scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72);
-  const marks = sizeMarks(strokes, outlineStrokeIds, keys, (s) => !items.get(s.id)?.dashArray?.length, options);
+  const marks = sizeMarks(strokes, { pieces, outlineStrokeIds }, keys, (s) => !items.get(s.id)?.dashArray?.length, options);
   return pieces
     .filter((p) => p.outlines.length >= 2)
     .sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)

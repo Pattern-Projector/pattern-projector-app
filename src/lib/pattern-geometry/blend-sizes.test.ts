@@ -202,6 +202,22 @@ describe("blendOutline", () => {
     expect((out.notches[0].x + h) / (2 * h)).toBeCloseTo(want, 6);
   });
 
+  it("keeps a notch drawn in the outline whole, though it's at a different share of its stretch on each size", () => {
+    // Out 10, along 8 and back, further along the top on each size.
+    const drawnIn = sizes.map((o) => {
+      const [y, x] = [-half(o.size), 40 * o.size - 80];
+      const top = o.loop.points.filter((p) => p.y === y && (p.x < x || p.x > x + 8));
+      const tab = [P(x, y), P(x, y - 10), P(x + 8, y - 10), P(x + 8, y)];
+      return { ...o, loop: loopOf([...top.filter((p) => p.x < x), ...tab, ...top.filter((p) => p.x > x), ...o.loop.points.filter((p) => p.y !== y)]) };
+    });
+    const out = blendPiece(drawnIn, () => 1.5);
+    if (!("outline" in out)) throw new Error("no blend");
+    const above = out.outline.filter((p) => p.y < -half(1.5) - 1e-6);
+    expect(Math.min(...above.map((p) => p.y))).toBeCloseTo(-half(1.5) - 10, 6);
+    expect(Math.min(...above.map((p) => p.x))).toBeCloseTo(-20, 6);
+    expect(Math.max(...above.map((p) => p.x))).toBeCloseTo(-12, 6);
+  });
+
   it("still blends the outline when a size has a different number of notches, leaving the notches out", () => {
     const withNotch = sizes.map((o, i) => ({ ...o, notches: i === 0 ? [] : [P(0, -half(o.size))] }));
     const piece = blendPiece(withNotch, () => 2);

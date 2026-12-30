@@ -1,7 +1,8 @@
 /**
  * Matching points across two sizes of a piece, so one can be blended into the next. Each outline is
  * cut into stretches at its corners; a point on one size matches the point on the other at the same
- * share of the length of the same stretch. Notches are matched by order within each stretch.
+ * share of the length of the same stretch. Notches are matched by order within each stretch, and one
+ * drawn in the outline itself starts and ends a stretch, so it blends with the same one of the other size.
  */
 import type { Loop } from "./loops";
 import { bboxOf, distanceToPolygon, pointToSegment, signedArea } from "./polygon";
@@ -250,10 +251,117 @@ export function notchHits(
   return found.sort((a, b) => a.s - b.s);
 }
 
-/** The notches on a size's closed outline, each by where it meets it, in order along it. */
-export function notchesOn(loop: Loop, size: number, marks: readonly Mark[], options: MatchOptions = DEFAULT_MATCH_OPTIONS): Point2D[] {
-  return notchHits(loop, size, marks, options).map((h) => h.p);
+/** The most the way across a notch's mouth can turn from the outline either side of it, in degrees. */
+const MOUTH_TURN = 35;
+/** How far along the outline steps out to a notch and back, for each unit across its mouth: less is only a bend. */
+const LEAST_DETOUR = 1.4;
+
+/** A notch drawn in the outline itself: how far along the outline it starts and ends, which side of it it's on, and whether it comes to a corner. */
+interface NotchInLine {
+  start: number;
+  end: number;
+  left: boolean;
+  sharp: boolean;
 }
+
+/**
+ * The notches drawn in a closed outline, in order along it: where it steps out to one side, comes
+ * straight back and carries on the same way, as round a tab or a triangle. No bigger than a mark can be.
+ */
+function notchesInLine(points: readonly Point2D[], at: readonly number[], total: number, options: MatchOptions): NotchInLine[] {
+  const { cornerReach: reach, notchMax, notchMin } = options;
+  if (total < 4 * reach) return [];
+  const n = points.length;
+  const heading = (from: Point2D, to: Point2D) => Math.atan2(to.y - from.y, to.x - from.x);
+  const turned = (a: number, b: number) => Math.abs(((((b - a) * 180) / Math.PI + 540) % 360) - 180);
+  const found: (NotchInLine & { fit: number })[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = points[i];
+    /** The heading of the outline up to here, worked out when it's first needed. */
+    let before: number | null = null;
+    for (let c = 2; c < n; c++) {
+      const j = (i + c) % n;
+      const length = at[j] - at[i] + (j < i ? total : 0);
+      if (length > 2 * notchMax) break;
+      const b = points[j];
+      const mouth = Math.hypot(b.x - a.x, b.y - a.y);
+      if (mouth > notchMax / 2 || length < LEAST_DETOUR * mouth) continue;
+      before ??= heading(pointAlong(points, at, total, at[i] - reach), a);
+      const after = heading(b, pointAlong(points, at, total, at[j] + reach));
+      if (turned(before, after) > MOUTH_TURN) continue;
+      const across = mouth > options.touch / 2 ? heading(a, b) : before;
+      if (turned(before, across) > MOUTH_TURN || turned(across, after) > MOUTH_TURN) continue;
+      let out = 0;
+      let sharp = false;
+      for (let k = 1; k < c; k++) {
+        const p = points[(i + k) % n];
+        sharp ||= turned(heading(points[(i + k - 1) % n], p), heading(p, points[(i + k + 1) % n])) > options.cornerAngle;
+        const d = Math.cos(across) * (p.y - a.y) - Math.sin(across) * (p.x - a.x);
+        if (Math.abs(d) > Math.abs(out)) out = d;
+      }
+      if (Math.abs(out) < notchMin) continue;
+      found.push({ start: at[i], end: at[i] + length, left: out > 0, sharp, fit: Math.abs(out) / length });
+    }
+  }
+  // One notch can be measured from several points either side of it: the closest fit is it.
+  const apart = (p: NotchInLine, q: NotchInLine) => [-total, 0, total].every((by) => p.end + by <= q.start || q.end <= p.start + by);
+  const kept: NotchInLine[] = [];
+  for (const { fit: _, ...notch } of found.sort((p, q) => q.fit - p.fit)) if (kept.every((k) => apart(k, notch))) kept.push(notch);
+  return kept.sort((p, q) => p.start - q.start);
+}
+
+/**
+ * The notches on a size's closed outline, each by where it meets it, in order along it: the marks on
+ * it and the ones drawn in it. One with no corners, all curve, is a round label the outline goes round.
+ */
+export function notchesOn(loop: Loop, size: number, marks: readonly Mark[], options: MatchOptions = DEFAULT_MATCH_OPTIONS): Point2D[] {
+  const { at, total } = arcLengths(loop.points);
+  const hits = notchHits(loop, size, marks, options).map(({ p }) => ({ s: placeAlong(loop.points, at, p).s, p }));
+  const inLine = notchesInLine(loop.points, at, total, options)
+    // A mark drawn where the outline steps out too is the same notch.
+    .filter(({ start, end, sharp }) => sharp && !hits.some(({ s }) => [s, s + total].some((x) => x >= start - options.touch && x <= end + options.touch)))
+    .map(({ start, end }) => ({ s: ((start + end) / 2) % total, p: midpoint(pointAlong(loop.points, at, total, start), pointAlong(loop.points, at, total, end)) }));
+  return [...hits, ...inLine].sort((a, b) => a.s - b.s).map(({ p }) => p);
+}
+
+const midpoint = (a: Point2D, b: Point2D): Point2D => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/**
+ * The marks that aren't just a corner of one of the outlines. A line in dashes or in pieces can have
+ * a corner drawn on its own, which is small and touches the outline as a notch does, but runs along
+ * the two sides that meet there. It can be another size's corner that touches this one's outline.
+ */
+export function withoutCorners(marks: readonly Mark[], loops: readonly Loop[], options: MatchOptions = DEFAULT_MATCH_OPTIONS): Mark[] {
+  const { cornerReach: reach, cornerAngle, touch } = options;
+  const outlines = loops.map(({ points, bbox }) => {
+    const { at, total } = arcLengths(points);
+    return { points, bbox, at, total, notches: notchesInLine(points, at, total, options) };
+  });
+  const isCorner = (m: Mark, { points, bbox, at, total, notches }: (typeof outlines)[number]) => {
+    if (m.box.maxX < bbox.minX - reach || m.box.minX > bbox.maxX + reach || m.box.maxY < bbox.minY - reach || m.box.minY > bbox.maxY + reach) return false;
+    const { s, d } = m.points.map((p) => placeAlong(points, at, p)).reduce((a, b) => (b.d < a.d ? b : a));
+    if (d > reach) return false;
+    // The corners of a notch drawn in an outline are the notch.
+    if (notches.some(({ start, end }) => [s, s + total].some((x) => x >= start - touch && x <= end + touch))) return false;
+    // Each side as it runs up to the corner, from a little way off: the outline can cut across the corner itself.
+    const side = (way: 1 | -1) =>
+      SIDE_FROM.map((k) => {
+        const [near, far] = [k, k + 1].map((x) => pointAlong(points, at, total, s + way * x * reach));
+        return { near, heading: Math.atan2(near.y - far.y, near.x - far.x) };
+      });
+    const off = (p: Point2D, { near, heading }: { near: Point2D; heading: number }) => Math.abs(Math.cos(heading) * (p.y - near.y) - Math.sin(heading) * (p.x - near.x));
+    return side(-1).some((a) =>
+      side(1).some((b) => {
+        const turn = 180 - Math.abs((((((b.heading - a.heading) * 180) / Math.PI + 540) % 360) - 180));
+        return turn > cornerAngle && m.points.every((p) => Math.min(off(p, a), off(p, b)) <= touch / 2);
+      })
+    );
+  };
+  return marks.filter((m) => !outlines.some((o) => isCorner(m, o)));
+}
+
+/** How far from a corner its sides are looked at, in `cornerReach`s. */
+const SIDE_FROM = [0.5, 1, 2];
 
 /**
  * Whether two sizes' points (corners or notches, each in order along its outline) are the same
@@ -311,7 +419,7 @@ function cutAtCorners(points: Point2D[], options: MatchOptions, clipped: boolean
 
 /** Two sizes' outlines of a piece, matched point for point. */
 export interface OutlineMatch {
-  /** The corners of each, and the two lists pair up by position: corner i of a is corner i of b. */
+  /** The corners of each, and where each notch drawn in both starts and ends. The two lists pair up by position: corner i of a is corner i of b. */
   a: Cut;
   /** `b`, wound the same way as `a` and with its corners starting at the one that matches a's first. */
   b: Cut;
@@ -336,6 +444,7 @@ export type HandCorners = readonly Readonly<Record<number, Point2D>>[];
  * have its corners clipped where another's are square. Failing that, they're lined up in order
  * round the piece (see `alignCorners`), and only when every corner pairs up if `everyCorner` is
  * set. Returns why not when that doesn't work either, with which of the others (`index`) it was.
+ * Notches drawn in the outlines are matched too (see `withNotches`).
  */
 export function matchToEach(
   a: Loop,
@@ -359,9 +468,10 @@ export function matchToEach(
       }
       matches.push(match);
     }
-    if (matches.length === others.length) return matches;
+    if (matches.length === others.length) return withNotches(matches, options);
   }
-  return alignToEach(a, others, options, everyCorner) ?? failure!;
+  const aligned = alignToEach(a, others, options, everyCorner);
+  return aligned ? withNotches(aligned, options) : failure!;
 }
 
 /**
@@ -523,7 +633,36 @@ export function matchByHand(
     if (wrong >= 0) return { reason: "corner-order", corner: order[wrong], index };
     matches.push({ a: cutA, b });
   }
-  return matches;
+  return withNotches(matches, options);
+}
+
+/**
+ * The matches, with each notch drawn in the outlines starting and ending a stretch of its own. Matched
+ * only by its share of the way between two corners, a notch would blend with the plain line beside the
+ * other size's, and come out as two shallow ones. In a stretch where the sizes don't have as many, on
+ * the same sides, there's no telling which is which, so it's left as it is.
+ */
+function withNotches(matches: OutlineMatch[], options: MatchOptions): OutlineMatch[] {
+  if (matches.length === 0) return matches;
+  const cuts = [matches[0].a, ...matches.map((m) => m.b)];
+  /** For each cut, the notches in each stretch, in order along it. */
+  const inStretches = cuts.map((cut) => {
+    const stretches: NotchInLine[][] = cut.corners.map(() => []);
+    for (const notch of notchesInLine(cut.points, cut.at, cut.total, options)) {
+      const [from, to] = [stretchAt(cut, notch.start), stretchAt(cut, notch.end)];
+      // One with a corner in it is matched by the corner.
+      if (from.i === to.i && from.share > 0 && from.share < to.share) stretches[from.i].push(notch);
+    }
+    return stretches.map((list, i) => list.sort((p, q) => stretchAt(cut, p.start).share - stretchAt(cut, q.start).share));
+  });
+  const [first, ...rest] = inStretches;
+  const same = first.map((own, i) => rest.every((other) => other[i].length === own.length && other[i].every((notch, k) => notch.left === own[k].left)));
+  if (!first.some((own, i) => own.length > 0 && same[i])) return matches;
+  const [a, ...bs] = cuts.map((cut, c) => ({
+    ...cut,
+    corners: cut.corners.flatMap((corner, i) => [corner, ...(same[i] ? inStretches[c][i].flatMap(({ start, end }) => [start % cut.total, end % cut.total]) : [])]),
+  }));
+  return bs.map((b) => ({ a, b }));
 }
 
 /** Matches two outlines of one piece (see `matchToEach`). */

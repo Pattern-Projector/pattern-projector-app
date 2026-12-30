@@ -7,7 +7,7 @@ import { findExtrasToKeep } from "./keep-extras";
 import { withoutLayoutPicture } from "./layout-picture";
 import type { Loop } from "./loops";
 import { DEFAULT_PIECE_OPTIONS, type PieceOptions } from "./pieces";
-import { DEFAULT_MATCH_OPTIONS, type MatchOptions, type Mark } from "./match-sizes";
+import { DEFAULT_MATCH_OPTIONS, withoutCorners, type MatchOptions, type Mark } from "./match-sizes";
 import { bboxOf, type BBox } from "./polygon";
 import type { Stroke } from "./types";
 
@@ -128,7 +128,7 @@ export function sizeOutlines(
 }
 
 /**
- * The small marks that might be notches: lines that aren't part of an outline (`outlineStrokeIds`
+ * The small marks that might be notches: lines that aren't part of an outline or a corner of one (`found`,
  * from `sizeOutlines`), no bigger than a notch and not a speck. Each is for the size whose key its
  * line style is, or -1 when it's drawn for every size. `isMark` can rule lines out (dashed ones). With
  * other sizes ruled out, and only one size's line having any, they're for every size: a size in dashed
@@ -136,19 +136,20 @@ export function sizeOutlines(
  */
 export function sizeMarks(
   strokes: readonly Stroke[],
-  outlineStrokeIds: ReadonlySet<string>,
+  found: { pieces: readonly SizedPiece[]; outlineStrokeIds: ReadonlySet<string> },
   sizeKeys: readonly string[],
   isMark: (stroke: Stroke) => boolean = () => true,
   options: MatchOptions = DEFAULT_MATCH_OPTIONS,
 ): Mark[] {
-  const marks: Mark[] = [];
+  const small: Mark[] = [];
   for (const s of strokes) {
-    if (outlineStrokeIds.has(s.id) || !isMark(s)) continue;
+    if (found.outlineStrokeIds.has(s.id) || !isMark(s)) continue;
     const points = s.polylines.flatMap((pl) => pl.points);
     const box = bboxOf(points);
     const across = Math.hypot(box.maxX - box.minX, box.maxY - box.minY);
-    if (across >= options.notchMin && across <= options.notchMax) marks.push({ id: s.id, size: sizeKeys.indexOf(s.styleKey), points, box });
+    if (across >= options.notchMin && across <= options.notchMax) small.push({ id: s.id, size: sizeKeys.indexOf(s.styleKey), points, box });
   }
+  const marks = withoutCorners(small, found.pieces.flatMap((p) => p.outlines.map((o) => o.loop)), options);
   const withMarks = new Set(marks.map((m) => m.size).filter((size) => size >= 0));
   /** A bit of the size's own line, at a corner of it. */
   const isScrap = ({ box }: Mark) => Math.hypot(box.maxX - box.minX, box.maxY - box.minY) < 2 * options.notchMin;

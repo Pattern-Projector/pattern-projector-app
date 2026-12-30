@@ -7,7 +7,7 @@ import { betweenFiles, readStrokes, savedSvgStrokes, svgPages } from "./corpus-s
 import { bboxOf, signedArea, selfCrosses } from "./polygon";
 import { guessSizes } from "./sizes";
 import { sizeMarks, sizeOutlines } from "./size-outlines";
-import { cornersOf, matchOutlines, notchesOn } from "./match-sizes";
+import { cornersOf, matchOutlines, notchHits } from "./match-sizes";
 import type { Loop } from "./loops";
 import type { Point2D } from "./types";
 
@@ -43,13 +43,14 @@ describe.runIf(process.env.NEW_SIZE_EVAL)("grading new sizes, on the pattern cor
       const keyed = strokes.map((s) => { const l = layerOf.get(s.id); return l && layers.includes(l) ? { ...s, styleKey: `size ${l}` } : s; });
       const keys = layers.map((l) => `size ${l}`);
       const { pieces, outlineStrokeIds } = sizeOutlines(keyed, keys);
-      const marks = sizeMarks(keyed, outlineStrokeIds, keys, (s) => !dashed.get(s.styleKey));
+      const marks = sizeMarks(keyed, { pieces, outlineStrokeIds }, keys, (s) => !dashed.get(s.styleKey));
       report.push(`${file}: ${layers.join(", ")}`);
       pieces.forEach((p, i) => {
         if (p.outlines.length < 2) return;
         t.pieces++;
         // Sizes by their place among the pattern's sizes: this piece's own, from the layers' order.
-        const outlines: SizedOutline[] = p.outlines.map((o) => ({ size: o.size, loop: o.loop, notches: notchesOn(o.loop, o.size, marks) }));
+        // The notches drawn in an outline come with it, as in the app: these are the marks to place.
+        const outlines: SizedOutline[] = p.outlines.map((o) => ({ size: o.size, loop: o.loop, notches: notchHits(o.loop, o.size, marks).map((h) => h.p) }));
         const sizes = outlines.map((o) => o.size).sort((a, b) => a - b);
         const problems: string[] = [];
         for (const [end, dir] of [[sizes[sizes.length - 1], 1], [sizes[0], -1]] as const) {

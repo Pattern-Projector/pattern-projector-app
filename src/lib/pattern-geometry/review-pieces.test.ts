@@ -71,7 +71,7 @@ function reviewOf(file: string) {
   const read = pages.length > 0 ? readStrokes(pages) : savedSvgStrokes(svg);
   const { strokes, sizeKeys, by, pieces: found, outlineStrokeIds } = sizedPieces(read);
   const boxes = new Map(strokes.map((s) => [s, bboxOf(s.polylines.flatMap((l) => l.points))]));
-  const marks = sizeMarks(strokes, outlineStrokeIds, sizeKeys, (s) => !read.dashed.get(s.styleKey));
+  const marks = sizeMarks(strokes, { pieces: found, outlineStrokeIds }, sizeKeys, (s) => !read.dashed.get(s.styleKey));
   const folds = new Map<number, Set<string>>();
   const foldsOf = (size: number) => folds.get(size) ?? folds.set(size, new Set(findExtrasToKeep(strokes, [sizeKeys[size]]).foldMarkIds)).get(size)!;
   const nameOf = (size: number) => (by === "layer" && sizeKeys[size].startsWith("size ") ? sizeKeys[size].replace(/^(size\s+)+/i, "") : `${size + 1}`);

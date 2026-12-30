@@ -47,6 +47,8 @@ when that matters.
 - Sizes drawn in dashed lines are found on more patterns, and a piece whose sizes get wider as they get shorter is no longer taken for two pieces.
 - Sizes are found when the largest and smallest are drawn in the same solid line, and when their shared edge has gaps in it or runs over more than one page. A half-size picture of the pattern is no longer taken for its pieces.
 - A dart whose lines don't quite meet at the wide end is no longer taken for a pattern piece.
+- Notches drawn as part of the cutting line keep their shape when you blend between sizes.
+- Corners of dashed lines are no longer taken for notches when you blend sizes or add a new size.
 
 ## 2026-12-28
 
