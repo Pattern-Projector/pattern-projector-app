@@ -7,8 +7,8 @@
  * height and the way it runs over the top. So the sleeve gets a little wider or narrower at that
  * underarm, easing back to as it was at the hem, and its underarm seams stay as long as each other.
  *
- * The marks (the cap's top, each underarm and the hem) say where all that is. They start on the
- * piece's corners, where it has them all, or else as the bicep adjustment's sleeve to drag onto it.
+ * The marks (the cap's top, each underarm and the hem) say where all that is. They start as the
+ * bicep adjustment's sleeve, to drag onto the piece.
  *
  * The amount is typed, or measured from an altered piece (armhole.ts).
  */
@@ -44,13 +44,11 @@ interface CapFitSettings {
 /** The narrowest and widest the half can be made, of its width. */
 const NARROWEST = 0.5;
 const WIDEST = 1.5;
-/** The shortest an underarm seam can be for the corners found to be an underarm and a hem. */
-const LEAST_SEAM = PX_PER_IN / 4;
 /** A change less than this (a 32nd of an inch) is none. */
 const UNCHANGED = PX_PER_IN / 32;
 
 let marks: BicepMarks | null = null;
-/** The marks are where they were saved or found: on the sleeve, even if a step before this one has changed it. */
+/** The marks are where they were saved: on the sleeve, even if a step before this one has changed it. */
 let asSaved = false;
 /** The marks were all on the sleeve when it was last worked out. */
 let onPiece = false;
@@ -236,27 +234,6 @@ function drawGuides() {
   group.bringToFront();
 }
 
-/** The corners a sleeve that's the right way up has: the cap's top, the next one each way from it, and the hem past those. Null if it hasn't got them all. */
-function marksFound(outline: paper.Path): BicepMarks | null {
-  const top = outline.segments.reduce((best, s) => (s.point.y < best.y ? s.point : best), outline.firstSegment.point);
-  // The highest place on the line can be between its points.
-  const { bounds } = outline;
-  const cap = top.y - bounds.top < 0.5 ? top : outline.getNearestPoint(new Engine.paperScope!.Point(bounds.center.x, bounds.top));
-  const next = (from: paper.Point, way: 1 | -1) => seamEnd(outline, outline.getNearestLocation(from).offset, way)?.point;
-  const sides = ([1, -1] as const).map((way) => {
-    const underarm = next(cap, way);
-    const hem = underarm && next(underarm, way);
-    return { underarm, hem };
-  });
-  const [a, b] = sides;
-  if (!a.underarm || !b.underarm || !a.hem || !b.hem) return null;
-  // With rounded underarms, the first corners are the hem's.
-  if (sides.some(({ underarm, hem }) => hem!.y - underarm!.y < LEAST_SEAM)) return null;
-  const [left, right] = a.underarm.x <= b.underarm.x ? [a.underarm, b.underarm] : [b.underarm, a.underarm];
-  const found = { cap: cap.clone(), left: left.clone(), right: right.clone(), hem: outline.getNearestPoint(a.hem.add(b.hem).divide(2)) };
-  return frameOf(found) && found;
-}
-
 /** How the hem was found before it had a mark: straight down from the cap, as far as the next corner from the underarm. */
 function hemBefore(outline: paper.Path, m: Omit<BicepMarks, "hem">): paper.Point {
   const end = m[half];
@@ -336,9 +313,7 @@ export const capFit: AlterationDef<CapFitSettings> = {
       asSaved = true;
       alterState.spreadUnit = saved.unit;
     } else {
-      marks = outline && marksFound(outline);
-      asSaved = !!marks;
-      marks ??= placedSleeve();
+      marks = placedSleeve();
     }
     refresh();
   },

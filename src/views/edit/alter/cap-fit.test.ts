@@ -69,12 +69,18 @@ describe("Fit the sleeve cap", () => {
     AlterEngine.commitAlteration();
     return scope.project.layers.find((l) => AlterEngine.alterationSteps(l).length > 0)!;
   }
-  function fit(amount: number, direction: "add" | "remove" = "remove") {
+  /** Starts it, with its marks still off the piece. */
+  function begin(amount: number, direction: "add" | "remove" = "remove") {
     pick("Sleeve");
     AlterEngine.startAlteration("cap_fit");
     alter.spreadAmount = amount;
     alter.spreadDirection = direction;
     AlterEngine.refreshAlteration();
+  }
+  /** Starts it, and drags its marks onto the sleeve. */
+  function fit(amount: number, direction: "add" | "remove" = "remove") {
+    begin(amount, direction);
+    for (const [key, at] of [["cap", P(600, 0)], ["left", P(0, 500)], ["right", P(1200, 500)], ["hem", P(600, 2000)]] as const) def().moveHandle!(key, at);
   }
   const mark = (key: string) => def().handles!().find((h) => h.key === key)!.point;
   const corner = (near: paper.Point) => outlineOf(shown())!.segments.map((s) => s.point).sort((a, b) => a.getDistance(near) - b.getDistance(near))[0];
@@ -93,10 +99,13 @@ describe("Fit the sleeve cap", () => {
     scope.project.clear();
   });
 
-  it("finds the cap and underarms, and does nothing until there's an amount", () => {
+  it("starts as a template on any sleeve, and does nothing until its marks are on and there's an amount", () => {
     sleeve();
+    begin(0.5);
+    expect(def().template!.area()).not.toBeNull();
+    expect(AlterEngine.isAlterationReady()).toBe(false);
     fit(0);
-    for (const [key, at] of [["cap", P(600, 0)], ["left", P(0, 500)], ["right", P(1200, 500)]] as const) expect(mark(key).getDistance(at)).toBeLessThan(0.01);
+    expect(def().template!.area()).toBeNull();
     expect(AlterEngine.isAlterationReady()).toBe(false);
   });
 
@@ -161,7 +170,7 @@ describe("Fit the sleeve cap", () => {
 
     it("starts as a sleeve to drag onto one with rounded underarms, and fits its cap", () => {
       const piece = rounded();
-      fit(0.5);
+      begin(0.5);
       expect(def().template!.area()).not.toBeNull();
       expect(alter.helperGroup!.children.some((c) => c.data?.isTemplateMove)).toBe(true);
       expect(AlterEngine.isAlterationReady()).toBe(false);
