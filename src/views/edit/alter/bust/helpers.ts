@@ -2,12 +2,23 @@ import * as Engine from "@/views/edit/engine";
 import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
 import { getUpperMainOutline, renderOriginalGhost } from "../utils";
+import { layerNamed, outlineOf } from "../dart-geometry";
 import { isOnOutline } from "./cut";
 import { bustFrame, getBustVariant, hasBustCut, trueDart, trueWaistDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, guideTint, insetHinge, LABEL_INK } from "../draw";
 import { drawTemplateButtons } from "../template-buttons";
+
+/** The altered piece's cutting line, running from the waist at the centre front: the whole of it, or what's above the waist where that was cut off. */
+function bodiceOutline(): paper.Path | null {
+  if (!getBustVariant(alterState.bustPatternType).inParts) return getUpperMainOutline();
+  const layer = layerNamed(alterState.alteredLayerName);
+  const outline = layer && (outlineOf(layer)?.clone({ insert: false }) as paper.Path | undefined);
+  const centre = alterState.bustTemplate?.waistCenter;
+  if (outline?.closed && centre) outline.splitAt(outline.getNearestLocation(centre));
+  return outline ?? null;
+}
 
 /** The bust template's area on the canvas (null when not a non-princess bust alteration). */
 export function bustTemplateArea(): paper.Path | null {
@@ -37,7 +48,7 @@ export function bustTemplateArea(): paper.Path | null {
  */
 function pieceTop(cfNeck: paper.Point, armhole: paper.Point, cfDown: paper.Point): paper.Segment[] | null {
   const scope = Engine.paperScope!;
-  const outline = getUpperMainOutline();
+  const outline = bodiceOutline();
   if (!outline || !isOnOutline(outline, cfNeck) || !isOnOutline(outline, armhole)) return null;
   const path = outline.clone({ insert: false }) as paper.Path;
   const nodeAt = (pt: paper.Point) => {
@@ -133,10 +144,12 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (!t.armholePoint1) t.armholePoint1 = armscyePt.clone();
   if (!t.sideSeamControl) t.sideSeamControl = armscyePt.add(wSide).multiply(0.5);
 
-  const upperPaths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
+  const variant = getBustVariant(alterState.bustPatternType);
+  const upperPaths = variant.inParts
+    ? [bodiceOutline()].filter((p) => p !== null)
+    : alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
   const isAdjusted = alterState.spreadAmount > 0;
   const isRemove = alterState.spreadDirection === "remove";
-  const variant = getBustVariant(alterState.bustPatternType);
 
   if (!isAdjusted) {
     t.waistPoint = computeWaistPointFromCf(t.apex, cfNeck, wCenter, wSide);

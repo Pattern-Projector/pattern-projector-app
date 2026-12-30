@@ -1354,28 +1354,31 @@ describe('Edit Engine (Paper.js version)', () => {
     const overlay = AlterEngine.alterState.helperGroup?.children.find((c) => c.data?.isBlockOverlay);
     expect(overlay).toBeDefined();
 
-    const upper = AlterEngine.alterState.upperSectionItems.find((i) => i instanceof scope.Path) as paper.Path;
-    const cutKeys = upper.segments.map((s) => s.data?.bustCut).filter(Boolean);
-    expect(cutKeys).toContain("armholePoint5_end");
-    expect(cutKeys).toContain("sideDartUpper");
-    expect(cutKeys).toContain("sideDartCap");
-    expect(cutKeys).toContain("sideDartLower");
-    expect(cutKeys).not.toContain("neckPoint_end");
+    // The dart as it's drawn on the side seam: its upper leg, its cap and its lower leg, one after the other.
+    const dartOnSeam = () => {
+      const altered = scope.project.layers.find((l: paper.Layer) => l.name === AlterEngine.alterState.alteredLayerName)!;
+      const outline = altered.children.find((c: paper.Item) => c instanceof scope.Path && (c as paper.Path).closed) as paper.Path;
+      const extras = AlterEngine.alterState.bustTemplate!.extraPoints!;
+      const upper = outline.segments.find((s) => s.point.getDistance(extras.sideDartUpper) < 0.01)!;
+      const lower = outline.segments.find((s) => s.point.getDistance(extras.sideDartLower) < 0.01)!;
+      const cap = [upper.next, upper.previous].find((s) => s.next === lower || s.previous === lower)!;
+      return { upper: upper.point, cap: cap.point, lower: lower.point };
+    };
 
     const neckBefore = t.neckPoint.clone();
-    AlterEngine.applyBustAdjust(0.75, "in", "add");
+    // The piece is only two inches wide.
+    AlterEngine.applyBustAdjust(0.2, "in", "add");
     expect(AlterEngine.alterState.bustTemplate!.armholePoint1.getDistance(AlterEngine.alterState.baseBustTemplate!.armholePoint1)).toBeGreaterThan(0.5);
     expect(AlterEngine.alterState.bustTemplate!.neckPoint.getDistance(neckBefore)).toBeLessThan(1e-6);
 
-    const segUpper = upper.segments.find((s) => s.data?.bustCut === "sideDartUpper")!;
-    const segCap = upper.segments.find((s) => s.data?.bustCut === "sideDartCap")!;
-    const segLower = upper.segments.find((s) => s.data?.bustCut === "sideDartLower")!;
-    expect(segCap.point.x).toBeGreaterThan(segUpper.point.x - 1);
-    expect(segUpper.point.getDistance(segLower.point)).toBeGreaterThan(0.5);
+    const full = dartOnSeam();
+    expect(full.cap.x).toBeGreaterThan(full.upper.x - 1);
+    expect(full.upper.getDistance(full.lower)).toBeGreaterThan(0.5);
 
     // When SBA (remove) is applied, overlap is shown along the line from dart cut to apex
-    AlterEngine.applyBustAdjust(0.75, "in", "remove");
-    expect(segUpper.point.getDistance(segLower.point)).toBeGreaterThan(0.5);
+    AlterEngine.applyBustAdjust(0.2, "in", "remove");
+    const small = dartOnSeam();
+    expect(small.upper.getDistance(small.lower)).toBeGreaterThan(0.5);
     const helpers = AlterEngine.alterState.helperGroup?.children || [];
     const dartWedge = helpers.find((c) => c.data?.isDartWedge);
     expect(dartWedge).toBeDefined();
@@ -1494,7 +1497,8 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.updateBustHandle("sideDartUpper", new scope.Point(300, 195));
     AlterEngine.updateBustHandle("sideDartLower", new scope.Point(300, 225));
 
-    AlterEngine.applyBustAdjust(1.0, "in", "add");
+    // The piece is only two inches wide.
+    AlterEngine.applyBustAdjust(0.2, "in", "add");
     AlterEngine.commitAlteration();
 
     const alteredLayer = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
@@ -1508,13 +1512,11 @@ describe('Edit Engine (Paper.js version)', () => {
     const dartLegs = alteredLayer.children.filter((c) => c.data?.isDartLeg === true);
     expect(dartLegs.length).toBe(2);
 
-    // Verify side seam on main outline contains the trued dart cap
+    // Verify side seam on main outline contains the trued dart cap: a leg's end, the cap, and the other's
     const mainOutline = alteredLayer.children.find((c) => c instanceof scope.Path && c.closed) as paper.Path;
     expect(mainOutline).toBeDefined();
-    const cuts = mainOutline.segments.map((s) => s.data?.bustCut).filter(Boolean);
-    expect(cuts).toContain("sideDartUpper");
-    expect(cuts).toContain("sideDartCap");
-    expect(cuts).toContain("sideDartLower");
+    const [end1, end2] = dartLegs.map((leg) => mainOutline.segments.find((s) => s.point.getDistance((leg as paper.Path).lastSegment.point) < 0.01)!);
+    expect(end1 && end2 && Math.abs(end1.index - end2.index)).toBe(2);
 
     // Verify bust point mark is added to the pattern
     const bpMark = alteredLayer.children.find((c) => c.data?.isBustPointMark === true);

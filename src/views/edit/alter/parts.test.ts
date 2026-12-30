@@ -41,6 +41,24 @@ describe("Cutting a piece into parts and moving them", () => {
     expect([box(below), box(notch)]).toEqual(were.slice(1));
   });
 
+  it("moves a printed letter whole, though the cut runs through it", () => {
+    const letter = new scope.Path.Rectangle({ point: [100, 485], size: [12, 20], strokeColor: "black", parent: piece });
+    moveParts(piece, plan());
+    expect(box(letter)).toEqual([389, 409]);
+    expect(letter.segments).toHaveLength(4);
+  });
+
+  it("stretches a part to stay joined to the next, bending lines where they meet and keeping labels' shape", () => {
+    const line = new scope.Path.Line({ from: [100, 0], to: [100, 1000], strokeColor: "black", parent: piece });
+    const label = new scope.PointText({ point: [100, 300], content: "Front", parent: piece });
+    const { width, center } = label.bounds.clone();
+    // Out by 96 at the top, and by none at y = 500, where the parts meet.
+    moveParts(piece, { ...plan(), cuts: [], bends: [[P(-1000, 500), P(2000, 500)]], moves: [new paper.Matrix(), new paper.Matrix()], stretches: { 1: (pt) => pt.add([96 * (1 - pt.y / 500), 0]) } });
+    expect(line.segments.map((s) => [s.point.x, s.point.y].map(Math.round))).toEqual([[196, 0], [100, 500], [100, 1000]]);
+    expect(label.bounds.width).toBeCloseTo(width, 6);
+    expect(label.bounds.center.x - center.x).toBeCloseTo(96 * (1 - center.y / 500), 6);
+  });
+
   it("leaves a printed line on the cut on both edges", () => {
     new scope.Path.Line({ from: [100, 502], to: [400, 502], strokeColor: "black", parent: piece });
     moveParts(piece, plan());

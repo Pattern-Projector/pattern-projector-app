@@ -34,6 +34,11 @@ interface BustVariantDef {
    * waist dart takes the extra width.
    */
   rigidSide?: boolean;
+  /**
+   * It's cut into parts and moved by the code every alteration shares (side-dart.ts). The others still
+   * do it their own way (cut.ts), until they're moved over too: plans/next-steps.md, task 26.
+   */
+  inParts?: boolean;
 }
 
 const ARMSCYE_CUT: BustCutDef = { key: "armholePoint5", hingeToward: "apex" };
@@ -65,6 +70,7 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
     extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER],
+    inParts: true,
   },
   // The side front turns out from the armhole, side seam and all, and the waist dart gets wider.
   waist_dart: {

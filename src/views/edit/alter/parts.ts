@@ -20,6 +20,13 @@ export interface PartsPlan {
   partOfMark?(pt: paper.Point): number;
   /** How each part moves. */
   moves: paper.Matrix[];
+  /**
+   * Parts that stretch as they move, so they stay joined to the ones beside them: where each point of
+   * one goes, by its index in `moves`. Labels and notches in it move without changing shape.
+   */
+  stretches?: Record<number, (pt: paper.Point) => paper.Point>;
+  /** Where parts meet without opening: lines that cross one get a point there, to bend at. */
+  bends?: Cut[];
   /** Things that stay where they are, like the grainline. */
   stays?(item: paper.Item): boolean;
   /**
@@ -29,9 +36,9 @@ export interface PartsPlan {
   overlaps?: boolean;
   /**
    * Seams are trued at the cuts: joined halfway where the parts overlap, and drawn smoothly across
-   * where they opened. Not when an opening is kept, as for a dart.
+   * where they opened. Not when an opening is kept, as for a dart: it can say so cut by cut.
    */
-  trues?: boolean;
+  trues?: boolean | ((cut: Cut) => boolean);
 }
 
 /** The two points a line opened into at a cut. */
@@ -46,9 +53,13 @@ function isMark(item: paper.Item): boolean {
   return !!(d.isNotch || d.isGrainline || d.isArrowGroup || d.isStamp);
 }
 
+/** A closed shape smaller than this each way is a letter or a printed dot, not a line of the piece: half an inch. */
+const LETTER = 48;
+
 /** Marks moved whole (with the part their middle is in), not point by point. */
 function isWhole(item: paper.Item): boolean {
   if (isMark(item)) return true;
+  if (((item.className === "Path" && (item as paper.Path).closed) || item.className === "CompoundPath") && Math.max(item.bounds.width, item.bounds.height) < LETTER) return true;
   return item.className !== "Group" && item.className !== "Layer" && item.className !== "Path" && item.className !== "CompoundPath";
 }
 
@@ -129,9 +140,24 @@ function openAt(line: paper.Path, cut: Cut, plan: PartsPlan, parts: Map<paper.Se
   }
 }
 
-/** Where a point moves to, and a handle off it. */
-function moved(m: paper.Matrix, pt: paper.Point, handle: paper.Point): paper.Point {
-  return handle.isZero() ? handle : m.transform(pt.add(handle)).subtract(m.transform(pt));
+/** Puts a point on a line where it crosses a bend, if there isn't one there. */
+function bendAt(line: paper.Path, bend: Cut) {
+  const offsets = line.getIntersections(new paper.Path({ segments: bend, insert: false })).map((loc) => loc.offset).sort((a, b) => b - a);
+  for (const offset of offsets) {
+    const at = line.getPointAt(offset);
+    if (at && !line.segments.some((seg) => seg.point.getDistance(at) < 0.5)) line.divideAt(offset);
+  }
+}
+
+/** Where a part takes a point: as it moves or, if it stretches, as that says. Null if the part has no move. */
+function moverOf(plan: PartsPlan, part: number): ((pt: paper.Point) => paper.Point) | null {
+  const m = plan.moves[part];
+  return plan.stretches?.[part] ?? (m ? (pt) => m.transform(pt) : null);
+}
+
+/** Where a handle off a point goes. */
+function moved(to: (pt: paper.Point) => paper.Point, pt: paper.Point, handle: paper.Point): paper.Point {
+  return handle.isZero() ? handle : to(pt.add(handle)).subtract(to(pt));
 }
 
 /** Cuts what's in `layer` along the plan's cuts and moves each part. */
@@ -142,8 +168,11 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
 
   for (const mark of marks) {
     if (plan.stays?.(mark)) continue;
-    const m = plan.moves[(plan.partOfMark ?? plan.partAt)(mark.bounds.center)];
-    if (m) mark.transform(m);
+    const middle = mark.bounds.center;
+    const part = (plan.partOfMark ?? plan.partAt)(middle);
+    const stretch = plan.stretches?.[part];
+    if (stretch) mark.translate(stretch(middle).subtract(middle));
+    else if (plan.moves[part]) mark.transform(plan.moves[part]);
   }
 
   const parts = new Map<paper.Segment, number>();
@@ -158,12 +187,15 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
     if (!parts.has(line.firstSegment)) {
       const copy = onBothEdges(line, plan, parts);
       if (copy) lines.push(copy);
-      else for (const cut of plan.cuts) openAt(line, cut, plan, parts, pairs);
+      else {
+        for (const cut of plan.cuts) openAt(line, cut, plan, parts, pairs);
+        for (const bend of plan.bends ?? []) bendAt(line, bend);
+      }
     }
     // Worked out for every point before any moves.
     const to = line.segments.map((seg) => {
-      const m = plan.moves[parts.get(seg) ?? plan.partAt(seg.point)];
-      return m ? { point: m.transform(seg.point), handleIn: moved(m, seg.point, seg.handleIn), handleOut: moved(m, seg.point, seg.handleOut) } : null;
+      const to = moverOf(plan, parts.get(seg) ?? plan.partAt(seg.point));
+      return to ? { point: to(seg.point), handleIn: moved(to, seg.point, seg.handleIn), handleOut: moved(to, seg.point, seg.handleOut) } : null;
     });
     line.segments.forEach((seg, i) => {
       const p = to[i];
@@ -177,15 +209,17 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
 
   // Once everything has moved: an overlap can run from one line onto the next.
   for (const { seg, twin, cut } of plan.overlaps || plan.trues ? pairs : []) {
+    const trues = typeof plan.trues === "function" ? plan.trues(cut) : !!plan.trues;
+    if (!trues && !plan.overlaps) continue;
     const [one, other] = [seg, twin].map((s) => plan.moves[parts.get(s)!] ?? new paper.Matrix());
     const turned = turnedApart(one, other);
     // Truing the one before can have replaced this one.
     if (!seg.path || seg.path !== twin.path) continue;
     const [last, first] = seg.next === twin ? [seg, twin] : [twin, seg];
-    if (plan.trues && !overlapsAt(last, first)) trueSeam(last, first, turned);
+    if (trues && !overlapsAt(last, first)) trueSeam(last, first, turned);
     else {
-      const middle = middleOfOverlap(cut, (pt) => one.transform(pt), (pt) => other.transform(pt));
-      closeOverlap(seg, twin, middle, plan.trues ? turned : null);
+      const [toOne, toOther] = [seg, twin].map((s) => moverOf(plan, parts.get(s)!) ?? ((pt: paper.Point) => pt));
+      closeOverlap(seg, twin, middleOfOverlap(cut, toOne, toOther), trues ? turned : null);
     }
   }
   // Drawn as they were: open, and starting at the same place.

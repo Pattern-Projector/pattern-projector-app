@@ -389,7 +389,7 @@ const DART_MATCH_REACH = 30;
  * legs, running on a little past where they end, since the waist cut can leave the legs' ends
  * as stubs below it.
  */
-function liesAlongDart(path: paper.Path, apexPt: paper.Point, legs: paper.Point[]): boolean {
+export function liesAlongDart(path: paper.Path, apexPt: paper.Point, legs: paper.Point[]): boolean {
   if (path.segments.length < 2) return false;
   const nearLeg = (pt: paper.Point) =>
     legs.some((leg) => {

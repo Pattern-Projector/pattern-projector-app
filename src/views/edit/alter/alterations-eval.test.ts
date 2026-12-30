@@ -7,7 +7,7 @@ import * as AlterEngine from "../alter-engine";
 import { openCorpusSvg } from "../engine/corpus-open.testing";
 import { dartsOn, outlineOf } from "./dart-geometry";
 import { alterationSteps, replayStep } from "./steps";
-import type { AlterMode } from "./types";
+import type { AlterMode, BustPatternType, SpreadDirection } from "./types";
 
 /**
  * Alterations on real patterns: `npm run alterations-eval`. It opens each SVG in corpus/, splits it into pieces, makes each
@@ -48,6 +48,8 @@ interface Try {
   needsDart?: boolean;
   /** Only on a piece called a sleeve, drawn upright. */
   needsSleeve?: boolean;
+  /** Only on a bodice front its marks were put on by hand (BUST_FRONTS), where every other line on the piece is checked too. */
+  bust?: true;
   /** The share of the old outline that may move. Left out when any of it may. */
   moves?: number;
 }
@@ -71,7 +73,51 @@ function markSleeve(outline: paper.Path) {
   drag({ cap: least(points, (p) => p.y), left: least(upper, (p) => p.x), right: least(upper, (p) => -p.x), hem: outline.getNearestPoint(new (Engine.paperScope!.Point)(center.x, bottom)) });
 }
 
+type Spot = [across: number, down: number];
+
+/**
+ * Bodice fronts with the bust marks put on by hand, as a person would: nothing on a pattern says where the bust point is.
+ * Each mark is how far across and down the cutting line's box it is.
+ */
+const BUST_FRONTS: { file: string; piece: string; marks: Record<string, Spot> }[] = [
+  {
+    file: "evergreen", piece: "FRONT",
+    marks: { apex: [0.691, 0.417], cfNeck: [0.997, 0.125], neckPoint: [0.795, 0.086], shoulderPoint: [0.503, 0.038], armholePoint4: [0.322, 0.158], armholePoint5: [0.281, 0.293], armholePoint1: [0.002, 0.373], waistCenter: [0.997, 0.611], waistSide: [0.008, 0.611], sideDartPoint: [0.300, 0.450], sideDartUpper: [0.005, 0.470], sideDartLower: [0.007, 0.500] },
+  },
+  {
+    file: "bluse-schnitt", piece: "Vordert teil 1",
+    marks: { apex: [0.569, 0.454], cfNeck: [1.001, 0.114], neckPoint: [0.609, 0.007], shoulderPoint: [0.434, 0.041], armholePoint4: [0.263, 0.134], armholePoint5: [0.259, 0.216], armholePoint1: [0.057, 0.350], waistCenter: [1.001, 0.729], waistSide: [0.021, 0.729], sideDartPoint: [0.200, 0.454], sideDartUpper: [0.005, 0.441], sideDartLower: [0.037, 0.512] },
+  },
+  {
+    file: "bluse-schnitt", piece: "Vorderteil 2",
+    marks: { apex: [0.830, 0.440], cfNeck: [0.971, 0.011], neckPoint: [0.963, 0.004], shoulderPoint: [0.672, 0.032], armholePoint4: [0.499, 0.112], armholePoint5: [0.499, 0.209], armholePoint1: [0.107, 0.334], waistCenter: [0.971, 0.726], waistSide: [0.036, 0.726], sideDartPoint: [0.390, 0.440], sideDartUpper: [0.000, 0.424], sideDartLower: [0.060, 0.499] },
+  },
+];
+const bustFront = (file: string, piece: string) => BUST_FRONTS.find((b) => file.toLowerCase().includes(b.file) && piece.startsWith(b.piece));
+
+/** A bust adjustment past the waist, in one style, with the marks where they were put by hand. */
+const bustTry = (style: BustPatternType, called: string, direction: SpreadDirection): Try => ({
+  name: `${direction === "add" ? "full" : "small"} bust, ${called}`, mode: "bust_adjustment", bust: true,
+  set: (outline) => {
+    const { left, top, width, height } = outline.bounds;
+    const front = BUST_FRONTS.find((b) => alter.originalLayerName?.startsWith(b.piece))!;
+    AlterEngine.setBustPatternType(style);
+    AlterEngine.setBustEndsAtWaist(false);
+    // The dart's marks are only on the template in a style with that dart.
+    for (const [key, [x, y]] of Object.entries(front.marks)) AlterEngine.updateBustHandle(key, new (Engine.paperScope!.Point)(left + x * width, top + y * height));
+    AlterEngine.settleBustMarks();
+    amount(direction === "add" ? 2 : 1);
+    alter.spreadDirection = direction;
+  },
+});
+
 const TRIES: Try[] = [
+  ...(["add", "remove"] as const).flatMap((direction) => [
+    bustTry("darted", "side dart", direction),
+    bustTry("dartless", "no dart", direction),
+    bustTry("waist_dart", "waist dart", direction),
+    bustTry("waist_darted", "both darts", direction),
+  ]),
   { name: "lengthen", mode: "slash_spread", preset: "lengthen", set: () => amount(1) },
   { name: "shorten", mode: "slash_spread", preset: "lengthen", set: () => { amount(1); alter.spreadDirection = "remove"; } },
   { name: "slash and spread", mode: "slash_spread", set: () => amount(1) },
@@ -108,6 +154,33 @@ const drawnOn = (l: paper.Layer) =>
 const crossings = (outline: paper.Path, pivot?: paper.Point | null) =>
   outline.getIntersections(outline, (c: paper.CurveLocation) => c.isCrossing() && !(pivot && c.point.getDistance(pivot) < IN)).length;
 
+/** A piece's other lines that go along its cutting line (the same line drawn again) or round the piece like it does (another size). */
+function linesLikeIt(l: paper.Layer, outline: paper.Path): paper.Path[] {
+  const isRound = (p: paper.Path) => p.closed && p.bounds.width > outline.bounds.width * 0.5 && p.bounds.height > outline.bounds.height * 0.5;
+  return (l.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper }) as paper.Path[]).filter((p) => p.id !== outline.id && isRound(p));
+}
+
+/** How much of `line`, in pattern units, runs along `outline`. */
+function lengthOn(line: paper.Path, outline: paper.Path): number {
+  const n = 200;
+  let on = 0;
+  for (let i = 0; i < n; i++) {
+    const pt = line.getPointAt((line.length * i) / n);
+    if (outline.getNearestPoint(pt).getDistance(pt) < 1) on++;
+  }
+  return (line.length * on) / n;
+}
+
+/** What happened to the other lines like a piece's cutting line: whether they still lie along it as much as they did, and don't cross themselves. */
+function othersBroke(before: paper.Path[], was: paper.Path, after: paper.Path[], now: paper.Path): string[] {
+  const broke: string[] = [];
+  const total = (lines: paper.Path[], of: (p: paper.Path) => number) => lines.reduce((sum, p) => sum + of(p), 0);
+  if (total(after, crossings) > total(before, crossings)) broke.push("another size crosses itself");
+  if (total(after, (p) => lengthOn(p, now)) < total(before, (p) => lengthOn(p, was)) * 0.9) broke.push("lines along the cutting line came away from it");
+  if (after.length < before.length) broke.push("another size came apart");
+  return broke;
+}
+
 /** The share of the old outline that isn't on the new one any more. */
 function shareMoved(before: paper.Path, after: paper.Path): number {
   const n = 100;
@@ -138,6 +211,7 @@ function tryOn(file: string, name: string, t: Try): Tried {
   const piece = layer(name)!;
   const outline = outlineOf(piece)!.clone({ insert: false }) as paper.Path;
   const before = { drawn: drawnOn(piece), crossings: crossings(outline), layers: scope.project.layers.map((l) => l.name).join("|") };
+  const like = t.bust ? linesLikeIt(piece, outlineOf(piece)!).map((p) => p.clone({ insert: false }) as paper.Path) : [];
   const others = new Map(scope.project.layers.filter((l) => l !== piece).map((l) => [l.name, drawnOn(l)]));
   const broke: string[] = [];
   // In view, as it would be: a cut starts in the middle of what's on screen.
@@ -176,6 +250,7 @@ function tryOn(file: string, name: string, t: Try): Tried {
       continue;
     }
     if (crossings(now, pivot) > before.crossings) broke.push("the cutting line crosses itself");
+    if (t.bust) broke.push(...othersBroke(like, outline, linesLikeIt(l, now), now));
     if (made.length === 1) {
       const change = Math.abs(now.area) / Math.abs(outline.area);
       if (change < 0.6 || change > 1.6) broke.push(`the area changed to ${Math.round(change * 100)}%`);
@@ -221,8 +296,8 @@ describe.runIf(process.env.ALTER_EVAL)("alterations on real patterns", () => {
         return outline?.closed && Math.min(outline.bounds.width, outline.bounds.height) > SMALLEST ? [{ name: l.name, area: Math.abs(outline.area), hasDart: dartsOn(l).length > 0 }] : [];
       })
       .sort((a, b) => b.area - a.area);
-    // The biggest, and the biggest with darts and sleeves.
-    const tried = [...new Set([...pieces.slice(0, PIECES), ...pieces.filter((p) => p.hasDart).slice(0, 2), ...pieces.filter((p) => isSleeve(p.name)).slice(0, 2)])];
+    // The fronts with bust marks, the biggest, and the biggest with darts and sleeves.
+    const tried = [...new Set([...pieces.filter((p) => bustFront(file, p.name)), ...pieces.slice(0, PIECES), ...pieces.filter((p) => p.hasDart).slice(0, 2), ...pieces.filter((p) => isSleeve(p.name)).slice(0, 2)])];
     const less: Record<string, number> = {};
     const more: Record<string, number> = { "pieces altered": tried.length };
     const report: string[] = [];
@@ -230,7 +305,7 @@ describe.runIf(process.env.ALTER_EVAL)("alterations on real patterns", () => {
       // Vitest gives up on a test that never pauses.
       await new Promise((done) => setTimeout(done));
       for (const t of TRIES) {
-        if ((t.needsDart && !hasDart) || (t.needsSleeve && !isSleeve(name))) continue;
+        if ((t.bust && !bustFront(file, name)) || (t.needsDart && !hasDart) || (t.needsSleeve && !isSleeve(name))) continue;
         let result: Tried;
         try {
           result = tryOn(file, name, t);

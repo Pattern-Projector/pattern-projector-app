@@ -9,6 +9,7 @@ import { backupUpperNodes, insertLandmarkNodesIntoPath, moveWaistDartNotch, perf
 import { bustLandmarkBounds, drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
 import { computeWaistPointFromCf, reinitBustTemplate } from "./init";
 import { applyPrincessAdjust } from "./princess";
+import { moveForSideDart, putBackPiece } from "./side-dart";
 import { clearPrincessCentreFront } from "../centre-front";
 import { isPrincessMark, movePrincessMark } from "./princess-template";
 
@@ -169,8 +170,19 @@ export function refreshBustWorkflow() {
   const armscye = baseT ? (baseT.armscyeSide || baseT.armholePoint1) : (t.armscyeSide || t.armholePoint1);
 
   ensureBustExtras(getBustVariant(alterState.bustPatternType), t);
-  performWaistCut(wCenter, wSide, false);
-  insertLandmarkNodesIntoPath();
+  const inParts = getBustVariant(alterState.bustPatternType).inParts;
+  if (inParts) {
+    // Nothing's cut ahead of time: applyBustAdjust starts from a fresh copy of the piece.
+    alterState.waistCutStart = wCenter.clone();
+    alterState.waistCutEnd = wSide.clone();
+    alterState.upperSectionItems = [];
+    alterState.lowerSectionItems = [];
+    alterState.cfWaistPoint = null;
+    alterState.sideWaistPoint = null;
+  } else {
+    performWaistCut(wCenter, wSide, false);
+    insertLandmarkNodesIntoPath();
+  }
 
   if (!alterState.baseBustTemplate) {
     alterState.baseBustTemplate = {
@@ -306,6 +318,13 @@ function fitAffineThrough(
   return new scope.Matrix(m.a, m.b, m.c, m.d, shift.x, shift.y);
 }
 
+/** Keeps a dart's centre halfway between its legs' marks, once one of them (`moved`) is put on the pattern's own dart. */
+function centreDart(extras: Record<string, paper.Point> | undefined, moved: string) {
+  for (const [centre, one, other] of [["waistDartCentre", "waistDartLeft", "waistDartRight"], ["sideDartCentre", "sideDartUpper", "sideDartLower"]]) {
+    if ((moved === one || moved === other) && extras?.[one] && extras[other]) extras[centre] = extras[one].add(extras[other]).multiply(0.5);
+  }
+}
+
 function transformUnplacedLandmarks(
   t: BustTemplate,
   skip: Set<string>,
@@ -423,14 +442,7 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
   const ws = t.waistSide || t.waistSlashEnd;
   t.waistPoint = computeWaistPointFromCf(t.apex, bustFrame(t).cfNeck, wc, ws);
 
-  if (
-    Math.abs(alterState.spreadAmount) < 1e-4 &&
-    (canonical === "waistDartLeft" || canonical === "waistDartRight") &&
-    t.extraPoints?.waistDartLeft &&
-    t.extraPoints?.waistDartRight
-  ) {
-    t.extraPoints.waistDartCentre = t.extraPoints.waistDartLeft.add(t.extraPoints.waistDartRight).multiply(0.5);
-  }
+  if (Math.abs(alterState.spreadAmount) < 1e-4) centreDart(t.extraPoints, canonical);
 
   if (alterState.baseBustTemplate) {
     const bt = alterState.baseBustTemplate;
@@ -462,14 +474,7 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
       } else {
         bt.extraPoints[canonical] = pt.clone();
       }
-      if (
-        Math.abs(alterState.spreadAmount) < 1e-4 &&
-        (canonical === "waistDartLeft" || canonical === "waistDartRight") &&
-        bt.extraPoints.waistDartLeft &&
-        bt.extraPoints.waistDartRight
-      ) {
-        bt.extraPoints.waistDartCentre = bt.extraPoints.waistDartLeft.add(bt.extraPoints.waistDartRight).multiply(0.5);
-      }
+      if (Math.abs(alterState.spreadAmount) < 1e-4) centreDart(bt.extraPoints, canonical);
     } else {
       setBustLandmark(bt, canonical, pt);
     }
@@ -574,7 +579,8 @@ export function applyBustAdjust(
   }
   // Nothing of the piece above the template's waist yet (it's away from the piece): there's
   // nothing to adjust, but the template still shows, to be put on it.
-  if (alterState.upperSectionItems.length === 0) {
+  const inParts = !!getBustVariant(alterState.bustPatternType).inParts;
+  if (inParts ? !putBackPiece(alterState.baseBustTemplate) : alterState.upperSectionItems.length === 0) {
     drawBustTemplateHelpers();
     return;
   }
@@ -1036,12 +1042,25 @@ export function applyBustAdjust(
       upperSeamDir,
       lowerSeamDir
     );
-    updateSideDartOutlines(arm1Pt, actualSideWaist, trued, currUpperCtrl, currLowerCtrl, actualSideWaist.subtract(baseWSide));
-    displayExtras.sideDartUpper = trued.upperLeg.clone();
-    displayExtras.sideDartLower = trued.lowerLeg.clone();
+    let legs = { upperLeg: trued.upperLeg, lowerLeg: trued.lowerLeg };
+    if (inParts) {
+      legs = moveForSideDart({
+        base: baseT,
+        hinge: H[0],
+        turn: thetas[0],
+        out: waistDelta,
+        drop: cfShift,
+        tip: displayExtras.sideDartPoint,
+        press: pressDir,
+        upperCurve: alterState.customSideSeamControlUpper,
+        lowerCurve: alterState.customSideSeamControlLower,
+      }) ?? legs;
+    } else updateSideDartOutlines(arm1Pt, actualSideWaist, trued, currUpperCtrl, currLowerCtrl, actualSideWaist.subtract(baseWSide));
+    displayExtras.sideDartUpper = legs.upperLeg.clone();
+    displayExtras.sideDartLower = legs.lowerLeg.clone();
     if (t.extraPoints) {
-      t.extraPoints.sideDartUpper = trued.upperLeg.clone();
-      t.extraPoints.sideDartLower = trued.lowerLeg.clone();
+      t.extraPoints.sideDartUpper = legs.upperLeg.clone();
+      t.extraPoints.sideDartLower = legs.lowerLeg.clone();
     }
   }
 
