@@ -17,12 +17,14 @@ import type { SizedOutline } from "./blend-sizes";
 import {
   DEFAULT_MATCH_OPTIONS,
   matchNotches,
+  matchByHand,
   matchToEach,
   placeOf,
   placesOf,
   pointAtPlace,
   type MatchFailure,
   type MatchOptions,
+  type HandCorners,
   type OutlineMatch,
 } from "./match-sizes";
 import { followOutline, nearestOn, pairMarks } from "./move-lines";
@@ -125,12 +127,14 @@ function smoothStretch(d: readonly Point2D[], u: readonly number[], length: numb
  * A piece in a size it isn't drawn in. Each outline's `size` is its place in the pattern's sizes
  * (smallest first, from 0), and `value` is the new size's: -1 is the size below the smallest, and
  * one past the largest is the one above. Tries fewer sizes when one at the end can't be matched.
- * Null when the piece has fewer than two sizes, or none next to `value`.
+ * Null when the piece has fewer than two sizes, or none next to `value`. `corners` matched by hand
+ * are used instead of the ones it would find.
  */
 export function gradePiece(
   outlines: readonly GradeOutline[],
   value: number,
-  options: MatchOptions = DEFAULT_MATCH_OPTIONS
+  options: MatchOptions = DEFAULT_MATCH_OPTIONS,
+  corners?: HandCorners
 ): GradedPiece | GradeFailure | null {
   const bySize = [...outlines].sort((a, b) => a.size - b.size);
   if (bySize.length < 2) return null;
@@ -138,7 +142,7 @@ export function gradePiece(
   for (let fit = FIT_SIZES; fit >= 2; fit--) {
     const from = sizesFor(bySize, value, fit);
     if (!from) return null;
-    const graded = gradeFrom(from, value, options);
+    const graded = gradeFrom(from, value, options, corners);
     if ("outline" in graded) return graded;
     failure ??= graded;
   }
@@ -146,10 +150,10 @@ export function gradePiece(
 }
 
 /** A piece graded from `from`, the nearest size first. */
-function gradeFrom(from: readonly GradeOutline[], value: number, options: MatchOptions): GradedPiece | GradeFailure {
+function gradeFrom(from: readonly GradeOutline[], value: number, options: MatchOptions, corners?: HandCorners): GradedPiece | GradeFailure {
   const [nearest, ...others] = from;
   // Every corner, as one left out shows more in a size past the ones drawn than between two.
-  const matches = matchToEach(nearest.loop, others.map((o) => o.loop), options, true);
+  const matches = corners ? matchByHand(nearest, others, corners, options) : matchToEach(nearest.loop, others.map((o) => o.loop), options, true);
   if (!Array.isArray(matches)) {
     const { index, ...failure } = matches;
     return { ...failure, size: others[index].size };

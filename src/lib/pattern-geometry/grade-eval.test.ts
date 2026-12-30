@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { detectPieces } from "./pieces";
-import { bboxOf, signedArea } from "./polygon";
+import { bboxOf, distanceToPolygon, signedArea } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 import { recordCounts } from "./corpus-counts";
 import {
@@ -18,8 +18,11 @@ import {
   matchNotches,
   matchOutlines,
   notchesOn,
+  pointAtPlace,
   sameInOrder,
+  type OutlineMatch,
 } from "./match-sizes";
+import { blendPiece } from "./blend-sizes";
 
 /**
  * Whether the sizes of each piece can be blended, on the pattern corpus: `npm run grade-eval`. The
@@ -54,6 +57,16 @@ interface PieceReport {
   notchesMatch: boolean;
   /** Why a size couldn't be matched to the next one down, for each pair that couldn't. */
   matchFailures: string[];
+}
+
+/** Whether giving the corners the app matched by hand blends the two sizes the same. */
+function sameByHand(a: SizeOutline, b: SizeOutline, match: OutlineMatch): boolean {
+  const corners = match.a.corners.map((_, i) => ({ 1: pointAtPlace(match, "a", i), 0: pointAtPlace(match, "b", i) }));
+  const sizes = [{ size: 1, loop: a.loop }, { size: 0, loop: b.loop }];
+  const [found, given] = [blendPiece(sizes, () => 0.5), blendPiece(sizes, () => 0.5, undefined, corners)];
+  if (!("outline" in found) || !("outline" in given)) return false;
+  // Where the outline starts can differ, so each point is looked for along the other.
+  return found.outline.every((p) => distanceToPolygon(p, given.outline) < 0.5);
 }
 
 /** The overlay: every line in grey, the outlines in black, corners in red, notches in blue, what stayed open in purple, and the pieces that don't match numbered. */
@@ -126,6 +139,9 @@ const totals = {
   matched: 0,
   pairs: 0,
   pairsMatched: 0,
+  /** Those with two corners or more, and those that come out the same with the same corners given by hand. */
+  byHand: 0,
+  sameByHand: 0,
 };
 /** How often each reason came up that two neighbouring sizes couldn't be matched, over the corpus. */
 const matchFailed = new Map<string, number>();
@@ -243,7 +259,12 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
     r.outlines.forEach((a, k) => {
       for (const b of r.outlines.slice(k + 1)) {
         totals.pairs++;
-        if (!("reason" in matchOutlines(a.loop, b.loop))) totals.pairsMatched++;
+        const match = matchOutlines(a.loop, b.loop);
+        if ("reason" in match) continue;
+        totals.pairsMatched++;
+        if (match.a.corners.length < 2) continue;
+        totals.byHand++;
+        if (sameByHand(a, b, match)) totals.sameByHand++;
       }
     });
     for (const why of new Set(r.matchFailures.map((w) => w.split(" ")[0])))
@@ -319,6 +340,7 @@ describe.runIf(process.env.GRADE_EVAL)(
         `  both match: ${t.both}`,
         `  matchOutlines pairs every size and its notches: ${t.matched}`,
         `  any two sizes whose outlines match: ${t.pairsMatched} of ${t.pairs}`,
+        `  the same with their corners matched by hand: ${t.sameByHand} of ${t.byHand}`,
         ...[...matchFailed].map(([why, n]) => `    ${why}: ${n} pieces`)
       );
       console.log(report.join("\n"));

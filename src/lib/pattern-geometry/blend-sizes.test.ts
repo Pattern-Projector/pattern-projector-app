@@ -259,3 +259,57 @@ describe("guessLevels", () => {
     expect(levels.hip).toBeGreaterThan(430);
   });
 });
+
+describe("blendPiece with corners matched by hand", () => {
+  /** The corners of each square, top left first, going round clockwise. */
+  const corner = (size: number, i: number) => {
+    const h = half(size);
+    return [P(-h, -h), P(h, -h), P(h, h), P(-h, h)][i];
+  };
+  const byHand = (order: number[], on = [1, 2, 3]) => order.map((i) => Object.fromEntries(on.map((size) => [size, corner(size, i)])));
+  const value = (p: Point2D) => levelValue([{ along: -100, size: 3 }, { along: 100, size: 1 }], p.y);
+
+  it("is the same as when the app found them, whatever order they're given in", () => {
+    expect(blendPiece(sizes, value, undefined, byHand([2, 0, 3, 1]))).toEqual(blendPiece(sizes, value));
+  });
+
+  it("goes the same way round a size drawn the other way", () => {
+    const turned = sizes.map((s) => (s.size === 1 ? { ...s, loop: loopOf([...square(260 + 40)].reverse()) } : s));
+    const piece = blendPiece(turned, () => 1, undefined, byHand([0, 1, 2, 3]));
+    if (!("outline" in piece)) throw new Error("no match");
+    for (const p of piece.outline) expect(onSquare(p, 1)).toBe(true);
+  });
+
+  it("matches sizes with a different number of corners, which can't be done by itself", () => {
+    // The smallest is a triangle: its point goes with the top left corner.
+    const triangle = loopOf([P(-150, -150), P(150, 150), P(-150, 150)]);
+    const mixed: SizedOutline[] = [{ size: 1, loop: triangle }, ...sizes.filter((s) => s.size === 3)];
+    expect(blendPiece(mixed, () => 1)).toHaveProperty("reason");
+    const corners = [0, 2, 3].map((i) => ({ 1: triangle.points[[0, -1, 1, 2][i]], 3: corner(3, i) }));
+    const piece = blendPiece(mixed, () => 3, undefined, corners);
+    if (!("outline" in piece)) throw new Error("no match");
+    for (const p of piece.outline) expect(onSquare(p, 3)).toBe(true);
+  });
+
+  it("takes a place near the line to the line", () => {
+    const near = byHand([0, 1, 2, 3]).map((c, i) => (i === 0 ? { ...c, 2: P(corner(2, 0).x - 4, corner(2, 0).y - 4) } : c));
+    expect(blendPiece(sizes, value, undefined, near)).toEqual(blendPiece(sizes, value));
+  });
+
+  it("says which corner is out of order, and on which size", () => {
+    const crossed = byHand([0, 1, 2, 3]);
+    crossed[1] = { ...crossed[1], 2: P(-half(2), 0) };
+    expect(blendPiece(sizes, value, undefined, crossed)).toEqual({ reason: "corner-order", corner: 1, size: 2 });
+  });
+
+  it("takes a corner given twice as one", () => {
+    expect(blendPiece(sizes, value, undefined, byHand([0, 1, 1, 2, 3]))).toEqual(blendPiece(sizes, value));
+    expect(blendPiece(sizes, value, undefined, byHand([0, 0]))).toMatchObject({ reason: "no-corners" });
+  });
+
+  it("needs two corners that are on every size", () => {
+    expect(blendPiece(sizes, value, undefined, byHand([0]))).toMatchObject({ reason: "no-corners" });
+    expect(blendPiece(sizes, value, undefined, [...byHand([0]), ...byHand([1, 2], [1, 3])])).toMatchObject({ reason: "no-corners" });
+    expect(blendPiece(sizes, value, undefined, byHand([0, 2]))).toHaveProperty("outline");
+  });
+});

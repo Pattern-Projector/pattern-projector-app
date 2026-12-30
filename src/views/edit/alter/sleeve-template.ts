@@ -5,6 +5,9 @@ import { templateBox } from "./utils";
 
 export const MARK_ORDER: BicepMark[] = ["cap", "left", "right", "hem"];
 
+/** How tall the cap mark's name above the template is, in screen pixels. */
+export const CAP_NAME = 18;
+
 /** The template at true size, in inches from its cap, cap up: a 5½ in cap, a 13 in bicep, 23 in long. */
 const TEMPLATE: Record<BicepMark, [number, number]> = { cap: [0, 0], left: [-6.5, 5.5], right: [6.5, 5.5], hem: [0, 23] };
 const TEMPLATE_SIZE = { width: 13, height: 23 };

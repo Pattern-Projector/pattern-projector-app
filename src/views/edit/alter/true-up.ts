@@ -95,7 +95,8 @@ function chainOf(line: paper.Path, lines: paper.Path[]): { path: paper.Path; use
  * (`inPlace`) the pieces are swapped for it; otherwise it's a copy.
  */
 export function seamNear(lines: paper.Path[], pt: paper.Point, inPlace = false): paper.Path | null {
-  const distance = (line: paper.Path) => line.getNearestPoint(pt).getDistance(pt);
+  // A line with no points, as some patterns have, isn't near anything.
+  const distance = (line: paper.Path) => line.getNearestPoint(pt)?.getDistance(pt) ?? Infinity;
   const line = lines
     .filter((l) => shownOnPiece(l) && distance(l) < 48)
     .sort((a, b) => Math.round(distance(a) / 2) - Math.round(distance(b) / 2) || b.length - a.length)[0];

@@ -15,7 +15,7 @@ import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
 import { MAIN_FABRIC_ID, clampCutCount, isLaidOut, fabricsFromSaved, guessCutting, rightWayUp, rowsFromLegacyChoice, turnedOver, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
 import { paperScope, settings, activeFabric, isLayoutCopy, layoutCopies, layoutCopiesGroup, detachLayoutCopies } from "./state";
 import { fabricName } from "./fabrics";
-import { fabricOrigin, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
+import { fabricOrigin, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getCutOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
 import { resolveSeamSourcePath } from "./seam";
 import { historyStamp, pushHistory } from "./history";
 
@@ -126,10 +126,10 @@ export function layoutNeeds(row: CutRow | null, folded: boolean): LayoutNeeds {
 
 // ---- The fold edge: a straight side of the piece's outline ----
 
-/** The piece's outline: its largest outline (a pattern with several sizes: the biggest). */
+/** The piece's outline: its largest outline that it's cut on (a pattern with several sizes: the biggest). */
 function findOutline(root: paper.Item): paper.Path | null {
   let best: paper.Path | null = null;
-  for (const { path } of getPieceOutlines(root, (item) => isInHalf(item, root))) {
+  for (const { path } of getCutOutlines(root, (item) => isInHalf(item, root))) {
     if (!best || Math.abs(path.area) > Math.abs(best.area)) best = path;
   }
   return best;

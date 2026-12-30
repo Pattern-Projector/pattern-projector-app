@@ -1,0 +1,252 @@
+import { afterEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import { recordCounts } from "@/lib/pattern-geometry/corpus-counts";
+import { betweenFiles } from "@/lib/pattern-geometry/corpus-strokes";
+import * as Engine from "../engine";
+import * as AlterEngine from "../alter-engine";
+import { openCorpusSvg } from "../engine/corpus-open.testing";
+import { dartsOn, outlineOf } from "./dart-geometry";
+import { alterationSteps, replayStep } from "./steps";
+import type { AlterMode } from "./types";
+
+/**
+ * Alterations on real patterns: `npm run alterations-eval`. It opens each SVG in corpus/, splits it into pieces, makes each
+ * alteration on the biggest ones with a usual amount, and lists what breaks. Only what must always hold is checked, so no
+ * answers are needed: whether an alteration looks right is for a person to say.
+ *
+ * The patterns aren't in the repo, so this only runs when asked. `ALTER_ONLY=rothwell` runs only the files with that in their
+ * name (or any of several, with commas between), and `ALTER_PART=1/8` an eighth of them: all at once don't fit in memory.
+ */
+const ONLY = process.env.ALTER_ONLY?.toLowerCase().split(",");
+const [PART, PARTS] = (process.env.ALTER_PART ?? "1/1").split("/").map(Number);
+const files = !process.env.ALTER_EVAL ? [] : fs.readdirSync("corpus").filter((f) => /\.svg$/i.test(f) && (!ONLY || ONLY.some((o) => f.toLowerCase().includes(o)))).sort().filter((_, i) => i % PARTS === PART - 1);
+
+/** How many of a pattern's pieces are tried, biggest first. */
+const PIECES = 4;
+/** A piece is at least this big each way, in pattern units: smaller ones are pockets, facings and labels. */
+const SMALLEST = 5 * 96;
+const IN = 96;
+
+const alter = AlterEngine.alterState;
+const def = () => AlterEngine.openDefinition()!;
+const layer = (name: string | null) => Engine.paperScope!.project.layers.find((l) => l.name === name);
+const amount = (inches: number) => {
+  alter.spreadUnit = "in";
+  alter.spreadAmount = inches;
+};
+const drag = (at: Record<string, paper.Point>) => Object.entries(at).forEach(([key, pt]) => def().moveHandle!(key, pt));
+
+interface Try {
+  name: string;
+  mode: AlterMode;
+  preset?: string;
+  /** Sets it up as a person would, on the piece's outline. */
+  set(outline: paper.Path): void;
+  /** Only on a piece with a dart that was found. */
+  needsDart?: boolean;
+  /** Only on a piece called a sleeve, drawn upright. */
+  needsSleeve?: boolean;
+  /** The share of the old outline that may move. Left out when any of it may. */
+  moves?: number;
+}
+
+/** A place on the outline's upper edge at a fraction of the way across, and one straight down from it. */
+function fromTop(outline: paper.Path, across: number, down: number): [paper.Point, paper.Point] {
+  const scope = Engine.paperScope!;
+  const { left, top, bottom, width } = outline.bounds;
+  const x = left + width * across;
+  const line = new scope.Path.Line({ from: [x, top - 10], to: [x, bottom + 10], insert: false });
+  const at = outline.getIntersections(line).map((c) => c.point).sort((a, b) => a.y - b.y)[0] ?? outline.getNearestPoint(new scope.Point(x, top));
+  return [at, at.add([0, down])];
+}
+
+/** A sleeve's marks: the top of the cap, the widest points above the middle, and the middle of the hem. */
+function markSleeve(outline: paper.Path) {
+  const { top, bottom, height, center } = outline.bounds;
+  const points = Array.from({ length: 400 }, (_, i) => outline.getPointAt((outline.length * i) / 400));
+  const upper = points.filter((p) => p.y < top + height * 0.6);
+  const least = (of: paper.Point[], by: (p: paper.Point) => number) => of.reduce((a, b) => (by(b) < by(a) ? b : a));
+  drag({ cap: least(points, (p) => p.y), left: least(upper, (p) => p.x), right: least(upper, (p) => -p.x), hem: outline.getNearestPoint(new (Engine.paperScope!.Point)(center.x, bottom)) });
+}
+
+const TRIES: Try[] = [
+  { name: "lengthen", mode: "slash_spread", preset: "lengthen", set: () => amount(1) },
+  { name: "shorten", mode: "slash_spread", preset: "lengthen", set: () => { amount(1); alter.spreadDirection = "remove"; } },
+  { name: "slash and spread", mode: "slash_spread", set: () => amount(1) },
+  { name: "deepen a dart", mode: "dart", needsDart: true, set: () => amount(0.5) },
+  { name: "move a dart", mode: "dart", preset: "move", needsDart: true, set: () => {} },
+  {
+    name: "new dart", mode: "dart", moves: 0.7,
+    set: (outline) => {
+      if (AlterEngine.dartIsOnPattern()) AlterEngine.setDartOnPattern(false);
+      const [seam, point] = fromTop(outline, 0.4, 3 * IN);
+      drag({ seam, point });
+      amount(0.75);
+    },
+  },
+  {
+    name: "fish-eye dart", mode: "dart", preset: "fishEye", moves: 0.05,
+    set: (outline) => {
+      const [seam] = fromTop(outline, 0.5, 0);
+      const long = outline.bounds.bottom - seam.y;
+      drag({ end0: seam.add([0, long * 0.3]), end1: seam.add([0, long * 0.7]) });
+      amount(0.5);
+    },
+  },
+  { name: "full bicep", mode: "bicep_adjustment", needsSleeve: true, set: (outline) => { markSleeve(outline); amount(1); } },
+  { name: "sleeve cap", mode: "cap_fit", needsSleeve: true, set: (outline) => { markSleeve(outline); amount(0.5); } },
+  { name: "add a seam", mode: "add_seam", set: () => {} },
+];
+
+/** Every line on a layer, to tell whether it changed. */
+const drawnOn = (l: paper.Layer) =>
+  l.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper }).map((i) => (i as paper.Path).pathData).join("|");
+
+/** How often an outline crosses itself. Not by the pivot of a spread, where the clipped seam allowance laps over. */
+const crossings = (outline: paper.Path, pivot?: paper.Point | null) =>
+  outline.getIntersections(outline, (c: paper.CurveLocation) => c.isCrossing() && !(pivot && c.point.getDistance(pivot) < IN)).length;
+
+/** The share of the old outline that isn't on the new one any more. */
+function shareMoved(before: paper.Path, after: paper.Path): number {
+  const n = 100;
+  let off = 0;
+  for (let i = 0; i < n; i++) if (after.getNearestPoint(before.getPointAt((before.length * i) / n)).getDistance(before.getPointAt((before.length * i) / n)) > 1) off++;
+  return off / n;
+}
+
+/** With `ALTER_PICTURES=<folder>`, a drawing of each one that broke: before in grey, after in blue, and where it crosses itself in red. */
+function picture(file: string, before: paper.Path, after: paper.Path[]) {
+  const folder = process.env.ALTER_PICTURES;
+  if (!folder || after.length === 0) return;
+  const box = after.reduce((b, p) => b.unite(p.bounds), before.bounds).expand(IN);
+  const line = (p: paper.Path, colour: string) => `<path d="${p.pathData}" fill="none" stroke="${colour}" stroke-width="4"/>`;
+  const spots = after.flatMap((p) => p.getIntersections(p, (c: paper.CurveLocation) => c.isCrossing())).map((c) => `<circle cx="${c.point.x}" cy="${c.point.y}" r="25" fill="none" stroke="red" stroke-width="6"/>`);
+  fs.writeFileSync(`${folder}/${file.replace(/[^\w-]+/g, "_")}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.width} ${box.height}"><rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" fill="white"/>${line(before, "#aaa")}${after.map((p) => line(p, "#06c")).join("")}${spots.join("")}</svg>`);
+}
+
+interface Tried {
+  /** What must always hold and didn't. */
+  broke: string[];
+  /** It couldn't be done here, and said so or offered nothing to apply. */
+  couldNot?: true;
+}
+
+function tryOn(file: string, name: string, t: Try): Tried {
+  const scope = Engine.paperScope!;
+  const piece = layer(name)!;
+  const outline = outlineOf(piece)!.clone({ insert: false }) as paper.Path;
+  const before = { drawn: drawnOn(piece), crossings: crossings(outline), layers: scope.project.layers.map((l) => l.name).join("|") };
+  const others = new Map(scope.project.layers.filter((l) => l !== piece).map((l) => [l.name, drawnOn(l)]));
+  const broke: string[] = [];
+  // In view, as it would be: a cut starts in the middle of what's on screen.
+  const zoom = Math.min(700 / outline.bounds.width, 700 / outline.bounds.height);
+  scope.view.zoom = Engine.settings.zoom = zoom;
+  scope.view.center = outline.bounds.center;
+  const open = () => {
+    Engine.settings.activeLayerName = name;
+    AlterEngine.startAlteration(t.mode, t.preset);
+    t.set(outline);
+    AlterEngine.refreshAlteration();
+  };
+
+  open();
+  const isReady = AlterEngine.isAlterationReady();
+  AlterEngine.cancelAlteration();
+  if (drawnOn(piece) !== before.drawn || !piece.visible) broke.push("cancel didn't put the piece back");
+  if (scope.project.layers.map((l) => l.name).join("|") !== before.layers) broke.push("cancel left a piece behind, or took one");
+  if (!isReady) return { broke, couldNot: true };
+
+  open();
+  const pivot = t.name === "slash and spread" ? outline.getNearestPoint(alter.slashStart!) : null;
+  AlterEngine.commitAlteration();
+  if (alter.mode !== "none") {
+    AlterEngine.cancelAlteration();
+    return { broke: [...broke, "Apply was offered, but did nothing"] };
+  }
+  const made = scope.project.layers.filter((l) => l.visible && !others.has(l.name) && l !== piece);
+  if (made.length === 0) broke.push("made no piece");
+  for (const l of made) {
+    const lines = l.getItems({ match: (i: paper.Item) => i.className === "Path" }) as paper.Path[];
+    if (lines.some((p) => p.segments.some((s) => ![s.point.x, s.point.y, s.handleIn.x, s.handleIn.y, s.handleOut.x, s.handleOut.y].every(Number.isFinite)))) broke.push("a line has no real place");
+    const now = outlineOf(l);
+    if (!now) {
+      broke.push("no cutting line any more");
+      continue;
+    }
+    if (crossings(now, pivot) > before.crossings) broke.push("the cutting line crosses itself");
+    if (made.length === 1) {
+      const change = Math.abs(now.area) / Math.abs(outline.area);
+      if (change < 0.6 || change > 1.6) broke.push(`the area changed to ${Math.round(change * 100)}%`);
+      const moved = shareMoved(outline, now);
+      if (t.moves !== undefined && moved > t.moves) broke.push(`${Math.round(moved * 100)}% of the cutting line moved`);
+      if (moved === 0 && drawnOn(l) === before.drawn) broke.push("nothing changed");
+    }
+  }
+  if (made.length > 1 && t.name === "add a seam") {
+    const total = made.reduce((sum, l) => sum + Math.abs(outlineOf(l)?.area ?? 0), 0);
+    if (total < Math.abs(outline.area) * 0.98) broke.push("the two pieces don't add up to the one");
+  }
+  // Done again from its saved settings, as when the pattern is opened and an earlier step is changed.
+  const step = made.length === 1 ? alterationSteps(made[0])[0] : undefined;
+  if (step) {
+    const again = replayStep(name, step);
+    const [a, b] = [again && outlineOf(again), outlineOf(made[0])];
+    if (!again) broke.push("couldn't be done again from what was saved");
+    else if (!a || !b || Math.abs(Math.abs(a.area) - Math.abs(b.area)) > Math.abs(b.area) * 0.001) broke.push("done again, it's different");
+    again?.remove();
+  }
+  for (const [other, drawn] of others) if (!layer(other) || drawnOn(layer(other)!) !== drawn) broke.push(`changed another piece`);
+  if (drawnOn(piece) !== before.drawn) broke.push("changed the original it keeps");
+  if (broke.length > 0) picture(`${file.slice(0, 12)} ${name} ${t.name}`, outline, made.flatMap((l) => outlineOf(l) ?? []));
+  for (const l of made) l.remove();
+  piece.visible = true;
+  return { broke: [...new Set(broke)] };
+}
+
+const isSleeve = (name: string) => /sleeve|manche|ärmel/i.test(name);
+
+describe.runIf(process.env.ALTER_EVAL)("alterations on real patterns", () => {
+  afterEach(() => AlterEngine.cancelAlteration());
+
+  it.each(files)("%s", async (file) => {
+    await betweenFiles();
+    const scope = openCorpusSvg(file);
+    const plan = Engine.runPieceDetection();
+    if (plan.pieces.length > 1) Engine.applyPieceDetectionPlan(plan);
+    const pieces = Engine.getLayoutPieces()
+      .flatMap((l) => {
+        const outline = outlineOf(l);
+        return outline?.closed && Math.min(outline.bounds.width, outline.bounds.height) > SMALLEST ? [{ name: l.name, area: Math.abs(outline.area), hasDart: dartsOn(l).length > 0 }] : [];
+      })
+      .sort((a, b) => b.area - a.area);
+    // The biggest, and the biggest with darts and sleeves.
+    const tried = [...new Set([...pieces.slice(0, PIECES), ...pieces.filter((p) => p.hasDart).slice(0, 2), ...pieces.filter((p) => isSleeve(p.name)).slice(0, 2)])];
+    const less: Record<string, number> = {};
+    const more: Record<string, number> = { "pieces altered": tried.length };
+    const report: string[] = [];
+    for (const { name, hasDart } of tried) {
+      // Vitest gives up on a test that never pauses.
+      await new Promise((done) => setTimeout(done));
+      for (const t of TRIES) {
+        if ((t.needsDart && !hasDart) || (t.needsSleeve && !isSleeve(name))) continue;
+        let result: Tried;
+        try {
+          result = tryOn(file, name, t);
+        } catch (e) {
+          result = { broke: [`failed: ${(e as Error).message} (${(e as Error).stack?.split("\n").find((l) => l.includes("/src/") && !l.includes("eval"))?.trim().replace(/.*\/src\//, "") ?? ""})`] };
+          AlterEngine.cancelAlteration();
+          for (const l of [...scope.project.layers]) if (l.data?.isAlteredLayer) l.remove();
+          layer(name)!.visible = true;
+        }
+        if (result.couldNot) report.push(`  ${name}: ${t.name}: couldn't be done`);
+        for (const b of result.broke) report.push(`  ${name}: ${t.name}: ${b}`);
+        less[`${t.name}: broke`] = (less[`${t.name}: broke`] ?? 0) + (result.broke.length > 0 ? 1 : 0);
+        if (!result.couldNot && result.broke.length === 0) more[`${t.name}: fine`] = (more[`${t.name}: fine`] ?? 0) + 1;
+      }
+    }
+    scope.project.remove();
+    console.log([`${file}: ${tried.length} of ${pieces.length} pieces`, ...report].join("\n"));
+    recordCounts("alterations", file, { more, less });
+    expect(true).toBe(true);
+  }, 300000);
+});

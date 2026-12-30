@@ -17,13 +17,13 @@ import { t } from "@/lib/i18n";
 import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { formatFractionOrDecimal, isGrainPart, piecesOf, renderOriginalGhost, resetAlteredLayer } from "./utils";
+import { formatFractionOrDecimal, isGrainPart, piecesOf, renderOriginalGhost } from "./utils";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, PIECE_TINTS, sayNoCuttingLine } from "./draw";
-import { layerNamed, originalOutline, outlineOf, PX_PER_IN, seamEnd, toPoint, toXY } from "./dart-geometry";
+import { freshCopy, layerNamed, originalOutline, outlineOf, PX_PER_IN, seamEnd, toPoint, toXY } from "./dart-geometry";
 import { lengthAlong, pointAt } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
 import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
-import { MARK_ORDER, placedSleeve, sleeveShape } from "./sleeve-template";
+import { CAP_NAME, MARK_ORDER, placedSleeve, sleeveShape } from "./sleeve-template";
 import type { BicepMark, BicepMarks } from "./bicep-plan";
 import { seamChange, type SeamChange } from "./armhole";
 import { alterationSteps, originalOf } from "./steps";
@@ -161,7 +161,7 @@ function warpPiece(layer: paper.Layer, f: Frame, top: paper.Point, warp: Warp) {
 
 function refresh() {
   if (!Engine.paperScope?.project || alterState.mode !== "cap_fit") return;
-  const { origLayer, alteredLayer } = resetAlteredLayer();
+  const { origLayer, alteredLayer } = freshCopy();
   made = false;
   problem = null;
   wider = 0;
@@ -200,7 +200,7 @@ function drawGuides() {
   const sleeve = onPiece ? null : sleeveShape(marks);
   if (sleeve) {
     drawTemplateShape(group, sleeve);
-    drawTemplateButtons(group, sleeve.bounds);
+    drawTemplateButtons(group, sleeve.bounds, CAP_NAME);
     addHaloText(group, sleeve.bounds.center, t("Tummy.putOnPiece"), 11);
   }
   const line = new scope.Path.Line({ from: marks.cap, to: marks[half], strokeColor: problem ? GUIDE_WARN : GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [6 / zoom, 4 / zoom] });

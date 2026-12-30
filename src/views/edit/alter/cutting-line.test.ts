@@ -57,6 +57,21 @@ describe("Set cutting line", () => {
     at.forEach((_, i) => AlterEngine.moveLoopPoint(i, pt(...to[i]), 0));
   }
 
+  it("is what the piece is laid out by, and its sides are what can go on the fold", () => {
+    const sheet = new scope.Path.Rectangle({ point: [0, 0], size: [1200, 1500], strokeColor: "black", parent: piece });
+    const cut = new scope.Path.Rectangle({ point: [200, 200], size: [400, 800], strokeColor: "black", parent: piece });
+    expect(Engine.getPieceOutline(piece)!.bounds.width).toBe(1200);
+    cut.data = { isCuttingLine: true };
+    expect(Engine.getPieceOutline(piece)!.bounds.width).toBe(400);
+    const sides = Engine.getStraightLines(piece).filter((l) => l.outline);
+    expect(sides).toHaveLength(4);
+    expect(Math.max(...sides.map((l) => l.a.getDistance(l.b)))).toBeCloseTo(800, 3);
+    // A seam allowance added round it is what's cut.
+    new scope.Path.Rectangle({ point: [150, 150], size: [500, 900], strokeColor: "black", parent: piece, data: { isSeamAllowance: true } });
+    expect(Engine.getPieceOutline(piece)!.bounds.width).toBe(500);
+    expect(sheet.parent).toBe(piece);
+  });
+
   it("draws the line of a piece made of loose lines, then a dart goes on it", () => {
     looseSides();
     expect(outlineOf(piece)).toBeNull();

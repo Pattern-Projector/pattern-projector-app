@@ -6,11 +6,13 @@
 import type { Loop } from "./loops";
 import {
   DEFAULT_MATCH_OPTIONS,
+  matchByHand,
   matchNotches,
   matchToEach,
   placeOf,
   placesOf,
   pointAtPlace,
+  type HandCorners,
   type MatchFailure,
   type MatchOptions,
   type OutlineMatch,
@@ -84,6 +86,8 @@ interface BlendedPiece {
 interface BlendFailure {
   reason: MatchFailure["reason"];
   counts?: [number, number];
+  /** Matched by hand: which of the corners given is out of order. */
+  corner?: number;
   size: number;
 }
 
@@ -137,12 +141,13 @@ export function sizeMixer(sizes: readonly number[], value: (p: Point2D) => numbe
  * with the place of the notch that matches it on each size (see `matchNotches`), and put on the
  * blended outline. Returns why not when a size can't be matched to the largest. When a size has a
  * different number of notches in a stretch, the outline is still blended, with no notches placed
- * (`notchesMatched` is false).
+ * (`notchesMatched` is false). `corners` matched by hand are used instead of the ones it would find.
  */
 export function blendPiece(
   outlines: readonly SizedOutline[],
   value: (p: Point2D) => number,
-  options: MatchOptions = DEFAULT_MATCH_OPTIONS
+  options: MatchOptions = DEFAULT_MATCH_OPTIONS,
+  corners?: HandCorners
 ): BlendedPiece | BlendFailure {
   const bySize = [...outlines].sort((a, b) => a.size - b.size);
   if (bySize.length === 0) return { outline: [], notches: [], notchesMatched: true };
@@ -159,7 +164,7 @@ export function blendPiece(
     notches: Point2D[];
   }[] = [];
   const smaller = bySize.slice(0, -1);
-  const matched = matchToEach(largest.loop, smaller.map((o) => o.loop), options);
+  const matched = corners ? matchByHand(largest, smaller, corners, options) : matchToEach(largest.loop, smaller.map((o) => o.loop), options);
   if (!Array.isArray(matched)) {
     const { index, ...failure } = matched;
     return { ...failure, size: smaller[index].size };

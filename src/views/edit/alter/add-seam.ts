@@ -16,11 +16,11 @@ import { t } from "@/lib/i18n";
 import { offsetPath } from "@/lib/math/geometry";
 import type { SeamPoint } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { cuttingLine, formatFractionOrDecimal, isClosedShape, isHiddenSize, joinedOutline, piecesOf, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
+import { cuttingLine, formatFractionOrDecimal, isClosedShape, isHiddenSize, joinedOutline, piecesOf, splitPathAtCrossings, useSeamAllowance } from "./utils";
 import { openDefinition, type AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { CUT_REACH, defaultSlashLine } from "./slash-spread";
-import { dartsOn, layerNamed, linesOf, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { dartsOn, freshCopy, layerNamed, linesOf, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { dartFromMarks, legLines } from "./dart-marks";
 import { DartMarker } from "./dart-marker";
 import { replaceStretch } from "./true-up";
@@ -626,7 +626,7 @@ function drawSeamHelpers() {
 /** Works the split out again from the piece as it was, and shows it. */
 function refreshAddSeam() {
   if (!Engine.paperScope?.project || alterState.mode !== "add_seam") return;
-  const { alteredLayer } = resetAlteredLayer();
+  const { alteredLayer } = freshCopy();
   splitsPiece = !!alteredLayer && alterState.seamPoints.length >= 2 && splitLayer(alteredLayer, seamPath(), seamLines(), dartsTaken().filter((d): d is FoundDart => !!d), alterState.seamAllowancePx, true);
   drawSeamHelpers();
 }

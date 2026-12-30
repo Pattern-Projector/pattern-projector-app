@@ -12,9 +12,9 @@ import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import type { FishEyeDartSettings } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { renderOriginalGhost, resetAlteredLayer } from "./utils";
+import { renderOriginalGhost } from "./utils";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
-import { capPoint, layerNamed, originalOutline, outlineOf, PX_PER_IN, replaceSeam, seamEnd, toPoint, toXY } from "./dart-geometry";
+import { capPoint, freshCopy, layerNamed, originalOutline, outlineOf, PX_PER_IN, replaceSeam, seamEnd, toPoint, toXY } from "./dart-geometry";
 import { chooseOtherPiece, clearOtherPiece, finishOtherPiece } from "./other-piece";
 import { alterationSteps } from "./steps";
 
@@ -176,8 +176,8 @@ function makeAcross(layer: paper.Layer, outline: paper.Path, shape: paper.Point[
 }
 
 function refresh() {
-  const { alteredLayer } = resetAlteredLayer();
-  if (alterState.cfAlteredLayerName) resetAlteredLayer(alterState.cfOriginalLayerName, alterState.cfAlteredLayerName);
+  const { alteredLayer } = freshCopy();
+  if (alterState.cfAlteredLayerName) freshCopy(alterState.cfOriginalLayerName, alterState.cfAlteredLayerName);
   made = false;
   problem = null;
   otherAt = null;

@@ -34,6 +34,7 @@ const EVALS = {
   "new-size": { test: `${geometry}/new-size-eval.test.ts`, on: "NEW_SIZE_EVAL" },
   keep: { test: `${geometry}/keep-extras-corpus.test.ts`, on: "KEEP_EVAL" },
   dart: { test: `${geometry}/dart-eval.test.ts`, on: "DART_EVAL" },
+  alterations: { test: "src/views/edit/alter/alterations-eval.test.ts", on: "ALTER_EVAL", part: "ALTER_PART", parts: 8 },
   cut: { test: `${geometry}/cut-eval.test.ts`, on: "CUT_EVAL" },
   stitch: { test: "src/lib/auto-stitch-corpus.test.ts", on: "STITCH_EVAL" },
   // What `npm run review` shows. Also compared with the answers given there.

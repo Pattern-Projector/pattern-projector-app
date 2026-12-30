@@ -17,8 +17,8 @@ import { dropMoveHandle, drawMoveGuides, moveHandles, moveMade, moveMoveHandle, 
 import type { AlterationDef } from "./registry";
 import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { formatFractionOrDecimal, renderOriginalGhost, resetAlteredLayer } from "./utils";
-import { capPoint, dartsOn, isCorner, layerNamed, linesOf, moveCorner, onLeg, originalOutline, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { formatFractionOrDecimal, renderOriginalGhost } from "./utils";
+import { capPoint, dartsOn, freshCopy, isCorner, layerNamed, linesOf, moveCorner, onLeg, originalOutline, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { legLines } from "./dart-marks";
 import { DartMarker } from "./dart-marker";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
@@ -236,7 +236,7 @@ function endToLengthen(outline: paper.Path, plan: DartPlan): 0 | 1 {
 
 function refresh() {
   if (!Engine.paperScope?.project || alterState.mode !== "dart") return;
-  const { alteredLayer } = resetAlteredLayer();
+  const { alteredLayer } = freshCopy();
   clearHelpers();
   made = false;
   lastPlan = null;

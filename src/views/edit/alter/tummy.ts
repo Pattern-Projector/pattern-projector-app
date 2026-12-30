@@ -17,9 +17,9 @@ import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { findCentreFrontSide, formatFractionOrDecimal, isGrainPart, renderOriginalGhost, resetAlteredLayer, templateBox, useSeamAllowance } from "./utils";
+import { findCentreFrontSide, formatFractionOrDecimal, isGrainPart, renderOriginalGhost, templateBox, useSeamAllowance } from "./utils";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, guideTint, sayNoCuttingLine } from "./draw";
-import { capPoint, dartsOn, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, seamEnd, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { capPoint, dartsOn, freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, seamEnd, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { dartFromMarks, dragMark, drawReplacedLegs, legLines, marksOf, moveMarks, snapMarks, snapTip, type DartMarks } from "./dart-marks";
 import { moveParts } from "./parts";
 import { drawTemplateButtons } from "./template-buttons";
@@ -211,7 +211,7 @@ function trueSideSeam(outline: paper.Path) {
 
 function refresh() {
   if (!Engine.paperScope?.project || alterState.mode !== "tummy_adjustment") return;
-  const { alteredLayer } = resetAlteredLayer();
+  const { alteredLayer } = freshCopy();
   made = false;
   problem = null;
   plan = null;

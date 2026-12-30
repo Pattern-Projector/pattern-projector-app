@@ -1,7 +1,7 @@
 /** What the dart tools and the tummy adjustment share: finding darts on a piece, its cutting line, and a dart's cap. */
 import * as Engine from "@/views/edit/engine";
 import { findDarts } from "@/lib/pattern-geometry/darts";
-import { chosenLine, CORNER_REACH, cuttingLine, isGrainPart, isHiddenSize, joinedOutline } from "./utils";
+import { chosenLine, CORNER_REACH, cuttingLine, isGrainPart, isHiddenSize, joinedOutline, resetAlteredLayer } from "./utils";
 import { alterState } from "./state";
 import { replaceStretch, seamNear } from "./true-up";
 
@@ -40,15 +40,41 @@ function joinedLines(layer: paper.Layer) {
 /**
  * The piece's cutting line: its closed line, or, where it's drawn as open lines (as from a PDF),
  * those lines joined as a copy that isn't on the piece (no parent). The bigger of the two, as a
- * logo or a letter can be closed.
+ * logo or a letter can be closed. Of a compound shape, it's the biggest part.
  */
 export function outlineOf(layer: paper.Layer): paper.Path | null {
   const chosen = chosenLine(layer);
   if (chosen) return chosen;
-  const closed = cuttingLine(layer);
+  const closed = biggestPart(cuttingLine(layer));
   const joined = joinedLines(layer)?.outline;
   if (joined && (!closed || joined.bounds.area > closed.bounds.area)) return joined;
-  return closed && closed.className === "Path" ? (closed as paper.Path) : null;
+  return closed;
+}
+
+/** The biggest closed line of a shape: itself, or a part of a compound one. */
+function biggestPart(shape: paper.PathItem | null): paper.Path | null {
+  const parts = (shape?.className === "CompoundPath" ? shape.children : shape ? [shape] : []) as paper.Path[];
+  return parts.filter((p) => p.closed).sort((a, b) => b.bounds.area - a.bounds.area)[0] ?? null;
+}
+
+/**
+ * The piece as it was, copied to be altered (resetAlteredLayer). A cutting line that's one part of a
+ * compound shape is made a line of its own, as the shape's other parts are, so it can be changed
+ * and its colour copied. A filled shape is left whole: its parts are holes in it.
+ */
+export function freshCopy(...names: Parameters<typeof resetAlteredLayer>): ReturnType<typeof resetAlteredLayer> {
+  const copy = resetAlteredLayer(...names);
+  const shape = copy.alteredLayer && outlineOf(copy.alteredLayer)?.parent;
+  if (shape?.className === "CompoundPath" && !shape.fillColor) {
+    for (const part of [...shape.children] as paper.Path[]) {
+      part.insertBelow(shape);
+      part.style = shape.style;
+      part.opacity = shape.opacity;
+      part.data = { ...shape.data };
+    }
+    shape.remove();
+  }
+  return copy;
 }
 
 /** The cutting line of the piece being altered, as it was. */

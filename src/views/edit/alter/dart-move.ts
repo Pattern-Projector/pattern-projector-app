@@ -16,10 +16,10 @@ import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import type { MoveDartSettings } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { piecesOf, renderOriginalGhost, resetAlteredLayer } from "./utils";
+import { piecesOf, renderOriginalGhost } from "./utils";
 import { pointAt, smoothAcross } from "./true-up";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
-import { capPoint, dartsOn, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { capPoint, dartsOn, freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { legLines } from "./dart-marks";
 import { DartMarker } from "./dart-marker";
 
@@ -283,7 +283,7 @@ function moveDart(outline: paper.Path, dart: FoundDart | null): MovePlan | null 
 
 /** Works the move out again from the piece as it was. */
 export function refreshMove() {
-  const { alteredLayer } = resetAlteredLayer();
+  const { alteredLayer } = freshCopy();
   clearHelpers();
   made = false;
   last = null;

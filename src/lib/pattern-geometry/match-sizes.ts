@@ -322,7 +322,12 @@ export interface MatchFailure {
   reason: "no-corners" | "corner-count" | "corner-order";
   /** The corner counts, when they're what differed. */
   counts?: [number, number];
+  /** Matched by hand: which of the corners given is out of order. */
+  corner?: number;
 }
+
+/** Corners matched by hand: for each, where it is on each size, by the size's number. */
+export type HandCorners = readonly Readonly<Record<number, Point2D>>[];
 
 /**
  * Matches one size's outline of a piece (`a`) to each of the others. Every match has the same
@@ -465,6 +470,60 @@ function staysClose(match: OutlineMatch, options: MatchOptions): boolean {
 /** The points of b, going round the same way as a. */
 function woundLike(a: Loop, b: Loop): Point2D[] {
   return Math.sign(signedArea(a.points)) === Math.sign(signedArea(b.points)) ? b.points : [...b.points].reverse();
+}
+
+/** Which corner of b has to go for the rest to run round it in order: of those that would do, the one furthest from where a has it. -1 when they're in order. */
+function outOfOrder(a: Cut, b: Cut, touch: number): number {
+  const wrap = (s: number, total: number) => ((s % total) + total) % total;
+  const inOrder = (along: readonly number[]) =>
+    along.reduce((sum, s, i) => {
+      const step = wrap(along[(i + 1) % along.length] - s, b.total);
+      return sum + (step <= touch ? Infinity : step);
+    }, 0) <= b.total + touch;
+  if (inOrder(b.corners)) return -1;
+  /** How far round a corner is from where it should be, as a share of the outline, by each of the others. */
+  const astray = b.corners.map((s, i) =>
+    b.corners.reduce((sum, other, j) => sum + Math.abs(wrap((s - other) / b.total - (a.corners[i] - a.corners[j]) / a.total + 0.5, 1) - 0.5), 0)
+  );
+  const alone = b.corners.map((_, i) => i).filter((i) => inOrder(b.corners.filter((_, k) => k !== i)));
+  return (alone.length > 0 ? alone : astray.map((_, i) => i)).reduce((x, y) => (astray[y] > astray[x] ? y : x));
+}
+
+/**
+ * Matches one size's outline of a piece to each of the others by corners given by hand, for when
+ * `matchToEach` can't or gets it wrong. Only corners given on every one of the sizes count, and
+ * each is taken to the nearest place on its size's outline. There have to be at least two, in the
+ * same order round every size. Returns why not when there aren't, as `matchToEach` does.
+ */
+export function matchByHand(
+  a: { size: number; loop: Loop },
+  others: readonly { size: number; loop: Loop }[],
+  corners: HandCorners,
+  options: MatchOptions = DEFAULT_MATCH_OPTIONS
+): OutlineMatch[] | (MatchFailure & { index: number }) {
+  const cut = (points: Point2D[], size: number, order: readonly number[]): Cut => {
+    const { at, total } = arcLengths(points);
+    return { points, at, total, corners: order.map((i) => placeAlong(points, at, corners[i][size]).s % total) };
+  };
+  const whole = corners.map((_, i) => i).filter((i) => [a, ...others].every((o) => corners[i][o.size]));
+  if (whole.length < 2) return { reason: "no-corners", index: 0 };
+  // In order round `a`: they can be given in any order.
+  const given = cut(a.loop.points, a.size, whole);
+  const sorted = whole.map((i, k) => ({ i, s: given.corners[k] })).sort((x, y) => x.s - y.s).map(({ i }) => i);
+  // Two at the same place on every size are one corner: the app finds some twice.
+  const same = (i: number, j: number) => [a, ...others].every(({ size }) => Math.hypot(corners[i][size].x - corners[j][size].x, corners[i][size].y - corners[j][size].y) <= options.touch);
+  const order = sorted.filter((i, k) => !sorted.slice(0, k).some((j) => same(i, j)));
+  if (order.length < 2) return { reason: "no-corners", index: 0 };
+  const cutA = cut(a.loop.points, a.size, order);
+  const matches: OutlineMatch[] = [];
+  for (const [index, o] of others.entries()) {
+    const b = cut(woundLike(a.loop, o.loop), o.size, order);
+    // Two at the same place on `a` are caught by checking it too.
+    const wrong = Math.max(outOfOrder(b, cutA, options.touch), outOfOrder(cutA, b, options.touch));
+    if (wrong >= 0) return { reason: "corner-order", corner: order[wrong], index };
+    matches.push({ a: cutA, b });
+  }
+  return matches;
 }
 
 /** Matches two outlines of one piece (see `matchToEach`). */

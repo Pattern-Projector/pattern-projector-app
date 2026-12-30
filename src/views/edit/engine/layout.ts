@@ -333,7 +333,16 @@ export function getPieceOutlines(root: paper.Item, skip?: (item: paper.Item) => 
  * or labels drawn beside them (a "place on fold" bracket). */
 function cutShapes(root: paper.Item): paper.Path[] {
   // A hidden layer (a size that's turned off) takes up no fabric.
-  return getPieceOutlines(root, (item) => !isShown(item)).map(({ path }) => path);
+  return getCutOutlines(root, (item) => !isShown(item)).map(({ path }) => path);
+}
+
+/**
+ * The outlines of a piece that it's cut on. When the person has set its cutting line
+ * (alter/cutting-line.ts), that's the only one, with a seam allowance added round it.
+ */
+export function getCutOutlines(root: paper.Item, skip?: (item: paper.Item) => boolean): ReturnType<typeof getPieceOutlines> {
+  const isSet = getPieceShapes(root).some(({ item }) => item.data?.isCuttingLine && !skip?.(item));
+  return getPieceOutlines(root, (item) => !!skip?.(item) || (isSet && !item.data?.isCuttingLine && !item.data?.isSeamAllowance));
 }
 
 /** Whether an item is showing: it and everything it's in. */

@@ -12,12 +12,13 @@ import { t } from "@/lib/i18n";
 import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { chosenLine, cuttingLine, formatFractionOrDecimal, isGrainPart, joinedOutline, renderOriginalGhost, resetAlteredLayer, useSeamAllowance } from "./utils";
+import { formatFractionOrDecimal, isGrainPart, renderOriginalGhost, useSeamAllowance } from "./utils";
+import { freshCopy, layerNamed, originalOutline, outlineOf } from "./dart-geometry";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, sayNoCuttingLine } from "./draw";
 import { moveParts } from "./parts";
 import { halvesAlong, lengthAlong, replaceStretch, seamNear, smoothAcross } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
-import { MARK_ORDER, placedSleeve, sleeveShape } from "./sleeve-template";
+import { CAP_NAME, MARK_ORDER, placedSleeve, sleeveShape } from "./sleeve-template";
 import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
 import { bicepPlan, LOWER_LEFT, LOWER_RIGHT, UPPER_LEFT, UPPER_RIGHT, type BicepMark, type BicepMarks, type BicepPlan } from "./bicep-plan";
 
@@ -39,31 +40,6 @@ let keepCapHeight = false;
 let plan: BicepPlan | null = null;
 /** The marks make a sleeve (whether or not it can spread as much as asked). */
 let marksFit = false;
-
-function layerNamed(name: string | null): paper.Layer | null {
-  return (name && Engine.paperScope?.project.layers.find((l) => l.name === name)) || null;
-}
-
-/**
- * A piece's outline as one line: its biggest closed shape (the biggest part of a compound one),
- * or its lines joined round it (a cutting line drawn as open lines, as from a PDF), whichever is
- * bigger. A logo or a letter can be closed, so the biggest wins, not the closed one.
- */
-function outlineOf(layer: paper.Layer): paper.Path | null {
-  const chosen = chosenLine(layer);
-  if (chosen) return chosen;
-  const scope = Engine.paperScope!;
-  const line = cuttingLine(layer);
-  const area = (p: paper.Path) => p.bounds.width * p.bounds.height;
-  const parts = (line ? (line.className === "Path" ? [line] : line.children) : []) as paper.Path[];
-  const closed = [...parts].sort((a, b) => area(b) - area(a))[0] ?? null;
-  const lines = layer.getItems({ class: scope.Path, match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !Engine.isSetAside(i) }) as paper.Path[];
-  const joined = joinedOutline(lines)?.outline ?? null;
-  const best = [closed, joined].filter((p): p is paper.Path => !!p).sort((a, b) => area(b) - area(a))[0];
-  return best ?? null;
-}
-
-const originalOutline = () => outlineOf(layerNamed(alterState.originalLayerName)!);
 
 /** Whether every mark is on the sleeve's outline. */
 const marksOnPiece = () => !!marks && allOnLine(originalOutline(), MARK_ORDER.map((key) => marks![key]));
@@ -138,7 +114,7 @@ function drawHelpers(original: paper.Layer | null, altered: paper.Layer | null) 
     renderOriginalGhost();
   } else if (shape) {
     drawTemplateShape(group, shape);
-    drawTemplateButtons(group, shape.bounds);
+    drawTemplateButtons(group, shape.bounds, CAP_NAME);
   }
   const middle = MARK_ORDER.reduce((sum, key) => sum.add(marks![key]), new scope.Point(0, 0)).divide(MARK_ORDER.length);
   const below = new scope.Point(middle.x, (shape?.bounds.bottom ?? Math.max(...MARK_ORDER.map((k) => marks![k].y))) + 44 / zoom);
@@ -195,7 +171,7 @@ let asSaved = false;
 
 function refresh() {
   if (!Engine.paperScope?.project || alterState.mode !== "bicep_adjustment") return;
-  const { origLayer, alteredLayer } = resetAlteredLayer();
+  const { origLayer, alteredLayer } = freshCopy();
   onPiece = asSaved || marksOnPiece();
   // The piece isn't changed until the template's marks are all on it.
   plan = marks && onPiece ? bicepPlan(marks, amountPx(), alterState.seamAllowancePx) : null;

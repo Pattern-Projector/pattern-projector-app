@@ -65,6 +65,13 @@ describe("A dart", () => {
     expect(openLines()).toHaveLength(0);
   });
 
+  it("is added to a piece that has a line with no points, as some patterns do", () => {
+    new scope.Path({ strokeColor: "black", parent: skirt() });
+    AlterEngine.startAlteration("dart");
+    expect(() => deepen(1)).not.toThrow();
+    expect(has(corners(), 532, 100)).toBe(true);
+  });
+
   it("adds a dart with its legs the depth apart and a cap that lies on the seam when it's folded closed", () => {
     skirt();
     AlterEngine.startAlteration("dart");
