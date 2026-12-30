@@ -403,72 +403,12 @@ export function liesAlongDart(path: paper.Path, apexPt: paper.Point, legs: paper
   return path.segments.every((s) => nearLeg(s.point)) && nearLeg(path.getPointAt(path.length / 2));
 }
 
-/** Takes the pattern's own dart lines off the piece: the adjusted dart is drawn in their place. */
-function removeOriginalDartPaths(
-  apexPt: paper.Point | undefined,
-  legA: paper.Point | undefined,
-  legB: paper.Point | undefined,
-  outlineSet: Set<paper.Item>
-) {
-  if (!apexPt || (!legA && !legB) || !Engine.paperScope) return;
-  const legs = [legA, legB].filter((p): p is paper.Point => Boolean(p));
-  const scope = Engine.paperScope;
-  const isOriginalDart = (item: paper.Item) =>
-    !outlineSet.has(item) &&
-    item instanceof scope.Path &&
-    !item.closed &&
-    typeof item.data?.bustOutlineIdx !== "number" &&
-    !item.data?.isWaistHem &&
-    liesAlongDart(item, apexPt, legs);
-  for (const items of [alterState.upperSectionItems, alterState.lowerSectionItems]) {
-    for (let i = items.length - 1; i >= 0; i--) {
-      if (!isOriginalDart(items[i])) continue;
-      items[i].remove();
-      items.splice(i, 1);
-    }
-  }
-}
-
 /**
  * Whether the waist dart is part of the outline (a notch in a piece that ends at the waist), so
  * the outline already shows it and no loose legs are drawn.
  */
-export function outlineHasWaistDart(paths: paper.Path[], dartPoint: paper.Point): boolean {
-  return paths.some((p) => p.segments.some((s) => s.point.getDistance(dartPoint) <= DART_MATCH_REACH));
-}
-
-/**
- * A waist dart that's a notch in the outline (a piece that ends at the waist) takes the adjusted
- * dart's shape, so the outline shows the dart once, where the template has it.
- */
-export function moveWaistDartNotch(base: Record<string, paper.Point | undefined>, moved: Record<string, paper.Point>) {
-  if (!Engine.paperScope) return;
-  const keys = ["waistDartPoint", "waistDartLeft", "waistDartRight"];
-  for (const backup of alterState.lowerItemBackups) {
-    if (!backup.segments || !backup.item.data?.isWaistHem || !(backup.item instanceof Engine.paperScope.Path)) continue;
-    const path = backup.item;
-    const basePts = backup.segments.map((s) => s.point);
-    // The cutting line and the stitching line each have the notch: the stitching line's sits a
-    // seam allowance in, so it's found by how far its point is from the mark, not by an exact match.
-    const reach = Math.max(DART_MATCH_REACH, (path.data?.bustOutlineIdx ?? 0) > 0 ? 90 : 0);
-    const tipBase = base.waistDartPoint;
-    if (!tipBase || !basePts.some((p) => p.getDistance(tipBase) <= reach)) continue;
-    for (const key of keys) {
-      const from = base[key];
-      const to = moved[key];
-      if (!from || !to) continue;
-      let best = -1;
-      let bestDist = reach;
-      basePts.forEach((p, i) => {
-        const d = p.getDistance(from);
-        if (d <= bestDist) {
-          bestDist = d;
-          best = i;
-        }
-      });
-      if (best >= 0) path.segments[best].point = basePts[best].add(to.subtract(from));
-    }
-  }
+export function outlineHasWaistDart(outline: paper.Path, dartPoint: paper.Point): boolean {
+  return outline.segments.some((s) => s.point.getDistance(dartPoint) <= DART_MATCH_REACH);
 }
 
 export function insertLandmarkNodesIntoPath() {
@@ -479,12 +419,6 @@ export function insertLandmarkNodesIntoPath() {
     ...variant.cuts.map((c) => ({ key: c.key as string, pt: (t as any)[c.key], isCut: true })),
     { key: "armholePoint1", pt: t.armholePoint1, isCut: false },
   ];
-  for (const def of variant.extras) {
-    if (def.rides === "side" && t.extraPoints?.[def.key]) {
-      const isCut = def.key === "sideSeamCut";
-      landmarks.push({ key: def.key, pt: t.extraPoints[def.key], isCut });
-    }
-  }
 
   const outlines = getUpperOutlines();
   if (outlines.length === 0) return;
@@ -497,11 +431,7 @@ export function insertLandmarkNodesIntoPath() {
     const snapped = insertLandmarkNode(mainOutline, lm);
     if (!snapped) continue;
 
-    if (t.extraPoints && lm.key in t.extraPoints) {
-      t.extraPoints[lm.key] = snapped;
-    } else {
-      (t as any)[lm.key] = snapped;
-    }
+    (t as any)[lm.key] = snapped;
     placedLandmarks.push({ key: lm.key, pt: snapped.clone(), isCut: lm.isCut });
   }
 
@@ -530,32 +460,7 @@ export function backupUpperNodes() {
 
   const variant = getBustVariant(alterState.bustPatternType);
   const armOnMain = isOnOutline(mainOutline, t.armholePoint1);
-  const hasSideDartVariant = variant.extras.some((e) => e.key === "sideDartCentre");
-  const hasWaistDartVariant = variant.extras.some((e) => e.key === "waistDartCentre");
-  const baseT = alterState.baseBustTemplate || t;
-
-  if (armOnMain && hasSideDartVariant) {
-    removeOriginalDartPaths(
-      baseT.extraPoints?.sideDartPoint,
-      baseT.extraPoints?.sideDartUpper,
-      baseT.extraPoints?.sideDartLower,
-      outlineSet
-    );
-  }
-  // The waist dart's legs are always drawn when it's applied, so the pattern's own go either way.
-  if (hasWaistDartVariant) {
-    removeOriginalDartPaths(
-      baseT.extraPoints?.waistDartPoint,
-      baseT.extraPoints?.waistDartLeft,
-      baseT.extraPoints?.waistDartRight,
-      outlineSet
-    );
-  }
-
   const cuts = variant.cuts;
-  const sideCuts = variant.extras.filter((e) => e.rides === "side" && e.key === "sideSeamCut");
-  const mainArmPt = t.armholePoint1.clone();
-  const mainWaistSidePt = mainOutline.lastSegment ? mainOutline.lastSegment.point.clone() : t.waistSide.clone();
   const secReach = Math.max(SNAP_REACH_PX / (Engine.settings?.zoom || 1), 100);
 
   let cfWaistPt = new Engine.paperScope!.Point(0, 0);
@@ -582,78 +487,30 @@ export function backupUpperNodes() {
       sideWaistPt = segs[n - 1].point.clone();
     }
 
-    // The side seam is redrawn (with its dart) only once the template's underarm is on the piece.
+    // The side seam is redrawn only once the template's underarm is on the piece.
     const armOnPiece = armOnMain && (outlineIdx === 0 || bestDist <= secReach);
-    const hasSideDart = armOnPiece && hasSideDartVariant;
 
     if (armOnPiece && variant.id === "dartless" && Math.abs(alterState.spreadAmount) > 1e-4 && rawArm1 >= Math.floor(n / 2) && n - 2 >= rawArm1 + 1) {
       outline.removeSegments(rawArm1 + 1, n - 2);
-    } else if (hasSideDart) {
-      let armIdx = rawArm1;
-      if (outline.segments[armIdx].point.getDistance(t.armholePoint1) > 2) {
-        const loc = outline.getNearestLocation(t.armholePoint1);
-        if (loc) {
-          const seg = outline.divideAt(loc);
-          if (seg) armIdx = seg.index;
-        }
-      }
-      outline.segments[armIdx].data = { ...(outline.segments[armIdx].data || {}), bustCut: "armscyeSide" };
-      outline.lastSegment.data = { ...(outline.lastSegment.data || {}), bustCut: "waistSide" };
-
-      if (outline.segments.length - 1 > armIdx + 1) {
-        outline.removeSegments(armIdx + 1, outline.segments.length - 1);
-      }
-
-      const armPt = outline.segments[armIdx].point;
-      const wSidePt = outline.lastSegment.point;
-      const sideInset = outlineIdx === 0
-        ? new Engine.paperScope!.Point(0, 0)
-        : armPt.subtract(mainArmPt).add(wSidePt.subtract(mainWaistSidePt)).multiply(0.5);
-
-      const extras = t.extraPoints || {};
-      const uPt = extras.sideDartUpper ? extras.sideDartUpper.add(sideInset) : armPt;
-      const cPt = extras.sideDartCentre ? extras.sideDartCentre.add(sideInset) : armPt;
-      const lPt = extras.sideDartLower ? extras.sideDartLower.add(sideInset) : wSidePt;
-
-      const segUpper = outline.insert(armIdx + 1, new Engine.paperScope!.Segment(uPt));
-      segUpper.data = { bustCut: "sideDartUpper" };
-
-      const segCap = outline.insert(armIdx + 2, new Engine.paperScope!.Segment(cPt));
-      segCap.data = { bustCut: "sideDartCap" };
-
-      const segLower = outline.insert(armIdx + 3, new Engine.paperScope!.Segment(lPt));
-      segLower.data = { bustCut: "sideDartLower" };
     }
 
     let span = 0;
     for (let i = 0; i < outline.segments.length; i++) {
       const seg = outline.segments[i];
-      const isDartRedraw = hasSideDart && (
-        seg.data?.bustCut === "sideDartUpper" ||
-        seg.data?.bustCut === "sideDartCap" ||
-        seg.data?.bustCut === "sideDartLower" ||
-        seg.data?.bustCut === "waistSide"
-      );
-
       alterState.movedNodes.push({
         segment: seg,
         point: seg.point.clone(),
         handleIn: seg.handleIn.clone(),
         handleOut: seg.handleOut.clone(),
-        spanIndex: isDartRedraw ? -1 : span,
+        spanIndex: span,
         outlineIndex: outlineIdx,
       });
 
       const cutIdx = cuts.findIndex((c) => seg.data?.bustCut === `${c.key}_end`);
       if (cutIdx >= 0) {
         span = cutIdx + 1;
-      } else {
-        const sideCutIdx = sideCuts.findIndex((c) => seg.data?.bustCut === `${c.key}_end`);
-        if (sideCutIdx >= 0) {
-          span = cuts.length + 1 + sideCutIdx;
-        } else if (variant.id === "dartless" && (seg.data?.bustCut === "armholePoint1" || i === rawArm1)) {
-          span = cuts.length + 1;
-        }
+      } else if (variant.id === "dartless" && (seg.data?.bustCut === "armholePoint1" || i === rawArm1)) {
+        span = cuts.length + 1;
       }
     }
   }

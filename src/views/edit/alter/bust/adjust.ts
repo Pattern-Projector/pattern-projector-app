@@ -5,7 +5,7 @@ import { alterState } from "../state";
 import { getUpperOutlines } from "../utils";
 import { insetHinge } from "../draw";
 import { BustCutKey, bustFrame, cloneBustTemplate, ensureBustExtras, getBustVariant, isPrincess, lerpAlong, outwardNormal, trueDart, trueWaistDart } from "./variants";
-import { backupUpperNodes, insertLandmarkNodesIntoPath, moveWaistDartNotch, performWaistCut } from "./cut";
+import { backupUpperNodes, insertLandmarkNodesIntoPath, performWaistCut } from "./cut";
 import { bustLandmarkBounds, drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
 import { computeWaistPointFromCf, reinitBustTemplate } from "./init";
 import { applyPrincessAdjust } from "./princess";
@@ -14,80 +14,6 @@ import { moveForSideDart } from "./side-dart";
 import { moveForWaistDart } from "./waist-dart";
 import { clearPrincessCentreFront } from "../centre-front";
 import { isPrincessMark, movePrincessMark } from "./princess-template";
-
-function updateSideDartSeamSegments(
-  targetOutline: paper.Path,
-  arm1Pt: paper.Point,
-  actualSideWaist: paper.Point,
-  trued: { upperLeg: paper.Point; capPoint: paper.Point; lowerLeg: paper.Point },
-  currUpperCtrl: paper.Point | null,
-  currLowerCtrl: paper.Point | null
-) {
-  const arm1Seg = targetOutline.segments.find((s) => s.data?.bustCut === "armscyeSide");
-  const upperLegSeg = targetOutline.segments.find((s) => s.data?.bustCut === "sideDartUpper");
-  const capPointSeg = targetOutline.segments.find((s) => s.data?.bustCut === "sideDartCap");
-  const lowerLegSeg = targetOutline.segments.find((s) => s.data?.bustCut === "sideDartLower");
-  const waistSeg = targetOutline.segments.find((s) => s.data?.bustCut === "waistSide") || targetOutline.lastSegment;
-
-  if (arm1Seg && upperLegSeg && capPointSeg && lowerLegSeg && waistSeg) {
-    arm1Seg.point = arm1Pt.clone();
-    if (currUpperCtrl) {
-      arm1Seg.handleOut = currUpperCtrl.subtract(arm1Pt).multiply(2 / 3);
-      upperLegSeg.handleIn = currUpperCtrl.subtract(trued.upperLeg).multiply(2 / 3);
-    } else {
-      arm1Seg.handleOut = new paper.Point(0, 0);
-      upperLegSeg.handleIn = new paper.Point(0, 0);
-    }
-    upperLegSeg.point = trued.upperLeg.clone();
-    upperLegSeg.handleOut = new paper.Point(0, 0);
-
-    capPointSeg.point = trued.capPoint.clone();
-    capPointSeg.handleIn = new paper.Point(0, 0);
-    capPointSeg.handleOut = new paper.Point(0, 0);
-
-    lowerLegSeg.point = trued.lowerLeg.clone();
-    lowerLegSeg.handleIn = new paper.Point(0, 0);
-    if (currLowerCtrl) {
-      lowerLegSeg.handleOut = currLowerCtrl.subtract(trued.lowerLeg).multiply(2 / 3);
-      waistSeg.handleIn = currLowerCtrl.subtract(actualSideWaist).multiply(2 / 3);
-    } else {
-      lowerLegSeg.handleOut = new paper.Point(0, 0);
-      waistSeg.handleIn = new paper.Point(0, 0);
-    }
-    waistSeg.point = actualSideWaist.clone();
-    waistSeg.handleOut = new paper.Point(0, 0);
-  }
-}
-
-function updateSideDartOutlines(
-  arm1Pt: paper.Point,
-  actualSideWaist: paper.Point,
-  trued: { upperLeg: paper.Point; capPoint: paper.Point; lowerLeg: paper.Point },
-  currUpperCtrl: paper.Point | null,
-  currLowerCtrl: paper.Point | null,
-  waistSideDisp: paper.Point
-) {
-  const outlines = getUpperOutlines();
-  if (outlines.length === 0) return;
-  updateSideDartSeamSegments(outlines[0], arm1Pt, actualSideWaist, trued, currUpperCtrl, currLowerCtrl);
-
-  for (const sec of outlines.slice(1)) {
-    const arm1Seg = sec.segments.find((s) => s.data?.bustCut === "armscyeSide");
-    const waistSeg = sec.segments.find((s) => s.data?.bustCut === "waistSide") || sec.lastSegment;
-    const waistBackup = alterState.movedNodes.find((b) => b.segment === waistSeg);
-    const secArm1Pt = arm1Seg ? arm1Seg.point.clone() : arm1Pt;
-    const secWaistPt = waistBackup ? waistBackup.point.add(waistSideDisp) : (waistSeg ? waistSeg.point.clone() : actualSideWaist);
-    const sideInset = secArm1Pt.subtract(arm1Pt).add(secWaistPt.subtract(actualSideWaist)).multiply(0.5);
-    const secTrued = {
-      upperLeg: trued.upperLeg.add(sideInset),
-      capPoint: trued.capPoint.add(sideInset),
-      lowerLeg: trued.lowerLeg.add(sideInset),
-    };
-    const secUpperCtrl = currUpperCtrl ? currUpperCtrl.add(secArm1Pt.subtract(arm1Pt).add(sideInset).multiply(0.5)) : null;
-    const secLowerCtrl = currLowerCtrl ? currLowerCtrl.add(secWaistPt.subtract(actualSideWaist).add(sideInset).multiply(0.5)) : null;
-    updateSideDartSeamSegments(sec, secArm1Pt, secWaistPt, secTrued, secUpperCtrl, secLowerCtrl);
-  }
-}
 
 function redrawDartlessSideSeam(
   lastCutBackups: Array<{ segment: paper.Segment }>,
@@ -634,33 +560,6 @@ export function applyBustAdjust(
     t.waistSlashStart = t.waistCenter.clone();
     if (baseT.extraPoints) t.extraPoints = cloneBustTemplate(baseT).extraPoints;
 
-    const variant = getBustVariant(alterState.bustPatternType);
-    const hasSideDart = variant.extras.some((e) => e.key === "sideDartCentre");
-    if (hasSideDart && t.extraPoints?.sideDartPoint && t.extraPoints?.sideDartUpper && t.extraPoints?.sideDartLower) {
-      const baseArmscye = baseT.armscyeSide || baseT.armholePoint1;
-      const baseWSide = baseT.waistSide || baseT.waistSlashEnd;
-      const defaultUpperCtrl = t.extraPoints.sideDartUpper ? baseArmscye.add(t.extraPoints.sideDartUpper).multiply(0.5) : null;
-      const currUpperCtrl = alterState.customSideSeamControlUpper || defaultUpperCtrl;
-      const defaultLowerCtrl = t.extraPoints.sideDartLower ? t.extraPoints.sideDartLower.add(baseWSide).multiply(0.5) : null;
-      const currLowerCtrl = alterState.customSideSeamControlLower || defaultLowerCtrl;
-      const upperSeamDir = currUpperCtrl
-        ? currUpperCtrl.subtract(t.extraPoints.sideDartUpper)
-        : baseArmscye.subtract(t.extraPoints.sideDartUpper);
-      const lowerSeamDir = currLowerCtrl
-        ? currLowerCtrl.subtract(t.extraPoints.sideDartLower)
-        : baseWSide.subtract(t.extraPoints.sideDartLower);
-      const pressDir = alterState.spreadDirection === "remove" ? "down" : "up";
-      const trued = trueDart(
-        t.extraPoints.sideDartPoint,
-        t.extraPoints.sideDartUpper,
-        t.extraPoints.sideDartLower,
-        pressDir,
-        upperSeamDir,
-        lowerSeamDir
-      );
-      updateSideDartOutlines(baseArmscye, baseWSide, trued, currUpperCtrl, currLowerCtrl, new paper.Point(0, 0));
-    }
-
     drawBustTemplateHelpers();
     return;
   }
@@ -786,8 +685,7 @@ export function applyBustAdjust(
     sideTan = actualSideWaist.subtract(arm1Pt);
   }
   const sideDir = sideTan.length > 1e-3 ? sideTan.normalize() : new paper.Point(0, 1);
-  // A side dart takes up the difference in length, so what's below stays joined to the side.
-  const sTarget = alterState.bustEndsAtWaist || hasSideDart ? actualSideWaist : actualSideWaist.subtract(sideDir.multiply(deltaSideLen));
+  const sTarget = alterState.bustEndsAtWaist ? actualSideWaist : actualSideWaist.subtract(sideDir.multiply(deltaSideLen));
   const cTarget = cfWaist;
 
   const cfDisp = cTarget.subtract(baseCf);
@@ -805,58 +703,27 @@ export function applyBustAdjust(
     return cfDisp.multiply(1 - proj).add(sideDisp.multiply(proj));
   };
 
-  const baseDartLeft = baseT.extraPoints?.waistDartLeft;
-  const baseDartRight = baseT.extraPoints?.waistDartRight;
-
   for (const backup of alterState.lowerItemBackups) {
     if (backup.segments && backup.item instanceof Engine.paperScope!.Path) {
-      if (alterState.bustEndsAtWaist && backup.item.data?.isWaistHem && (variant.rigidSide || hasSideDart) && baseDartLeft && baseDartRight) {
-        const uLeft = baseDartLeft.dot(uSide);
-        const uRight = baseDartRight.dot(uSide);
-        const centreLegU = Math.min(uLeft, uRight);
-        const sideLegU = Math.max(uLeft, uRight);
-        const dartSpanU = sideLegU - centreLegU;
-        for (let i = 0; i < backup.segments.length; i++) {
-          const baseP = backup.segments[i].point;
-          const pU = baseP.dot(uSide);
-          if (pU <= centreLegU + 1e-3) {
-            backup.item.segments[i].point = baseP.add(cfShift);
-            backup.item.segments[i].handleIn = backup.segments[i].handleIn.clone();
-            backup.item.segments[i].handleOut = backup.segments[i].handleOut.clone();
-          } else if (pU >= sideLegU - 1e-3) {
-            const turn = variant.rigidSide ? totalAngleDeg : 0;
-            backup.item.segments[i].point = moveSide(baseP);
-            backup.item.segments[i].handleIn = backup.segments[i].handleIn.rotate(turn);
-            backup.item.segments[i].handleOut = backup.segments[i].handleOut.rotate(turn);
-          } else {
-            const frac = dartSpanU > 1e-4 ? (pU - centreLegU) / dartSpanU : 0.5;
-            const sideDispAtP = moveSide(baseP).subtract(baseP);
-            backup.item.segments[i].point = baseP.add(cfShift.multiply(1 - frac).add(sideDispAtP.multiply(frac)));
-            backup.item.segments[i].handleIn = backup.segments[i].handleIn.clone();
-            backup.item.segments[i].handleOut = backup.segments[i].handleOut.clone();
-          }
-        }
-      } else {
-        let minU = cfU;
-        let spanU = wDistU;
-        if (
-          alterState.bustEndsAtWaist &&
-          backup.item.data?.isWaistHem &&
-          typeof backup.item.data?.bustOutlineIdx === "number" &&
-          backup.item.data.bustOutlineIdx > 0 &&
-          backup.segments.length > 0
-        ) {
-          const us = backup.segments.map((s) => s.point.dot(uSide));
-          minU = Math.min(...us);
-          spanU = Math.max(...us) - minU;
-        }
-        for (let i = 0; i < backup.segments.length; i++) {
-          const baseP = backup.segments[i].point;
-          const disp = getTetherDisp(baseP, minU, spanU);
-          backup.item.segments[i].point = baseP.add(disp);
-          backup.item.segments[i].handleIn = backup.segments[i].handleIn.clone();
-          backup.item.segments[i].handleOut = backup.segments[i].handleOut.clone();
-        }
+      let minU = cfU;
+      let spanU = wDistU;
+      if (
+        alterState.bustEndsAtWaist &&
+        backup.item.data?.isWaistHem &&
+        typeof backup.item.data?.bustOutlineIdx === "number" &&
+        backup.item.data.bustOutlineIdx > 0 &&
+        backup.segments.length > 0
+      ) {
+        const us = backup.segments.map((s) => s.point.dot(uSide));
+        minU = Math.min(...us);
+        spanU = Math.max(...us) - minU;
+      }
+      for (let i = 0; i < backup.segments.length; i++) {
+        const baseP = backup.segments[i].point;
+        const disp = getTetherDisp(baseP, minU, spanU);
+        backup.item.segments[i].point = baseP.add(disp);
+        backup.item.segments[i].handleIn = backup.segments[i].handleIn.clone();
+        backup.item.segments[i].handleOut = backup.segments[i].handleOut.clone();
       }
       if (backup.item.firstSegment) backup.item.firstSegment.handleIn = new Engine.paperScope!.Point(0, 0);
       if (backup.item.lastSegment) backup.item.lastSegment.handleOut = new Engine.paperScope!.Point(0, 0);
@@ -868,7 +735,6 @@ export function applyBustAdjust(
   }
 
   for (const backup of alterState.movedNodes) {
-    if (backup.spanIndex === -1) continue;
     const span = backup.spanIndex ?? 0;
     const seg = backup.segment;
     const baseP = backup.point.clone();

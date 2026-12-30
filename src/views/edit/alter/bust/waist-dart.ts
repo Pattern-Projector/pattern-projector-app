@@ -15,7 +15,7 @@ import { alterState } from "../state";
 import type { BustTemplate } from "../types";
 import { joinOutline, layerNamed } from "../dart-geometry";
 import { type Cut, moveParts, type PartsPlan } from "../parts";
-import { replaceStretch } from "../true-up";
+import { pointAt, replaceStretch } from "../true-up";
 import { isGrainPart } from "../utils";
 import { cornersOf, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, SIZE_REACH } from "./in-parts";
 import { readySideDart, type SideDartLegs, type SideDartLook, takeOffSideDart } from "./side-dart";
@@ -158,14 +158,15 @@ export function moveForWaistDart(move: WaistDartMove): SideDartLegs | null {
     replaceStretch(line, centreLeg, line.getNearestPoint(centreLeg.add(sideLeg).multiply(0.5)), sideLeg, new paper.Path({ segments: [centreLeg, sideLeg], insert: false })));
 
   const drawSideDart = sideOn && sideCut && readySideDart(layer, sideOn, base, plan, { cut: sideCut, above: ARM, below: SIDE });
+  // The legs' own points, held on to: once it's moved, a point the cut made can be in the same place as one.
+  const opened = straight.map((dart) => ({ dart, legs: [dart.centreLeg, dart.sideLeg].map((pt) => pointAt(dart.line, pt)) }));
 
   moveParts(layer, plan);
 
   const [turned, lowered] = [plan.moves[SIDE], plan.moves[CENTRE]].map((m) => (pt: paper.Point) => m.transform(pt));
   const [waistCenter, waistSide] = [lowered(base.waistCenter), turned(base.waistSide)];
-  for (const dart of straight) {
+  for (const { dart, legs } of opened) {
     const [from, to] = [lowered(dart.centreLeg), turned(dart.sideLeg)];
-    const legs = [from, to].map((pt) => dart.line.segments.find((seg) => seg.point.getDistance(pt) < 0.01));
     if (!legs[0] || !legs[1] || !clearBetween(legs[0], legs[1])) continue;
     const middle = from.add(to).multiply(0.5);
     if (to.subtract(from).dot(uSide) <= 0) {

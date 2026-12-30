@@ -362,17 +362,12 @@ function finishBust(): paper.Layer[] | null {
         ? scope.project.layers.find((l) => l.name === alterState.alteredLayerName)
         : scope.project.activeLayer;
 
-      // The pattern's own dart lines were taken off when the piece was cut at the waist. A dart
+      // The pattern's own dart lines were taken off when the piece was cut into parts. A dart
       // that's a notch in the outline is already there, moved with the adjustment.
-      const outline = alteredLayer && variant.inParts ? outlineOf(alteredLayer) : null;
-      const outlines = outline
-        ? [outline]
-        : alteredLayer?.getItems({
-            match: (i: paper.Item) => i instanceof scope.Path && !i.data?.isHelper && !i.data?.isDartLeg && (i.closed || i.segments.length > 3),
-          }) as paper.Path[] | undefined;
+      const outline = alteredLayer ? outlineOf(alteredLayer) : null;
       // Nor one that's shut, when all of it was taken out.
       const isShut = truedW.leftLeg.getDistance(truedW.rightLeg) < 1;
-      if (alteredLayer && !isShut && !(outlines && outlineHasWaistDart(outlines, truedW.dartPoint))) {
+      if (alteredLayer && !isShut && !(outline && outlineHasWaistDart(outline, truedW.dartPoint))) {
         const strokeColor = new scope.Color("#000000");
         const wLeg1 = new scope.Path.Line(truedW.dartPoint, truedW.leftLeg);
         wLeg1.strokeColor = strokeColor;

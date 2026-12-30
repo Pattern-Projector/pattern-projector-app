@@ -38,7 +38,7 @@ when that matters.
 - Seams are smoothed the same way after shortening, bicep, tummy or seat, and Move a dart changes, and corners stay sharp.
 - L-shaped cuts can be applied on more patterns, and relief cuts and several cuts start in the right place on them.
 - Labels and notches move with their part of the piece when you slash and spread it.
-- A bust adjustment with a side dart or a waist dart changes every size, and moves labels and notches with their part of the piece.
+- A bust adjustment with a side dart, a waist dart or both changes every size, and moves labels and notches with their part of the piece.
 - Clean up is much faster on patterns with a lot of dashed lines.
 - The dart tools find darts with slightly curved legs, both ends of a fish-eye dart, and darts whose legs stop just short of the point. They no longer take a zigzag or part of a number for a dart.
 - Clean up redraws wide darts, and darts with a circle at the point.

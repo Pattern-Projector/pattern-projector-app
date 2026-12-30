@@ -35,8 +35,8 @@ interface BustVariantDef {
    */
   rigidSide?: boolean;
   /**
-   * It's cut into parts and moved by the code every alteration shares (in-parts.ts). The others still
-   * do it their own way (cut.ts), until they're moved over too: plans/next-steps.md, task 26.
+   * It's cut into parts and moved by the code every alteration shares (in-parts.ts). No dart and princess
+   * still do it their own way (cut.ts), until they're moved over too: plans/next-steps.md, task 26.
    */
   inParts?: boolean;
 }
