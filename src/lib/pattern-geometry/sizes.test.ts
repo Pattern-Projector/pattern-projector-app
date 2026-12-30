@@ -72,6 +72,84 @@ describe("guessSizes, more ways of naming sizes", () => {
   });
 });
 
+describe("guessSizes, sizes named by letter", () => {
+  const upTo = (last: string) => Array.from({ length: last.charCodeAt(0) - 64 }, (_, i) => String.fromCharCode(65 + i));
+
+  it("takes a run of letters for sizes when it reaches L, M and S", () => {
+    for (const last of ["C", "K", "L", "M", "O", "S", "T", "Z"]) {
+      expect(names(...upTo(last))).toEqual(upTo(last));
+      expect(names("Info", ...upTo(last).reverse())).toEqual(upTo(last));
+    }
+    expect(names("K", "L", "M", "N")).toEqual(["K", "L", "M", "N"]);
+    expect(names(...upTo("O").map((l) => `${l}-`))).toEqual(upTo("O"));
+  });
+
+  it("keeps S, M and L as sizes when the letters aren't a run", () => {
+    expect(names("L", "M", "S")).toEqual(["S", "M", "L"]);
+    expect(names("L", "M")).toEqual(["M", "L"]);
+    expect(names("A", "B", "S", "M", "L")).toEqual(["S", "M", "L"]);
+    expect(names("A", "B", "C", "S", "M", "L", "XL")).toEqual(["S", "M", "L", "XL"]);
+    // One left out: no telling.
+    expect(names(...upTo("O").filter((l) => l !== "I"))).toEqual(["M", "L"]);
+  });
+
+  it("keeps the ordinary sizes when others beside the letters say that's what they are", () => {
+    expect(names(...upTo("O"), "XL")).toEqual(["M", "L", "XL"]);
+    expect(names(...upTo("S"), "XS", "XL")).toEqual(["XS", "S", "M", "L", "XL"]);
+    expect(names(...upTo("C"), "XS-", "S-", "M-")).toEqual(["XS", "S", "M"]);
+    expect(names(...upTo("K"), "10", "12")).toEqual(["10", "12"]);
+    expect(names(...upTo("O"), "10", "12")).toEqual(["L", "M", "10", "12"]);
+  });
+
+  it("takes the letters over one other name that could be a size", () => {
+    expect(names(...upTo("K"), "10")).toEqual(upTo("K"));
+    expect(names(...upTo("K"), "XL")).toEqual(upTo("K"));
+    expect(names(...upTo("O"), "10")).toEqual(upTo("O"));
+    expect(names(...upTo("K"), "P-")).toEqual(upTo("K"));
+  });
+
+  it("takes AA for the size below A", () => {
+    expect(names("AA", ...upTo("O"))).toEqual(["AA", ...upTo("O")]);
+    expect(names(...upTo("C").reverse(), "AA")).toEqual(["AA", "A", "B", "C"]);
+  });
+
+  it("leaves AA out when it could be something else", () => {
+    expect(names(...upTo("Z"), "AA")).toEqual(upTo("Z"));
+    expect(names(...upTo("D"), "AA", "BB")).toEqual(upTo("D"));
+    expect(names("AA", "B", "C", "D")).toEqual(["B", "C", "D"]);
+    expect(names("AA", "A", "B")).toEqual([]);
+  });
+});
+
+describe("guessSizes, names with marks round them", () => {
+  it("reads them, and names them without the marks", () => {
+    expect(names("XS-", "S-", "M-", "L-", "XL-", "1X-", "2X-", "7X")).toEqual(["XS", "S", "M", "L", "XL", "1X", "2X", "7X"]);
+    expect(names("L_", "- M -", "* S", "XL:", "Size XS –")).toEqual(["Size XS", "S", "M", "L", "XL"]);
+    expect(names("12-", "10-", "8-")).toEqual(["8", "10", "12"]);
+    expect(names("Sizes / L/XL-", "Sizes / S/M-")).toEqual(["S/M", "L/XL"]);
+  });
+
+  it("keeps each size's layer", () => {
+    expect(guessSizes(layers("S-", "XS-"))).toEqual([{ id: "layer-1", name: "XS" }, { id: "layer-0", name: "S" }]);
+  });
+
+  it("doesn't read other names as sizes", () => {
+    expect(names("2-4", "6-8", "S-curve", "M-notch", "10-A", "L-R", "-", "--", "1.", "2.", "A)", "#1", "#2", "(3)")).toEqual([]);
+  });
+
+  it("leaves out a marked name when the size is there without marks", () => {
+    expect(names("S", "M", "S-", "M-", "L-")).toEqual(["S", "M", "L"]);
+  });
+
+  it("leaves marked numbers out beside sizes without marks, and any that would mix two ways of naming", () => {
+    expect(names("8", "10", "1-", "2-")).toEqual(["8", "10"]);
+    expect(names("S", "M", "1-", "2-")).toEqual(["S", "M"]);
+    expect(names("8", "10", "S-")).toEqual(["8", "10"]);
+    expect(names("XS-", "S-", "1-", "2-")).toEqual(["XS", "S"]);
+    expect(names("A", "B", "C", "1-", "2-")).toEqual(["A", "B", "C"]);
+  });
+});
+
 describe("nextSizeName", () => {
   /** The sizes above and below, as the pattern's layers are named (in any order). */
   const around = (...given: string[]) => {
@@ -105,12 +183,19 @@ describe("nextSizeName", () => {
     expect(around("XS", "S", "S/M", "M", "M/L", "L", "XL")).toEqual(["XXS", "XXL"]);
   });
 
+  it("goes on without the marks round the names", () => {
+    expect(nextSizeName(["Sizes / XS-", "Sizes / S-", "Sizes / XL-"], 1)).toBe("Sizes / XXL");
+    expect(nextSizeName(["Size 6 -", "Size 8 -"], -1)).toBe("Size 4");
+  });
+
   it("goes on with sizes named by a letter", () => {
+    expect(around(..."KJIHGFEDCBA")).toEqual([null, "L"]);
+    expect(around("AA", ..."ABCDEFGHIJKLMNO")).toEqual([null, "P"]);
     expect(around("A", "B", "C", "D", "E")).toEqual([null, "F"]);
   });
 
   it("names only sizes that are read as sizes again", () => {
-    for (const given of [["00", "0", "2"], ["XS", "6XL"], ["1X", "9X"], ["2T", "4T"], ["A", "B", "C"], ["Size 0/2", "Size 4/6"]]) {
+    for (const given of [["00", "0", "2"], ["XS", "6XL"], ["1X", "9X"], ["2T", "4T"], ["A", "B", "C"], [..."ABCDEFGHIJKL"], ["XS-", "S-"], ["Size 0/2", "Size 4/6"]]) {
       const sizes = guessSizes(layers(...given)).map((s) => s.name);
       for (const dir of [-1, 1] as const) {
         const next = nextSizeName(sizes, dir);

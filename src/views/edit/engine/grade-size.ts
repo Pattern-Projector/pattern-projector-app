@@ -7,7 +7,7 @@
 import { directionAt, type SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
 import { gradePiece, type GradeOutline } from "@/lib/pattern-geometry/grade-sizes";
 import { DEFAULT_MATCH_OPTIONS, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
-import { guessSizes, nextSizeName } from "@/lib/pattern-geometry/sizes";
+import { guessSizes, nextSizeName, sizeNameOf } from "@/lib/pattern-geometry/sizes";
 import type { Point2D } from "@/lib/pattern-geometry/types";
 import type { PatternLayer } from "@/lib/pattern-layers";
 import { t } from "@/lib/i18n";
@@ -275,7 +275,7 @@ export function newSizeChoices(): NewSize[] {
   if (names.length < 2) return [];
   const named = (dir: 1 | -1): NewSize => {
     const end = dir > 0 ? names[names.length - 1] : names[0];
-    const own = end.split(" / ").pop()!;
+    const own = sizeNameOf(end);
     return { dir, name: nextSizeName(names, dir) ?? t(dir > 0 ? "Edit.sizeAbove" : "Edit.sizeBelow").replace("{size}", own) };
   };
   return [named(-1), named(1)];
@@ -309,7 +309,8 @@ function renameSizes(pieces: readonly paper.Layer[], names: ReadonlyMap<string, 
 
 /**
  * Sizes picked by their line style in a pattern saved before are changed to what those styles are
- * called now (`sizeStyleKeyOf`). One that's several styles now is the one that draws the most.
+ * called now (`sizeStyleKeyOf`). One that's several styles now is the one that draws the most. In a
+ * pattern whose layers weren't read as sizes when they were picked, and are now, they're changed to the layers.
  */
 export function updateStyleSizes() {
   const { layers } = paperScope!.project;
@@ -331,9 +332,15 @@ export function updateStyleSizes() {
     }
   }
   const names = new Map([...drawn].map(([before, lengths]) => [before, [...lengths].sort((a, b) => b[1] - a[1])[0][0]]));
-  if (names.size === 0) return;
-  if (settings.styleSizes) settings.styleSizes = [...new Set(renamed(settings.styleSizes, names) as string[])];
-  renameSizes(layers, names);
+  if (names.size > 0) {
+    if (settings.styleSizes) settings.styleSizes = [...new Set(renamed(settings.styleSizes, names) as string[])];
+    renameSizes(layers, names);
+  }
+
+  const sized = new Set(sizeLayers().map((l) => l.id));
+  if (sized.size < 2) return;
+  const layerOf = [...linesInStyles([...current], styleOf)].map(([style, lines]) => [style, layerOfMost(lines)?.id ?? ""] as const);
+  renameSizes(layers, new Map(layerOf.filter(([, id]) => sized.has(id))));
 }
 
 /**

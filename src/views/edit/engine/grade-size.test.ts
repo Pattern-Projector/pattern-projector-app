@@ -222,6 +222,22 @@ describe("grading a new size in the edit view", () => {
     expect(settings.styleSizes).toEqual(now);
   });
 
+  it("carries over sizes picked by their lines in a pattern saved before its layers were read as sizes", () => {
+    settings.patternLayers = ["XS-", "S-", "Info"].map((name, i) => ({ id: `layer-${i}`, name, visible: true }));
+    const [small, large, info] = [320, 360, 400].map((side, i) => sizeStyleKeyOf(square(side, { layer: `layer-${i}` }, i + 2))!);
+    settings.measurementSizes = { bust: small, hip: info };
+    layer.data = { alterationSteps: [{ type: "blend_sizes", settings: { lines: [{ at: 0, size: large }] } }] };
+    updateStyleSizes();
+    expect(settings.measurementSizes).toEqual({ bust: "layer-0", hip: info });
+    expect(layer.data.alterationSteps[0].settings.lines).toEqual([{ at: 0, size: "layer-1" }]);
+  });
+
+  it("names new sizes without the marks round the names of the others", () => {
+    settings.patternLayers = ["XS-", "S-", "1X-", "9X-"].map((name, i) => ({ id: `layer-${i}`, name, visible: true }));
+    settings.patternLayers.forEach((l, i) => square(320 + 40 * i, { layer: l.id }));
+    expect(newSizeChoices().map((s) => s.name)).toEqual(["XXS", "Larger than 9X"]);
+  });
+
   it("takes dashed lines for sizes when a short line's dashes are stretched to fit it", () => {
     [[5, 5], [10, 5], [10, 50]].forEach((dash, i) => dashedSquare(300 + 40 * i, dash));
     // A sample in the size key, two dashes long.

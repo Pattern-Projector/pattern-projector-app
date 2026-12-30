@@ -351,6 +351,12 @@ function closePieces(strokes: readonly Stroke[], sizeStyleKeys: readonly string[
 }
 
 /**
+ * A panel's own edge is drawn in a line at least this much of the way round the panel. Each line tried means finding every piece
+ * again, and an outline can have hundreds of tiny ones, each dash drawn as a line.
+ */
+const OWN_EDGE_SHARE = 0.05;
+
+/**
  * The same, with the piece under one that was closed by itself: a panel drawn over a front shares
  * its side and hem, which are followed round the panel, so the front is left open. It closes with
  * the panel's own edge left out.
@@ -360,11 +366,15 @@ function closeOverlapping(strokes: readonly Stroke[], sizeStyleKeys: readonly st
   const tolerance = options.loop.overlapTolerance;
   const pieces = [...closed.pieces];
   const sharedEdgeIds = new Set(closed.sharedEdgeIds);
+  const strokeOf = new Map(strokes.map((s) => [s.id, s]));
+  const lengthOf = (id: string) => strokeOf.get(id)!.polylines.reduce((sum, l) => sum + polylineLength(l.points, l.closed), 0);
   for (const part of closed.pieces) {
     if (placesCarriedPast(part, closed.openChains, options).length === 0 || closed.pieces.some((p) => isCutShort(part, p, tolerance))) continue;
     const ids = [...new Set(part.boundary.strokeIds)];
     if (ids.length < 2) continue;
+    const least = OWN_EDGE_SHARE * polylineLength(part.boundary.points, true);
     for (const id of ids) {
+      if (lengthOf(id) < least) continue;
       const without = closePieces(strokes.filter((s) => s.id !== id), sizeStyleKeys, options);
       const whole = without.pieces.find((p) => isCutShort(part, p, tolerance) && isDrawnOver(part, p, tolerance));
       if (!whole || pieces.some((p) => isSamePiece(p, whole, tolerance)) || closed.pieces.some((p) => p !== part && isCutShort(p, whole, tolerance))) continue;

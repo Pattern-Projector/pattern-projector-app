@@ -1,6 +1,13 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { findExtrasToKeep } from "./keep-extras";
+import { detectPieces } from "./pieces";
 import type { Point2D, Stroke } from "./types";
+
+// As it is, but counting how often it's asked for: finding the pieces is most of the work.
+vi.mock("./pieces", async (original) => {
+  const pieces = await original<typeof import("./pieces")>();
+  return { ...pieces, detectPieces: vi.fn(pieces.detectPieces) };
+});
 
 const P = (x: number, y: number): Point2D => ({ x, y });
 const line = (id: string, pts: Point2D[], styleKey: string): Stroke => ({
@@ -130,6 +137,16 @@ describe("what's kept along with a size", () => {
       expect(found).toContainEqual(["hem", "inside", "side"]);
       expect(found).toContainEqual(["edge", "hem", "side", "top"]);
       expect(findExtrasToKeep(strokes, ["size 8"]).sharedEdgeIds).toEqual(["edge"]);
+    });
+
+    it("doesn't look for a front under the panel once for every dash of its hem", () => {
+      // The front's own edge isn't drawn, so there's none to find.
+      const strokes = front([P(600, 500), P(450, 520), P(360, 620), P(330, 800), P(300, 1200)]).filter((s) => s.id !== "edge");
+      const dashes = Array.from({ length: 65 }, (_, i) => line(`dash ${i}`, [P(650 - 10 * i, 1200), P(644 - 10 * i, 1200)], "size 8"));
+      vi.mocked(detectPieces).mockClear();
+      const found = linesOf(strokes.flatMap((s) => (s.id === "hem" ? dashes : [s])));
+      expect(found.map((ids) => ids.filter((id) => !id.startsWith("dash")))).toEqual([["inside", "side"]]);
+      expect(vi.mocked(detectPieces).mock.calls.length).toBeLessThan(10);
     });
 
     it("doesn't take a straight line for the edge of a second piece", () => {
