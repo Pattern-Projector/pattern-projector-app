@@ -47,7 +47,7 @@ export interface LoopOptions {
   perpTolerance: number;
   /** A gap this wide is bridged at a corner, where the lines on both sides turn toward each other. */
   cornerGapTolerance: number;
-  /** An outline whose two ends are at most this far apart is closed with a straight line. */
+  /** An outline whose two ends are at most this far apart is closed with a straight line, except across a dart's opening. */
   closeTolerance: number;
   /** ...as long as the gap is at most this much of the outline's length. */
   maxCloseGapRatio: number;

@@ -122,6 +122,27 @@ describe("findOutlines", () => {
     expect(openChains).toHaveLength(1);
   });
 
+  describe("a wide gap between the two ends of a line", () => {
+    it("isn't closed at a dart's opening, straight or bent", () => {
+      expect(findOutlines([line("dart", [P(0, 0), P(20, 300), P(40, 0)])]).loops).toHaveLength(0);
+      expect(findOutlines([line("bent", [P(0, 0), P(8, 150), P(20, 300), P(32, 150), P(40, 0)])]).loops).toHaveLength(0);
+    });
+
+    it("is closed at the end of a strip", () => {
+      const { loops } = findOutlines([line("strip", [P(0, 0), P(600, 0), P(600, 40), P(0, 40)])]);
+      expect(loops).toHaveLength(1);
+      expect(loops[0].bridgedGaps.map((g) => g.length)).toEqual([40]);
+    });
+
+    it("is closed in the side of a piece", () => {
+      expect(findOutlines([line("piece", [P(180, 0), P(0, 0), P(0, 300), P(400, 300), P(400, 0), P(220, 0)])]).loops).toHaveLength(1);
+    });
+
+    it("is left open where it's too much of the way round", () => {
+      expect(findOutlines([line("short strip", [P(0, 0), P(180, 0), P(180, 40), P(0, 40)])]).loops).toHaveLength(0);
+    });
+  });
+
   it("drops the doubled-up bit where tiled pages overlap", () => {
     // A 400 × 200 rectangle printed over two pages that overlap by 36pt (x 182–218).
     const { loops } = findOutlines([

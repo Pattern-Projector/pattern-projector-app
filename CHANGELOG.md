@@ -46,6 +46,7 @@ when that matters.
 - Auto stitch works on more patterns: ones with many pages of instructions, a place like A1 printed on each page, or pages trimmed to slightly different sizes.
 - Sizes drawn in dashed lines are found on more patterns, and a piece whose sizes get wider as they get shorter is no longer taken for two pieces.
 - Sizes are found when the largest and smallest are drawn in the same solid line, and when their shared edge has gaps in it or runs over more than one page. A half-size picture of the pattern is no longer taken for its pieces.
+- A dart whose lines don't quite meet at the wide end is no longer taken for a pattern piece.
 
 ## 2026-12-28
 

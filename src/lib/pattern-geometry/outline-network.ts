@@ -24,6 +24,7 @@ import {
   type OutlineRun,
   type OpenChain,
 } from "./loops";
+import { lineOf, pointOn } from "./along";
 import { reachDartPoints } from "./dart-points";
 import type { Point2D, Stroke } from "./types";
 
@@ -450,6 +451,11 @@ function setOff(points: readonly Point2D[], reach: number): Point2D {
   return { x: 0, y: 0 };
 }
 
+/** A line heads at a place when it's at least this much toward it (as a cosine): neither side of a dart's opening is, as both run off into the dart. */
+const HEADS_AT = 0.3;
+/** The two sides of a gap are a dart's when they close in on each other at least this much as fast as straight ones that meet: a dart's can bend. A strip's don't at all. */
+const DART_CLOSES_IN = 0.5;
+
 /** The outlines in the strokes, and the lines that didn't make one. */
 export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = DEFAULT_LOOP_OPTIONS): LoopResult {
   const joins = new Joins();
@@ -727,7 +733,8 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
 
   // An outline that stops a little short of where it began: closed with a straight line, where the
   // gap is small next to the way round between its two sides (a gap at the end of a line that ran
-  // on past a corner is about as long as the way round, and isn't closed).
+  // on past a corner is about as long as the way round, and isn't closed). A dart's opening isn't closed
+  // either: a dart drawn as a line of its own isn't a piece.
   {
     const adj = new Map<number, { to: number; length: number }[]>();
     for (const e of live) {
@@ -766,7 +773,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
       (byNode.get(e.b) ?? byNode.set(e.b, []).get(e.b)!).push(e);
     }
     // How far each loose end's line runs back before it meets another, and which way it's heading.
-    const arm = new Map<number, { length: number; heading: Point2D; nodes: Set<number> }>();
+    const arm = new Map<number, { length: number; heading: Point2D; nodes: Set<number>; points: Point2D[] }>();
     for (const n of loose) {
       const first = byNode.get(n)![0];
       const pts = first.a === n ? [...first.points].reverse() : first.points;
@@ -775,17 +782,32 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
       let node = n;
       let via: Edge | null = null;
       const nodes = new Set<number>([n]);
+      const back: Point2D[] = [];
       for (;;) {
         const on: Edge[] = (byNode.get(node) ?? []).filter((e) => e !== via);
         if (on.length !== 1 || ((deg.get(node) ?? 0) > 2 && node !== n)) break;
         via = on[0];
         length += via.length;
+        pushPoints(back, via.a === node ? via.points : [...via.points].reverse());
         node = via.a === node ? via.b : via.a;
         nodes.add(node);
         if ((deg.get(node) ?? 0) !== 2) break;
       }
-      arm.set(n, { length, heading, nodes });
+      arm.set(n, { length, heading, nodes, points: back });
     }
+    /**
+     * Whether the gap between the two ends of one line is a dart's opening: neither end heads at the other, and the sides close
+     * in on each other as they would to meet at a point halfway round. A strip with an end missing stays about as wide.
+     */
+    const isDartOpening = (a: number, b: number, gap: number) => {
+      const [armA, armB] = [arm.get(a)!, arm.get(b)!];
+      const u = unit(at[b].x - at[a].x, at[b].y - at[a].y);
+      if (armA.heading.x * u.x + armA.heading.y * u.y >= HEADS_AT || -(armB.heading.x * u.x + armB.heading.y * u.y) >= HEADS_AT) return false;
+      // Halfway down the dart, where straight sides are half as far apart.
+      const side = lineOf(armA.points, false);
+      const width = dist(pointOn(side, armA.length / 4), pointOn(side, (armA.length * 3) / 4));
+      return gap - width >= (DART_CLOSES_IN * gap) / 2;
+    };
     const nodeGrid = new Grid<number>(cellSize);
     for (const n of deg.keys()) nodeGrid.addBox(n, at[n].x, at[n].y, at[n].x, at[n].y);
     const pairs: { a: number; b: number; d: number }[] = [];
@@ -809,6 +831,8 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
         // The gap is at most this share of the whole outline it closes.
         const minWayRound = (d * (1 - options.maxCloseGapRatio)) / options.maxCloseGapRatio;
         if (!joinedUp(a, b) || nearerThan(a, b, minWayRound)) continue;
+        // One no wider than any gap in a line is only a break in it.
+        if (d > options.gapTolerance && armB && armA.nodes.has(b) && isDartOpening(a, b, d)) continue;
         pairs.push({ a, b, d });
       }
     }
