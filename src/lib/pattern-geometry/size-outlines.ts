@@ -104,7 +104,7 @@ function withOwnLines(found: readonly SizeOutline[], sizes: number): SizeOutline
 
 /** The outlines of `sizes` sizes as pieces, each with the sizes it has none for. A small picture of the pattern isn't one. */
 export function piecesOfOutlines(found: readonly SizeOutline[], sizes: number, options: PieceOptions = DEFAULT_PIECE_OPTIONS): SizedPiece[] {
-  const pieces = groupIntoPieces(withOwnLines(found, sizes), options.loop.endpointTolerance / 2);
+  const pieces = groupIntoPieces(withOwnLines(found, sizes), options.loop.sameOutline);
   return withoutLayoutPicture(pieces, (outlines) => outlines).map((outlines) => {
     const present = new Set(outlines.map((o) => o.size));
     return { outlines, missing: Array.from({ length: sizes }, (_, size) => size).filter((size) => !present.has(size)) };

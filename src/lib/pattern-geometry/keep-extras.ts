@@ -225,7 +225,7 @@ function straightLines(edges: readonly Stroke[], tolerance: number): { points: P
  * Each is the shared line, by its id, with only those stretches of it.
  */
 function gapsFilled(strokes: readonly Stroke[], sizeKeys: ReadonlySet<string>, loose: readonly Point2D[], own: (p: Point2D) => number, options: PieceOptions): Map<string, Stroke> {
-  const { endpointTolerance, overlapTolerance } = options.loop;
+  const { edgeJoin, overlapTolerance } = options.loop;
   const box = bboxOf(loose);
   const straight = strokes.filter((s) => {
     if (sizeKeys.has(s.styleKey) || isFoldMark(s)) return false;
@@ -235,7 +235,7 @@ function gapsFilled(strokes: readonly Stroke[], sizeKeys: ReadonlySet<string>, l
     return b.minX <= box.maxX + JOIN_TOLERANCE && b.maxX >= box.minX - JOIN_TOLERANCE && b.minY <= box.maxY + JOIN_TOLERANCE && b.maxY >= box.minY - JOIN_TOLERANCE;
   });
   const filled = new Map<string, Stroke>();
-  for (const { points, parts } of straightLines(straight, endpointTolerance)) {
+  for (const { points, parts } of straightLines(straight, edgeJoin)) {
     const reach = bboxOf(points);
     const near = loose.filter((p) => bboxContainsPoint(reach, p, JOIN_TOLERANCE));
     if (near.length < 2) continue;

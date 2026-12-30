@@ -25,7 +25,7 @@ function wayRound(from: Point2D, to: Point2D, dir: Point2D, lines: readonly Frag
   // Not back past the tip of a line that turns there: a tip drawn on its own can be tiny.
   const outOf = (points: readonly Point2D[], atStart: boolean) => {
     const end = points[atStart ? 0 : points.length - 1];
-    return endDirection(points, atStart, Math.min(Math.max(options.endpointTolerance, 1), 0.9 * Math.max(...points.map((p) => dist(p, end)))));
+    return endDirection(points, atStart, Math.min(Math.max(options.lookBack, 1), 0.9 * Math.max(...points.map((p) => dist(p, end)))));
   };
   const way: Fragment[] = [];
   const used = new Set<number>();
@@ -48,7 +48,7 @@ function wayRound(from: Point2D, to: Point2D, dir: Point2D, lines: readonly Frag
         if (on < SAME_WAY && (turned || on > -SAME_WAY)) continue;
         const ahead = gap > 1 ? dot({ x: (points[0].x - at.x) / gap, y: (points[0].y - at.y) / gap }, heading) : 1;
         // A line going on starts ahead, not beside: beside is the dart's other side.
-        if (on >= SAME_WAY && ahead < SAME_WAY && gap > options.endpointTolerance / 2) continue;
+        if (on >= SAME_WAY && ahead < SAME_WAY && gap > options.besideGap) continue;
         const cost = gap + (on < 0 ? options.cornerGapTolerance : 0);
         if (!next || cost < next.cost) next = { frag, points, cost };
       }
@@ -85,7 +85,7 @@ function restOfSide(p: Point2D, dir: Point2D, strokeId: string | null, lines: re
 export function reachDartPoints(loop: Loop, lines: readonly Fragment[], options: LoopOptions): Loop {
   const loopRuns = loop.runs;
   if (!loopRuns) return loop;
-  const lookBack = Math.max(options.endpointTolerance, 1);
+  const lookBack = Math.max(options.lookBack, 1);
   const drawn = loopRuns.flatMap((run, i) => (run.strokeId === null ? [] : [i]));
   const added = new Map<number, Fragment[]>();
   const crossed = new Set<number>();
@@ -115,7 +115,7 @@ export function reachDartPoints(loop: Loop, lines: readonly Fragment[], options:
   const follow = (strokeId: string | null, points: readonly Point2D[]) => {
     const last = runs[runs.length - 1]?.points;
     const from = last?.[last.length - 1];
-    if (from && dist(from, points[0]) > options.endpointTolerance && strokeId !== null) {
+    if (from && dist(from, points[0]) > options.leastGap && strokeId !== null) {
       runs.push({ strokeId: null, points: [from, points[0]] });
       bridgedGaps.push({ a: from, b: points[0], length: dist(from, points[0]) });
     }

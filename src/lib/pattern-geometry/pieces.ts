@@ -158,7 +158,7 @@ function closeAtCrossings(
 ): { loops: Loop[]; open: OpenChain[] } {
   const loops: Loop[] = [];
   const used = new Set<number>();
-  for (const { loop, lengths } of loopsAtCrossings(chains, options.loop.endpointTolerance)) {
+  for (const { loop, lengths } of loopsAtCrossings(chains, options.loop.crossingSlack)) {
     if (!isPieceSized(loop, options) || isWithinFound(loop, found) || !keep(loop, lengths)) continue;
     loops.push(loop);
     for (const c of lengths.keys()) used.add(c);
@@ -451,7 +451,7 @@ function withoutPages(loops: readonly Loop[], options: PieceOptions): Loop[] {
   const near = (a: number, b: number) => Math.abs(a - b) <= SAME_SIZE * Math.max(a, b);
   const isPageSized = (l: Loop) => Math.min(w(l), h(l)) >= options.minPageSide;
   const isPageShaped = (l: Loop) => isPageSized(l) && Math.max(w(l), h(l)) <= MAX_PAGE_RATIO * Math.min(w(l), h(l));
-  const same = (a: number, b: number) => Math.abs(a - b) <= options.loop.endpointTolerance;
+  const same = (a: number, b: number) => Math.abs(a - b) <= options.loop.pageLine;
   const linesUp = (a: BBox, b: BBox) => (same(a.minY, b.minY) && same(a.maxY, b.maxY)) || (same(a.minX, b.minX) && same(a.maxX, b.maxX));
   const pages = new Set<Loop>();
   for (const a of upright) {

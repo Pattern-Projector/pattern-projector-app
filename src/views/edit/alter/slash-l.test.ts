@@ -146,6 +146,36 @@ describe("An L-shaped slash and spread", () => {
     expect(AlterEngine.openDefinition()!.isReady()).toBe(true);
   });
 
+  describe("on a piece drawn as open lines, as from a PDF", () => {
+    /** The piece again, as four lines that each stop `gap` short of its corners. */
+    function openPiece(gap: number) {
+      const piece = scope.project.activeLayer;
+      piece.removeChildren();
+      const sides = [[100 + gap, 100, 300 - gap, 100], [300, 100 + gap, 300, 400 - gap], [300 - gap, 400, 100 + gap, 400], [100, 400 - gap, 100, 100 + gap]];
+      for (const [x1, y1, x2, y2] of sides) new scope.Path.Line({ from: [x1, y1], to: [x2, y2], strokeColor: "black", parent: piece });
+      return piece;
+    }
+
+    it("can be applied, but not with its corner off the piece", () => {
+      openPiece(4);
+      cutL();
+      AlterEngine.applySpread(0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      AlterEngine.performSlash(start, end, [P(50, 50)]);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+    });
+
+    it("can be applied where its lines don't join up, even with a logo drawn closed", () => {
+      const piece = openPiece(40);
+      new scope.Path.Circle({ center: [250, 350], radius: 10, strokeColor: "black", parent: piece });
+      cutL();
+      AlterEngine.applySpread(0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      AlterEngine.performSlash(start, end, [P(50, 50)]);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+    });
+  });
+
   it("turns from straight to L and back to the same straight cut", () => {
     AlterEngine.startAlteration("slash_spread");
     AlterEngine.performSlash(P(50, 300), P(350, 300), []);

@@ -501,7 +501,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   const met = joinNear(
     lines.flatMap((l) => (l.closed ? [] : [l.start, l.end])),
     at,
-    options.endpointTolerance,
+    options.sameEnd,
     joins,
   );
 
@@ -528,9 +528,9 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
       if (!best) continue;
       const op = best.line.frag.points;
       // At the other line's own end, the ends meet (or nearly: that's a gap, bridged below).
-      const atItsStart = best.seg === 0 && best.t * dist(op[0], op[1]) <= options.endpointTolerance;
+      const atItsStart = best.seg === 0 && best.t * dist(op[0], op[1]) <= options.nearEnd;
       const last = op.length - 2;
-      const atItsEnd = best.seg === last && (1 - best.t) * dist(op[last], op[last + 1]) <= options.endpointTolerance;
+      const atItsEnd = best.seg === last && (1 - best.t) * dist(op[last], op[last + 1]) <= options.nearEnd;
       if (!best.line.closed && (atItsStart || atItsEnd)) continue;
       best.line.cuts.push({ seg: best.seg, t: best.t, node });
       met.add(node);
@@ -568,7 +568,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   let edges: Edge[] = [];
   const addEdge = (a: number, b: number, points: Point2D[], line: Line | null, bridge: boolean) => {
     const length = polylineLength(points);
-    if (joins.find(a) === joins.find(b) && length <= 2 * options.endpointTolerance) return;
+    if (joins.find(a) === joins.find(b) && length <= options.shortestStretch) return;
     edges.push({ id: edges.length, a, b, points, strokeId: line?.frag.strokeId ?? null, styleKey: line?.frag.styleKey ?? null, lines: line ? [line.frag.id] : [], length, bridge });
   };
 
@@ -586,19 +586,19 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   const free = allEnds.filter((e) => !met.has(e.node));
   const freeGrid = new Grid<(typeof free)[number]>(cellSize);
   for (const e of allEnds) freeGrid.addBox(e, at[e.node].x, at[e.node].y, at[e.node].x, at[e.node].y);
-  const lookBack = Math.max(options.endpointTolerance, 1);
-  const tipReach = 2 * options.endpointTolerance;
+  const lookBack = Math.max(options.lookBack, 1);
+  const { tipReach, bridgeClearance } = options;
   const bridged = new Set<string>();
   // A gap is bridged across empty space only: not over another line (that line's end is nearer).
   const passesOverLine = (a: Point2D, b: Point2D, own: Line, other: Line) => {
     const len = dist(a, b);
-    const n = Math.ceil(len / options.endpointTolerance);
-    const nearSq = options.endpointTolerance * options.endpointTolerance;
+    const n = Math.ceil(len / bridgeClearance);
+    const nearSq = bridgeClearance * bridgeClearance;
     for (let k = 1; k < n; k++) {
       const t = k / n;
-      if (t * len < options.endpointTolerance || (1 - t) * len < options.endpointTolerance) continue;
+      if (t * len < bridgeClearance || (1 - t) * len < bridgeClearance) continue;
       const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-      const over = segments.some(q, options.endpointTolerance, ({ line, seg }) => {
+      const over = segments.some(q, bridgeClearance, ({ line, seg }) => {
         if (line === own || line === other) return false;
         const lp = line.frag.points;
         return pointToSegment(q, lp[seg], lp[seg + 1]).distSq <= nearSq;
@@ -659,14 +659,14 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   // Points of the network this close together are one point, however they came about (a crossing
   // right by a line's end, say): two points side by side would let lines pass each other without
   // meeting, and the outside edge couldn't be followed.
-  joinNear([...new Set(edges.flatMap((e) => [e.a, e.b]))], at, options.endpointTolerance, joins);
+  joinNear([...new Set(edges.flatMap((e) => [e.a, e.b]))], at, options.samePoint, joins);
   for (const e of edges) {
     e.a = joins.find(e.a);
     e.b = joins.find(e.b);
   }
   // A line whose ends are one point of the network is an outline only if there's some width inside
   // it. A notch drawn across that point, or out and back, has none, and would tangle the way round.
-  const hasInside = (e: Edge) => (2 * polygonArea(e.points)) / e.length > options.endpointTolerance;
+  const hasInside = (e: Edge) => (2 * polygonArea(e.points)) / e.length > options.leastInside;
   edges = edges.filter((e) => e.a !== e.b || hasInside(e));
   // A bridged gap that passes over another point of the network, joined to both its ends, is the
   // long way round two shorter gaps (three line ends in a row): only the short ones are kept.
@@ -676,13 +676,13 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
     const points = new Grid<number>(cellSize);
     const used = [...new Set(edges.flatMap((e) => [e.a, e.b]))];
     for (const n of used) points.addBox(n, at[n].x, at[n].y, at[n].x, at[n].y);
-    const nearSq = options.endpointTolerance * options.endpointTolerance;
+    const nearSq = options.bridgePastPoint * options.bridgePastPoint;
     const overPoint = (e: Edge) => {
       const [p, q] = [at[e.a], at[e.b]];
       const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
       return points.some(
         mid,
-        e.length / 2 + options.endpointTolerance,
+        e.length / 2 + options.bridgePastPoint,
         (n) => n !== e.a && n !== e.b && isJoined(e.a, n) && isJoined(n, e.b) && pointToSegment(at[n], p, q).distSq <= nearSq,
       );
     };
@@ -923,7 +923,7 @@ interface Half {
  * split there into separate outlines.
  */
 function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
-  const reach = Math.max(2 * options.endpointTolerance, 1);
+  const reach = Math.max(options.lookAlong, 1);
   const halves: Half[] = [];
   const out = new Map<number, Half[]>();
   for (const e of edges) {
@@ -1081,7 +1081,7 @@ function toLoop(cycle: readonly Half[], options: LoopOptions): Loop {
   for (const h of cycle) pushPoints(points, h.points);
   if (points.length > 2 && dist(points[0], points[points.length - 1]) < 1e-6) points.pop();
   const bridgedGaps: BridgedGap[] = cycle
-    .filter((h) => h.edge.bridge && h.edge.length > options.endpointTolerance)
+    .filter((h) => h.edge.bridge && h.edge.length > options.leastGap)
     .map((h) => ({ a: h.points[0], b: h.points[h.points.length - 1], length: h.edge.length }));
   const drawn = cycle.filter((h) => !h.edge.bridge);
   return {

@@ -35,6 +35,7 @@ when that matters.
 - Picking a pattern's file again asks before replacing changes you haven't saved to it.
 - Shortening or overlapping a piece leaves one smooth seam where the parts meet.
 - Seams are smoothed the same way after shortening, bicep, tummy or seat, and Move a dart changes, and corners stay sharp.
+- L-shaped cuts can be applied on more patterns, and relief cuts and several cuts start in the right place on them.
 - Labels and notches move with their part of the piece when you slash and spread it.
 - Clean up is much faster on patterns with a lot of dashed lines.
 - The dart tools find darts with slightly curved legs, both ends of a fish-eye dart, and darts whose legs stop just short of the point. They no longer take a zigzag or part of a number for a dart.

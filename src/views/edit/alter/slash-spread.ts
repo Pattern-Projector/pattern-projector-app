@@ -6,7 +6,7 @@ import { confirmedGrainline } from "./steps";
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { chosenLine, closedOutlines, CORNER_REACH, formatFractionOrDecimal, isHiddenSize, joinedOutline, OVERLAYS, renderOriginalGhost, useSeamAllowance } from "./utils";
+import { chosenLine, closedOutlines, CORNER_REACH, formatFractionOrDecimal, isClosedShape, isHiddenSize, joinedOutline, OVERLAYS, renderOriginalGhost, useSeamAllowance } from "./utils";
 import { moveParts, type PartsPlan } from "./parts";
 import { freshCopy, originalOutline } from "./dart-geometry";
 import { cutOnLineAt, linesAcross, printedCut } from "./printed-lines";
@@ -14,14 +14,26 @@ import { planSeveral } from "./slash-several";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, insetHinge, LABEL_INK } from "./draw";
 import { cutEdges as edgesOfCut, extendedCut, hingeFor, partOfPiece, sideOf } from "./cut-path";
 
-/** Whether every corner of the cut is inside the piece as it was: a cut can only bend on the piece. */
+/** A shape smaller than this much of the piece is a logo or a mark, not its outline. */
+const OUTLINE_SHARE = 0.25;
+
+/**
+ * Whether every corner of the cut is inside the piece as it was: a cut can only bend on the piece.
+ * Where no outline is found, anywhere among the piece's lines counts, so the cut can still be made.
+ */
 export function cornersInside(): boolean {
   const layer = layerNamed(alterState.originalLayerName);
   if (!alterState.slashCorners.length || !layer) return true;
-  const outlines = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && !Engine.isSetAside(i) && (i.className === "CompoundPath" || (i.className === "Path" && (i as paper.Path).closed)),
+  const shapes = layer.getItems({
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && !Engine.isSetAside(i) && isClosedShape(i),
   }) as paper.PathItem[];
-  return alterState.slashCorners.every((c) => outlines.some((o) => o.contains(c)));
+  // One drawn as open lines, joined.
+  const outline = originalOutline();
+  if (outline && !outline.parent) shapes.push(outline);
+  // The original is hidden while its copy is altered.
+  const box = Engine.getLayerContentBounds(layer, true);
+  const isFound = !box || shapes.some((s) => s.bounds.area >= box.area * OUTLINE_SHARE);
+  return alterState.slashCorners.every((c) => (isFound ? shapes.some((s) => s.contains(c)) : box.contains(c)));
 }
 
 /** A cut's length, in the unit the amount is in. */
@@ -230,13 +242,15 @@ export function snapToGrain(fixed: paper.Point, at: paper.Point, tolerance = 3):
   return at;
 }
 
-/** The piece's outlines as it was, before this step: where a relief cut starts. */
+/** The piece's outlines as it was, before this step, with one drawn as open lines joined: where a relief cut starts. */
 function originalOutlines(): paper.Path[] {
   const layer = layerNamed(alterState.originalLayerName);
   if (!layer) return [];
-  return layer.getItems({
+  const closed = layer.getItems({
     match: (i: paper.Item) => i.className === "Path" && (i as paper.Path).closed && !i.data?.isHelper && i.name !== "fabricBoundary" && !isHiddenSize(i),
   }) as paper.Path[];
+  const outline = originalOutline();
+  return outline && !outline.parent ? [...closed, outline] : closed;
 }
 
 /** The nearest point on the piece's edge, where a relief cut's start settles. */
@@ -746,7 +760,7 @@ function reachPastCut(points: paper.Point[]): number {
   const out = outFrom(points);
   const pts = originalOutlines().flatMap((o) => o.segments.map((s) => s.point));
   const layer = layerNamed(alterState.originalLayerName);
-  const box = layer && !pts.length ? Engine.getLayerContentBounds(layer) : null;
+  const box = layer && !pts.length ? Engine.getLayerContentBounds(layer, true) : null;
   if (box) pts.push(box.topLeft, box.topRight, box.bottomLeft, box.bottomRight);
   return Math.max(0, ...pts.map((p) => p.subtract(points[0]).dot(out)));
 }
