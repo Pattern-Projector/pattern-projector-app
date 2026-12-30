@@ -86,6 +86,7 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
     extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER, ...WAIST_DART],
+    inParts: true,
   },
   princess: {
     id: "princess",

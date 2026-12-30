@@ -8,7 +8,7 @@ import {
 } from "./svg-processor";
 import type { WorkerContext } from "./svg-actions";
 import { withDocument, type EngineDocument } from "./pdf-engine";
-import { detectStitching, type PageOutline } from "@/lib/auto-stitch";
+import { bestStitching, type PageOutline } from "@/lib/auto-stitch";
 
 const PT_TO_PX = 96 / 72;
 
@@ -101,7 +101,7 @@ export async function handlePdfMessage(ctx: WorkerContext, srcFormat: string, ev
       const guess = await withDocument(buffer, srcFormat, async (doc) => {
         const outlines: PageOutline[] = [];
         for (let i = 0; i < doc.pageCount; i++) outlines.push(await doc.outline(i));
-        return detectStitching(outlines);
+        return bestStitching(outlines);
       });
       ctx.postMessage({ type: "STITCH_GUESS", guess, sessionId: eventData.sessionId });
       break;

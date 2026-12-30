@@ -1028,6 +1028,8 @@ export function applyBustAdjust(
     extraPoints: displayExtras,
   };
 
+  const move = { base: baseT, hinge: H[0], turn: thetas[0], drop: cfShift };
+  const waistDartMove = () => ({ ...move, tip: displayExtras.waistDartPoint, endsAtWaist: alterState.bustEndsAtWaist });
   if (hasSideDart && displayExtras.sideDartPoint && displayExtras.sideDartUpper && displayExtras.sideDartLower) {
     const upperSeamDir = currUpperCtrl
       ? currUpperCtrl.subtract(displayExtras.sideDartUpper)
@@ -1044,20 +1046,9 @@ export function applyBustAdjust(
       upperSeamDir,
       lowerSeamDir
     );
-    let legs = { upperLeg: trued.upperLeg, lowerLeg: trued.lowerLeg };
-    if (inParts) {
-      legs = moveForSideDart({
-        base: baseT,
-        hinge: H[0],
-        turn: thetas[0],
-        out: waistDelta,
-        drop: cfShift,
-        tip: displayExtras.sideDartPoint,
-        press: pressDir,
-        upperCurve: alterState.customSideSeamControlUpper,
-        lowerCurve: alterState.customSideSeamControlLower,
-      }) ?? legs;
-    } else updateSideDartOutlines(arm1Pt, actualSideWaist, trued, currUpperCtrl, currLowerCtrl, actualSideWaist.subtract(baseWSide));
+    const look = { tip: displayExtras.sideDartPoint, press: pressDir, upperCurve: alterState.customSideSeamControlUpper, lowerCurve: alterState.customSideSeamControlLower } as const;
+    const moved = hasWaistDart ? moveForWaistDart({ ...waistDartMove(), sideDart: { ...look, out: waistDelta } }) : moveForSideDart({ ...look, ...move, out: waistDelta });
+    const legs = moved ?? trued;
     displayExtras.sideDartUpper = legs.upperLeg.clone();
     displayExtras.sideDartLower = legs.lowerLeg.clone();
     if (t.extraPoints) {
@@ -1082,8 +1073,7 @@ export function applyBustAdjust(
       t.extraPoints.waistDartRight = truedW.rightLeg.clone();
       t.extraPoints.waistDartCentre = displayExtras.waistDartCentre.clone();
     }
-    if (inParts) moveForWaistDart({ base: baseT, hinge: H[0], turn: thetas[0], drop: cfShift, tip: displayExtras.waistDartPoint, endsAtWaist: alterState.bustEndsAtWaist });
-    else if (alterState.bustEndsAtWaist) moveWaistDartNotch(baseT.extraPoints || {}, displayExtras);
+    if (!hasSideDart) moveForWaistDart(waistDartMove());
   }
 
   drawBustTemplateHelpers(displayTemplate);

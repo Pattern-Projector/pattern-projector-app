@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { detectStitching, type EdgeCut, type PageOutline } from "@/lib/auto-stitch";
+import { bestStitching, detectStitching, type EdgeCut, type PageOutline } from "@/lib/auto-stitch";
 
 const W = 500, H = 700;
 
@@ -234,5 +234,54 @@ describe("detectStitching", () => {
     expect(detectStitching([blank()])).toBeNull();
     expect(detectStitching([blank(), blank(), blank(), blank()])).toBeNull();
     expect(detectStitching([])).toBeNull();
+  });
+});
+
+describe("bestStitching", () => {
+  const next = random(5);
+  /** A pattern with so many lines that lead nowhere that it's hard to tell how its pages go. */
+  const vague = tiles({ cols: 4, rows: 4, overlap: 36 }).map((p) => ({ ...p, cuts: p.cuts.filter(() => next() < 0.5) }));
+
+  it("gives its best guess when it isn't sure, marked as doubtful", () => {
+    const guess = bestStitching(vague);
+    expect(guess).toMatchObject({ pageRange: "1-16", lineCount: 4, doubtful: true });
+    expect(guess!.confidence).toBeLessThan(0.45);
+  });
+
+  it("keeps a doubtful guess from anything that doesn't ask for it", () => {
+    expect(detectStitching(vague)).toBeNull();
+  });
+
+  it("gives a sure guess as it is, without a mark", () => {
+    const pages = tiles({ cols: 3, rows: 2 });
+    expect(bestStitching(pages)).toEqual(detectStitching(pages));
+    expect(bestStitching(pages)).not.toHaveProperty("doubtful");
+  });
+
+  it("leaves out the instructions in a doubtful guess", () => {
+    expect(bestStitching([blank(4000), blank(4000), ...vague])).toMatchObject({ pageRange: "3-18", lineCount: 4, doubtful: true });
+  });
+
+  it("gives up on pages whose lines mostly don't meet", () => {
+    // One page from each of 9 different patterns.
+    const pages = Array.from({ length: 9 }, (_, i) => tiles({ cols: 3, rows: 3, seed: i + 1 })[4]);
+    expect(bestStitching(pages)).toBeNull();
+  });
+
+  it("gives up on pages of grid paper, where any page fits beside any other", () => {
+    const at = (side: EdgeCut["side"], length: number, angle: number): EdgeCut[] =>
+      Array.from({ length: Math.ceil(length / 100) - 1 }, (_, i) => ({ side, pos: (i + 1) * 100, inset: 0, angle }));
+    const grid = { ...blank(), cuts: [...at("left", H, 0), ...at("right", H, 0), ...at("top", W, Math.PI / 2), ...at("bottom", W, Math.PI / 2)] };
+    expect(bestStitching([grid, grid])).toBeNull();
+    expect(bestStitching([grid, grid, blank()])).toBeNull();
+    // Nor when a page's neighbour happens to fit a little better than the others do.
+    const without = (side: EdgeCut["side"], pos: number) => ({ ...grid, cuts: grid.cuts.filter((c) => c.side !== side || c.pos !== pos) });
+    expect(bestStitching([without("left", 100), without("right", 300)])).toBeNull();
+  });
+
+  it("gives up when there is nothing to go on", () => {
+    expect(bestStitching([])).toBeNull();
+    expect(bestStitching([blank()])).toBeNull();
+    expect(bestStitching([blank(), blank(), blank(), blank()])).toBeNull();
   });
 });

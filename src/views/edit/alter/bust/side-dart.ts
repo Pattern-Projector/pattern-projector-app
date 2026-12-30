@@ -13,21 +13,14 @@ import paper from "paper";
 import { alterState } from "../state";
 import type { BustTemplate } from "../types";
 import { joinOutline, layerNamed } from "../dart-geometry";
-import { moveParts, type PartsPlan } from "../parts";
+import { type Cut, moveParts, moverOf, type PartsPlan } from "../parts";
 import { pointAt, replaceStretch } from "../true-up";
 import { isGrainPart } from "../utils";
 import { across, cornersOf, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, SIZE_REACH } from "./in-parts";
 import { bustFrame, trueDart } from "./variants";
 
-interface SideDartMove {
-  /** The marks as they were put on the piece. */
-  base: BustTemplate;
-  /** Where the armhole's part turns, and how far, in degrees. */
-  hinge: paper.Point;
-  turn: number;
-  /** How far the bust point moves out, and the centre front down. */
-  out: paper.Point;
-  drop: paper.Point;
+/** How a side dart's drawn once the piece has moved. */
+export interface SideDartLook {
   /** The dart's point, where it is once it's moved. */
   tip: paper.Point;
   /** Which way the dart's pressed, for its cap. */
@@ -37,14 +30,22 @@ interface SideDartMove {
   lowerCurve?: paper.Point | null;
 }
 
+interface SideDartMove extends SideDartLook {
+  /** The marks as they were put on the piece. */
+  base: BustTemplate;
+  /** Where the armhole's part turns, and how far, in degrees. */
+  hinge: paper.Point;
+  turn: number;
+  /** How far the bust point moves out, and the centre front down. */
+  out: paper.Point;
+  drop: paper.Point;
+}
+
 /** The part each move is for: the top, the part by the armhole, from the bust to the waist, and below the waist. */
 const [TOP, ARM, MIDRIFF, BELOW] = [0, 1, 2, 3];
 
-/** Which of the plan's cuts is the dart's. */
-const DART = 1;
-
 /** The cuts, and how the parts between them move. */
-function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: number): PartsPlan {
+function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: number): { plan: PartsPlan; dart: Cut } {
   const { apex, waistSide } = base;
   const { sideDartUpper, sideDartLower } = base.extraPoints!;
   const { cfDown: down, uSide } = bustFrame(base);
@@ -72,10 +73,9 @@ function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: num
     const over = Math.min(1, Math.max(0, (2 * fromCentre(pt)) / fromCentre(apex) - 1));
     return pt.add(drop).add(out.multiply(up + below > 1e-6 ? (over * up) / (up + below) : 0));
   };
-  const dart = [apex, past(dartMiddle)];
+  const dart: Cut = [apex, past(dartMiddle)];
   const moveDown = new paper.Matrix().translate(drop);
-  return {
-    // The dart's is at DART.
+  const plan: PartsPlan = {
     cuts: [armhole, dart, centre],
     bends: [waistLine],
     partAt,
@@ -85,6 +85,7 @@ function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: num
     // The dart stays open.
     trues: (cut) => cut !== dart,
   };
+  return { plan, dart };
 }
 
 /** Where the dart is on a line's side seam: its two legs, and the ends of the seam. */
@@ -176,23 +177,29 @@ function easeToLeg(leg: paper.Segment, cap: paper.Segment, far: paper.Point, to:
   });
 }
 
-/** Moves the piece (put back by putBackPiece) and draws the dart. Returns where the dart's legs end on the cutting line. */
-export function moveForSideDart(move: SideDartMove): { upperLeg: paper.Point; lowerLeg: paper.Point } | null {
-  const layer = layerNamed(alterState.alteredLayerName);
-  const outline = layer && joinOutline(layer);
-  const { base } = move;
-  const marks = base.extraPoints;
-  if (!layer || !outline || !marks) return null;
+/** Takes the piece's own side dart off, and says where it was on the cutting line. Null if its marks aren't on the side seam. */
+export function takeOffSideDart(layer: paper.Layer, outline: paper.Path, base: BustTemplate): DartOn | null {
+  const { sideDartPoint, sideDartUpper, sideDartLower } = base.extraPoints!;
+  removeOwnDart(layer, outline, sideDartPoint, [sideDartUpper, sideDartLower]);
+  return findDartOn(outline, base);
+}
 
-  // The piece's own dart goes: its lines, and its notch in the outline. The new one's drawn in its place.
-  removeOwnDart(layer, outline, marks.sideDartPoint, [marks.sideDartUpper, marks.sideDartLower]);
-  const main = findDartOn(outline, base);
-  if (!main) return null;
-  const legsOn = { sideDartUpper: main.upper, sideDartLower: main.lower };
-  const plan = sideDartPlan({ ...move, base: { ...base, extraPoints: { ...marks, ...legsOn } } }, outline.bounds.width + outline.bounds.height);
-  const isBetween = ({ upper, lower }: DartOn) => plan.partAt(upper) === ARM && plan.partAt(lower) === MIDRIFF;
-  const dartCut = new paper.Path({ segments: plan.cuts[DART], insert: false });
-  const darts = [main, ...linesLikeIt(layer, outline).flatMap((line) => {
+/** Where a side dart's legs end on the cutting line. */
+export interface SideDartLegs {
+  upperLeg: paper.Point;
+  lowerLeg: paper.Point;
+}
+
+/**
+ * Gets the side seam of every size ready for the dart, before the piece is moved: `cut` opens it, between
+ * the parts `above` and `below` it. Returns what draws the dart there once it's moved, and says where its legs end.
+ */
+export function readySideDart(
+  layer: paper.Layer, main: DartOn, base: BustTemplate, plan: PartsPlan, { cut, above, below }: { cut: Cut; above: number; below: number },
+): (look: SideDartLook) => SideDartLegs | null {
+  const isBetween = ({ upper, lower }: DartOn) => plan.partAt(upper) === above && plan.partAt(lower) === below;
+  const dartCut = new paper.Path({ segments: cut, insert: false });
+  const darts = [main, ...linesLikeIt(layer, main.line).flatMap((line) => {
     const found = findDartOn(line, base, main);
     if (!found) return [];
     return isBetween(found) ? found : [1, -1].map((way) => centredOn(found, dartCut, way)).find((d) => d && isBetween(d)) ?? [];
@@ -203,39 +210,58 @@ export function moveForSideDart(move: SideDartMove): { upperLeg: paper.Point; lo
   /** Where the dart's cut crosses the straight line between its legs. */
   const opensAt = darts.map(({ upper, lower }) => new paper.Path.Line({ from: upper, to: lower, insert: false }).getNearestLocation(dartCut.getNearestPoint(upper.add(lower).multiply(0.5))).point);
 
-  moveParts(layer, plan);
+  return (look) => {
+    let legs: SideDartLegs | null = null;
+    const [toAbove, toBelow] = [above, below].map((part) => moverOf(plan, part)!);
+    for (const [i, dart] of darts.entries()) {
+      const { line } = dart;
+      const [upper, lower] = [toAbove(dart.upper), toBelow(dart.lower)];
+      const [underarm, waist] = [toAbove(dart.underarm), toBelow(dart.waist)];
+      // A seam shaped by hand is the same shape on every size, moved over to it.
+      const curveBy = (by: paper.Point | null | undefined, end: paper.Point, was: paper.Point) => by && by.add(end.subtract(was).multiply(0.5));
+      const first = darts[0];
+      const upperBy = curveBy(look.upperCurve, underarm.add(upper), toAbove(first.underarm).add(toAbove(first.upper)));
+      const lowerBy = curveBy(look.lowerCurve, waist.add(lower), toBelow(first.waist).add(toBelow(first.lower)));
+      const middle = upper.add(lower).multiply(0.5);
+      if (!replaceStretch(line, upper, toAbove(opensAt[i]), lower, new paper.Path({ segments: [upper, middle, lower], insert: false }))) continue;
+      // The seam's eased from the waist to the dart, so there's a point at the waist.
+      if (line.getNearestPoint(waist).getDistance(waist) < 0.5) pointAt(line, waist);
+      const [top, bottom] = [pointAt(line, upper), pointAt(line, lower)];
+      const cap = top && [top.next, top.previous].find((seg) => seg && (seg.next === bottom || seg.previous === bottom));
+      if (!top || !bottom || !cap) continue;
+      /** The way the seam runs from a leg, away from the dart. */
+      const away = (leg: paper.Segment) => {
+        const ahead = leg.next !== cap;
+        const handle = ahead ? leg.handleOut : leg.handleIn;
+        return handle.isZero() ? (ahead ? leg.next : leg.previous).point.subtract(leg.point) : handle;
+      };
+      // Each size's dart has its own point, as far in from its seam.
+      const tip = look.tip.add(dart.upper.add(dart.lower).subtract(main.upper).subtract(main.lower).multiply(0.5));
+      const trued = trueDart(tip, upper, lower, look.press, upperBy ? upperBy.subtract(upper) : away(top), lowerBy ? lowerBy.subtract(lower) : away(bottom));
+      cap.point = trued.capPoint;
+      easeToLeg(top, cap, underarm, trued.upperLeg);
+      easeToLeg(bottom, cap, waist, trued.lowerLeg);
+      if (upperBy) curveSeam(line, underarm, trued.upperLeg, upperBy);
+      if (lowerBy) curveSeam(line, waist, trued.lowerLeg, lowerBy);
+      legs ??= line === main.line ? { upperLeg: trued.upperLeg.clone(), lowerLeg: trued.lowerLeg.clone() } : null;
+    }
+    return legs;
+  };
+}
 
-  let legs: { upperLeg: paper.Point; lowerLeg: paper.Point } | null = null;
-  const [turned, stretched] = [(pt: paper.Point) => plan.moves[ARM].transform(pt), plan.stretches![MIDRIFF]];
-  for (const [i, dart] of darts.entries()) {
-    const { line } = dart;
-    const [upper, lower] = [turned(dart.upper), stretched(dart.lower)];
-    const [underarm, waist] = [turned(dart.underarm), stretched(dart.waist)];
-    // A seam shaped by hand is the same shape on every size, moved over to it.
-    const curveBy = (by: paper.Point | null | undefined, end: paper.Point, was: paper.Point) => by && by.add(end.subtract(was).multiply(0.5));
-    const first = darts[0];
-    const upperBy = curveBy(move.upperCurve, underarm.add(upper), turned(first.underarm).add(turned(first.upper)));
-    const lowerBy = curveBy(move.lowerCurve, waist.add(lower), stretched(first.waist).add(stretched(first.lower)));
-    const middle = upper.add(lower).multiply(0.5);
-    if (!replaceStretch(line, upper, turned(opensAt[i]), lower, new paper.Path({ segments: [upper, middle, lower], insert: false }))) continue;
-    const [top, bottom] = [pointAt(line, upper), pointAt(line, lower)];
-    const cap = top && [top.next, top.previous].find((seg) => seg && (seg.next === bottom || seg.previous === bottom));
-    if (!top || !bottom || !cap) continue;
-    /** The way the seam runs from a leg, away from the dart. */
-    const away = (leg: paper.Segment) => {
-      const ahead = leg.next !== cap;
-      const handle = ahead ? leg.handleOut : leg.handleIn;
-      return handle.isZero() ? (ahead ? leg.next : leg.previous).point.subtract(leg.point) : handle;
-    };
-    // Each size's dart has its own point, as far in from its seam.
-    const tip = move.tip.add(dart.upper.add(dart.lower).subtract(main.upper).subtract(main.lower).multiply(0.5));
-    const trued = trueDart(tip, upper, lower, move.press, upperBy ? upperBy.subtract(upper) : away(top), lowerBy ? lowerBy.subtract(lower) : away(bottom));
-    cap.point = trued.capPoint;
-    easeToLeg(top, cap, underarm, trued.upperLeg);
-    easeToLeg(bottom, cap, waist, trued.lowerLeg);
-    if (upperBy) curveSeam(line, underarm, trued.upperLeg, upperBy);
-    if (lowerBy) curveSeam(line, waist, trued.lowerLeg, lowerBy);
-    legs ??= line === outline ? { upperLeg: trued.upperLeg.clone(), lowerLeg: trued.lowerLeg.clone() } : null;
-  }
-  return legs;
+/** Moves the piece (put back by putBackPiece) and draws the dart. Returns where the dart's legs end on the cutting line. */
+export function moveForSideDart(move: SideDartMove): SideDartLegs | null {
+  const layer = layerNamed(alterState.alteredLayerName);
+  const outline = layer && joinOutline(layer);
+  const { base } = move;
+  if (!layer || !outline || !base.extraPoints) return null;
+
+  // The piece's own dart goes: its lines, and its notch in the outline. The new one's drawn in its place.
+  const main = takeOffSideDart(layer, outline, base);
+  if (!main) return null;
+  const legsOn = { sideDartUpper: main.upper, sideDartLower: main.lower };
+  const { plan, dart } = sideDartPlan({ ...move, base: { ...base, extraPoints: { ...base.extraPoints, ...legsOn } } }, outline.bounds.width + outline.bounds.height);
+  const draw = readySideDart(layer, main, base, plan, { cut: dart, above: ARM, below: MIDRIFF });
+  moveParts(layer, plan);
+  return draw(move);
 }

@@ -175,6 +175,7 @@
     "autoTooltip": "Work out the layout",
     "autoWorking": "Working out the layout…",
     "autoFailed": "Couldn't work out how these pages go together. Set the columns and pages yourself.",
+    "autoDoubtful": "This is a best guess. Check that the lines meet where the pages join.",
     "addPage": "Add page {n}"
   },
   "SaveMenu": {

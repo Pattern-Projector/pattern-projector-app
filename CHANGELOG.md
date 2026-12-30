@@ -22,6 +22,7 @@ when that matters.
 - Switch measurements in Edit between inches and centimetres in the Measure toolbar.
 - Opening a recent pattern gets the newest version of its file, so a change you save to Google Drive on your computer shows up on your phone.
 - Check for changes, in the menu while projecting, gets a change to the pattern's file without closing the pattern.
+- When Auto isn't sure how a PDF's pages go together, it now shows its best guess and asks you to check it, instead of giving up.
 
 ### Fixed
 

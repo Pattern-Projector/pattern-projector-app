@@ -340,6 +340,7 @@ export function renderImportView(): ViewResult {
       triggerRender();
       Engine.debouncedPersist();
       fitToScreen();
+      if (guess.doubtful) showToast(t("StitchMenu.autoDoubtful"), 10000);
     },
   };
 

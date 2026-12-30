@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getImportTabs, renderImportToolbar } from "./toolbar";
 import { ElementsHistory } from "./history";
 import { state } from "@/state";
+import type { StitchGuess } from "@/lib/auto-stitch";
+import { t } from "@/lib/i18n";
 import { showPageMenu } from "./actions";
 import { computeConnectedPathGroups } from "./path-connectivity";
 import { createPageGrid } from "@/components/page-grid";
@@ -455,6 +457,72 @@ describe("Import Wizard Steps & Path Deletion", () => {
     it("shows the Stitch button for several pages and hides it for one", () => {
       expect(rail(false)).toBeTruthy();
       expect(rail(true)).toBeNull();
+    });
+  });
+
+  describe("Auto", () => {
+    const sure = {
+      pageRange: "2-7", lineCount: 3, lineDirection: "column", verticalAlignment: "top",
+      horizontalMargin: 36, verticalMargin: 36, confidence: 0.9,
+    } as const;
+
+    /** Presses Auto on a 7-page PDF with this guess, and gives what's said and the settings, and Reset. */
+    async function pressAuto(guess: StitchGuess | null) {
+      const { renderImportView } = await import("./index");
+      const Engine = await import("./engine");
+      Engine.resetSession("auto.pdf");
+      // Leaving Import goes back to its first tab, Stitch.
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "auto.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      const page = `<svg viewBox="0 0 500 500"><rect width="500" height="500"/></svg>`;
+      Engine.setCachedPrepData({
+        fileName: "auto.pdf", pdfBuffer: new ArrayBuffer(8), layers: null, pageCount: 7, lineStyles: null,
+        dimensions: { width: 500, height: 500 }, svgs: Array(7).fill(page), viewTransform: null,
+      });
+      Engine.updateCurrentSVGs(Array(7).fill(page));
+      Engine.setPdfBuffer(new ArrayBuffer(8));
+      Engine.settings.pageCount = 7;
+      const detect = vi.spyOn(Engine, "detectStitch").mockResolvedValue(guess);
+      const drawing = [
+        vi.spyOn(Engine, "requestRender").mockImplementation(() => {}),
+        vi.spyOn(Engine, "renderHiddenPages").mockResolvedValue(),
+      ];
+      const view = renderImportView();
+      const button = (name: string) => view.element.querySelector<HTMLButtonElement>(name)!;
+      const pages = Engine.settings.currentPageRange;
+      button(".auto-stitch-btn").click();
+      await vi.waitFor(() => expect(detect).toHaveBeenCalled());
+      await new Promise((done) => setTimeout(done, 20));
+      return {
+        settings: Engine.settings, pages, reset: () => button(".stitch-reset-btn").click(),
+        said: Array.from(document.querySelectorAll(".toast"), (toast) => toast.textContent),
+        done: () => { view.destroy(); detect.mockRestore(); drawing.forEach((spy) => spy.mockRestore()); },
+      };
+    }
+
+    it("sets a doubtful layout, asks for it to be checked, and Reset takes it back", async () => {
+      const { settings, reset, said, done } = await pressAuto({ ...sure, confidence: 0.3, doubtful: true });
+      expect(settings).toMatchObject({ currentPageRange: "2-7", currentLineCount: 3, currentHorizontalMargin: 36 });
+      expect(said).toEqual([t("StitchMenu.autoDoubtful")]);
+      reset();
+      expect(settings).toMatchObject({ currentPageRange: "1-7", currentLineCount: 1, currentHorizontalMargin: 0 });
+      done();
+    });
+
+    it("sets a sure layout and says nothing", async () => {
+      const { settings, said, done } = await pressAuto(sure);
+      expect(settings).toMatchObject({ currentPageRange: "2-7", currentLineCount: 3 });
+      expect(said).toEqual([]);
+      done();
+    });
+
+    it("leaves the layout alone when there's no telling, and says so", async () => {
+      const { settings, pages, said, done } = await pressAuto(null);
+      expect(settings).toMatchObject({ currentPageRange: pages, currentLineCount: 1 });
+      expect(said).toEqual([t("StitchMenu.autoFailed")]);
+      done();
     });
   });
 

@@ -318,7 +318,7 @@ export async function renderHiddenPages(pages: number[]): Promise<void> {
   }
 }
 
-/** Asks how the current file's pages go together. Null when there's no telling. */
+/** Asks how the current file's pages go together. Marked `doubtful` when it needs checking, and null when there's no telling. */
 export async function detectStitch(mimeType: string): Promise<StitchGuess | null> {
   if (!currentPdfBuffer) return null;
   try {

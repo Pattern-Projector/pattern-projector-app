@@ -1,10 +1,12 @@
 /**
- * A bust adjustment with a waist dart, as cuts and moves (parts.ts):
+ * A bust adjustment with a waist dart, on its own or with a side dart, as cuts and moves (parts.ts):
  *
  * - One cut runs from the armhole to the bust point, one from there down through the waist dart, and one
  *   across to the centre front.
  * - The top of the front stays. The side turns about the armhole's hinge, side seam and all, and the
  *   centre moves straight down. The dart between them takes up what the side adds at the waist.
+ * - With a side dart too, one more cut runs out through it. The part above it turns with the armhole, and
+ *   the part between the darts moves straight out and down. The side dart's drawn as it is on its own (side-dart.ts).
  * - On a piece that ends at the waist, the cut opens its waist seam and the dart is drawn there on every
  *   size that has one. On one that goes on past it, everything below stretches from the centre to the side.
  */
@@ -12,10 +14,11 @@ import paper from "paper";
 import { alterState } from "../state";
 import type { BustTemplate } from "../types";
 import { joinOutline, layerNamed } from "../dart-geometry";
-import { moveParts, type PartsPlan } from "../parts";
+import { type Cut, moveParts, type PartsPlan } from "../parts";
 import { replaceStretch } from "../true-up";
 import { isGrainPart } from "../utils";
 import { cornersOf, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, SIZE_REACH } from "./in-parts";
+import { readySideDart, type SideDartLegs, type SideDartLook, takeOffSideDart } from "./side-dart";
 import { bustFrame, trueWaistDart } from "./variants";
 
 interface WaistDartMove {
@@ -29,13 +32,18 @@ interface WaistDartMove {
   /** The dart's point, where it is once it's moved. */
   tip: paper.Point;
   endsAtWaist: boolean;
+  /** Its side dart, if it has one too, and how far the side moves out below it. */
+  sideDart?: SideDartLook & { out: paper.Point };
 }
 
-/** The part each move is for: the top, the side, the centre from the bust down, and below the waist. */
-const [TOP, SIDE, CENTRE, BELOW] = [0, 1, 2, 3];
+/** The part each move is for: the top, the side (below its dart, if it has one), the centre from the bust down, below the waist, and the side above its dart. */
+const [TOP, SIDE, CENTRE, BELOW, ARM] = [0, 1, 2, 3, 4];
 
-/** The cuts, and how the parts between them move. `sides` is how far from the centre front the side is, on the narrowest size and the widest. */
-function waistDartPlan({ base, hinge, turn, drop, endsAtWaist }: WaistDartMove, reach: number, sides: [number, number]): PartsPlan {
+/**
+ * The cuts, and how the parts between them move. `sides` is how far from the centre front the side is, on
+ * the narrowest size and the widest, and `sideCut` the cut through the side dart, if there is one.
+ */
+function waistDartPlan({ base, hinge, turn, drop, endsAtWaist, sideDart }: WaistDartMove, reach: number, sides: [number, number], sideCut: Cut | null): PartsPlan {
   const { apex, waistCenter, waistSide } = base;
   const { waistDartLeft, waistDartRight } = base.extraPoints!;
   const { cfDown, uSide } = bustFrame(base);
@@ -47,11 +55,14 @@ function waistDartPlan({ base, hinge, turn, drop, endsAtWaist }: WaistDartMove, 
   };
   const middle = waistDartLeft.add(waistDartRight).multiply(0.5);
   const [atDart, atArmhole] = [round(middle), round(base.armholePoint5)];
-  const moves = [new paper.Matrix(), new paper.Matrix().rotate(turn, hinge), new paper.Matrix().translate(drop), new paper.Matrix()];
+  const atSideDart = sideCut ? round(sideCut[1]) : atArmhole;
+  const withArmhole = new paper.Matrix().rotate(turn, hinge);
+  const side = sideDart ? new paper.Matrix().translate(sideDart.out.add(drop)) : withArmhole;
+  const moves = [new paper.Matrix(), side, new paper.Matrix().translate(drop), new paper.Matrix(), withArmhole];
   // The half by the centre front only moves down: the fold and grainline are there.
   const still = fromCentre(apex) / 2;
   const dart: [paper.Point, paper.Point] = [apex, endsAtWaist ? past(middle) : middle];
-  const cuts = [armhole, dart, centre];
+  const cuts = [armhole, ...(sideCut ? [sideCut] : []), dart, centre];
   const [narrowest, widest] = sides;
   /** Below the waist: with the side where it joins it, on every size, and less and less from there to the centre. */
   const stretch = (pt: paper.Point) => {
@@ -67,13 +78,13 @@ function waistDartPlan({ base, hinge, turn, drop, endsAtWaist }: WaistDartMove, 
       // A place on the waist goes with what's above it, where the dart is.
       if (!endsAtWaist && aboveWaist(pt) < -0.01) return BELOW;
       const at = round(pt);
-      return at < atDart ? CENTRE : at < atArmhole ? SIDE : TOP;
+      return at < atDart ? CENTRE : at < atSideDart ? SIDE : at < atArmhole ? ARM : TOP;
     },
     moves,
     stretches: { [BELOW]: stretch },
     stays: isGrainPart,
-    // The dart stays open.
-    trues: (cut) => cut !== dart,
+    // The darts stay open.
+    trues: (cut) => cut !== dart && cut !== sideCut,
   };
 }
 
@@ -102,23 +113,28 @@ function clearBetween(one: paper.Segment, other: paper.Segment): boolean {
   return false;
 }
 
-/** Moves the piece (put back by putBackPiece), and draws the dart in its waist seam if it ends there. */
-export function moveForWaistDart(move: WaistDartMove) {
+/**
+ * Moves the piece (put back by putBackPiece), and draws the dart in its waist seam if it ends there, and its
+ * side dart if it has one. Returns where the side dart's legs end on the cutting line.
+ */
+export function moveForWaistDart(move: WaistDartMove): SideDartLegs | null {
   const layer = layerNamed(alterState.alteredLayerName);
   const outline = layer && joinOutline(layer);
-  const { base, endsAtWaist } = move;
+  const { base, endsAtWaist, sideDart } = move;
   const marks = base.extraPoints;
-  if (!layer || !outline || !marks) return;
+  if (!layer || !outline || !marks) return null;
 
   const { uSide } = bustFrame(base);
   removeOwnDart(layer, outline, marks.waistDartPoint, [marks.waistDartLeft, marks.waistDartRight]);
   const [centreMark, sideMark] = [marks.waistDartLeft, marks.waistDartRight].sort((a, b) => a.dot(uSide) - b.dot(uSide));
+  const sideOn = sideDart ? takeOffSideDart(layer, outline, base) : null;
   const sizes = [outline, ...linesLikeIt(layer, outline)];
   const reach = outline.bounds.width + outline.bounds.height;
-  const { waistLine, fromCentre } = frontCuts(base, move.hinge, reach);
+  const { waistLine, fromCentre, past } = frontCuts(base, move.hinge, reach);
   const across = new paper.Path({ segments: waistLine, insert: false });
   const sides = sizes.map((line) => fromCentre(nearest(line.getIntersections(across).map((hit) => hit.point), base.waistSide) ?? base.waistSide));
-  const plan = waistDartPlan(move, reach, [Math.max(fromCentre(sideMark), Math.min(...sides)), Math.max(...sides)]);
+  const sideCut: Cut | null = sideOn && [base.apex, past(sideOn.upper.add(sideOn.lower).multiply(0.5))];
+  const plan = waistDartPlan(move, reach, [Math.max(fromCentre(sideMark), Math.min(...sides)), Math.max(...sides)], sideCut);
 
   const darts = endsAtWaist ? sizes.flatMap((line): DartOn[] => {
     const isMain = line === outline;
@@ -141,6 +157,8 @@ export function moveForWaistDart(move: WaistDartMove) {
   const straight = darts.filter(({ line, centreLeg, sideLeg }) =>
     replaceStretch(line, centreLeg, line.getNearestPoint(centreLeg.add(sideLeg).multiply(0.5)), sideLeg, new paper.Path({ segments: [centreLeg, sideLeg], insert: false })));
 
+  const drawSideDart = sideOn && sideCut && readySideDart(layer, sideOn, base, plan, { cut: sideCut, above: ARM, below: SIDE });
+
   moveParts(layer, plan);
 
   const [turned, lowered] = [plan.moves[SIDE], plan.moves[CENTRE]].map((m) => (pt: paper.Point) => m.transform(pt));
@@ -160,4 +178,5 @@ export function moveForWaistDart(move: WaistDartMove) {
       dart.line.insert(legs[0].next === legs[1] ? legs[1].index : legs[0].index, trued.dartPoint);
     }
   }
+  return sideDart && drawSideDart ? drawSideDart(sideDart) : null;
 }

@@ -46,6 +46,8 @@ export interface StitchGuess {
   verticalMargin: number;
   /** 0 to 1: the share of lines at page edges that carry on where the next page starts. */
   confidence: number;
+  /** Set on a best guess that isn't sure enough to go by unless someone checks it. */
+  doubtful?: true;
 }
 
 /** A cut as the matching uses it: how its line moves along the side for each point it goes into the page. */
@@ -404,15 +406,22 @@ const SURE = 0.6;
 const ANY_ORDER_LEAD = 0.15;
 /** Below this, a place printed on every page is trusted more than the lines. */
 const SURE_WITH_LABELS = 0.7;
-/** A guess with less than this share of lines joined up isn't offered. */
+/** A guess with less than this share of lines joined up is doubtful. */
 const MIN_CONFIDENCE = 0.45;
 /**
  * Dashed lines on pages that repeat a strip often have a gap where the page ends, so many of them lead nowhere. With this
- * share of the lines joined up, a guess is still offered when neighbours share at least LIFT times what any two pages do.
+ * share of the lines joined up, a guess is still sure when neighbours share at least LIFT times what any two pages do.
  */
 const MIN_DASHED_CONFIDENCE = 0.35;
 const LIFT = 3;
 const MIN_LIFT_MATCHED = 50;
+/**
+ * A doubtful guess is only given when this share of the lines where its pages meet carry on: at a right join most of
+ * them do, and where most don't, anyone can see that it's wrong.
+ */
+const MIN_JOINED = 0.5;
+/** What could happen by luck more often than this (the usual 1 time in 20) says nothing. */
+const LUCK = 0.05;
 /** Page labels must be on this share of the pages to be trusted. */
 const LABEL_SHARE = 0.8;
 /** How far a page's label may be from where it is on the pattern's first page, in points. */
@@ -433,6 +442,8 @@ interface Found {
   confidence: number;
   /** Whether pages side by side share far more lines than pages that aren't, which is no accident. */
   standsOut?: boolean;
+  /** Whether the lines where pages meet say too little for this to be worth checking. Only worked out when it isn't sure. */
+  joinsBadly?: boolean;
 }
 
 /** Which pages have so much text that they're likely instructions. */
@@ -570,7 +581,11 @@ function inOrder(tiles: Edges[], outlines: PageOutline[], isText: boolean[], gro
     overlapY: candidate.y && candidate.y.support > 0 ? candidate.y.overlap : null,
     confidence: layout.matched / Math.max(1, layout.matched + loose),
   };
-  if (found.confidence >= MIN_DASHED_CONFIDENCE && found.confidence < MIN_CONFIDENCE) found.standsOut = standsOut(order, layout, tiles, matcher);
+  if (found.confidence < MIN_CONFIDENCE) {
+    const shared = sharedLines(order, neighboursIn(order, layout), tiles, matcher);
+    found.standsOut = found.confidence >= MIN_DASHED_CONFIDENCE && standsOut(shared);
+    found.joinsBadly = joinsBadly(shared);
+  }
   // One line of pages running down is one page to a row.
   if (found.lineDirection === "row" && found.lineCount >= flat.length) {
     found.lineDirection = "column";
@@ -579,8 +594,13 @@ function inOrder(tiles: Edges[], outlines: PageOutline[], isText: boolean[], gro
   return withoutBlankSides(found);
 }
 
-/** Whether the pages a layout puts side by side share many more of their lines than any two pages do. */
-function standsOut(order: number[], layout: Layout, tiles: Edges[], matcher: Matcher): boolean {
+interface Shared { matched: number; lines: number }
+
+/** The page to the right of each page (x), and the one below it (y). */
+type Neighbours = Record<"x" | "y", Map<number, number>>;
+
+/** Which pages a layout puts side by side. */
+function neighboursIn(order: number[], layout: Layout): Neighbours {
   const { cells, lineCount } = layout;
   const across = layout.lineDirection === "column", flipped = layout.verticalAlignment === "bottom";
   const at = new Map(cells.map((cell, i) => [cell, order[i]]));
@@ -591,6 +611,11 @@ function standsOut(order: number[], layout: Layout, tiles: Edges[], matcher: Mat
     if (right !== undefined) beside.x.set(order[i], right);
     if (down !== undefined) beside.y.set(flipped ? down : order[i], flipped ? order[i] : down);
   });
+  return beside;
+}
+
+/** How many lines carry on between the pages put side by side (near), and between those that aren't (far). */
+function sharedLines(order: number[], beside: Neighbours, tiles: Edges[], matcher: Matcher): { near: Shared; far: Shared } {
   const near = { matched: 0, lines: 0 }, far = { matched: 0, lines: 0 };
   for (const axis of ["x", "y"] as const) {
     for (const a of order) for (const b of order) {
@@ -601,8 +626,36 @@ function standsOut(order: number[], layout: Layout, tiles: Edges[], matcher: Mat
       sum.lines += lines;
     }
   }
-  return near.matched >= MIN_LIFT_MATCHED && near.matched * far.lines >= LIFT * far.matched * near.lines;
+  return { near, far };
 }
+
+/** Whether the pages side by side share many more of their lines than any two pages do. */
+const standsOut = ({ near, far }: { near: Shared; far: Shared }): boolean =>
+  near.matched >= MIN_LIFT_MATCHED && near.matched * far.lines >= LIFT * far.matched * near.lines;
+
+/**
+ * Whether the pages side by side share no more of their lines than luck would give them, going by what any two pages
+ * share. On grid paper every layout fits, so the lines don't say which is right. It's how likely it is that this many
+ * of the lines that carry on would be the ones between neighbours, if they were shared out at random (Fisher's exact
+ * test). Never with no other pages to compare.
+ */
+function fitsByLuck({ near, far }: { near: Shared; far: Shared }): boolean {
+  if (far.lines === 0) return false;
+  const matched = near.matched + far.matched, lines = near.lines + far.lines;
+  // Logarithms, as the numbers of ways are far too big.
+  const logs = [0];
+  for (let i = 1; i <= lines; i++) logs.push(logs[i - 1] + Math.log(i));
+  const ways = (n: number, k: number) => logs[n] - logs[k] - logs[n - k];
+  let chance = 0;
+  for (let k = near.matched; k <= Math.min(near.lines, matched); k++) {
+    if (matched - k <= far.lines) chance += Math.exp(ways(near.lines, k) + ways(far.lines, matched - k) - ways(lines, matched));
+  }
+  return chance > LUCK;
+}
+
+/** Whether too few of the lines where pages meet carry on, or no more than luck would give, for a guess to be worth checking. */
+const joinsBadly = (shared: { near: Shared; far: Shared }): boolean =>
+  shared.near.matched < shared.near.lines * MIN_JOINED || fitsByLuck(shared);
 
 /** Which pages have no lines running off them, but for ones at the same place on several pages: borders and marks. */
 function withoutOwnLines(outlines: PageOutline[]): boolean[] {
@@ -751,11 +804,14 @@ function anyOrder(tiles: Edges[], group: number[], maxX: number, maxY: number): 
   below.forEach((b, a) => { if (b >= 0) matched += matcher.between(a, b, "y").matched; });
   for (const t of tiles) total += cutCount(t);
   if (matched < MIN_MATCHED) return null;
+  const confidence = matched / Math.max(1, total - matched);
+  const after = (next: number[]) => new Map(next.flatMap((b, a) => (b >= 0 ? [[a, b] as const] : [])));
   return {
     flat, lineCount, lineDirection: "column", verticalAlignment: "top",
     overlapX: x.support > 0 ? x.overlap : null,
     overlapY: y.support > 0 ? y.overlap : null,
-    confidence: matched / Math.max(1, total - matched),
+    confidence,
+    joinsBadly: confidence < MIN_CONFIDENCE && joinsBadly(sharedLines(tiles.map((_, i) => i), { x: after(right), y: after(below) }, tiles, matcher)),
   };
 }
 
@@ -908,13 +964,22 @@ function patternSize(pages: PageOutline[]): number[] {
  * Works out how a PDF's pages go together: which pages are pattern, how many to a row, and how
  * far they overlap. It goes by where lines run off each page and carry on on another; for pages
  * whose lines leave doubt (scans have none), by the row and column printed on them. Null when there is nothing to
- * stitch or too little to go on.
+ * stitch, too little to go on, or it isn't sure: `bestStitching` gives those guesses too.
  */
 export function detectStitching(pages: PageOutline[]): StitchGuess | null {
+  const guess = bestStitching(pages);
+  return guess?.doubtful ? null : guess;
+}
+
+/**
+ * `detectStitching`, with its best guess marked `doubtful` when it isn't sure. Only for where someone is told to check
+ * it. Still null when there is nothing to stitch or too little to go on.
+ */
+export function bestStitching(pages: PageOutline[]): StitchGuess | null {
   return stitch(pages, patternSize(pages));
 }
 
-/** `detectStitching` for the pages of one size, given by their place in the file. */
+/** `bestStitching` for the pages of one size, given by their place in the file. */
 function stitch(pages: PageOutline[], group: number[]): StitchGuess | null {
   if (group.length < 2) return null;
   const outlines = group.map((i) => pages[i]);
@@ -925,14 +990,15 @@ function stitch(pages: PageOutline[], group: number[]): StitchGuess | null {
 
   const isText = textPages(outlines, tiles);
   const marked = { x: markOverlap(outlines, "x"), y: markOverlap(outlines, "y") };
+  let withoutText: StitchGuess | null = null;
   let found = inOrder(tiles, outlines, isText, group, maxX, maxY, marked);
   // With the instructions gone, what's the same on every page of the pattern is easier to see.
   if (found && isText.includes(true)) {
     const placed = new Set(found.flat);
     const kept = group.filter((i) => placed.has(String(i + 1)));
     if (kept.length < group.length) {
-      const guess = stitch(pages, kept);
-      if (guess) return guess;
+      withoutText = stitch(pages, kept);
+      if (withoutText && !withoutText.doubtful) return withoutText;
     }
   }
   if (!found || found.confidence < SURE) {
@@ -953,7 +1019,10 @@ function stitch(pages: PageOutline[], group: number[]): StitchGuess | null {
         : { ...labelled, overlapX: x.support >= MIN_MATCHED ? x.overlap : null, overlapY: y.support >= MIN_MATCHED ? y.overlap : null };
     }
   }
-  if (!found || (found.confidence < MIN_CONFIDENCE && !found.standsOut)) return null;
+  const sure = found !== null && (found.confidence >= MIN_CONFIDENCE || found.standsOut === true);
+  // Of two doubtful guesses, the one with the instructions gone.
+  if (!sure && withoutText) return withoutText;
+  if (!found || (!sure && found.joinsBadly)) return null;
 
   // With one row or one column there's only one overlap to find; the marks may give the other.
   const overlapX = found.overlapX ?? marked.x;
@@ -966,5 +1035,6 @@ function stitch(pages: PageOutline[], group: number[]): StitchGuess | null {
     horizontalMargin: Math.round(overlapX ?? overlapY ?? 0),
     verticalMargin: Math.round(overlapY ?? overlapX ?? 0),
     confidence: found.confidence,
+    ...(sure ? {} : { doubtful: true as const }),
   };
 }

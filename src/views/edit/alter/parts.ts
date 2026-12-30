@@ -150,7 +150,7 @@ function bendAt(line: paper.Path, bend: Cut) {
 }
 
 /** Where a part takes a point: as it moves or, if it stretches, as that says. Null if the part has no move. */
-function moverOf(plan: PartsPlan, part: number): ((pt: paper.Point) => paper.Point) | null {
+export function moverOf(plan: PartsPlan, part: number): ((pt: paper.Point) => paper.Point) | null {
   const m = plan.moves[part];
   return plan.stretches?.[part] ?? (m ? (pt) => m.transform(pt) : null);
 }
