@@ -7,7 +7,6 @@ export type SpreadUnit = "in" | "cm";
 export type SpreadDirection = "add" | "remove";
 export type BustPatternType = "dartless" | "darted" | "waist_dart" | "waist_darted" | "princess" | "princess_shoulder";
 export type BustStep = "select_type" | "cut_waist" | "template" | "adjust";
-export type ReconnectMethod = "auto_smooth" | "bridge_segment";
 
 export interface BustTemplate {
   apex: paper.Point;
@@ -17,7 +16,6 @@ export interface BustTemplate {
   armholePoint1: paper.Point;
   shoulderPoint: paper.Point;
   neckPoint: paper.Point;
-  armholePoint4: paper.Point;
   armholePoint5: paper.Point;
   waistSide: paper.Point;
   waistCenter: paper.Point;
@@ -146,21 +144,6 @@ export interface SlashSettings {
   lengthen?: boolean;
 }
 
-export interface AlterNodeBackup {
-  segment: paper.Segment;
-  point: paper.Point;
-  handleIn: paper.Point;
-  handleOut: paper.Point;
-  spanIndex?: number;
-  outlineIndex?: number;
-}
-
-export interface InternalItemBackup {
-  item: paper.Item;
-  basePosition: paper.Point;
-  relX: number;
-}
-
 export interface AlterState {
   mode: AlterMode;
   spreadType: SpreadType;
@@ -186,13 +169,6 @@ export interface AlterState {
   slashSwapped: boolean;
   /** The cut repeated, sharing the amount (slash-several.ts), or null for one cut. */
   slashSeveral: SeveralCuts | null;
-  movedNodes: AlterNodeBackup[];
-  internalItemBackups: InternalItemBackup[];
-  lowerItemBackups: Array<{
-    item: paper.Item;
-    basePosition: paper.Point;
-    segments?: Array<{ point: paper.Point; handleIn: paper.Point; handleOut: paper.Point }> | null;
-  }>;
   /** The piece's grainline, as the angle of its line (0 to 180), if it has one. */
   grainAngle: number | null;
   /** The line picked as the grainline in this alteration, if one was; otherwise the piece's own. */
@@ -224,13 +200,8 @@ export interface AlterState {
   bustStep: BustStep;
   waistCutStart: paper.Point | null;
   waistCutEnd: paper.Point | null;
-  reconnectMethod: ReconnectMethod;
   bustTemplate: BustTemplate | null;
   baseBustTemplate: BustTemplate | null;
-  upperSectionItems: paper.Item[];
-  lowerSectionItems: paper.Item[];
-  cfWaistPoint: paper.Point | null;
-  sideWaistPoint: paper.Point | null;
   seamAllowanceStr: string;
   seamAllowancePx: number;
   seamAllowanceUnit: SpreadUnit;

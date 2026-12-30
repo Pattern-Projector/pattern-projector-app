@@ -597,6 +597,16 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(clone.position.y).toBe(120);
   });
 
+  /** The outline of the piece being altered: its biggest line. */
+  const alteredOutline = () => {
+    const layer = Engine.paperScope!.project.layers.find((l) => l.name === AlterEngine.alterState.alteredLayerName)!;
+    return (layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper }) as paper.Path[]).sort((a, b) => Math.abs(b.area) - Math.abs(a.area))[0];
+  };
+
+  /** Its corner nearest a place. */
+  const cornerNear = (pt: paper.Point) =>
+    alteredOutline().segments.reduce((a, b) => (b.point.getDistance(pt) < a.point.getDistance(pt) ? b : a)).point.clone();
+
   it('runs bust adjustment alteration workflow', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
@@ -624,7 +634,6 @@ describe('Edit Engine (Paper.js version)', () => {
     const bt = AlterEngine.alterState.bustTemplate!;
     expect(bt.waistCenter.y - bt.shoulderPoint.y).toBeGreaterThan(600 * 0.6);
     expect(Math.abs(bt.waistSide.x - bt.waistCenter.x)).toBeLessThan(bt.waistCenter.y - bt.shoulderPoint.y);
-    expect(AlterEngine.alterState.upperSectionItems.length).toBeGreaterThan(0);
 
     // Update waist slash line handles in template at y = 250
     AlterEngine.updateBustHandle("waistSlashStart", new scope.Point(50, 250));
@@ -636,30 +645,26 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.updateBustHandle("apex", new scope.Point(180, 200));
     expect(AlterEngine.alterState.bustTemplate?.apex.x).toBe(180);
 
-    const upperPath = AlterEngine.alterState.upperSectionItems[0] as paper.Path;
-    const baseFirstPt = upperPath.firstSegment.point.clone();
-    const baseWaistWidth = AlterEngine.alterState.cfWaistPoint && AlterEngine.alterState.sideWaistPoint
-      ? AlterEngine.alterState.sideWaistPoint.getDistance(AlterEngine.alterState.cfWaistPoint)
-      : 0;
+    // The end of the centre front, below the waist.
+    const cfHem = () => cornerNear(new scope.Point(100, 400));
+    const cfHemBefore = cfHem();
 
     // SBA (remove): waist seam must shorten and CF moves up
-    AlterEngine.applyBustAdjust(0.75, "in", "remove", "auto_smooth");
+    AlterEngine.applyBustAdjust(0.75, "in", "remove");
     expect(AlterEngine.alterState.spreadAmount).toBe(0.75);
     expect(AlterEngine.alterState.spreadDirection).toBe("remove");
-    // Front edge segment at CF waist moves up for SBA
-    expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
-    expect(upperPath.firstSegment.point.y).toBeLessThan(baseFirstPt.y);
-    const sbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
-    const baseTemplateWaistWidth = AlterEngine.alterState.baseBustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    expect(cfHem().x).toBeCloseTo(cfHemBefore.x);
+    expect(cfHem().y).toBeLessThan(cfHemBefore.y);
+    const sbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.baseBustTemplate!.waistCenter);
+    const baseTemplateWaistWidth = AlterEngine.alterState.baseBustTemplate!.waistPoint.getDistance(AlterEngine.alterState.baseBustTemplate!.waistCenter);
     expect(sbaWaistWidth).toBeLessThan(baseTemplateWaistWidth);
 
     // FBA (add): waist seam must lengthen and CF moves down
-    AlterEngine.applyBustAdjust(0.75, "in", "add", "auto_smooth");
+    AlterEngine.applyBustAdjust(0.75, "in", "add");
     expect(AlterEngine.alterState.spreadDirection).toBe("add");
-    // Front edge segment at CF waist moves down for FBA
-    expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
-    expect(upperPath.firstSegment.point.y).toBeGreaterThan(baseFirstPt.y);
-    const fbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    expect(cfHem().x).toBeCloseTo(cfHemBefore.x);
+    expect(cfHem().y).toBeGreaterThan(cfHemBefore.y);
+    const fbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.baseBustTemplate!.waistCenter);
     expect(fbaWaistWidth).toBeGreaterThan(baseTemplateWaistWidth);
 
     AlterEngine.commitAlteration();
@@ -695,16 +700,16 @@ describe('Edit Engine (Paper.js version)', () => {
       AlterEngine.alterState.bustTemplate?.waistSide.x!
     );
 
-    const upper = AlterEngine.alterState.upperSectionItems[0] as paper.Path;
+    const upper = alteredOutline();
     const initialPts = upper.segments.map((s) => s.point.clone());
 
     // Moving side seam curve when spreadAmount is 0 should NOT modify the path segments
     AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(80, 400));
     expect(AlterEngine.alterState.spreadAmount).toBe(0);
 
-    for (let i = 0; i < upper.segments.length; i++) {
-      expect(upper.segments[i].point.x).toBeCloseTo(initialPts[i].x);
-      expect(upper.segments[i].point.y).toBeCloseTo(initialPts[i].y);
+    for (const [i, seg] of alteredOutline().segments.entries()) {
+      expect(seg.point.x).toBeCloseTo(initialPts[i].x);
+      expect(seg.point.y).toBeCloseTo(initialPts[i].y);
     }
 
     // Helpers contain the block overlay
@@ -996,12 +1001,12 @@ describe('Edit Engine (Paper.js version)', () => {
     // Pivot points should now be inward from the outline bounds
     expect(t.neckPoint.x).toBeGreaterThanOrEqual(100);
     expect(t.neckPoint.y).toBeGreaterThanOrEqual(100);
-    expect(t.armholePoint1.x).toBeLessThanOrEqual(300);
 
     AlterEngine.applyBustAdjust(1, "in", "remove");
     const hGroup = AlterEngine.getHelperGroup();
     const saMarkers = hGroup.children.filter((c: any) => c instanceof scope.PointText && c.content === "SA");
-    expect(saMarkers.length).toBeGreaterThanOrEqual(4);
+    // One at each cut, its letters over their halo.
+    expect(saMarkers.length).toBe(6);
 
     const neckXBefore = t.neckPoint.x;
     AlterEngine.setSeamAllowance("1/2 in");
@@ -1119,7 +1124,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`)).toBeUndefined();
   });
 
-  it('shows the auto-smooth reconnect preview connecting side seam back to waist line before apply', () => {
+  it('keeps the piece one closed line that comes back to where it was at the side of the waist', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -1135,19 +1140,12 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.startBustAdjustment();
     AlterEngine.initBustTemplate(pieceBox());
 
-    AlterEngine.alterState.reconnectMethod = "auto_smooth";
+    const waist = AlterEngine.alterState.bustTemplate!.waistSide.y;
     AlterEngine.applyBustAdjust(0.75, "in", "remove");
 
-    // The upper section side seam should be positioned at the skirt waist anchor node
-    const uPaths = AlterEngine.alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
-    const upper = uPaths[0];
-    expect(upper).toBeDefined();
-
-    // Verify helper group does not contain redundant reconnect helper lines
-    const hGroup = AlterEngine.alterState.helperGroup;
-    expect(hGroup).toBeDefined();
-    const reconnectLabel = hGroup?.children.find((c) => (c as any).content === "Waist Reconnect");
-    expect(reconnectLabel).toBeUndefined();
+    const altered = alteredOutline();
+    expect(altered.closed).toBe(true);
+    expect(altered.getNearestPoint(new scope.Point(300, waist)).getDistance(new scope.Point(300, waist))).toBeLessThan(0.5);
 
     AlterEngine.cancelAlteration();
   });
@@ -1196,28 +1194,16 @@ describe('Edit Engine (Paper.js version)', () => {
     const overlay = hGroup?.children.find((c) => c.data?.isBlockOverlay || (c instanceof scope.Path && (c as any).closed && Boolean((c as any).fillColor)));
     expect(overlay).toBeDefined();
 
-    // Applying FBA should pivot lowerSectionItems around cfWaistPoint
-    const lowerItem = AlterEngine.alterState.lowerSectionItems[0] as paper.Path;
-    const cfPt = AlterEngine.alterState.cfWaistPoint!;
-    const cfSeg = lowerItem.segments.reduce((closest, s) =>
-      s.point.getDistance(cfPt) < closest.point.getDistance(cfPt) ? s : closest
-    );
-    const cfPtBefore = cfSeg.point.clone();
-
     AlterEngine.applyBustAdjust(1.5, "in", "add");
-    // Center front waist point moves down for FBA while staying on vertical grain
-    expect(cfSeg.point.x).toBeCloseTo(cfPtBefore.x, 0.1);
-    expect(cfSeg.point.y).toBeGreaterThan(cfPtBefore.y);
+    // The centre front moves down on the straight grain.
+    const cfHem = cornerNear(new scope.Point(100, 300));
+    expect(cfHem.x).toBeCloseTo(100, 1);
+    expect(cfHem.y).toBeGreaterThan(300);
 
-    // The side seam nodes in span 5 are straight by default after adjustment
-    const span5Backups = AlterEngine.alterState.movedNodes.filter((b) => b.spanIndex === 5);
-    expect(span5Backups.length).toBeGreaterThan(0);
-    const lastSpan5 = span5Backups[span5Backups.length - 1];
-    expect(lastSpan5.segment.handleIn.isZero()).toBe(true);
-
-    // Moving sideSeamControl makes the side seam curve
-    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(330, 200));
-    expect(lastSpan5.segment.handleIn.isZero()).toBe(false);
+    // Moving the side seam's curve out bows the seam out.
+    const straight = Math.abs(alteredOutline().area);
+    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(400, 200));
+    expect(Math.abs(alteredOutline().area)).toBeGreaterThan(straight + 1000);
 
     // High spread (3 in FBA) and overlap (3 in SBA) CF waist movement checks
     AlterEngine.applyBustAdjust(3, "in", "add");
@@ -1268,7 +1254,7 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.cancelAlteration();
   });
 
-  it('pivots about seam allowance point along cut lines and connects p0 to p1 directly', () => {
+  it('turns about a hinge inside the seam allowance', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -1297,29 +1283,11 @@ describe('Edit Engine (Paper.js version)', () => {
     // Apply bust adjustment
     AlterEngine.applyBustAdjust(1.0, "in", "add");
 
-    // Verify upper section outline has two nodes for cut points (p0 and p1)
-    const uPaths = AlterEngine.alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
-    const upper = uPaths[0];
-    expect(upper).toBeDefined();
-
-    const segEnd = upper.segments.find((s) => s.data?.bustCut === "neckPoint_end");
-    const segStart = upper.segments.find((s) => s.data?.bustCut === "neckPoint_start");
-    expect(segEnd).toBeDefined();
-    expect(segStart).toBeDefined();
-
-    // When SA > 0 and spread applied, p0 and p1 separate because of rotation around the inset seam allowance hinge
-    const dist = segEnd!.point.getDistance(segStart!.point);
-    expect(dist).toBeGreaterThan(0);
-
-    // Straight connection between p0 and p1
-    expect(segEnd!.handleOut.isZero()).toBe(true);
-    expect(segStart!.handleIn.isZero()).toBe(true);
-
+    // The hinges are inside by the seam allowance, so how far the side turns out depends on it.
     AlterEngine.setSeamAllowance("0.25 in");
-    const posStartQuarter = segStart!.point.clone();
+    const quarter = Math.abs(alteredOutline().area);
     AlterEngine.setSeamAllowance("1.0 in");
-    const posStartOne = segStart!.point.clone();
-    expect(posStartOne.getDistance(posStartQuarter)).toBeGreaterThan(0.5);
+    expect(Math.abs(Math.abs(alteredOutline().area) - quarter)).toBeGreaterThan(50);
 
     AlterEngine.cancelAlteration();
   });

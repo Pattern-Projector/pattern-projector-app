@@ -357,38 +357,6 @@ export function splitPathAtCrossings(path: paper.Path, crossings: paper.CurveLoc
   return pieces;
 }
 
-/** All bodice outlines in the upper section, primary first, oriented from waist centre. */
-export function getUpperOutlines(): paper.Path[] {
-  const t = alterState.bustTemplate;
-  const scope = Engine.paperScope;
-  if (!t || !scope) return [];
-  const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
-  if (paths.length === 0) return [];
-
-  const tagged = paths
-    .filter((p) => typeof p.data?.bustOutlineIdx === "number")
-    .sort((a, b) => (a.data.bustOutlineIdx as number) - (b.data.bustOutlineIdx as number));
-
-  const outlines = tagged.length > 0
-    ? tagged
-    : [[...paths].sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height))[0]];
-
-  const wCenter = t.waistCenter || t.waistSlashStart;
-  for (const outline of outlines) {
-    if (!outline.closed && outline.segments.length > 1) {
-      const d0 = outline.firstSegment.point.getDistance(wCenter);
-      const dn = outline.lastSegment.point.getDistance(wCenter);
-      if (d0 > dn) outline.reverse();
-    }
-  }
-  return outlines;
-}
-
-/** The outline of the upper section: its largest path, running from the waist at centre. */
-export function getUpperMainOutline(): paper.Path | null {
-  return getUpperOutlines()[0] ?? null;
-}
-
 /** Sets the seam allowance the alterations use (hinge inside, or add), as typed, in `unit` unless it says. */
 export function useSeamAllowance(value: string, unit: "in" | "cm" = alterState.seamAllowanceUnit || "in") {
   alterState.seamAllowanceUnit = unit;

@@ -924,7 +924,8 @@ describe("edit view gestures", () => {
     expect(Engine.settings.panX).toBe(panBefore);
 
     // Adjusted, the template's put on: no buttons.
-    AlterEngine.applyBustAdjust(1);
+    AlterEngine.alterState.spreadAmount = 1;
+    AlterEngine.applyBustAdjust();
     expect(AlterEngine.alterState.helperGroup!.children.some((c) => c.data?.isTemplateMove || c.data?.isTemplateTurn || c.data?.isTemplateFlip)).toBe(false);
 
     AlterEngine.cancelAlteration();

@@ -16,7 +16,7 @@ import { joinOutline, layerNamed } from "../dart-geometry";
 import { type Cut, moveParts, moverOf, type PartsPlan } from "../parts";
 import { pointAt, replaceStretch } from "../true-up";
 import { isGrainPart } from "../utils";
-import { across, cornersOf, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, SIZE_REACH } from "./in-parts";
+import { across, cornersOf, curveByOn, curveSeam, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, sideSeamOn, SIZE_REACH } from "./in-parts";
 import { bustFrame, trueDart } from "./variants";
 
 /** How a side dart's drawn once the piece has moved. */
@@ -49,7 +49,7 @@ function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: num
   const { apex, waistSide } = base;
   const { sideDartUpper, sideDartLower } = base.extraPoints!;
   const { cfDown: down, uSide } = bustFrame(base);
-  const { armhole, centre, waistLine, past, aboveWaist, fromCentre } = frontCuts(base, hinge, reach);
+  const { armhole, centre, waistLine, past, aboveWaist, fromCentre } = frontCuts(base, reach, hinge);
   const dartMiddle = sideDartUpper.add(sideDartLower).multiply(0.5);
   /** Which side of a line from the bust point a point is on, more than nothing for the side `like` is on. */
   const sideOf = (to: paper.Point, like: paper.Point) => {
@@ -100,9 +100,7 @@ interface DartOn {
 /** Where the dart is on `line`, the cutting line (without `main`) or another size, given where it is on the cutting line. Null if it isn't there. */
 function findDartOn(line: paper.Path, base: BustTemplate, main?: DartOn): DartOn | null {
   const corners = cornersOf(line);
-  const underarm = nearest(corners, base.armholePoint1) ?? line.getNearestPoint(base.armholePoint1);
-  const waistLine = new paper.Path.Line({ from: base.waistCenter, to: base.waistSide.add(base.waistSide.subtract(base.waistCenter)), insert: false });
-  const waist = nearest(line.getIntersections(waistLine).map((hit) => hit.point), base.waistSide) ?? line.getNearestPoint(base.waistSide);
+  const { underarm, waist } = sideSeamOn(line, base);
   // On another size it's as far along the side seam, so moved over by as much as the seam's ends are.
   const shift = main ? underarm.subtract(main.underarm).add(waist.subtract(main.waist)).multiply(0.5) : new paper.Point(0, 0);
   const marks = main ?? { upper: base.extraPoints!.sideDartUpper, lower: base.extraPoints!.sideDartLower };
@@ -129,16 +127,6 @@ function centredOn(dart: DartOn, dartCut: paper.Path, way: number): DartOn | nul
   const half = (way * upper.getDistance(lower)) / 2;
   const along = (d: number) => line.getPointAt(line.closed ? (at + d + line.length) % line.length : Math.min(line.length, Math.max(0, at + d)));
   return { ...dart, upper: along(-half), lower: along(half) };
-}
-
-/** Draws the seam from `from` to `to` as one curve toward `by`. */
-function curveSeam(line: paper.Path, from: paper.Point, to: paper.Point, by: paper.Point) {
-  const none = new paper.Point(0, 0);
-  const curve = new paper.Path({
-    segments: [new paper.Segment(from, none, by.subtract(from).multiply(2 / 3)), new paper.Segment(to, by.subtract(to).multiply(2 / 3), none)],
-    insert: false,
-  });
-  replaceStretch(line, from, line.getNearestPoint(from.add(to).multiply(0.5)), to, curve);
 }
 
 /**
@@ -217,11 +205,9 @@ export function readySideDart(
       const { line } = dart;
       const [upper, lower] = [toAbove(dart.upper), toBelow(dart.lower)];
       const [underarm, waist] = [toAbove(dart.underarm), toBelow(dart.waist)];
-      // A seam shaped by hand is the same shape on every size, moved over to it.
-      const curveBy = (by: paper.Point | null | undefined, end: paper.Point, was: paper.Point) => by && by.add(end.subtract(was).multiply(0.5));
       const first = darts[0];
-      const upperBy = curveBy(look.upperCurve, underarm.add(upper), toAbove(first.underarm).add(toAbove(first.upper)));
-      const lowerBy = curveBy(look.lowerCurve, waist.add(lower), toBelow(first.waist).add(toBelow(first.lower)));
+      const upperBy = look.upperCurve && curveByOn(look.upperCurve, [underarm, upper], [toAbove(first.underarm), toAbove(first.upper)]);
+      const lowerBy = look.lowerCurve && curveByOn(look.lowerCurve, [waist, lower], [toBelow(first.waist), toBelow(first.lower)]);
       const middle = upper.add(lower).multiply(0.5);
       if (!replaceStretch(line, upper, toAbove(opensAt[i]), lower, new paper.Path({ segments: [upper, middle, lower], insert: false }))) continue;
       // The seam's eased from the waist to the dart, so there's a point at the waist.

@@ -221,7 +221,6 @@ export function cancelAlteration() {
 
   openDefinition()?.reset();
   forgetOpenAlteration();
-  alterState.internalItemBackups = [];
 }
 
 
@@ -245,7 +244,6 @@ function forgetOpenAlteration() {
   alterState.originalLayerName = null;
   alterState.alteredLayerName = null;
   alterState.hiddenPieceNames = [];
-  alterState.movedNodes = [];
   alterState.currentSpreadAngle = 0;
   alterState.currentSpreadTranslation = null;
 

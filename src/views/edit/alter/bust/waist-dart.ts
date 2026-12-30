@@ -17,7 +17,7 @@ import { joinOutline, layerNamed } from "../dart-geometry";
 import { type Cut, moveParts, type PartsPlan } from "../parts";
 import { pointAt, replaceStretch } from "../true-up";
 import { isGrainPart } from "../utils";
-import { cornersOf, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, SIZE_REACH } from "./in-parts";
+import { cornersOf, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, sidesAtWaist, SIZE_REACH } from "./in-parts";
 import { readySideDart, type SideDartLegs, type SideDartLook, takeOffSideDart } from "./side-dart";
 import { bustFrame, trueWaistDart } from "./variants";
 
@@ -46,13 +46,7 @@ const [TOP, SIDE, CENTRE, BELOW, ARM] = [0, 1, 2, 3, 4];
 function waistDartPlan({ base, hinge, turn, drop, endsAtWaist, sideDart }: WaistDartMove, reach: number, sides: [number, number], sideCut: Cut | null): PartsPlan {
   const { apex, waistCenter, waistSide } = base;
   const { waistDartLeft, waistDartRight } = base.extraPoints!;
-  const { cfDown, uSide } = bustFrame(base);
-  const { armhole, centre, waistLine, past, aboveWaist, fromCentre } = frontCuts(base, hinge, reach);
-  /** How far round the bust point a place is, from the centre front, through the waist and up the side. */
-  const round = (pt: paper.Point) => {
-    const from = pt.subtract(apex);
-    return (Math.atan2(from.dot(cfDown), -from.dot(uSide)) + 2 * Math.PI) % (2 * Math.PI);
-  };
+  const { armhole, centre, waistLine, past, aboveWaist, fromCentre, round } = frontCuts(base, reach, hinge);
   const middle = waistDartLeft.add(waistDartRight).multiply(0.5);
   const [atDart, atArmhole] = [round(middle), round(base.armholePoint5)];
   const atSideDart = sideCut ? round(sideCut[1]) : atArmhole;
@@ -130,11 +124,10 @@ export function moveForWaistDart(move: WaistDartMove): SideDartLegs | null {
   const sideOn = sideDart ? takeOffSideDart(layer, outline, base) : null;
   const sizes = [outline, ...linesLikeIt(layer, outline)];
   const reach = outline.bounds.width + outline.bounds.height;
-  const { waistLine, fromCentre, past } = frontCuts(base, move.hinge, reach);
-  const across = new paper.Path({ segments: waistLine, insert: false });
-  const sides = sizes.map((line) => fromCentre(nearest(line.getIntersections(across).map((hit) => hit.point), base.waistSide) ?? base.waistSide));
+  const { fromCentre, past } = frontCuts(base, reach);
+  const [narrowest, widest] = sidesAtWaist(sizes, base, reach);
   const sideCut: Cut | null = sideOn && [base.apex, past(sideOn.upper.add(sideOn.lower).multiply(0.5))];
-  const plan = waistDartPlan(move, reach, [Math.max(fromCentre(sideMark), Math.min(...sides)), Math.max(...sides)], sideCut);
+  const plan = waistDartPlan(move, reach, [Math.max(fromCentre(sideMark), narrowest), widest], sideCut);
 
   const darts = endsAtWaist ? sizes.flatMap((line): DartOn[] => {
     const isMain = line === outline;

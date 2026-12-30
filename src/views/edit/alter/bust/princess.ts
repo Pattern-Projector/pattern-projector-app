@@ -634,12 +634,6 @@ export function applyPrincessAdjust(amountPx: number, remove: boolean) {
   guides = [];
   if (!scope?.project || !t) return;
   const { alteredLayer } = resetAlteredLayer();
-  // The other styles' pieces above and below the waist aren't used here.
-  alterState.upperSectionItems = [];
-  alterState.lowerSectionItems = [];
-  alterState.movedNodes = [];
-  alterState.internalItemBackups = [];
-  alterState.lowerItemBackups = [];
   const outline = alteredLayer ? joinBoundaryPaths(alteredLayer) : null;
   const cf = resetCentreFront();
   const sa = alterState.seamAllowancePx;

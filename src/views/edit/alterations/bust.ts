@@ -183,7 +183,6 @@ function press(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
       ["waistSide", t.waistSide],
       ["shoulderPoint", t.shoulderPoint],
       ["neckPoint", t.neckPoint],
-      ["armholePoint4", t.armholePoint4],
       ["armholePoint5", t.armholePoint5],
       ["armscyeSide", t.armscyeSide || t.armholePoint1],
     ];

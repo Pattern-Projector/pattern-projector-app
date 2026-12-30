@@ -35,7 +35,6 @@ const BODICE = {
   cfNeck: [0, 3.5],
   neckPoint: [2.1, 2.5],
   shoulderPoint: [5.35, 0.9],
-  armholePoint4: [7.3, 3.8],
   armholePoint5: [7.6, 6.6],
   armholePoint1: [10, 8.5],
   apex: [3.75, 10],
@@ -52,7 +51,6 @@ const PRINCESS = {
   cfNeck: [0, -2],
   neckPoint: [-1, -4.5],
   shoulderPoint: [1.5, -5.4],
-  armholePoint4: [3, -2],
   armholePoint5: [2.3, 0],
   armholePoint1: [6.5, 3.4],
   apex: [1.4, 5.6],
@@ -170,7 +168,6 @@ export function initBustTemplate(box?: paper.Rectangle) {
   const waistPoint = computeWaistPointFromCf(apex, cfNeck, waistCenter, waistSide);
   const neckPoint = at(BODICE_AT.neckPoint);
   const shoulderPoint = at(BODICE_AT.shoulderPoint);
-  const armholePoint4 = at(BODICE_AT.armholePoint4);
   const armholePoint5 = at(BODICE_AT.armholePoint5);
   const armholePoint1 = at(BODICE_AT.armholePoint1);
   const sideSeamControl = armholePoint1.add(waistSide).multiply(0.5);
@@ -186,7 +183,6 @@ export function initBustTemplate(box?: paper.Rectangle) {
     waistPoint,
     neckPoint,
     shoulderPoint,
-    armholePoint4,
     armholePoint5,
     armholePoint1,
     armscyeSide,
@@ -220,7 +216,7 @@ export function initBustTemplate(box?: paper.Rectangle) {
 
 /** The middle of the template, which it's flipped and turned about, so it stays where it is. */
 function templateCentre(t: BustTemplate): paper.Point {
-  const pts = [t.apex, t.cfNeck, t.neckPoint, t.shoulderPoint, t.armholePoint4, t.armholePoint5, t.armscyeSide || t.armholePoint1, t.waistCenter, t.waistSide].filter(Boolean);
+  const pts = [t.apex, t.cfNeck, t.neckPoint, t.shoulderPoint, t.armholePoint5, t.armscyeSide || t.armholePoint1, t.waistCenter, t.waistSide].filter(Boolean);
   let min = pts[0].clone();
   let max = pts[0].clone();
   for (const p of pts) {
@@ -253,7 +249,6 @@ export function flipBustTemplate(upAndDown = false) {
   if (t.armscyeSide) mirror(t.armscyeSide);
   mirror(t.shoulderPoint);
   mirror(t.neckPoint);
-  mirror(t.armholePoint4);
   mirror(t.armholePoint5);
   if (t.waistSide) mirror(t.waistSide);
   if (t.waistCenter) mirror(t.waistCenter);
@@ -287,7 +282,6 @@ export function rotateBustTemplate(deg = 90, center?: paper.Point, refresh = tru
   if (t.armscyeSide) t.armscyeSide = t.armscyeSide.rotate(deg, center);
   t.shoulderPoint = t.shoulderPoint.rotate(deg, center);
   t.neckPoint = t.neckPoint.rotate(deg, center);
-  t.armholePoint4 = t.armholePoint4.rotate(deg, center);
   t.armholePoint5 = t.armholePoint5.rotate(deg, center);
   if (t.waistSide) t.waistSide = t.waistSide.rotate(deg, center);
   if (t.waistCenter) t.waistCenter = t.waistCenter.rotate(deg, center);
@@ -320,7 +314,6 @@ export function translateBustTemplate(delta: paper.Point, refresh = true) {
   if (t.armscyeSide) t.armscyeSide = t.armscyeSide.add(delta);
   t.shoulderPoint = t.shoulderPoint.add(delta);
   t.neckPoint = t.neckPoint.add(delta);
-  t.armholePoint4 = t.armholePoint4.add(delta);
   t.armholePoint5 = t.armholePoint5.add(delta);
   if (t.waistSide) t.waistSide = t.waistSide.add(delta);
   if (t.waistCenter) t.waistCenter = t.waistCenter.add(delta);

@@ -48,19 +48,19 @@ function cornerAngle(before: paper.Point, at: paper.Point, after: paper.Point): 
 }
 
 /**
- * The cut: a dashed line through its points with a handle at each to drag. With `labelled`, a
+ * The cut: a dashed line through its points with a handle at each to drag. A
  * pivot's ends are named (the pivot, and the end that spreads or overlaps), and the line shows its
  * length and angle; a bent one shows each leg's length and the angle at each corner. A corner
  * outside the piece draws the line in the warning colour: the cut can't bend there.
  */
-export function drawSlashHelpers(points: paper.Point[], labelled = false) {
+function drawSlashHelpers(points: paper.Point[]) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
   const zoom = Engine.settings?.zoom || 1;
 
   clearHelpers();
   const hGroup = getHelperGroup();
-  if (labelled) renderOriginalGhost();
+  renderOriginalGhost();
   const colour = new scope.Color(cornersInside() ? GUIDE_BLUE : GUIDE_WARN);
 
   const line = new scope.Path(points);
@@ -86,7 +86,6 @@ export function drawSlashHelpers(points: paper.Point[], labelled = false) {
     handle.strokeScaling = false;
     handle.data = { isHelper: true, isSlashHandle: name, cornerIndex: name === "corner" ? i - 1 : undefined };
     hGroup.addChild(handle);
-    if (!labelled) return;
     if (name === "corner") {
       // Outside the corner, clear of both legs.
       const out = at.subtract(points[i - 1].subtract(at).normalize().add(points[i + 1].subtract(at).normalize()));
@@ -97,19 +96,17 @@ export function drawSlashHelpers(points: paper.Point[], labelled = false) {
     }
   });
 
-  if (labelled) {
-    // On a bent cut, the first leg's length goes across from the hinge's SA mark (it's short, so
-    // they'd meet), and the others outside the corners, clear of the gap the spread opens.
-    const moves = last > 1 ? movingSide(points) : null;
-    for (let i = 1; i <= last; i++) {
-      const vec = points[i].subtract(points[i - 1]);
-      const middle = points[i - 1].add(points[i]).divide(2);
-      let side = new scope.Point(-vec.y, vec.x).normalize(12 / zoom);
-      // A straight cut's is on the side that stays, clear of the spread's own label.
-      if (moves ? i === 1 || moves(middle.add(side)) < 0 : alterState.slashSwapped) side = side.multiply(-1);
-      const text = last === 1 ? `${lengthText(vec.length)} • ${slashAngleText()}` : lengthText(vec.length);
-      addHaloText(hGroup, middle.add(side), text, 9);
-    }
+  // On a bent cut, the first leg's length goes across from the hinge's SA mark (it's short, so
+  // they'd meet), and the others outside the corners, clear of the gap the spread opens.
+  const moves = last > 1 ? movingSide(points) : null;
+  for (let i = 1; i <= last; i++) {
+    const vec = points[i].subtract(points[i - 1]);
+    const middle = points[i - 1].add(points[i]).divide(2);
+    let side = new scope.Point(-vec.y, vec.x).normalize(12 / zoom);
+    // A straight cut's is on the side that stays, clear of the spread's own label.
+    if (moves ? i === 1 || moves(middle.add(side)) < 0 : alterState.slashSwapped) side = side.multiply(-1);
+    const text = last === 1 ? `${lengthText(vec.length)} • ${slashAngleText()}` : lengthText(vec.length);
+    addHaloText(hGroup, middle.add(side), text, 9);
   }
 
   hGroup.bringToFront();
@@ -368,7 +365,7 @@ function cutEdges(points: paper.Point[]): { near: paper.Point; far: paper.Point 
 function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge: paper.Point) {
   const points = cutPoints();
   if (!points.length) return;
-  drawSlashHelpers(points, true);
+  drawSlashHelpers(points);
   const hGroup = getHelperGroup();
   const remove = alterState.spreadDirection === "remove";
   // A bent cut opens along its last leg, from its last corner; a straight one along the whole cut.
@@ -799,7 +796,7 @@ function severalPlan(points: [paper.Point, paper.Point], amountPx: number): Retu
 /** The first cut with its handles, the others dashed, and the gap (or overlap) at each. */
 function drawSeveralHelpers(points: paper.Point[], each: ReturnType<typeof planSeveral>["each"], pivot: boolean, remove: boolean) {
   const scope = Engine.paperScope!;
-  drawSlashHelpers(points, true);
+  drawSlashHelpers(points);
   const group = getHelperGroup();
   const opened = alterState.spreadAmount > 0;
   for (const { near, far, hinge, before, after } of each) {
