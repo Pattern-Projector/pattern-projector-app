@@ -46,6 +46,8 @@ const GRID_GAP = 1.5;
 const SHORT_OF = 0.85;
 /** Ends of two lines this close meet. */
 const MEET = 0.055;
+/** A line drawn as separate dashes can have gaps up to this long between them. */
+const DASH_GAP = 0.21;
 /** The outline is looked for this near a point. Further off is only "away from it". */
 const LOOK = 0.3;
 /** A line that never gets this far from the outline follows it (a hem, a line drawn twice). */
@@ -188,10 +190,23 @@ function turnInto(line: readonly Point2D[], next: readonly Point2D[], inch: numb
   return (Math.acos(Math.max(-1, Math.min(1, -(out.x * back.x + out.y * back.y)))) * 180) / Math.PI;
 }
 
+/**
+ * Whether a line goes on from its end into another's start, with a gap of up to `gap` inches between them.
+ * Over more than a hair, the other has to be ahead: neither end turns sharply to go across the gap.
+ */
+function goesInto(line: readonly Point2D[], next: readonly Point2D[], gap: number, inch: number): boolean {
+  const [end, start] = [line[line.length - 1], next[0]];
+  const away = dist(end, start);
+  if (away > gap * inch || turnInto(line, next, inch) > MOST_TURN) return false;
+  if (away <= MEET * inch) return true;
+  const over = [end, start];
+  return turnInto(line, over, inch) <= MOST_TURN && turnInto(over, next, inch) <= MOST_TURN;
+}
+
 const reversed = (p: Inside): Inside => ({ ...p, points: [...p.points].reverse(), startsOn: p.endsOn, endsOn: p.startsOn });
 
-/** Carries the ends that stop short of the outline on to it, straight ahead, where no other line goes on from them. */
-function carriedOn(parts: readonly Inside[], outline: Outline, inch: number): Inside[] {
+/** Carries the ends that stop short of the outline on to it, straight ahead, where no other line goes on from them (over a gap of up to `gap` inches). */
+function carriedOn(parts: readonly Inside[], outline: Outline, inch: number, gap: number): Inside[] {
   // A last bit so short that both its ends count as on the outline isn't one to go on into.
   const eachWay = parts.flatMap((p) => [p, reversed(p)]).filter((p) => !p.startsOn).map((p) => p.points);
   const atEnd = (part: Inside): Inside => {
@@ -201,7 +216,7 @@ function carriedOn(parts: readonly Inside[], outline: Outline, inch: number): In
     for (let d = STEP; d <= SHORT_OF; d += STEP) {
       const p = { x: end.x + way.x * d * inch, y: end.y + way.y * d * inch };
       if ((outline.near(p)?.distance ?? Infinity) > STEP * inch) continue;
-      const goesOn = eachWay.some((other) => dist(other[0], end) <= MEET * inch && turnInto(part.points, other, inch) <= MOST_TURN);
+      const goesOn = eachWay.some((other) => goesInto(part.points, other, gap, inch));
       return goesOn ? part : { ...part, points: [...part.points, p], endsOn: true };
     }
     return part;
@@ -227,11 +242,11 @@ function isInGrid(line: Inside, sides: readonly [Point2D, Point2D][], inch: numb
 
 /**
  * The lines that go in from the outline and come back to it, each followed from its first part on
- * through whichever goes on from there turning least. Ends on the outline are never joined: the
- * choices for one edge often meet there.
+ * through whichever goes on from there turning least, or across gaps (`gap`, in inches) the nearest.
+ * Ends on the outline are never joined: the choices for one edge often meet there.
  */
-function linesAcross(parts: readonly Inside[], inch: number): Inside[] {
-  const cell = MEET * inch;
+function linesAcross(parts: readonly Inside[], inch: number, gap: number): Inside[] {
+  const cell = gap * inch;
   const cellOf = (p: Point2D) => [Math.floor(p.x / cell), Math.floor(p.y / cell)];
   // The parts by where they start, each way round.
   const starts = new Map<string, { id: number; part: Inside }[]>();
@@ -242,31 +257,39 @@ function linesAcross(parts: readonly Inside[], inch: number): Inside[] {
       (starts.get(key) ?? starts.set(key, []).get(key)!).push({ id, part });
     }
   });
-  const onFrom = (line: Inside, used: ReadonlySet<number>) => {
-    const end = line.points[line.points.length - 1];
+  const onFrom = (points: readonly Point2D[], styleKey: string, used: ReadonlySet<number>) => {
+    const end = points[points.length - 1];
     const [cx, cy] = cellOf(end);
-    let best: { id: number; part: Inside; turn: number } | null = null;
+    let best: { id: number; part: Inside; by: number } | null = null;
     for (let x = cx - 1; x <= cx + 1; x++) {
       for (let y = cy - 1; y <= cy + 1; y++) {
         for (const { id, part } of starts.get(`${x},${y}`) ?? []) {
-          if (used.has(id) || part.styleKey !== line.styleKey || dist(end, part.points[0]) > cell) continue;
-          const turn = turnInto(line.points, part.points, inch);
-          if (turn <= MOST_TURN && (!best || turn < best.turn)) best = { id, part, turn };
+          if (used.has(id) || part.styleKey !== styleKey || !goesInto(points, part.points, gap, inch)) continue;
+          const by = gap > MEET ? dist(end, part.points[0]) : turnInto(points, part.points, inch);
+          if (!best || by < best.by) best = { id, part, by };
         }
       }
     }
     return best;
+  };
+  /** The dash after one, over a gap, when it's also the nearest one back from there. Where lines cross or run close, it often isn't. */
+  const nextDash = (id: number, dash: Inside, used: ReadonlySet<number>) => {
+    // Which way a dash goes is its own: with those before it, a short one round a corner would seem to go their way.
+    const next = onFrom(dash.points, dash.styleKey, used);
+    return next && onFrom(reversed(next.part).points, dash.styleKey, new Set([next.id]))?.id === id ? next : null;
   };
   const found: Inside[] = [];
   parts.forEach((p, id) => {
     if (p.startsOn && p.endsOn) return void found.push(p);
     if (!p.startsOn && !p.endsOn) return;
     let line = p.startsOn ? p : reversed(p);
+    let last = { id, part: line };
     const used = new Set([id]);
     while (!line.endsOn) {
-      const next = onFrom(line, used);
+      const next = gap > MEET ? nextDash(last.id, last.part, used) : onFrom(line.points, line.styleKey, used);
       if (!next) return;
       used.add(next.id);
+      last = next;
       line = { ...line, points: [...line.points, ...next.part.points], strokeIds: [...new Set([...line.strokeIds, ...next.part.strokeIds])], endsOn: next.part.endsOn };
     }
     found.push(line);
@@ -278,6 +301,24 @@ function linesAcross(parts: readonly Inside[], inch: number): Inside[] {
 function isAlong(points: readonly Point2D[], other: readonly Point2D[], within: number): boolean {
   const line = lineOf([...other], false);
   return samplePolyline(points, 24).every((p) => positionOn(line, p).distance <= within);
+}
+
+/**
+ * The lines across, from those drawn like the outline (`own`) and any others. An end that stops short is carried
+ * straight on, which goes wrong where a line is drawn in dashes and turns a corner. So those are joined dash by
+ * dash as well, and that's what is taken when it has all of a line found the first way, and more.
+ */
+function allAcross(own: readonly Inside[], others: readonly Inside[], outline: Outline, inch: number): Inside[] {
+  const straightOn = linesAcross([...carriedOn(own, outline, inch, MEET), ...others], inch, MEET);
+  // The lines with no dash ahead of either end are whole already.
+  const whole = new Set(linesAcross([...carriedOn(own, outline, inch, DASH_GAP), ...others], inch, MEET).flatMap((l) => l.strokeIds));
+  const rest = own.filter((p) => !p.strokeIds.some((id) => whole.has(id)));
+  const dashed = linesAcross(carriedOn(rest, outline, inch, DASH_GAP), inch, DASH_GAP).filter((d) => d.strokeIds.length > 1);
+  const hasAll = (d: Inside, l: Inside) => l.strokeIds.every((id) => d.strokeIds.includes(id));
+  const added = dashed.filter((d) =>
+    straightOn.every((l) => hasAll(d, l) || !(l.strokeIds.some((id) => d.strokeIds.includes(id)) || isAlong(d.points, l.points, END_REACH * inch))),
+  );
+  return [...straightOn.filter((l) => !added.some((d) => hasAll(d, l))), ...added];
 }
 
 /** Drops the lines drawn over another one. */
@@ -353,7 +394,7 @@ export function findCutOptions(strokes: readonly Stroke[], outline: readonly Poi
         .flatMap((l) => insideParts(l.points, s, round, inch)),
     );
   const own = found.filter((p) => styleKeys.includes(p.styleKey));
-  const parts = [...carriedOn(own, round, inch), ...found.filter((p) => !own.includes(p))];
+  const others = found.filter((p) => !own.includes(p));
   const sidesOf = new Map<string, [Point2D, Point2D][]>();
   const sidesIn = (style: string) => {
     let sides = sidesOf.get(style);
@@ -364,7 +405,7 @@ export function findCutOptions(strokes: readonly Stroke[], outline: readonly Poi
     return sides;
   };
   const options: CutOption[] = [];
-  const lines = linesAcross(parts, inch)
+  const lines = allAcross(own, others, round, inch)
     .filter((l) => l.points.some((p) => (round.near(p)?.distance ?? Infinity) >= LEAST_DEPTH * inch))
     .map((l) => ({ ...l, points: withoutSteps(l.points, 0.0005 * inch) }));
   for (const line of drawnOnce(lines, (MEET * inch) / 4)) {

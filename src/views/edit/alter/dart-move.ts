@@ -17,7 +17,7 @@ import { t } from "@/lib/i18n";
 import type { MoveDartSettings } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { piecesOf, renderOriginalGhost } from "./utils";
-import { pointAt, smoothAcross } from "./true-up";
+import { pointAt, trueSeam } from "./true-up";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
 import { capPoint, dartsOn, freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { legLines } from "./dart-marks";
@@ -29,10 +29,6 @@ const PICK_REACH = 1.5 * PX_PER_IN;
 const MERGE = 0.25 * PX_PER_IN;
 /** How near the target can be to the source, or the new dart's point to the seam. */
 const CLEAR = 0.25 * PX_PER_IN;
-/** How far either side of where the source closed the seam is smoothed. */
-const SMOOTH_REACH = PX_PER_IN;
-/** A turn in the cutting line sharper than this is a corner of the piece, not smoothed over. */
-const CORNER_TURN = 30;
 
 /** How far the new dart's point is set back from the apex for each cup size, in inches (p. 41). */
 export const CUP_SET_BACK: Record<string, number> = { A: 0.75, B: 1, C: 1.25, D: 1.5, E: 1.75, "E+": 2 };
@@ -116,26 +112,6 @@ function followMarks(outline: paper.Path): FoundDart | null {
   }
   if (!targetPlaced) target = squareToSource(outline);
   return dart;
-}
-
-/**
- * Trues the seam where the source closed, between `ends` (one point, or the two sides of a step).
- * It stops short of the piece's corners and of `keep`, the new dart's legs.
- */
-function smoothClosed(outline: paper.Path, ends: paper.Segment[], keep: paper.Segment[]) {
-  const [a, b] = [ends[0].point, ends[ends.length - 1].point];
-  const at = outline.getNearestLocation(a.add(b).divide(2)).offset;
-  const len = outline.length;
-  // Half the step is part of the stretch too.
-  let reach = SMOOTH_REACH + a.getDistance(b) / 2;
-  for (const seg of outline.segments) {
-    if (ends.includes(seg)) continue;
-    const before = seg.previous.curve.getTangentAtTime(1);
-    if (!keep.includes(seg) && Math.abs(before.getDirectedAngle(seg.curve.getTangentAtTime(0))) < CORNER_TURN) continue;
-    const d = Math.abs(seg.location.offset - at);
-    reach = Math.min(reach, Math.min(d, len - d) - 1);
-  }
-  if (reach > a.getDistance(b) / 2) smoothAcross(outline, outline.getPointAt(at), reach);
 }
 
 /**
@@ -277,7 +253,8 @@ function moveDart(outline: paper.Path, dart: FoundDart | null): MovePlan | null 
   const added = outline.addSegments(segments);
   const newLegs: [paper.Point, paper.Point] = [tP.point.clone(), tQ.point.clone()];
   const kept = [added[P.length - 1], added[P.length + 1]];
-  if (!left) smoothClosed(outline, merged ? [added[0]] : [added[0], added[added.length - 1]], kept);
+  // Where the source closed, short of the new dart's legs.
+  if (!left) trueSeam(merged ? added[0] : added[added.length - 1], added[0], angle, kept);
   return { angle, legs: newLegs, tip, turned, left };
 }
 

@@ -128,8 +128,8 @@ export function bicepPlan(marks: BicepMarks, amountPx: number, seamAllowancePx: 
     out,
     capDrop: movedHinges.cap.subtract(hinges.cap).dot(down),
     cuts: [
-      // From past the hem, so it opens there, up to the cap hinge.
-      [hem.add(down.multiply(Math.max(48, axis.length / 4))), hinges.cap],
+      // From past the hem up past the cap: its halves overlap a little above the hinge.
+      [hem.add(down.multiply(Math.max(48, axis.length / 4))), cap.subtract(down.multiply(24))],
       [hinges.left, hinges.right],
     ],
     moves,
@@ -138,7 +138,7 @@ export function bicepPlan(marks: BicepMarks, amountPx: number, seamAllowancePx: 
       const onLeft = across * sideL > 0;
       // On the bicep line (an underarm corner, say) goes with the sleeve below.
       const upper = cross(bicep, pt.subtract(left)) * Math.sign(capSide) > bicep.length * 0.5;
-      if (upper && Math.abs(across) < 0.5) return CAP_TOP;
+      if (upper && Math.abs(across) < 0.2) return CAP_TOP;
       return upper ? (onLeft ? UPPER_LEFT : UPPER_RIGHT) : onLeft ? LOWER_LEFT : LOWER_RIGHT;
     },
   };

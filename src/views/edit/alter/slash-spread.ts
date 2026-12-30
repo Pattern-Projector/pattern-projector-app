@@ -648,7 +648,7 @@ export function applySpread(
   const edges = cutEdges(points);
   const hinge = hingeFor(points, edges);
   const plan = several ?? singlePlan(points, amountPx, edges, hinge);
-  plan.overlaps = plan.trues = direction === "remove";
+  plan.trues = direction === "remove";
   if (amountPx > 0) moveParts(alteredLayer, plan);
   if (several) drawSeveralHelpers(points, several.each, type === "pivot", direction === "remove");
   else drawSpreadHelpers(edges, hinge);

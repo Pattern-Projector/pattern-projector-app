@@ -19,6 +19,9 @@ function shownOnPiece(item: paper.Item): boolean {
   return true;
 }
 
+/** Ends of two lines this close (half a millimetre) are the same place. */
+export const TOUCHING = 2;
+
 /** The way a line heads out from its end nearest `at`. */
 function headingOut(line: paper.Path, at: paper.Point): { end: paper.Point; way: paper.Point } {
   const first = line.firstSegment.point.getDistance(at) <= line.lastSegment.point.getDistance(at);
@@ -34,13 +37,13 @@ function attach(path: paper.Path, other: paper.Path, atEnd: boolean) {
   if (startsNear !== atEnd) piece.reverse();
   const segments = piece.removeSegments();
   const touching = atEnd ? segments[0] : segments[segments.length - 1];
-  if (touching.point.getDistance(end.point) < 1) {
+  if (touching.point.getDistance(end.point) < TOUCHING) {
     if (atEnd) end.handleOut = segments.shift()!.handleOut;
     else end.handleIn = segments.pop()!.handleIn;
   }
   if (atEnd) path.addSegments(segments);
   else path.insertSegments(0, segments);
-  if (path.segments.length > 2 && path.firstSegment.point.getDistance(path.lastSegment.point) < 1) {
+  if (path.segments.length > 2 && path.firstSegment.point.getDistance(path.lastSegment.point) < TOUCHING) {
     path.firstSegment.handleIn = path.lastSegment.handleIn;
     path.lastSegment.remove();
     path.closed = true;
@@ -75,7 +78,7 @@ function chainOf(line: paper.Path, lines: paper.Path[]): { path: paper.Path; use
         const d = theirs.end.getDistance(end);
         if (d > CHAIN_REACH || (best && d >= best.d)) continue;
         // Their end is ahead of ours, and they head on the same way.
-        const ahead = d < 1 || theirs.end.subtract(end).normalize().dot(out.way) > CHAIN_TURN;
+        const ahead = d < TOUCHING || theirs.end.subtract(end).normalize().dot(out.way) > CHAIN_TURN;
         if (ahead && theirs.way.multiply(-1).dot(out.way) > CHAIN_TURN) best = { other, atEnd, d };
       }
     }
@@ -123,11 +126,15 @@ function stretchOf(path: paper.Path, from: paper.Point, through: paper.Point, to
   return { from: a, length: Math.abs(b - a), backwards: b < a };
 }
 
+/** A distance along a line, brought round onto it when it's closed. */
+function offsetOn(path: paper.Path, d: number): number {
+  const len = path.length;
+  return path.closed ? ((d % len) + len) % len : Math.min(len, Math.max(0, d));
+}
+
 /** The point `d` along a stretch. */
 function pointOn(path: paper.Path, s: Stretch, d: number): paper.Point {
-  const len = path.length;
-  const o = s.from + (s.backwards ? -d : d);
-  return path.getPointAt(path.closed ? ((o % len) + len) % len : Math.min(len, Math.max(0, o)));
+  return path.getPointAt(offsetOn(path, s.from + (s.backwards ? -d : d)));
 }
 
 /** How long a line is from `from` to `to`, passing `through`; null if it can't be told. */
@@ -190,15 +197,12 @@ export function replaceStretch(path: paper.Path, from: paper.Point, through: pap
 }
 
 /**
- * Smooths `path` across `at`, `reach` either side of it: that stretch is drawn again as one smooth
+ * Smooths `path` across the place `at` along it, `reach` either side: that stretch is drawn again as one smooth
  * curve, leaving the line at each end the way it was going (a straight line stays straight).
  */
-export function smoothAcross(path: paper.Path, at: paper.Point, reach: number): boolean {
-  const loc = path.getNearestLocation(at);
-  if (!loc || reach <= 0) return false;
-  const len = path.length;
-  const wrap = (o: number) => (path.closed ? ((o % len) + len) % len : Math.min(len, Math.max(0, o)));
-  const [s, e] = [wrap(loc.offset - reach), wrap(loc.offset + reach)];
+function smoothAcross(path: paper.Path, at: number, reach: number): boolean {
+  if (reach <= 0) return false;
+  const [s, e] = [offsetOn(path, at - reach), offsetOn(path, at + reach)];
   const [p0, p1] = [path.getPointAt(s), path.getPointAt(e)];
   const [t0, t1] = [path.getTangentAt(s), path.getTangentAt(e)];
   const third = p0.getDistance(p1) / 3;
@@ -217,5 +221,137 @@ export function smoothAcross(path: paper.Path, at: paper.Point, reach: number): 
     segments: [new paper.Segment(p0, new paper.Point(0, 0), out0), new paper.Segment(p1, in1, new paper.Point(0, 0))],
     insert: false,
   });
-  return replaceStretch(path, p0, loc.point, p1, curve);
+  return replaceStretch(path, p0, path.getPointAt(offsetOn(path, at)), p1, curve);
+}
+
+/** How far either side of where two parts meet a seam is trued, in pattern units. */
+const TRUE_REACH = 3 * 96;
+/** A turn sharper than this, in degrees, is a corner or a notch of the piece, not part of a seam. */
+export const CORNER_TURN = 25;
+/** Two parts' lines closer than this where they meet are in line already. */
+const IN_LINE = 0.05;
+/** How many places along a curve its turn is measured at. */
+const TURN_STEPS = 8;
+
+/** How many degrees apart two directions are. */
+const turnBetween = (a: paper.Point, b: paper.Point) => Math.abs(a.getDirectedAngle(b));
+
+/** The first curve with any length, one way along a line from `from`. Two points at the same place have no direction. */
+function curveFrom(from: paper.Segment, way: "next" | "previous"): paper.Curve | null {
+  let seg: paper.Segment | null = from;
+  do {
+    const curve: paper.Curve | undefined = way === "next" ? seg.curve : seg.previous?.curve;
+    if (curve && curve.length > 1e-6) return curve;
+    seg = seg[way];
+  } while (seg && seg !== from);
+  return null;
+}
+
+/**
+ * How far a seam goes from a point on it, one way: to where it has turned as much as a corner does
+ * (at one, or little by little round a curve), a point in `keep`, or the end of the line. No more than TRUE_REACH.
+ */
+function seamRun(from: paper.Segment, way: "next" | "previous", keep: paper.Segment[]): number {
+  let run = 0;
+  let heading: paper.Point | null = null;
+  for (let seg = from; run < TRUE_REACH && seg[way] && (run === 0 || seg !== from); seg = seg[way]) {
+    if (seg !== from && keep.includes(seg)) return run;
+    const curve = way === "next" ? seg.curve : seg.previous.curve;
+    if (!curve || curve.length < 1e-6) continue;
+    let gone = 0;
+    for (let i = 0; i <= TURN_STEPS; i++) {
+      const time = way === "next" ? i / TURN_STEPS : 1 - i / TURN_STEPS;
+      const tangent = curve.getTangentAtTime(time);
+      heading ??= tangent;
+      if (turnBetween(heading, tangent) > CORNER_TURN) return Math.min(run + gone, TRUE_REACH);
+      const offset = curve.getOffsetAtTime(time);
+      gone = way === "next" ? offset : curve.length - offset;
+    }
+    run += curve.length;
+  }
+  return Math.min(run, TRUE_REACH);
+}
+
+/** How far a line bends round its curves from one of its points on to another, in degrees. Not at its corners. */
+export function bendBetween(from: paper.Segment, to: paper.Segment): number {
+  let bend = 0;
+  let heading: paper.Point | null = null;
+  const add = (tangent: paper.Point) => {
+    const turn = heading ? turnBetween(heading, tangent) : 0;
+    if (turn <= CORNER_TURN) bend += turn;
+    heading = tangent;
+  };
+  for (let seg = from; seg !== to && seg.next; seg = seg.next) {
+    if (seg.curve.length < 1e-6) continue;
+    for (let i = 0; i <= TURN_STEPS; i++) add(seg.curve.getTangentAtTime(i / TURN_STEPS));
+  }
+  return bend;
+}
+
+/** Whether two parts' lines overlap where they meet: the second starts back behind where the first ends. */
+export function overlapsAt(last: paper.Segment, first: paper.Segment): boolean {
+  const into = curveFrom(last, "previous")?.getTangentAtTime(1);
+  return !into || first.point.subtract(last.point).dot(into) < 0;
+}
+
+/** How far each side of where two parts meet a notch drawn into the line can go, along the line. */
+const NOTCH = 36;
+
+/** The last corner within NOTCH of a point on a line, one way: the far end of a notch there. The point itself, without one. */
+function pastNotch(from: paper.Segment, way: "next" | "previous", keep: paper.Segment[]): paper.Segment {
+  let past = from;
+  let gone = 0;
+  let heading: paper.Point | null = null;
+  for (let seg = from; seg[way] && (seg === from ? gone === 0 : !keep.includes(seg)); seg = seg[way]) {
+    const curve = way === "next" ? seg.curve : seg.previous.curve;
+    if (!curve || curve.length < 1e-6) continue;
+    const [start, end] = way === "next" ? [0, 1] : [1, 0];
+    if (heading && turnBetween(heading, curve.getTangentAtTime(start)) > CORNER_TURN) past = seg;
+    heading = curve.getTangentAtTime(end);
+    gone += curve.length;
+    if (gone > NOTCH) break;
+  }
+  return past;
+}
+
+/** How a seam goes into `last` and out of `first`, and how far to one side `first` starts. Null at a line's end. */
+function joint(last: paper.Segment, first: paper.Segment): { turn: number; step: number } | null {
+  const into = curveFrom(last, "previous")?.getTangentAtTime(1);
+  const out = curveFrom(first, "next")?.getTangentAtTime(0);
+  if (!into || !out) return null;
+  const across = first.point.subtract(last.point);
+  return { turn: turnBetween(into, out), step: Math.abs(into.x * across.y - into.y * across.x) };
+}
+
+/**
+ * Trues a seam where two parts of a piece meet, for every alteration: it's drawn again as one smooth
+ * curve there. `last` and `first` are the two parts' ends, in the order the line runs, or one
+ * point for both. `turned` is how far the parts turned from each other, in degrees: a turn that's sharper
+ * than that explains is a corner of the piece, and stays one. It stops short of corners, and of
+ * the points in `keep`, but goes over a notch drawn right where the parts meet. Returns whether it was
+ * trued: not when the parts are in line already.
+ */
+export function trueSeam(last: paper.Segment, first: paper.Segment, turned: number, keep: paper.Segment[] = []): boolean {
+  const most = CORNER_TURN + Math.abs(turned);
+  let [from, to] = [last, first];
+  let at = joint(from, to);
+  if (!at || (at.step <= IN_LINE && Math.abs(turned) < 0.1)) return false;
+  // Past a notch, if the seam carries on the same way on the other side of it.
+  const [before, after] = [pastNotch(last, "previous", keep), pastNotch(first, "next", keep)];
+  const beyond = before !== last || after !== first ? joint(before, after) : null;
+  if (beyond && beyond.turn <= most) [from, to, at] = [before, after, beyond];
+  if (at.turn > most) return false;
+  const run = Math.min(seamRun(from, "previous", keep), seamRun(to, "next", keep));
+  if (run <= Math.max(at.step, 1)) return false;
+  // What's between them is part of the stretch too. It stops just short of a corner.
+  const line = from.path;
+  const middle = stretchBetween(line, from, to) / 2;
+  return smoothAcross(line, from.location.offset + middle, run + middle - 0.5);
+}
+
+/** How long a line is from one of its points on to another. */
+function stretchBetween(line: paper.Path, from: paper.Segment, to: paper.Segment): number {
+  if (from === to) return 0;
+  const by = to.location.offset - from.location.offset;
+  return by < 0 ? by + line.length : by;
 }

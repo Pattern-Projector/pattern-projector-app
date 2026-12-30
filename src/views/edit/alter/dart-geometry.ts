@@ -3,7 +3,7 @@ import * as Engine from "@/views/edit/engine";
 import { findDarts } from "@/lib/pattern-geometry/darts";
 import { chosenLine, CORNER_REACH, cuttingLine, isGrainPart, isHiddenSize, joinedOutline, resetAlteredLayer } from "./utils";
 import { alterState } from "./state";
-import { replaceStretch, seamNear } from "./true-up";
+import { CORNER_TURN, replaceStretch, seamNear } from "./true-up";
 
 export const PX_PER_IN = 96;
 
@@ -114,9 +114,6 @@ export function moveCorner(layer: paper.Layer, from: paper.Point, to: paper.Poin
     }
   }
 }
-
-/** How sharply a line turns at a point on it to be a corner, not a curve, in degrees. */
-const CORNER_TURN = 25;
 
 /** Whether a closed line turns at one of its points sharply enough to be a corner of the piece. */
 export function isCorner(outline: paper.Path, seg: paper.Segment): boolean {

@@ -16,7 +16,7 @@ import { formatFractionOrDecimal, isGrainPart, renderOriginalGhost, useSeamAllow
 import { freshCopy, layerNamed, originalOutline, outlineOf } from "./dart-geometry";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, sayNoCuttingLine } from "./draw";
 import { moveParts } from "./parts";
-import { halvesAlong, lengthAlong, replaceStretch, seamNear, smoothAcross } from "./true-up";
+import { halvesAlong, lengthAlong, replaceStretch, seamNear } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
 import { CAP_NAME, MARK_ORDER, placedSleeve, sleeveShape } from "./sleeve-template";
 import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
@@ -179,8 +179,8 @@ function refresh() {
   if (plan && alteredLayer && amountPx() !== 0) {
     // The cap and hem as one line each before they're cut, so each is smoothed as one.
     for (const at of [marks!.cap, marks!.hem]) seamNear(linesOf(alteredLayer), at, true);
-    moveParts(alteredLayer, { ...plan, stays: (item) => isGrainPart(item), overlaps: amountPx() < 0 });
-    trueSeams(alteredLayer, origLayer, plan);
+    moveParts(alteredLayer, { ...plan, stays: (item) => isGrainPart(item), trues: true });
+    if (keepCapHeight && origLayer) keepCap(alteredLayer, origLayer, plan);
   }
   drawHelpers(origLayer, alteredLayer);
 }
@@ -220,31 +220,13 @@ function overlayCap(capLine: paper.Path, original: paper.Path, cap: paper.Point,
   replaceStretch(capLine, left, cap, right, line);
 }
 
-/**
- * Trues the sleeve once it's spread, as it's done by hand: the cap smoothed over its top where
- * its halves meet (or, keeping its height, the cap as it was laid over it), and the hem smoothed
- * across the gap or overlap.
- */
-function trueSeams(layer: paper.Layer, original: paper.Layer | null, p: BicepPlan) {
+/** Keeps the cap's height: the cap as it was is laid over the spread sleeve's. */
+function keepCap(layer: paper.Layer, original: paper.Layer, p: BicepPlan) {
   const m = marks!;
-  const at = (part: number, pt: paper.Point) => p.moves[part].transform(pt);
   const cap = p.moves[p.partAt(m.cap)].transform(m.cap);
   const capLine = seamNear(linesOf(layer), cap, true);
-  const [left, right] = [at(LOWER_LEFT, m.left), at(LOWER_RIGHT, m.right)];
-  if (capLine) {
-    const was = original ? seamNear(linesOf(original), m.cap) : null;
-    if (keepCapHeight && was) {
-      overlayCap(capLine, was, cap, left, right);
-    } else {
-      // Over the top, a quarter of the way down each side (at most 1½ in).
-      const half = (lengthAlong(capLine, left, cap, right) ?? 0) / 2;
-      smoothAcross(capLine, cap, Math.min(144, half * 0.5));
-    }
-  }
-  const [hemLeft, hemRight] = [at(LOWER_LEFT, m.hem), at(LOWER_RIGHT, m.hem)];
-  const hemMiddle = hemLeft.add(hemRight).divide(2);
-  const hemLine = seamNear(linesOf(layer), hemMiddle, true);
-  if (hemLine) smoothAcross(hemLine, hemMiddle, hemLeft.getDistance(hemRight) / 2 + 36);
+  const was = seamNear(linesOf(original), m.cap);
+  if (capLine && was) overlayCap(capLine, was, cap, p.moves[LOWER_LEFT].transform(m.left), p.moves[LOWER_RIGHT].transform(m.right));
 }
 
 /** Moves every mark (the template moved, turned or flipped), off the piece until it's let go. */

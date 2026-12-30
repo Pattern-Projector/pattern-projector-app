@@ -21,10 +21,10 @@ import { findCentreFrontSide, formatFractionOrDecimal, isGrainPart, renderOrigin
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, guideTint, sayNoCuttingLine } from "./draw";
 import { capPoint, dartsOn, freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, seamEnd, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { dartFromMarks, dragMark, drawReplacedLegs, legLines, marksOf, moveMarks, snapMarks, snapTip, type DartMarks } from "./dart-marks";
-import { moveParts } from "./parts";
+import { moveParts, turnedApart } from "./parts";
 import { drawTemplateButtons } from "./template-buttons";
 import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
-import { pointAt, replaceStretch, smoothAcross } from "./true-up";
+import { pointAt, replaceStretch, trueSeam } from "./true-up";
 import { BELOW, tummyPlan, type TummyPlan } from "./tummy-plan";
 
 type XY = { x: number; y: number };
@@ -72,9 +72,6 @@ const PICK_REACH = PX_PER_IN;
 const NEW_TIP_ABOVE = PX_PER_IN;
 /** The narrowest a dart can be left. */
 const NARROWEST = 4;
-
-/** How far either side of its mark the side seam is smoothed. */
-const SMOOTH_REACH = 1.5 * PX_PER_IN;
 
 /** The template at true size, in inches from the top of the centre seam: the waist, and the level cut 4¼ in below it. */
 const TEMPLATE: Record<TummyMark, [number, number]> = { centreTop: [0, 0.25], sideTop: [8.5, 0], centre: [0, 4.25], side: [10, 4.25] };
@@ -197,16 +194,12 @@ function drawDart(layer: paper.Layer, outline: paper.Path, dart: OpenedDart) {
   });
 }
 
-/** Smooths the side seam where it bends at its mark, stopping short of the piece's corners and the waist. */
-function trueSideSeam(outline: paper.Path) {
+/** Trues the side seam where it bends at its mark, short of the waist. */
+function trueSideSeam(line: paper.Path, p: TummyPlan) {
   const { side, sideTop } = marks!;
-  const at = outline.getNearestLocation(side).offset;
-  const len = outline.length;
-  const reach = ([1, -1] as const).map((way) => {
-    const end = seamEnd(outline, at, way)?.location.offset ?? at;
-    return (((way * (end - at)) % len) + len) % len || len / 2;
-  });
-  smoothAcross(outline, side, Math.min(SMOOTH_REACH, ...[...reach, side.getDistance(sideTop)].map((r) => r - 1)));
+  const bend = pointAt(line, side);
+  const waist = pointAt(line, p.moves[p.partAt(sideTop)].transform(sideTop));
+  if (bend) trueSeam(bend, bend, turnedApart(p.moves[BELOW], p.uprights[0].bySide), waist ? [waist] : []);
 }
 
 function refresh() {
@@ -236,7 +229,7 @@ function refresh() {
       for (const { was } of opened) if (was) legLines(alteredLayer, line, was).forEach((leg) => leg.remove());
       moveParts(alteredLayer, { ...plan, stays: isGrainPart });
       for (const dart of opened) drawDart(alteredLayer, line, dart);
-      trueSideSeam(line);
+      trueSideSeam(line, plan);
       made = true;
     }
   }

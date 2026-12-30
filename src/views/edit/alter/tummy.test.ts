@@ -117,7 +117,7 @@ describe("Tummy or seat adjustment", () => {
     expect(outline().segments.some((s) => s.point.getDistance(P(0, -96)) < 0.01)).toBe(true);
     for (const y of [-90, 0, 200, 384, 1000]) expect(onOutline(0, y)).toBeLessThan(0.01);
     // Below the cut nothing moves, and the side seam above it is as long.
-    expect(onOutline(960, 384 + 145)).toBeLessThan(0.01);
+    expect(onOutline(960, 384 + 289)).toBeLessThan(0.01);
     for (const [x, y] of [[960, 1920], [0, 1920]]) expect(outline().segments.some((s) => s.point.getDistance(P(x, y)) < 0.01)).toBe(true);
     const top = outline().segments.reduce((best, s) => (s.point.x > best.x && s.point.y < 200 ? s.point : best), P(0, 0));
     expect(top.getDistance(P(960, 384))).toBeCloseTo(384, 1);

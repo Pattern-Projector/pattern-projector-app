@@ -28,6 +28,7 @@ when that matters.
 - Split finds more of the pieces, each with all its sizes, on patterns with a layer for each size.
 - Splitting with some sizes hidden keeps every size with its piece, instead of leaving lines in Leftovers.
 - The fold line can be found and selected on more pieces, and you can select any straight line as the fold.
+- Choose cut lines finds dashed lines that turn a corner, like a cropped hem, on more sizes.
 - Darts, the tummy or seat, bicep and sleeve cap adjustments, and seams work on pieces whose lines are all drawn as one shape.
 - Laying out and fold lines follow the cutting line you set.
 - If a pattern's file was changed on another device, the iOS and Android apps ask before saving over it.

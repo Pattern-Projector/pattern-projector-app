@@ -6,6 +6,7 @@
  */
 import paper from "paper";
 import { closeOverlap, middleOfOverlap } from "./close-overlap";
+import { overlapsAt, trueSeam } from "./true-up";
 import { isHiddenSize } from "./utils";
 
 /** A cut, as the points it runs through: its two ends, and any corners between them. Lines that cross it open there. */
@@ -24,7 +25,10 @@ export interface PartsPlan {
    * joined again halfway, not doubled back on itself.
    */
   overlaps?: boolean;
-  /** Seams are trued where parts overlap. Not when the alteration does its own. */
+  /**
+   * Seams are trued at the cuts: joined halfway where the parts overlap, and drawn smoothly across
+   * where they opened. Not when an opening is kept, as for a dart.
+   */
   trues?: boolean;
 }
 
@@ -165,12 +169,25 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
   }
 
   // Once everything has moved: an overlap can run from one line onto the next.
-  if (!plan.overlaps) return;
+  if (!plan.overlaps && !plan.trues) return;
   for (const { seg, twin, cut } of pairs) {
     const [one, other] = [seg, twin].map((s) => plan.moves[parts.get(s)!] ?? new paper.Matrix());
-    const middle = middleOfOverlap(cut, (pt) => one.transform(pt), (pt) => other.transform(pt));
-    closeOverlap(seg, twin, middle, !!plan.trues);
+    const turned = turnedApart(one, other);
+    // Truing the one before can have replaced this one.
+    if (!seg.path || seg.path !== twin.path) continue;
+    const [last, first] = seg.next === twin ? [seg, twin] : [twin, seg];
+    if (plan.trues && !overlapsAt(last, first)) trueSeam(last, first, turned);
+    else {
+      const middle = middleOfOverlap(cut, (pt) => one.transform(pt), (pt) => other.transform(pt));
+      closeOverlap(seg, twin, middle, plan.trues ? turned : null);
+    }
   }
+}
+
+/** How far two parts turned from each other, in degrees. */
+export function turnedApart(one: paper.Matrix, other: paper.Matrix): number {
+  const by = Math.abs(one.rotation - other.rotation) % 360;
+  return Math.min(by, 360 - by);
 }
 
 /** The move that takes `a` to `a2` and turns about it so `b` lands on `b2` (both kept the same distance apart). */
