@@ -20,11 +20,15 @@ when that matters.
 - Set cutting line: choose or draw the line a piece is cut on, when the app can't find it or picks the wrong one.
 - Alterations tell you when they can't find a piece's cutting line.
 - Switch measurements in Edit between inches and centimetres in the Measure toolbar.
+- Opening a recent pattern gets the newest version of its file, so a change you save to Google Drive on your computer shows up on your phone.
+- Check for changes, in the menu while projecting, gets a change to the pattern's file without closing the pattern.
 
 ### Fixed
 
 - Darts, the tummy or seat, bicep and sleeve cap adjustments, and seams work on pieces whose lines are all drawn as one shape.
 - Laying out and fold lines follow the cutting line you set.
+- If a pattern's file was changed on another device, the iOS and Android apps ask before saving over it.
+- Picking a pattern's file again asks before replacing changes you haven't saved to it.
 - Shortening or overlapping a piece leaves one smooth seam where the parts meet.
 - Clean up is much faster on patterns with a lot of dashed lines.
 - The dart tools find darts with slightly curved legs, both ends of a fish-eye dart, and darts whose legs stop just short of the point. They no longer take a zigzag or part of a number for a dart.

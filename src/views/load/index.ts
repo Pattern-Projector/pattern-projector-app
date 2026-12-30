@@ -308,6 +308,9 @@ function renderCard(file: ProjectRecord) {
   }
 
   const selectCard = async (): Promise<boolean> => {
+    // Open already, and not in a file that could have changed.
+    if (isSelected && !file.home) return true;
+
     const currentViewLoad = document.querySelector(".view-load");
     if (currentViewLoad) {
       lastScrollTop = currentViewLoad.scrollTop;

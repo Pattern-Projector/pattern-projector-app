@@ -20,7 +20,7 @@ const READ_LIMIT_MS = 8000;
 /** The longest to wait for a save that's still going. */
 const SAVE_LIMIT_MS = 5000;
 
-export type NewestVersion =
+type NewestVersion =
   /** The pattern isn't in a file that can be read again. */
   | "no-file"
   /** The file is as it was. */

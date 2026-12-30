@@ -330,7 +330,8 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
   const nextRevision = (existing?.revision ?? 0) + 1;
   const svgWithBlock = writePatternBlock(options.svg, { id, revision: nextRevision });
   const encoded = new TextEncoder().encode(svgWithBlock);
-  const fileHash = await hashBytes(encoded);
+  // Worked out while the rest is saved, and waited for once the file is written.
+  const hashing = hashBytes(encoded);
   const buffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
 
   if (!silent) {
@@ -409,6 +410,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
           if (next === "stop") return { projectId: id, record, workingCopySaved: true, fileSaved: false };
         }
         const res = await NativeFilePicker.write({ ref: existingRef, data: base64 });
+        const fileHash = await hashing;
         const updated = await updateProject(id, (cur) => ({
           ...cur,
           home: {
@@ -429,6 +431,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       if (!silent || options.forceSaveAs) {
         const created = await createNativeFile(svgName, "image/svg+xml", base64);
         const finalName = created?.name || svgName;
+        const fileHash = await hashing;
         const updated = await updateProject(id, (cur) => ({
           ...cur,
           name: finalName,
@@ -558,6 +561,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       }
     }
 
+    const fileHash = await hashing;
     const updated = await updateProject(id, (cur) => ({
       ...cur,
       name: finalName,
