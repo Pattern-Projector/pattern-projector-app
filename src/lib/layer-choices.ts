@@ -1,6 +1,6 @@
 import { t, tCount } from "@/lib/i18n";
 import { isSetAsideLayer, type PatternLayer, type PieceLayers } from "@/lib/pattern-layers";
-import { guessSizes } from "@/lib/pattern-geometry/sizes";
+import { guessSizes, shortSizeName } from "@/lib/pattern-geometry/sizes";
 import { isShownOnPiece, setPieceLayers, withoutPieceLayers } from "@/lib/piece-layers";
 
 /** Where the layers and what each piece shows for itself are kept: Project and Edit each have their own. */
@@ -53,7 +53,7 @@ export function createLayerChoices(source: LayerChoicesSource) {
       if (!own) return null;
       const sizes = guessSizes(source.layers()).filter((s) => s.id in own);
       if (sizes.length === 0) return t("Project.pieceChanged");
-      const shown = sizes.filter((s) => own[s.id]).map((s) => s.name.replace(/^size\s+/i, ""));
+      const shown = sizes.filter((s) => own[s.id]).map((s) => shortSizeName(s.name));
       if (shown.length === 0) return t("Project.noSizesShown");
       return shown.length > 3 ? tCount("Project.sizesShown", shown.length) : shown.join(", ");
     },

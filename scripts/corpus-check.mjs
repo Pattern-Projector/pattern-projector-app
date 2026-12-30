@@ -168,7 +168,7 @@ if (process.env.SAVE_ANSWERS && answers !== given) {
   writeAnswers(answersFile, answers);
   console.log(`\nSaved the answers in ${answersFile}.`);
 } else if (lost.length > 0) {
-  console.log(`\n${lost.length} worse than your answers. If that's what you meant to do, accept it with SAVE_ANSWERS=1.`);
+  console.log(`\n${lost.length} worse than your answers. "npm run review" asks about anything that's gone or changed, or accept it all with SAVE_ANSWERS=1.`);
   process.exitCode = 1;
 }
 if (process.env.UPDATE_BASELINE) {

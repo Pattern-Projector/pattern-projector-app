@@ -8,6 +8,8 @@
 // `ends` is its shape when it was looked at, and `shape` whether that was "right" or "wrong": null for one that was missed.
 // `look` is the kind's `look` when it was answered, where it had one.
 // `was` is what was shown, `right` whether it was right, and `places` where it wasn't.
+// `missed` is set on a whole or list answer when it isn't found any more and should be, and `unsure` on anything that's gone
+// where it wasn't clear whether it should be. Something that's rightly gone is taken out.
 // Everything is in points, 72 to the inch, as in what the review evals write to corpus-review/: { file, pieces, kinds }, where
 // `kinds[kind]` is a list of { piece?, items, ... } and `piece` is the place in `pieces` of what's drawn under it.
 import fs from "node:fs";
@@ -18,6 +20,8 @@ export const REVIEW_FOLDER = "corpus-review";
 
 /** Boxes sharing at least this much of the two together are the same piece. */
 const SAME_PIECE = 0.8;
+/** Boxes sharing this much are in the same place, though one may be a changed or better version of the other. */
+const SAME_PLACE = 0.5;
 /** A length or size this much of itself away is the same. */
 const SAME_SHARE = 0.005;
 
@@ -103,12 +107,17 @@ function answersFor(list = [], kind, pieces) {
   return new Map(pieces.map((p) => [p, own.get(p) ?? (kind.type === "marks" ? best(list, (a) => match(a, p)) : null)]));
 }
 
+/** Whether an answer is about the same place as a piece. */
+const inPlace = (answer, piece) => (answer.box && piece.box ? sharedPart(answer.box, piece.box) >= SAME_PLACE : match(answer, piece) > 0);
+
 /**
- * Puts an answer in place of any there was about the same piece, which is one of the pattern's `pieces`. For marks, `said` is { sure, yes, misshapen, no }, each a list
+ * Puts an answer in place of any there was about the same piece, which is one of the pattern's `pieces`, and of any left over from a piece that
+ * was in the same place and isn't found any more. For marks, `said` is { sure, yes, misshapen, no }, each a list
  * of places; for the rest it's { sure, right, places }.
  */
 export function withAnswer(answers, kind, file, piece, said, date, pieces = [piece]) {
-  const old = ownAnswers(answers[kind.id]?.[file], pieces).get(piece);
+  const own = ownAnswers(answers[kind.id]?.[file], pieces);
+  const others = new Set([...own].filter(([p]) => p !== piece).map(([, a]) => a));
   const which = piece.key === undefined ? { box: piece.box } : { key: piece.key };
   let answer;
   if (kind.type === "marks") {
@@ -125,7 +134,7 @@ export function withAnswer(answers, kind, file, piece, said, date, pieces = [pie
   }
   if (kind.look) answer.look = kind.look;
   const forKind = answers[kind.id] ?? {};
-  return { ...answers, [kind.id]: { ...forKind, [file]: [...(forKind[file] ?? []).filter((a) => a !== old), answer] } };
+  return { ...answers, [kind.id]: { ...forKind, [file]: [...(forKind[file] ?? []).filter((a) => others.has(a) || (own.get(piece) !== a && !inPlace(a, piece))), answer] } };
 }
 
 /** Why to ask about a piece: null when it's been answered and nothing's new, else "new" or "changed". */
@@ -141,6 +150,70 @@ function whyAsk(kind, piece, answer) {
   return isNew || unseen || (kind.shape && answer.yes.some((y) => reshaped(kind, piece.items, y))) ? "changed" : null;
 }
 
+/** Each answer that's about a piece found now, with the piece. */
+const piecesOf = (list, pieces) => new Map([...ownAnswers(list, pieces)].map(([piece, answer]) => [answer, piece]));
+/** The piece an answer is about, or null if it's gone. Marks can be on another piece in the same spot. */
+const pieceFor = (kind, answer, own, pieces) => own.get(answer) ?? (kind.type === "marks" ? best(pieces, (p) => match(answer, p)) : null);
+
+/**
+ * What was confirmed on a pattern and isn't found any more, that hasn't been asked about: [{ answer, thing, ... }], with the places in the
+ * pattern's answers, and in that answer's `yes` for marks. The rest is where it was: { at, ends, box, key }, and `again`: whether what's there
+ * now has an answer of its own. What's in the same place as a
+ * piece that hasn't been answered yet isn't here, as the answer to that one takes its place.
+ */
+export function goneFrom(kind, list = [], pieces) {
+  const own = piecesOf(list, pieces);
+  const answered = new Set(answersIn(list, kind, pieces));
+  const unanswered = pieces.filter((p) => !answered.has(p));
+  return list.flatMap((answer, index) => {
+    if (!answer.sure) return [];
+    const piece = pieceFor(kind, answer, own, pieces);
+    if (!piece && unanswered.some((p) => inPlace(answer, p))) return [];
+    const { box, key } = answer;
+    const again = !piece && [...own.values()].some((p) => inPlace(answer, p));
+    if (kind.type !== "marks") return piece || !answer.right || answer.missed || answer.unsure ? [] : [{ answer: index, thing: null, box, key, again, reading: answer.was[0]?.key }];
+    return answer.yes.flatMap(({ at, ends, found, unsure }, thing) =>
+      !found || unsure || piece?.items.some((i) => isIt(kind, i, { at, ends })) ? [] : [{ answer: index, thing, at, ends, box, again }],
+    );
+  });
+}
+
+/** A picture of where everything that's gone was, over all of a pattern's lines: a rectangle for a piece, the legs of a dart, or the line itself. */
+export function gonePicture(gone, { pieces, kinds }) {
+  const whole = kinds.pieces?.[0];
+  const under = [whole, ...pieces, ...Object.values(kinds).flat()].filter((p) => p?.lines && p.box);
+  const around = (boxes) => [0, 1, 2, 3].map((i) => Math[i < 2 ? "min" : "max"](...boxes.map((b) => b[i])));
+  const items = gone.map(({ box, at, ends }) => {
+    if (at && !ends) return { at };
+    if (Array.isArray(ends?.[0])) return { at, d: `M${(ends.length === 2 && !ends.some((e) => apart(e, at) < 1) ? [ends[0], at, ends[1]] : ends).map((p) => p.join(" ")).join("L")}` };
+    const [x0, y0, x1, y1] = ends ?? box;
+    return { at: at ?? [(x0 + x1) / 2, (y0 + y1) / 2], d: `M${x0} ${y0}H${x1}V${y1}H${x0}Z` };
+  });
+  return { box: around([...gone.map((g) => g.box), ...(whole ? [whole] : under).map((p) => p.box)]), lines: whole?.lines ?? under.map((p) => p.lines).join(""), items };
+}
+/** The pieces that have an answer. */
+const answersIn = (list, kind, pieces) => [...answersFor(list, kind, pieces)].filter(([, a]) => a).map(([p]) => p);
+
+/** Saves what was said about things that are gone, from `goneFrom`: each { answer, thing, should }, where `should` is whether it should still be found. */
+export function withGone(answers, kind, file, said, sure) {
+  const about = (index, thing = null) => said.find((s) => s.answer === index && s.thing === thing);
+  const list = answers[kind.id][file].flatMap((answer, index) => {
+    if (kind.type !== "marks") {
+      const one = about(index);
+      if (!one) return [answer];
+      return !sure ? [{ ...answer, unsure: true }] : one.should ? [{ ...answer, missed: true }] : [];
+    }
+    if (!said.some((s) => s.answer === index)) return [answer];
+    const yes = answer.yes.flatMap((y, k) => {
+      const one = about(index, k);
+      if (!one) return [y];
+      return !sure ? [{ ...y, unsure: true }] : one.should ? [{ ...y, found: false }] : [];
+    });
+    return [{ ...answer, yes }];
+  });
+  return { ...answers, [kind.id]: { ...answers[kind.id], [file]: list } };
+}
+
 /** One from each list in turn. */
 function inTurn(lists) {
   const out = [];
@@ -149,15 +222,17 @@ function inTurn(lists) {
 }
 
 /**
- * The questions still to ask, most useful first: what changed, then what the app is less sure of, then the rest, those from the
+ * The questions still to ask, most useful first: what's gone, a pattern at a time, then what changed, then what the app is less sure of, then the rest, those from the
  * patterns with the fewest answers first. Those about pieces where nothing was found are last: `nextQuestion` mixes them in.
  * `patterns` is from `patternsOf`. A question is { file, why, pieces }, each piece with its place in the pattern's list as
- * `index` and what was said before, if anything, as `before`.
+ * `index` and what was said before, if anything, as `before`. One about what's gone has no pieces, but `gone`, from `goneFrom`.
  */
 export function questions(kind, answers, patterns) {
-  const lists = { changed: [], unsure: [], found: [], none: [] };
+  const lists = { gone: [], changed: [], unsure: [], found: [], none: [] };
   const answered = ({ file }) => answers[kind.id]?.[file]?.length ?? 0;
   for (const { file, pieces } of [...patterns].sort((a, b) => answered(a) - answered(b))) {
+    const gone = goneFrom(kind, answers[kind.id]?.[file], pieces);
+    if (gone.length > 0) lists.gone.push([{ file, why: "gone", pieces: [], gone }]);
     const said = answersFor(answers[kind.id]?.[file], kind, pieces);
     const ask = pieces.map((p, index) => ({ ...p, index, why: whyAsk(kind, p, said.get(p)), before: said.get(p) })).filter((p) => p.why);
     const add = (why, list, at) => lists[why].push(Array.from({ length: Math.ceil(list.length / at) }, (_, i) => ({ file, why, pieces: list.slice(i * at, (i + 1) * at) })));
@@ -184,24 +259,28 @@ export function score(kind, answers, patterns) {
   const saved = { ...forKind };
   for (const { file, pieces } of patterns) {
     if (!forKind[file]) continue;
-    const own = new Map([...ownAnswers(forKind[file], pieces)].map(([piece, answer]) => [answer, piece]));
+    const own = piecesOf(forKind[file], pieces);
     saved[file] = forKind[file].map((answer) => {
       if (!answer.sure) return answer;
-      out.looked++;
-      const piece = own.get(answer) ?? best(pieces, (p) => match(answer, p));
+      const piece = pieceFor(kind, answer, own, pieces);
+      if (!piece && answer.unsure) return answer;
+      // Something wrong that's gone isn't wrong any more.
+      if (kind.type === "marks" || piece || answer.right) out.looked++;
       const at = (p) => `at ${(p[0] / 72).toFixed(0)},${(p[1] / 72).toFixed(0)} in`;
       if (kind.type !== "marks") {
         const what = answer.key === undefined ? (answer.box[0] === 0 && answer.box[1] === 0 ? "" : `, the piece ${at(answer.box)}`) : ` “${answer.key}”`;
         const same = !!piece && sameShown(kind, shown(piece), answer.was);
-        out[answer.right && same ? "right" : "wrong"]++;
-        if (answer.right && !same) out.worse.push(`${file}: ${piece ? "changed since you said it was right" : "gone, and you said it was right"}${what}`);
+        if (piece || answer.right) out[answer.right && same ? "right" : "wrong"]++;
+        if (answer.right && !same && (piece || !answer.missed)) out.worse.push(`${file}: ${piece ? "changed since you said it was right" : "gone, and you said it was right"}${what}`);
         if (!answer.right && !same) out.better.push(`${file}: changed since you said it was wrong${what}`);
-        return answer;
+        if (!piece) return answer.right ? { ...answer, missed: true } : answer;
+        const { missed, unsure, ...found } = answer;
+        return found;
       }
-      if (!piece && answer.yes.length > 0) out.worse.push(`${file}: a piece you checked isn't found any more, ${at(answer.box)}`);
       const items = piece?.items ?? [];
       const yes = answer.yes.map((y) => {
         const found = items.some((i) => isIt(kind, i, y));
+        if (!found && y.unsure) return y;
         const changed = !!kind.shape && found && reshaped(kind, items, y);
         out[!found ? "missed" : y.shape === "wrong" && !changed ? "misshapen" : "right"]++;
         if (y.found && !found) out.worse.push(`${file}: a ${kind.noun} you confirmed is lost, ${at(y.at)}`);

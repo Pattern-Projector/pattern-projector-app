@@ -150,6 +150,43 @@ describe("guessSizes, names with marks round them", () => {
   });
 });
 
+describe("guessSizes, sizes after a word", () => {
+  const after = (word: string, ...sizes: (string | number)[]) => sizes.map((s) => `${word}${s}`);
+
+  it("reads them after a word for size in other languages", () => {
+    for (const word of ["Size ", "size", "Taille ", "Größe ", "Gr. ", "Talla ", "Taglia ", "Maat ", "Storlek ", "Koko ", "サイズ "]) {
+      expect(names("Info", ...after(word, 3, 1, 2))).toEqual(after(word, 1, 2, 3));
+      expect(names("Info", ...after(word, "L", "XS", "M"))).toEqual(after(word, "XS", "M", "L"));
+    }
+  });
+
+  it("reads letters after a word for size, and not after another", () => {
+    expect(names("Graphics", "All sizes", ...after("Size ", ..."CABD"))).toEqual(after("Size ", ..."ABCD"));
+    expect(names(...after("Taille ", ..."ABCDEFGHIJKLMNO"), "A", "B", "C")).toEqual(after("Taille ", ..."ABCDEFGHIJKLMNO"));
+    expect(names(...after("Size ", "S", "M", "L"), ..."ABCDEFGHIJK")).toEqual(after("Size ", "S", "M", "L"));
+    expect(names(...after("Piece ", ..."ABCDEFGHIJKLMNO"))).toEqual([]);
+    expect(names(...after("View ", "A", "B", "C"))).toEqual([]);
+  });
+
+  it("reads sizes after any word the layers share, by how they go", () => {
+    expect(names("For all sizes", "EU36", "EU34", "EU32")).toEqual(["EU32", "EU34", "EU36"]);
+    expect(names(...after("Méret ", 42, 38, 40, 44))).toEqual(after("Méret ", 38, 40, 42, 44));
+    expect(names(...after("Dydis ", "M", "XS", "S"))).toEqual(after("Dydis ", "XS", "S", "M"));
+    expect(names(...after("US ", "00", 0, 2, 4))).toEqual(after("US ", "00", 0, 2, 4));
+  });
+
+  it("doesn't take numbered pieces, pages and layers for sizes", () => {
+    for (const word of ["Piece ", "Teil ", "Page ", "Layer ", "P"]) {
+      expect(names(...after(word, 1, 2, 3, 4, 5, 6))).toEqual([]);
+      expect(names(...after(word, 1, 3))).toEqual([]);
+      expect(names(...after(word, 1, 2, 4, 6))).toEqual([]);
+    }
+    expect(names(...after("Front ", 8, 10, 12), ...after("Back ", 8, 10, 12))).toEqual([]);
+    expect(names("8", "10", ...after("Piece ", 2, 4, 6))).toEqual(["8", "10"]);
+    expect(names("A", "B", "C", ...after("Piece ", 2, 4, 6))).toEqual(["A", "B", "C"]);
+  });
+});
+
 describe("nextSizeName", () => {
   /** The sizes above and below, as the pattern's layers are named (in any order). */
   const around = (...given: string[]) => {
@@ -186,6 +223,13 @@ describe("nextSizeName", () => {
   it("goes on without the marks round the names", () => {
     expect(nextSizeName(["Sizes / XS-", "Sizes / S-", "Sizes / XL-"], 1)).toBe("Sizes / XXL");
     expect(nextSizeName(["Size 6 -", "Size 8 -"], -1)).toBe("Size 4");
+  });
+
+  it("keeps the word before the sizes", () => {
+    expect(around("EU32", "EU34", "EU36")).toEqual(["EU30", "EU38"]);
+    expect(around("Gr. 38", "Gr. 40")).toEqual(["Gr. 36", "Gr. 42"]);
+    expect(around("Size A", "Size B", "Size C")).toEqual([null, "Size D"]);
+    expect(around("Fit XL", "Fit 2XL")).toEqual(["Fit L", "Fit 3XL"]);
   });
 
   it("goes on with sizes named by a letter", () => {

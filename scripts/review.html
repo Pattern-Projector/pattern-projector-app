@@ -44,6 +44,8 @@
   main svg .item.no { fill: rgb(102 115 131 / 0.08); stroke: #8a949f; stroke-dasharray: 4 4; }
   main svg .hit { stroke: transparent; stroke-width: 24; cursor: pointer; pointer-events: stroke; }
   main svg .hit.filled { fill: transparent; pointer-events: all; }
+  main svg .item.gone { fill: rgb(102 115 131 / 0.12); stroke: #1864ab; stroke-dasharray: 10 5; stroke-width: 3; }
+  main svg .item.gone.should { fill: rgb(201 42 42 / 0.15); stroke: var(--bad); stroke-dasharray: none; }
   .cross { stroke: var(--bad); stroke-width: 3; pointer-events: none; }
   main svg .added { stroke: var(--new); stroke-width: 3; fill: rgb(24 100 171 / 0.2); cursor: pointer; }
   main svg .place { stroke: var(--bad); stroke-width: 3; fill: rgb(201 42 42 / 0.15); cursor: pointer; }
@@ -195,20 +197,21 @@
     }
   }
 
-  function drawPiece(piece, i, all) {
+  /** One piece, with what was found on it, or with what `drawOver` draws instead. */
+  function drawPiece(piece, i, all, drawOver) {
     const [x0, y0, x1, y1] = piece.box;
     const pad = Math.max(24, 0.015 * Math.max(x1 - x0, y1 - y0));
     const figure = document.createElement("figure");
     $("pieces").append(figure);
     const svg = make("svg", { viewBox: `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}` }, figure);
     make("path", { class: "others", d: piece.others ?? "" }, svg);
-    if (kind.id === "stitching") drawWhole(piece, svg);
+    if (kind.id === "stitching" && !drawOver) drawWhole(piece, svg);
     make("path", { class: "lines", d: piece.lines ?? "" }, svg);
     make("path", { class: "outline", d: piece.outline ?? "" }, svg);
-    if (kind.type === "whole" && kind.id !== "stitching") drawWhole(piece, svg);
+    if (kind.type === "whole" && kind.id !== "stitching" && !drawOver) drawWhole(piece, svg);
     const caption = document.createElement("figcaption");
     caption.textContent = [all.length > 1 || kind.type === "whole" ? piece.note : "", kind.id === "clean-up" && all.length > 1 ? piece.size : ""].filter(Boolean).join(", ");
-    if (kind.id === "sizes") {
+    if (kind.id === "sizes" && !drawOver) {
       for (const k of [0, piece.items.length - 1]) {
         const swatch = document.createElement("i");
         swatch.style.background = colour(k, piece.items.length);
@@ -227,7 +230,8 @@
     const draw = () => {
       top.replaceChildren();
       const r = 9 * perPixel();
-      if (kind.type === "marks") drawMarks(piece, i, top, r, changed);
+      if (drawOver) drawOver(top, r, changed);
+      else if (kind.type === "marks") drawMarks(piece, i, top, r, changed);
       else {
         drawPlaces(marks[i].places, "place", top, 1.6 * r, () => {
           marks[i].wrong = marks[i].places.length > 0;
@@ -237,6 +241,7 @@
       }
     };
     svg.addEventListener("click", (e) => {
+      if (drawOver) return;
       const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
       const p = [at.x, at.y];
       const reach = 14 * perPixel();
@@ -263,6 +268,21 @@
     return draw;
   }
 
+  /** Where everything that isn't found any more was, on the whole pattern. A click says one should still be found. */
+  function drawGone(picture) {
+    return drawPiece({ ...picture, note: "" }, 0, [picture], (top, r, changed) => {
+      const pieces = picture.items.map((item, k) => ({ d: item.d ?? `M${item.at[0] - r} ${item.at[1]}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`, k }));
+      for (const { d, k } of pieces) make("path", { class: `item gone ${marks[k].wrong ? "should" : ""}`, d }, top);
+      for (const { d, k } of pieces) {
+        make("path", { class: "hit", d }, top).addEventListener("click", (e) => {
+          e.stopPropagation();
+          marks[k].wrong = !marks[k].wrong;
+          changed();
+        });
+      }
+    });
+  }
+
   /** A line of a list, with how it was read. */
   function drawRow(piece, i) {
     const row = document.createElement("button");
@@ -287,7 +307,11 @@
     let says = "";
     let hint;
     const several = question.pieces.length > 1;
-    if (kind.type === "marks") {
+    if (question.why === "gone") {
+      const should = marks.filter((m) => m.wrong).length;
+      says = should ? `${should} should be found` : "";
+      hint = `Click any that should still be found.${kind.type === "list" ? "" : " Scroll to zoom."}`;
+    } else if (kind.type === "marks") {
       const count = (what) => marks.reduce((n, m) => n + new Set(m.group.filter((_, k) => m.said[k] === what)).size, 0);
       const [shape, no, missed] = [count("shape"), count("no"), marks.reduce((n, m) => n + m.missed.length, 0)];
       says = [shape && `${shape} wrong shape`, no && `${no} not a ${kind.noun}`, missed && `${missed} missed`].filter(Boolean).join(", ");
@@ -301,7 +325,7 @@
     }
     $("yes").textContent = says ? `Save: ${says}` : question.why === "none" ? "Right, none" : "All right";
     $("yes").insertAdjacentHTML("beforeend", "<kbd>Y</kbd>");
-    $("no").hidden = kind.type !== "whole" || several;
+    $("no").hidden = question.why === "gone" ? marks.length > 1 : kind.type !== "whole" || several;
     $("hint").textContent = hint;
     $("hint").classList.toggle("loud", loud);
   }
@@ -341,7 +365,8 @@
     view("asking");
     const { why, pieces, file } = question;
     const reach = kind.tolerance * 72;
-    marks = pieces.map((p) => {
+    const gone = why === "gone" ? question.gone : null;
+    marks = gone ? gone.map(() => ({ wrong: false })) : pieces.map((p) => {
       if (kind.type !== "marks") return { wrong: false, places: [] };
       // What was said before still stands. Only what's new is a question.
       const was = p.before?.sure ? p.before : null;
@@ -358,15 +383,18 @@
     const [first] = pieces;
     const one = pieces.length === 1;
     const nest = marks.some((m) => m.group && new Set(m.group).size < m.group.length);
-    $("ask").textContent = `${why === "changed" ? "This changed. " : ""}${why === "none" ? kind.none : one ? kind.ask : (kind.asks ?? kind.ask)}`;
-    $("sub").textContent = [file.replace(/\.(svg|pdf)$/i, ""), one && kind.id !== "sizes" && kind.id !== "new-sizes" && first.size, one && kind.type === "marks" && first.note, nest && "darts nested together count as one, in several sizes"].filter(Boolean).join(" · ");
+    const again = gone?.filter((g) => g.again).length;
+    const isGone = gone?.length === 1 ? "This isn’t found any more, or it’s in another place. Is that right?" : "These aren’t found any more, or they’re in other places. Is that right?";
+    $("ask").textContent = gone ? isGone : `${why === "changed" ? "This changed. " : ""}${why === "none" ? kind.none : one ? kind.ask : (kind.asks ?? kind.ask)}`;
+    $("sub").textContent = [file.replace(/\.(svg|pdf)$/i, ""), one && kind.id !== "sizes" && kind.id !== "new-sizes" && first.size, gone && `${plural(gone.length, "thing")} you said ${gone.length === 1 ? "was" : "were"} right${again ? `. You’ve answered again since about what’s now in ${again === gone.length ? (again === 1 ? "its place" : "their places") : `${again} of the places`}` : ""}`, one && kind.type === "marks" && first.note, nest && "darts nested together count as one, in several sizes"].filter(Boolean).join(" · ");
     $("count").textContent = `${kind.name}, ${answered + 1} of ${Math.min(SITTING, answered + left)}`;
     $("pieces").replaceChildren();
     $("rows").replaceChildren();
     $("pieces").hidden = kind.type === "list";
     $("rows").hidden = kind.type !== "list";
     $("pieces").style.gridTemplateColumns = `repeat(${pieces.length === 4 ? 2 : Math.min(3, pieces.length)}, minmax(0, 1fr))`;
-    redraw = pieces.map(kind.type === "list" ? drawRow : drawPiece);
+    if (gone) redraw = kind.type === "list" ? gone.map(({ key, reading }, i) => drawRow({ key, items: [{ key: reading }] }, i)) : [drawGone(question.picture)];
+    else redraw = pieces.map((p, i) => (kind.type === "list" ? drawRow(p, i) : drawPiece(p, i, pieces)));
     // Drawn again once they're all there, as each is a different size by then.
     redraw.forEach((d) => d());
     tell();
@@ -388,6 +416,7 @@
   }
 
   async function save(sure) {
+    if (question.why === "gone") return send({ gone: question.gone.map(({ answer, thing }, i) => ({ answer, thing, should: marks[i].wrong })) }, sure);
     const pieces = question.pieces.map((p, i) => {
       const { index } = p;
       if (kind.type !== "marks") return { index, right: sure && !marks[i].wrong, places: marks[i].places };
@@ -397,7 +426,10 @@
       const old = (p.before?.sure ? p.before.no : []).map((d) => d.at).filter((at) => !p.items.some((t) => near(at, t.at, kind.tolerance * 72)));
       return { index, yes: [...said("yes"), ...said("shape"), ...marks[i].missed], misshapen: said("shape"), no: [...said("no"), ...old] };
     });
-    const state = await post(`/answer/${kind.id}`, { file: question.file, sure, pieces });
+    return send({ pieces }, sure);
+  }
+  async function send(said, sure) {
+    const state = await post(`/answer/${kind.id}`, { file: question.file, sure, ...said });
     if (!state) return;
     answered++;
     show(state);
@@ -407,7 +439,7 @@
   };
   /** Says a whole picture is wrong, with no one place to look. */
   function allWrong() {
-    if (kind.type !== "whole" || question.pieces.length > 1) return tell(true);
+    if ($("no").hidden) return tell(true);
     marks[0].wrong = true;
     give(true);
   }

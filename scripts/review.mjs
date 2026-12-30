@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { nextQuestion, patternsOf, questions, readAnswers, readSource, REVIEW_FOLDER, score, withAnswer, writeAnswers } from "./review-answers.mjs";
+import { goneFrom, gonePicture, nextQuestion, patternsOf, questions, readAnswers, readSource, REVIEW_FOLDER, score, withAnswer, withGone, writeAnswers } from "./review-answers.mjs";
 import { KINDS, SOURCES } from "./review-kinds.mjs";
 import { makeUnseenView } from "./quick-set.mjs";
 import { askForTurn, describeHolder } from "./turn.mjs";
@@ -111,7 +111,8 @@ function gather(source) {
 }
 process.on("exit", () => (waiting.length = 0));
 
-const patternsFor = (kind) => patternsOf(kind, (sources[kind.source].patterns ??= readSource(base, kind.source)));
+const sourceFor = (kind) => (sources[kind.source].patterns ??= readSource(base, kind.source));
+const patternsFor = (kind) => patternsOf(kind, sourceFor(kind));
 
 function scoreOf(kind) {
   const { looked, right, misshapen, missed, wrong } = score(kind, answers, patternsFor(kind));
@@ -132,15 +133,30 @@ function ask(kind) {
   if (state !== "ready") return { state, done, parts: SOURCES[kind.source].parts ?? 1, waitingFor };
   const left = questions(kind, answers, patternsFor(kind));
   const given = before.filter((b) => b.kind === kind.id).length;
-  return { state, kind, next: nextQuestion(left, given), left: left.length, score: scoreOf(kind) };
+  let next = nextQuestion(left, given);
+  if (next?.why === "gone" && kind.type !== "list") next = { ...next, picture: gonePicture(next.gone, sourceFor(kind).find((p) => p.file === next.file)) };
+  return { state, kind, next, left: left.length, score: scoreOf(kind) };
 }
 
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const arePoints = (...lists) => lists.every((l) => Array.isArray(l) && l.every(isPoint));
-/** Saves the answers to a question, one for each piece: { file, sure, pieces: [{ index, ...what was said }] }. False if it isn't one. */
-function answer(kind, { file, sure, pieces }) {
+/**
+ * Saves the answers to a question, one for each piece: { file, sure, pieces: [{ index, ...what was said }] }, or for what's gone,
+ * { file, sure, gone: [{ answer, thing, should }] }. False if it isn't one.
+ */
+function answer(kind, { file, sure, pieces, gone }) {
   const pattern = patternsFor(kind).find((p) => p.file === file);
-  if (!pattern || typeof sure !== "boolean" || !Array.isArray(pieces) || pieces.length === 0) return false;
+  if (!pattern || typeof sure !== "boolean") return false;
+  if (gone) {
+    const asked = goneFrom(kind, answers[kind.id]?.[file], pattern.pieces);
+    const isAsked = (g) => typeof g?.should === "boolean" && asked.some((a) => a.answer === g.answer && a.thing === g.thing);
+    if (!Array.isArray(gone) || gone.length === 0 || !gone.every(isAsked)) return false;
+    before.push({ kind: kind.id, answers });
+    answers = withGone(answers, kind, file, gone, sure);
+    writeAnswers(answersFile, answers);
+    return true;
+  }
+  if (  !Array.isArray(pieces) || pieces.length === 0) return false;
   const isRight = (p) => (kind.type === "marks" ? arePoints(p.yes, p.misshapen, p.no) : typeof p.right === "boolean" && arePoints(p.places));
   if (!pieces.every((p) => p && pattern.pieces[p.index] && isRight(p))) return false;
   before.push({ kind: kind.id, answers });

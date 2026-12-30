@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { nextQuestion, patternsOf, questions, readAnswers, score, withAnswer, writeAnswers } from "./review-answers.mjs";
+import { gonePicture, nextQuestion, patternsOf, questions, readAnswers, score, withAnswer, withGone, writeAnswers } from "./review-answers.mjs";
 import { KINDS, SOURCES } from "./review-kinds.mjs";
 
 const kind = (id) => KINDS.find((k) => k.id === id);
@@ -19,9 +19,8 @@ describe("asking about marks", () => {
     const p = piece([dart(200, 200)]);
     expect(whys(darts, {}, p)).toEqual(["found"]);
     expect(whys(darts, allRight(p), p)).toEqual([]);
-    // Moved a little, or lost: nothing to ask.
+    // Moved a little: nothing to ask.
     expect(whys(darts, allRight(p), piece([dart(205, 200)], [0, 0, 1010, 1000]))).toEqual([]);
-    expect(whys(darts, allRight(p), piece([]))).toEqual([]);
     expect(whys(darts, allRight(p), piece([dart(200, 200), dart(600, 200)]))).toEqual(["changed"]);
   });
 
@@ -91,7 +90,7 @@ describe("scoring marks", () => {
   });
 
   it("notices when a piece isn't found at all", () => {
-    expect(score(darts, allRight(piece([dart(200, 200)])), pattern()).worse).toHaveLength(2);
+    expect(score(darts, allRight(piece([dart(200, 200)])), pattern()).worse).toEqual(["a.svg: a dart you confirmed is lost, at 3,3 in"]);
   });
 
   it("matches a missed line or piece to where it was clicked", () => {
@@ -150,6 +149,78 @@ describe("pieces nearly in the same place", () => {
   it("takes what was said of the marks on one for the other", () => {
     const marked = both.map((p) => ({ ...p, items: [dart(200, 200)] }));
     expect(whys(darts, allRight(marked[0]), ...marked)).toEqual([]);
+  });
+});
+
+describe("things that are gone", () => {
+  const sizes = kind("sizes");
+  const sized = (w, box = [0, 0, w, 1000]) => piece([{ key: "1", ends: [0, 0, w, 1000, w, 2 * w + 2000] }], box);
+  const right = { right: true, places: [] };
+  const goneNow = (k, answers, ...pieces) => questions(k, answers, pattern(...pieces)).find((q) => q.why === "gone")?.gone;
+
+  it("asks once about a dart that's lost, and forgets it if that's right", () => {
+    const answers = allRight(piece([dart(200, 200), dart(600, 200)]));
+    const left = piece([dart(200, 200)]);
+    const gone = goneNow(darts, answers, left);
+    expect(gone).toMatchObject([{ answer: 0, thing: 1, at: [600, 200] }]);
+    const said = (should, sure = true) => withGone(answers, darts, "a.svg", [{ ...gone[0], should }], sure);
+    for (const now of [said(false), said(true), said(false, false)]) {
+      expect(whys(darts, now, left)).toEqual([]);
+      expect(score(darts, now, pattern(left)).worse).toEqual([]);
+    }
+    expect(score(darts, said(false), pattern(left))).toMatchObject({ right: 1, missed: 0 });
+    expect(score(darts, said(true), pattern(left))).toMatchObject({ right: 1, missed: 1 });
+    expect(score(darts, said(false, false), pattern(left))).toMatchObject({ right: 1, missed: 0 });
+    // Found again after all, it's asked about if it was forgotten, and better if it was missed.
+    expect(whys(darts, said(false), piece([dart(200, 200), dart(600, 200)]))).toEqual(["changed"]);
+    expect(score(darts, said(true), pattern(piece([dart(200, 200), dart(600, 200)]))).better).toHaveLength(1);
+  });
+
+  it("asks once about a whole piece", () => {
+    const answers = say(sizes, sized(900), right);
+    const other = sized(500, [5000, 0, 5500, 1000]);
+    const now = withAnswer(answers, sizes, "a.svg", other, { sure: true, ...right }, "2026-12-30", [other]);
+    expect(goneNow(sizes, now, other)).toMatchObject([{ answer: 0, thing: null, box: [0, 0, 900, 1000] }]);
+    expect(score(sizes, now, pattern(other)).worse).toEqual(["a.svg: gone, and you said it was right"]);
+    const said = (should, sure = true) => withGone(now, sizes, "a.svg", [{ answer: 0, thing: null, should }], sure);
+    for (const then of [said(false), said(true), said(false, false)]) {
+      expect(whys(sizes, then, other)).toEqual([]);
+      expect(score(sizes, then, pattern(other)).worse).toEqual([]);
+    }
+    expect([said(false), said(true), said(false, false)].map((a) => score(sizes, a, pattern(other)).wrong)).toEqual([0, 1, 0]);
+  });
+
+  it("doesn't count or ask about something wrong that's gone", () => {
+    const answers = say(sizes, sized(900), { right: false, places: [] });
+    expect(questions(sizes, answers, pattern())).toEqual([]);
+    expect(score(sizes, answers, pattern())).toMatchObject({ looked: 0, wrong: 0, worse: [] });
+  });
+
+  it("asks about a changed piece in its place instead, and puts that answer in place of the old one", () => {
+    const answers = say(sizes, sized(900), right);
+    const bigger = sized(1300);
+    expect(whys(sizes, answers, bigger)).toEqual(["found"]);
+    const now = withAnswer(answers, sizes, "a.svg", bigger, { sure: true, ...right }, "2026-12-30", [bigger]);
+    expect(now.sizes["a.svg"]).toHaveLength(1);
+    expect(score(sizes, now, pattern(bigger))).toMatchObject({ right: 1, wrong: 0, worse: [] });
+  });
+
+  it("says when what's in its place has been answered since", () => {
+    // From before a new answer took the place of the old one.
+    const [old, bigger] = [sized(900), sized(1300)];
+    const list = [old, bigger].flatMap((p) => say(sizes, p, right).sizes["a.svg"]);
+    expect(goneNow(sizes, { sizes: { "a.svg": list } }, bigger)).toMatchObject([{ answer: 0, again: true }]);
+    expect(goneNow(sizes, { sizes: { "a.svg": list } }, sized(500, [5000, 0, 5500, 1000]))).toMatchObject([{ answer: 0, again: false }, { answer: 1, again: false }]);
+  });
+
+  it("draws each where it was", () => {
+    const { ends } = dart(200, 200);
+    const from = { pieces: [], kinds: { pieces: [{ box: [0, 0, 500, 500], lines: "M0 0L500 500", items: [] }] } };
+    expect(gonePicture([{ box: [100, 100, 900, 400] }, { box: [0, 0, 500, 500], at: [200, 200], ends }], from)).toEqual({
+      box: [0, 0, 900, 500],
+      lines: "M0 0L500 500",
+      items: [{ at: [500, 250], d: "M100 100H900V400H100Z" }, { at: [200, 200], d: "M191 299L200 200L209 299" }],
+    });
   });
 });
 
