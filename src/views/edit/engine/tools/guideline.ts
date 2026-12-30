@@ -33,6 +33,11 @@ function measurementsShown(): boolean {
   return settings.keepMeasurements || settings.activeTool === "guideline" || settings.activeTool === "measure";
 }
 
+/** The unit measurements are shown in: the one picked, or the fabric's until one is. */
+export function measureUnit(): "in" | "cm" {
+  return settings.measureUnit ?? (activeFabric().unit || "in");
+}
+
 export function clearGuidelinesOverlay() {
   if (guidelinesGroup) {
     guidelinesGroup.remove();
@@ -172,7 +177,7 @@ function stretchesOfLine(item: paper.Item): ReturnType<typeof stretchesOf> {
  * them when nothing is): its length along it.
  */
 function lineLengthLabels(): { at: Point2D; text: string }[] {
-  const ppi = (activeFabric().unit || "in") === "in" ? 96 : 96 / 2.54;
+  const ppi = measureUnit() === "in" ? 96 : 96 / 2.54;
   const lines = patternLines().filter((item) => item.className === "Path" && !notchOf(item));
   const picked = lines.filter((item) => item.selected);
   const labels: { at: Point2D; text: string }[] = [];
@@ -192,7 +197,7 @@ export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Po
   liveGuidelineGroup = new paperScope.Group();
   liveGuidelineGroup.data = { isHelper: true };
   const zoom = paperScope.view.zoom || settings.zoom || 1;
-  drawMeasurement(liveGuidelineGroup, startPt, endPt, activeFabric().unit || "in", zoom);
+  drawMeasurement(liveGuidelineGroup, startPt, endPt, measureUnit(), zoom);
 
   const topLayer = getTopVisibleLayer();
   if (topLayer) topLayer.addChild(liveGuidelineGroup);
@@ -212,6 +217,8 @@ export function updateGuidelinesOverlay() {
   // Which one's picked, when there are several and Measure is on to do something with it.
   const picked = settings.activeTool === "guideline" && settings.guidelines.length > 1 ? activeIndex() : -1;
   const now = placed();
+  // All in the one unit, whichever each was measured in.
+  for (const { gl } of now) gl.unit = measureUnit();
   const from = JSON.stringify([zoom, picked, now.map(({ gl, lost, hidden }) => [gl.points, gl.along, gl.unit, lost, hidden]), labels]);
   if (guidelinesGroup && from === drawnFrom && guidelinesGroup.isInserted() && guidelinesGroup.parent === topLayer) return;
   drawnFrom = from;
@@ -275,8 +282,9 @@ function putMeasurement(gl: EditGuideline, replace = false) {
 }
 
 /** Measure: adds a measurement straight across, or puts it in place of the last one if they aren't kept. */
-export function addGuideline(startPt: paper.Point, endPt: paper.Point, unit: "in" | "cm" = "in") {
+export function addGuideline(startPt: paper.Point, endPt: paper.Point) {
   pushHistory();
+  const unit = measureUnit();
   const ppi = unit === "in" ? 96 : 96 / 2.54;
   const dist = (startPt.getDistance(endPt) / ppi).toFixed(2);
   putMeasurement({
@@ -303,10 +311,12 @@ function rememberKept() {
   }
 }
 
-/** Shows measurements from the start in a pattern being opened, if they were being kept showing. */
+/** For a pattern being opened: measurements are in the unit picked last, and show from the start if they were being kept showing. */
 export function loadKeptMeasuring() {
   pickedMeasurement = null;
   try {
+    const unit = localStorage.getItem(STORAGE_KEYS.MEASURE_UNIT);
+    settings.measureUnit = unit === "in" || unit === "cm" ? unit : null;
     const kept = JSON.parse(localStorage.getItem(STORAGE_KEYS.KEEP_MEASUREMENTS) ?? "null");
     if (!kept) return;
     settings.keepMeasurements = true;
@@ -319,6 +329,18 @@ export function loadKeptMeasuring() {
 export function setKeepMeasurements(on: boolean) {
   settings.keepMeasurements = on;
   rememberKept();
+}
+
+/** Shows every measurement, and new ones, in `unit`, and remembers it on this device. */
+export function setMeasureUnit(unit: "in" | "cm") {
+  settings.measureUnit = unit;
+  try {
+    localStorage.setItem(STORAGE_KEYS.MEASURE_UNIT, unit);
+  } catch {
+    // Not remembered, then.
+  }
+  updateGuidelinesOverlay();
+  guidelineHooks.saveSettings?.();
 }
 
 export function setLineLengths(on: boolean) {
@@ -457,7 +479,7 @@ const endsOf = (gl: EditGuideline | undefined) => (gl ? JSON.stringify(gl.points
  * Measures the line tapped at `pt` (within `tolerance`), along it: the stretch of it between the
  * corners, notches or ends either side. One that's measured already is picked. False if no line's there.
  */
-export function measureLineAt(pt: paper.Point, tolerance: number, unit: "in" | "cm" = "in"): boolean {
+export function measureLineAt(pt: paper.Point, tolerance: number): boolean {
   if (!paperScope) return false;
   settleMeasurements();
   // Tapped again where the last tap measured: the next line there (lines can lie close together).
@@ -474,6 +496,7 @@ export function measureLineAt(pt: paper.Point, tolerance: number, unit: "in" | "
   for (const i of chain.paths) passed.add(i);
   const stretch = stretchOf(chain, ...between(chain, positionOn(chain, pt).at));
   if (stretch.length === 0) return false;
+  const unit = measureUnit();
   const ppi = unit === "in" ? 96 : 96 / 2.54;
   const gl: EditGuideline = { points: [stretch.points[0], stretch.points[stretch.points.length - 1]] as [Point2D, Point2D], distance: (stretch.length / ppi).toFixed(2), unit, arrowEndIndex: 1 };
   setAlong(gl, stretch.points);

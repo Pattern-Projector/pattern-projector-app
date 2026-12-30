@@ -12,8 +12,10 @@ when that matters.
 
 ### Added
 
+- The tummy or seat adjustment now starts as a template you drag to match your piece, so it works on pieces that are sideways or have darts the app misses.
 - When a dart isn't found on your pattern, you can now drag marks onto it to make it deeper or shallower.
 - Alterations tell you when they can't find a piece's cutting line.
+- Switch measurements in Edit between inches and centimetres in the Measure toolbar.
 
 ### Fixed
 

@@ -13,10 +13,11 @@ import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { cuttingLine, formatFractionOrDecimal, isGrainPart, joinedOutline, renderOriginalGhost, resetAlteredLayer, templateBox, useSeamAllowance } from "./utils";
-import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, guideTint, sayNoCuttingLine } from "./draw";
+import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, sayNoCuttingLine } from "./draw";
 import { moveParts } from "./parts";
 import { halvesAlong, lengthAlong, replaceStretch, seamNear, smoothAcross } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
+import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
 import { bicepPlan, LOWER_LEFT, LOWER_RIGHT, UPPER_LEFT, UPPER_RIGHT, type BicepMark, type BicepMarks, type BicepPlan } from "./bicep-plan";
 
 type XY = { x: number; y: number };
@@ -64,9 +65,6 @@ function outlineOf(layer: paper.Layer): paper.Path | null {
 /** The template at true size, in inches from its cap, cap up: a 5½ in cap, a 13 in bicep, 23 in long. */
 const TEMPLATE: Record<BicepMark, [number, number]> = { cap: [0, 0], left: [-6.5, 5.5], right: [6.5, 5.5], hem: [0, 23] };
 const TEMPLATE_SIZE = { width: 13, height: 23 };
-/** How near the outline (on screen) a mark has to be dragged to snap onto it. */
-const SNAP_REACH_PX = 40;
-
 /** The template in the middle of the clear part of the screen, at true size or as big as fits. */
 function placedTemplate(): BicepMarks {
   const scope = Engine.paperScope!;
@@ -118,21 +116,10 @@ function templateShape(m: BicepMarks): paper.Path | null {
   });
 }
 
-/** Whether every mark is on the sleeve's outline (dragged onto it, or snapped there). */
-function marksOnPiece(): boolean {
-  const outline = outlineOf(layerNamed(alterState.originalLayerName)!);
-  return !!marks && !!outline && MARK_ORDER.every((key) => outline.getNearestPoint(marks![key]).getDistance(marks![key]) < 0.5);
-}
+const originalOutline = () => outlineOf(layerNamed(alterState.originalLayerName)!);
 
-/** Where a mark dragged to `pt` goes: onto the outline (a corner of it, when close) if it's near, or just there. */
-function snapped(pt: paper.Point): paper.Point {
-  const zoom = Engine.settings?.zoom || 1;
-  const outline = outlineOf(layerNamed(alterState.originalLayerName)!);
-  const near = outline?.getNearestPoint(pt);
-  if (!outline || !near || near.getDistance(pt) > SNAP_REACH_PX / zoom) return pt.clone();
-  const corner = outline.segments.find((s) => s.point.getDistance(near) < 10 / zoom);
-  return (corner ? corner.point : near).clone();
-}
+/** Whether every mark is on the sleeve's outline. */
+const marksOnPiece = () => !!marks && allOnLine(originalOutline(), MARK_ORDER.map((key) => marks![key]));
 
 /** How much wider the sleeve is made: less than nought for a small bicep. */
 function amountPx(): number {
@@ -171,18 +158,6 @@ function drawLine(group: paper.Group, from: paper.Point, to: paper.Point) {
   group.addChild(line);
 }
 
-/** The template's outline, shaded like the bust adjustment's, under its guides. */
-function drawShape(group: paper.Group, shape: paper.Path) {
-  const scope = Engine.paperScope!;
-  shape.fillColor = guideTint(0.38);
-  shape.strokeColor = new scope.Color(GUIDE_BLUE);
-  shape.strokeWidth = 1.2;
-  shape.dashArray = [4, 4];
-  shape.strokeScaling = false;
-  shape.data = { isHelper: true };
-  group.addChild(shape);
-}
-
 /**
  * What the spread does at each cut: the gap (or overlap) between the sleeve's two sides below
  * the bicep line, between the cap's two halves above it, and along the bicep line each side.
@@ -215,7 +190,7 @@ function drawHelpers(original: paper.Layer | null, altered: paper.Layer | null) 
   if (spread) {
     renderOriginalGhost();
   } else if (shape) {
-    drawShape(group, shape);
+    drawTemplateShape(group, shape);
     drawTemplateButtons(group, shape.bounds);
   }
   const middle = MARK_ORDER.reduce((sum, key) => sum.add(marks![key]), new scope.Point(0, 0)).divide(MARK_ORDER.length);
@@ -418,12 +393,12 @@ export const bicepAdjustment: AlterationDef<BicepSettings> = {
     turn: (degrees, centre) => moveMarks((p) => p.rotate(degrees, centre)),
     flip: (upAndDown) => {
       const centre = marks && templateShape(marks)?.bounds.center;
-      if (centre) moveMarks((p) => (upAndDown ? new Engine.paperScope!.Point(p.x, 2 * centre.y - p.y) : new Engine.paperScope!.Point(2 * centre.x - p.x, p.y)));
+      if (centre) moveMarks(flippedAbout(centre, upAndDown));
     },
     // Marks let go of near the sleeve's outline go onto it.
     settle: () => {
       if (!marks) return;
-      for (const key of MARK_ORDER) marks[key] = snapped(marks[key]);
+      for (const key of MARK_ORDER) marks[key] = snappedToLine(originalOutline(), marks[key]);
       refresh();
     },
   },
@@ -432,7 +407,7 @@ export const bicepAdjustment: AlterationDef<BicepSettings> = {
   moveHandle(key, pt) {
     if (!marks || !(key in marks)) return;
     asSaved = false;
-    marks[key as BicepMark] = snapped(pt);
+    marks[key as BicepMark] = snappedToLine(originalOutline(), pt);
     refresh();
   },
   summary: (s) => t(s.direction === "remove" ? "Bicep.smallAmount" : "Bicep.fullAmount").replace("{amount}", `${formatFractionOrDecimal(s.amount, s.unit, 16)} ${s.unit}`),

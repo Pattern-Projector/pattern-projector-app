@@ -170,6 +170,8 @@ export interface EditSettings {
   lineLengths: boolean;
   /** Measure: measurements show whatever tool is on, and a new one is added to them. */
   keepMeasurements: boolean;
+  /** Measure: the unit picked for measurements. Null until one is: they're in the fabric's. */
+  measureUnit: "in" | "cm" | null;
   /** The pattern's curves drawn in tiny pieces have been fitted again (on its first opening): not done again. */
   curvesRefitted: boolean;
 
@@ -240,6 +242,7 @@ export const defaultSettings: EditSettings = {
   guidelines: [],
   lineLengths: false,
   keepMeasurements: false,
+  measureUnit: null,
   curvesRefitted: false,
 
   rectangleWidth: "4.00",

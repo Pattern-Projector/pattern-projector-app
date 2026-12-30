@@ -5,7 +5,7 @@ export * from "./slash-spread";
 export * from "./add-seam";
 export * from "./bicep";
 export { capFitPiece, capFitPieces, setCapFitPiece, swapCapHalf } from "./cap-fit";
-export { setTummyDarts, tummyDarts } from "./tummy";
+export { setTummyDartOnPattern, setTummyDarts, tummyDarts } from "./tummy";
 export { onLargestSize } from "./largest-size";
 export * from "./blend-sizes";
 export { allowWholePiece, cutsMade, hasCutLinePicked, hasCutLines, hasLabelledCutLine, isKeptWhole, isMatchTied, pickCutLine, sizesNotCut, swapCutSide } from "./cut-lines";

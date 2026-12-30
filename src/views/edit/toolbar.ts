@@ -456,6 +456,18 @@ function lineLengthsButton(actions: EditActions): HTMLElement {
   });
 }
 
+/** Measure: the unit every measurement is shown in. */
+function measureUnitDropdown(actions: EditActions): HTMLElement {
+  const unit = Engine.measureUnit();
+  const dropdown = pairUnit(unit, () => {
+    Engine.setMeasureUnit(unit === "in" ? "cm" : "in");
+    actions.refresh();
+    actions.refreshCanvas();
+  });
+  dropdown.classList.add("edit-measure-unit");
+  return dropdown;
+}
+
 /** Measure: keeps the measurements showing with the other tools, and adds new ones to them. */
 function keepMeasurementsButton(actions: EditActions): HTMLElement {
   const active = Engine.settings.keepMeasurements;
@@ -511,7 +523,7 @@ function renderPieceAssignmentControls(picked: paper.Item[], actions: EditAction
   }
 }
 
-/** One unit for a pair of boxes (X and Y, or width and height), after them. */
+/** One unit for several values: a pair of boxes (X and Y, or width and height), after them, or the measurements. */
 function pairUnit(unit: "in" | "cm", toggle: () => void): HTMLElement {
   const dropdown = renderUnitDropdown(["in", "cm"], unit, toggle, { label: t("Common.unit"), title: t("Common.unit") });
   dropdown.classList.add("edit-pair-unit");
@@ -687,7 +699,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       renderNodePositionControls(actions, content);
     }
   } else if (s.activeTool === "guideline" || s.activeTool === "measure") {
-    content.push(lineLengthsButton(actions), keepMeasurementsButton(actions));
+    content.push(measureUnitDropdown(actions), lineLengthsButton(actions), keepMeasurementsButton(actions));
     if (s.guidelines.length > 1) content.push(clearMeasurementsButton(actions));
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);

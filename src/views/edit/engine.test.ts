@@ -1819,7 +1819,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const rect = new scope.Path.Rectangle(new scope.Rectangle(50, 50, 100, 100));
 
     Engine.settings.activeTool = "guideline";
-    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(196, 100), "in");
+    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(196, 100));
 
     expect(Engine.settings.guidelines.length).toBe(1);
     expect(Engine.settings.guidelines[0].distance).toBe("1.00");
@@ -1831,7 +1831,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(svg).not.toContain('data-line-index');
 
     // A new measurement replaces it
-    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(100, 340), "in");
+    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(100, 340));
     expect(Engine.settings.guidelines.length).toBe(1);
     expect(Engine.settings.guidelines[0].distance).toBe("2.50");
 

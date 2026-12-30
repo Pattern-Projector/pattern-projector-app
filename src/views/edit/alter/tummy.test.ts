@@ -3,6 +3,7 @@ import paper from "paper";
 import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
 import { dartsOn } from "./dart-geometry";
+import { withPoints } from "./saved-points";
 import { tummyPlan } from "./tummy-plan";
 
 const P = (x: number, y: number) => new paper.Point(x, y);
@@ -26,8 +27,21 @@ describe("Tummy or seat adjustment", () => {
   function drawDart(x: number, depth: number, length: number) {
     new scope.Path({ segments: [[x - depth / 2, 0], [x, length], [x + depth / 2, 0]], strokeColor: "black", parent: piece });
   }
-  function start(inches: number, direction: "add" | "remove" = "add") {
+  const def = () => AlterEngine.alterationDef("tummy_adjustment");
+  const drop = (key: string, x: number, y: number) => {
+    drag(key, x, y);
+    def().dropHandle!();
+  };
+  type Four = Record<"centreTop" | "sideTop" | "centre" | "side", [number, number]>;
+  const ON_SKIRT: Four = { centreTop: [0, 0], sideTop: [960, 0], centre: [0, 384], side: [960, 384] };
+  /** Drags the template's marks onto the piece. */
+  function put(marks: Four = ON_SKIRT) {
+    for (const [key, [x, y]] of Object.entries(marks)) drop(key, x, y);
+  }
+  const said = () => alter.helperGroup!.children.filter((c) => c.className === "PointText").map((c) => (c as paper.PointText).content);
+  function start(inches: number, direction: "add" | "remove" = "add", marks?: Four) {
     AlterEngine.startAlteration("tummy_adjustment");
+    put(marks);
     AlterEngine.useSeamAllowance("0");
     alter.spreadDirection = direction;
     alter.spreadAmount = inches;
@@ -56,7 +70,39 @@ describe("Tummy or seat adjustment", () => {
     scope.project.clear();
   });
 
-  it("starts level below the waist, with a new dart in the middle", () => {
+  it("starts as a template that waits for its marks to be put on the piece, even with a dart found", () => {
+    drawDart(480, 72, 300);
+    AlterEngine.startAlteration("tummy_adjustment");
+    alter.spreadAmount = 1;
+    AlterEngine.refreshAlteration();
+    expect(AlterEngine.isAlterationReady()).toBe(false);
+    expect(def().template!.area()).not.toBeNull();
+    expect(def().handles!().map((h) => h.key)).toEqual(["centreTop", "sideTop", "centre", "side", "dart0"]);
+    expect(said()).toContain("Drag the marks to match your piece");
+    // The centre's on the side the label says.
+    expect(handle("centre").x).toBeLessThan(handle("side").x);
+    put();
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(AlterEngine.tummyDarts()).toEqual([{ index: 0, onPattern: true }]);
+  });
+
+  it("goes onto the piece when it's moved, turned and flipped near it", () => {
+    AlterEngine.startAlteration("tummy_adjustment");
+    const template = def().template!;
+    const before = handle("centre");
+    template.flip(false);
+    expect(handle("centre").x).toBeGreaterThan(handle("side").x);
+    template.flip(false);
+    expect(handle("centre").getDistance(before)).toBeLessThan(1e-6);
+    template.turn(90, P(0, 0));
+    expect(handle("centre").getDistance(before.rotate(90, P(0, 0)))).toBeLessThan(1e-6);
+    template.turn(-90, P(0, 0));
+    template.move(P(15, 1000).subtract(handle("centre")));
+    template.settle();
+    expect(handle("centre").getDistance(P(0, 1000))).toBeLessThan(0.01);
+  });
+
+  it("with the marks on the piece, adds a new dart in the middle", () => {
     start(0);
     expect(handle("centre").getDistance(P(0, 384))).toBeLessThan(0.01);
     expect(handle("side").getDistance(P(960, 384))).toBeLessThan(0.01);
@@ -106,7 +152,7 @@ describe("Tummy or seat adjustment", () => {
   it("shares it between two darts", () => {
     start(1);
     AlterEngine.setTummyDarts(2);
-    expect(AlterEngine.tummyDarts()).toBe(2);
+    expect(AlterEngine.tummyDarts()).toHaveLength(2);
     expect(AlterEngine.isAlterationReady()).toBe(true);
     expect(dartsOn(shown())).toHaveLength(2);
     expect(outline().segments.some((s) => s.point.getDistance(P(0, -96)) < 0.01)).toBe(true);
@@ -143,6 +189,7 @@ describe("Tummy or seat adjustment", () => {
     start(1);
     drag("dart0", 0, 100);
     expect(AlterEngine.isAlterationReady()).toBe(false);
+    expect(said().some((s) => s.includes("waist marks"))).toBe(true);
     drag("dart0", 600, 0);
     expect(AlterEngine.isAlterationReady()).toBe(true);
   });
@@ -167,6 +214,131 @@ describe("Tummy or seat adjustment", () => {
     expect(AlterEngine.alterationDef("tummy_adjustment").summary!(step.settings)).toBe("1 in full");
     AlterEngine.changeStep(shown(), 0);
     outline().segments.forEach((s, i) => expect(s.point.getDistance(made[i])).toBeLessThan(1e-6));
+  });
+
+  /** The same skirt and marks, turned or flipped by `to`, gives the same shape there. */
+  it.each([
+    ["on its side", (x: number, y: number): [number, number] => [-y, x]],
+    ["upside down", (x: number, y: number): [number, number] => [-x, -y]],
+    ["mirrored", (x: number, y: number): [number, number] => [960 - x, y]],
+  ])("gives the same piece %s", (_name, to) => {
+    drawDart(480, 72, 300);
+    start(1);
+    const want = outline().segments.map((s) => P(...to(s.point.x, s.point.y)));
+    AlterEngine.cancelAlteration();
+    piece.getItems({ class: paper.Path }).forEach((path) => (path as paper.Path).segments.forEach((s) => (s.point = P(...to(s.point.x, s.point.y)))));
+    const marks = Object.fromEntries(Object.entries(ON_SKIRT).map(([k, [x, y]]) => [k, to(x, y)])) as Four;
+    start(1, "add", marks);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    for (const pt of want) expect(outline().getNearestPoint(pt).getDistance(pt)).toBeLessThan(0.05);
+  });
+
+  describe("with a dart the app missed", () => {
+    // Legs that stop well short of the point, as printed: not found.
+    const missed = () => {
+      for (const s of [-1, 1]) new scope.Path({ segments: [[480 + 60 * s, 0], [480 + 26 * s, 170]], strokeColor: "black", parent: piece });
+      expect(dartsOn(piece)).toHaveLength(0);
+    };
+    const mark = () => {
+      AlterEngine.setTummyDartOnPattern(0, true);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      expect(said()).toContain("Drag the legs to the edge and the tip to the dart's point");
+      drop("dart0-leg0", 422, 4);
+      drop("dart0-leg1", 538, 4);
+      drop("dart0-tip", 480, 296);
+    };
+    const openLines = () => shown().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isHelper });
+
+    it("makes it deeper once it's marked, in place of the legs drawn", () => {
+      missed();
+      start(1);
+      mark();
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(openLines()).toHaveLength(1);
+      expect(depthAt(480)).toBeGreaterThan(120 + 60);
+    });
+
+    it("gives the same piece as when it's found", () => {
+      missed();
+      start(1);
+      mark();
+      const byHand = outline().segments.map((s) => s.point.clone());
+      AlterEngine.cancelAlteration();
+      piece.children.slice().forEach((c) => c.className === "Path" && !(c as paper.Path).closed && c.remove());
+      drawDart(480, 120, 300);
+      start(1);
+      expect(byHand).toHaveLength(outline().segments.length);
+      outline().segments.forEach((s, i) => expect(s.point.getDistance(byHand[i])).toBeLessThan(0.01));
+    });
+
+    it("makes it narrower, and keeps its marks when it's saved and opened again", () => {
+      missed();
+      start(0.5, "remove");
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      mark();
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const made = outline().segments.map((s) => s.point.clone());
+      AlterEngine.commitAlteration();
+      AlterEngine.changeStep(shown(), 0);
+      expect(AlterEngine.tummyDarts()).toEqual([{ index: 0, onPattern: true }]);
+      outline().segments.forEach((s, i) => expect(s.point.getDistance(made[i])).toBeLessThan(1e-6));
+    });
+  });
+
+  it("a found dart can be overruled, and stays that way", () => {
+    drawDart(480, 72, 300);
+    start(1);
+    AlterEngine.setTummyDartOnPattern(0, false);
+    expect(AlterEngine.tummyDarts()).toEqual([{ index: 0, onPattern: false }]);
+    drag("dart0", 490, 0);
+    expect(handle("dart0").getDistance(P(490, 0))).toBeLessThan(0.01);
+    expect(AlterEngine.tummyDarts()).toEqual([{ index: 0, onPattern: false }]);
+    AlterEngine.commitAlteration();
+    AlterEngine.changeStep(shown(), 0);
+    expect(AlterEngine.tummyDarts()).toEqual([{ index: 0, onPattern: false }]);
+  });
+
+  it("changing one of two darts leaves the other", () => {
+    drawDart(300, 72, 250);
+    drawDart(660, 72, 250);
+    start(1);
+    // From the side, at 960, to the centre.
+    const [bySide, byCentre] = AlterEngine.tummyDarts();
+    expect([bySide.onPattern, byCentre.onPattern]).toEqual([true, true]);
+    AlterEngine.setTummyDartOnPattern(bySide.index, false);
+    expect(handle(`dart${bySide.index}`).x).toBeGreaterThan(600);
+    expect(AlterEngine.tummyDarts().map((d) => d.onPattern)).toEqual([false, true]);
+  });
+
+  it.each([["a found dart", true], ["a new dart", false]])("opens one saved before it was a template as it was made, with %s", (_name, dart) => {
+    // A centre seam that curves, as on trousers, where the way it's going at the cut isn't the way to its top.
+    piece.removeChildren();
+    new scope.Path({ segments: [[[60, 0], [0, 0], [-20, 200]], [960, 0], [960, 1920], [0, 1920], [[0, 500], [0, 0], [0, -200]]], closed: true, strokeColor: "black", parent: piece });
+    if (dart) drawDart(480, 72, 300);
+    const on = (x: number, y: number) => outline().getNearestPoint(P(x, y));
+    const centre = on(0, 384);
+    const old = { centre: { x: centre.x, y: centre.y }, side: { x: 960, y: 384 }, darts: [{ x: 480, y: 0 }], amount: 1, unit: "in", direction: "add", seamAllowance: "0", seamAllowanceUnit: "in" };
+    const at = outline().getNearestLocation(centre).offset;
+    const up = outline().getPointAt(at + 10).subtract(outline().getPointAt(at - 10));
+    const settings = def().upgrade!({ settings: old }, 1);
+    AlterEngine.startAlteration("tummy_adjustment");
+    def().start(settings);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(AlterEngine.tummyDarts()).toEqual([{ index: 0, onPattern: dart }]);
+    expect(handle("centreTop").getDistance(P(60, 0))).toBeLessThan(0.01);
+    expect(handle("sideTop").getDistance(P(960, 0))).toBeLessThan(0.01);
+    // The centre's top goes the way the seam ran at the mark, as it did then.
+    const top = P(60, 0).add(up.normalize(up.y < 0 ? 96 : -96));
+    expect(outline().getNearestPoint(top).getDistance(top)).toBeLessThan(0.05);
+    // Saved again, it's the same once the piece and its saved points are moved over, as when a file's opened.
+    const by = { x: 100, y: 50 };
+    const moved = withPoints(def().current(), (p) => ({ x: p.x + by.x, y: p.y + by.y }));
+    AlterEngine.cancelAlteration();
+    piece.translate(P(by.x, by.y));
+    AlterEngine.startAlteration("tummy_adjustment");
+    def().start(moved);
+    const there = top.add(P(by.x, by.y));
+    expect(outline().getNearestPoint(there).getDistance(there)).toBeLessThan(0.05);
   });
 
   it("the plan is the same mirrored, and upside down", () => {

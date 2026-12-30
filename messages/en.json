@@ -990,8 +990,17 @@
     "kept": "{piece} is kept. Now choose the lines for {next}, or press Apply to keep it whole."
   },
   "Tummy": {
+    "centreTop": "Centre waist",
+    "sideTop": "Side waist",
     "centre": "Centre",
     "side": "Side",
+    "level": "Fullest part",
+    "putOnPiece": "Drag the marks to match your piece",
+    "dartsShort": "Darts",
+    "onPattern": "Dart is on the pattern",
+    "sideOnPattern": "Side dart is on the pattern",
+    "centreOnPattern": "Centre dart is on the pattern",
+    "onPatternTitle": "Change a dart that's already on the pattern, instead of adding a new one",
     "dart": "Dart",
     "newDart": "New dart",
     "darts": "How many darts take up the fullness at the waist",
@@ -1003,8 +1012,8 @@
     "flatShort": "Flat",
     "fullAmount": "{amount} full",
     "flatAmount": "{amount} flat",
-    "marksDontFit": "Put the centre and side marks level on their seams, with the darts on the waist between them",
-    "needsDart": "Put the dart mark on a dart that's there, to make it narrower",
+    "marksDontFit": "Put the waist marks above the centre and side marks, with the darts on the waist between them",
+    "needsDart": "Choose Darts, then mark one on the pattern to narrow",
     "tooMuch": "Can't change this piece that much. Try a smaller amount."
   },
   "CapFit": {

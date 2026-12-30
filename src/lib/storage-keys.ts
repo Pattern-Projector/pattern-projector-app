@@ -5,6 +5,8 @@
 export const STORAGE_KEYS = {
   /** Edit's Measure: measurements keep showing with the other tools (JSON, with whether line lengths do too). */
   KEEP_MEASUREMENTS: "keep-measurements",
+  /** Edit's Measure: "in" or "cm", once one's been picked. */
+  MEASURE_UNIT: "measure-unit",
   THEME: "theme",
   /** "green" when the pattern is projected in green lines (set in the projection's Display panel). */
   LINE_COLOUR: "line-colour",

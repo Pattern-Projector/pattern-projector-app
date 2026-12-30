@@ -19,9 +19,10 @@ import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, renderOriginalGhost, resetAlteredLayer } from "./utils";
 import { capPoint, dartsOn, isCorner, layerNamed, linesOf, moveCorner, onLeg, originalOutline, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
-import { dartFromMarks, dartTemplate, legLines, marksOf, moveMarks, snapLeg, snapMarks, snapTip, type DartMarks } from "./dart-marks";
+import { dartFromMarks, dartTemplate, dragMark, drawReplacedLegs, legLines, marksOf, moveMarks, snapMarks, snapTip, type DartMarks } from "./dart-marks";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, guideTint, sayNoCuttingLine } from "./draw";
 import { drawTemplateButtons } from "./template-buttons";
+import { flippedAbout } from "./template-marks";
 
 /** How far a dart can be from where it was saved and still be it, after an earlier step has changed the piece. */
 const PICK_REACH = 1.5 * PX_PER_IN;
@@ -310,13 +311,7 @@ function drawMarks(outline: paper.Path) {
   const group = getHelperGroup();
   const dart = markedDart(outline);
   if (made) renderOriginalGhost();
-  if (dart) {
-    for (const line of legLines(layerNamed(alterState.originalLayerName)!, outline, dart)) {
-      const copy = line.clone({ insert: false }) as paper.Path;
-      Object.assign(copy, { strokeColor: GUIDE_BLUE, strokeWidth: 3, strokeScaling: false, opacity: 0.5, fillColor: null, data: { isHelper: true, isReplacedLeg: true } });
-      group.addChild(copy);
-    }
-  }
+  if (dart) drawReplacedLegs(group, layerNamed(alterState.originalLayerName)!, outline, dart);
   if (!made) {
     const shape = marksShape(marks);
     Object.assign(shape, { fillColor: guideTint(dart ? 0.12 : 0.38), strokeColor: GUIDE_BLUE, strokeWidth: 1.2, strokeScaling: false, dashArray: [4, 4], data: { isHelper: true } });
@@ -532,11 +527,7 @@ const addDart: AlterationDef<AddDartSettings> = {
       const at = outline.getNearestPoint(pt);
       point = point.add(at.subtract(seamAt));
       seamAt = at;
-    } else if (marks && key === "tip") remark({ ...marks, tip: snapTip(original, outline, { ...marks, tip: pt }) });
-    else if (marks && key.startsWith("leg")) {
-      const leg = snapLeg(original, outline, pt);
-      remark({ ...marks, legs: key === "leg0" ? [leg, marks.legs[1]] : [marks.legs[0], leg] });
-    }
+    } else if (marks) remark(dragMark(original, outline, marks, key, pt));
     refresh();
   },
   dropHandle() {
@@ -567,7 +558,7 @@ const addDart: AlterationDef<AddDartSettings> = {
     turn: (degrees, centre) => moveTemplate((p) => p.rotate(degrees, centre)),
     flip: (upAndDown) => {
       const centre = marks && marksShape(marks).bounds.center;
-      if (centre) moveTemplate((p) => (upAndDown ? new Engine.paperScope!.Point(p.x, 2 * centre.y - p.y) : new Engine.paperScope!.Point(2 * centre.x - p.x, p.y)));
+      if (centre) moveTemplate(flippedAbout(centre, upAndDown));
     },
     settle: () => {
       const original = layerNamed(alterState.originalLayerName);

@@ -159,7 +159,7 @@ describe("edit view gestures: how a drag ends", () => {
     });
 
     it("an end being dragged stops following once cancelled", () => {
-      Engine.addGuideline(new scope.Point(100, 100), new scope.Point(300, 100), "in");
+      Engine.addGuideline(new scope.Point(100, 100), new scope.Point(300, 100));
       send("pointerdown", 100, 100);
       send("pointermove", 80, 100);
       send("pointercancel", 80, 100);

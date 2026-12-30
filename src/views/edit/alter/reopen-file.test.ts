@@ -32,6 +32,8 @@ describe("An alteration in a pattern saved and opened again", () => {
 
   it("has its marks where they were on the piece, so changing it gives the same piece", async () => {
     AlterEngine.startAlteration("tummy_adjustment");
+    const { moveHandle } = AlterEngine.openDefinition()!;
+    for (const [key, x, y] of [["centreTop", 0, 0], ["sideTop", 960, 0], ["centre", 0, 384], ["side", 960, 384]] as const) moveHandle!(key, new scope.Point(x, y));
     AlterEngine.alterState.spreadAmount = 1;
     AlterEngine.refreshAlteration();
     AlterEngine.commitAlteration();

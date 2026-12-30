@@ -22,10 +22,10 @@ function newDrag(ctx: ToolContext, start: paper.Point, tolerance: number): Drag 
     end: (e, pt) => {
       if (pt.getDistance(start) <= 12 / Engine.settings.zoom) {
         clear();
-        if (Engine.pickMeasurementAt(start, tolerance) || Engine.measureLineAt(start, tolerance, Engine.activeFabric().unit || "in")) ctx.redraw();
+        if (Engine.pickMeasurementAt(start, tolerance) || Engine.measureLineAt(start, tolerance)) ctx.redraw();
         return;
       }
-      Engine.addGuideline(start, pt, Engine.activeFabric().unit || "in");
+      Engine.addGuideline(start, pt);
       Engine.setSelectedMeasureEnd(1);
       ctx.showNudge(e);
       Engine.clearLiveGuidelinePreview();

@@ -6,6 +6,7 @@
 import * as Engine from "@/views/edit/engine";
 import { linesOf, onLeg, PX_PER_IN, toPoint, type FoundDart } from "./dart-geometry";
 import { templateBox } from "./utils";
+import { GUIDE_BLUE } from "./draw";
 
 export interface DartMarks {
   tip: paper.Point;
@@ -42,7 +43,7 @@ function endsAndCorners(line: paper.Path): paper.Point[] {
 }
 
 /** Where a leg's mark goes: where a drawn leg meets the cutting line, a corner of it, or anywhere along it, when it's near. */
-export function snapLeg(piece: paper.Layer, outline: paper.Path, pt: paper.Point): paper.Point {
+function snapLeg(piece: paper.Layer, outline: paper.Path, pt: paper.Point): paper.Point {
   const zoom = Engine.settings?.zoom || 1;
   const near = outline.getNearestPoint(pt);
   if (near.getDistance(pt) > EDGE_SNAP / zoom) return pt.clone();
@@ -71,7 +72,7 @@ function drawnLegs(piece: paper.Layer, legs: DartMarks["legs"]): { lines: paper.
   if (gap.length < 1 || Math.abs(across) < 1e-3) return null;
   const [onA, onB] = [gap.cross(b.way) / across, gap.cross(a.way) / across];
   // Behind either end, they cross; far past it, they're side by side. Neither is legs stopping short.
-  return onA < 0 || onB < 0 || onA > a.line.length / 2 || onB > b.line.length / 2 ? null : { lines: [a.line, b.line], meet: a.end.add(a.way.multiply(onA)) };
+  return onA < 0 || onB < 0 || onA > a.line.length || onB > b.line.length ? null : { lines: [a.line, b.line], meet: a.end.add(a.way.multiply(onA)) };
 }
 
 /** Where the tip's mark goes: where the drawn legs meet, or onto the end or corner of a line near it, or just there. */
@@ -86,6 +87,22 @@ export function snapTip(piece: paper.Layer, outline: paper.Path, { tip, legs }: 
 export function snapMarks(piece: paper.Layer, outline: paper.Path, m: DartMarks): DartMarks {
   const legs: DartMarks["legs"] = [snapLeg(piece, outline, m.legs[0]), snapLeg(piece, outline, m.legs[1])];
   return { tip: snapTip(piece, outline, { tip: m.tip, legs }), legs };
+}
+
+/** The marks with one dragged to `pt`, snapped to what's drawn there. */
+export function dragMark(piece: paper.Layer, outline: paper.Path, m: DartMarks, key: string, pt: paper.Point): DartMarks {
+  if (key === "tip") return { ...m, tip: snapTip(piece, outline, { ...m, tip: pt }) };
+  const leg = snapLeg(piece, outline, pt);
+  return { ...m, legs: key === "leg0" ? [leg, m.legs[1]] : [m.legs[0], leg] };
+}
+
+/** Picks out the lines that'll be replaced, so a wrong one is noticed. */
+export function drawReplacedLegs(group: paper.Group, piece: paper.Layer, outline: paper.Path, dart: FoundDart) {
+  for (const line of legLines(piece, outline, dart)) {
+    const copy = line.clone({ insert: false }) as paper.Path;
+    Object.assign(copy, { strokeColor: GUIDE_BLUE, strokeWidth: 3, strokeScaling: false, opacity: 0.5, fillColor: null, data: { isHelper: true, isReplacedLeg: true } });
+    group.addChild(copy);
+  }
 }
 
 /**

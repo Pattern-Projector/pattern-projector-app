@@ -352,7 +352,7 @@ describe("edit view gestures", () => {
   it("measure: an end of the measurement can be dragged, and moved a pixel at a time", () => {
     new scope.Layer({ name: "Piece 1" });
     Engine.settings.activeTool = "guideline";
-    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(300, 100), "in");
+    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(300, 100));
     const nudge = createPenNudge({ workspace: wrapper, canvas: document.createElement("canvas"), renderDrawings: () => {} });
     cleanup?.();
     cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {}, penNudge: nudge });
