@@ -110,10 +110,11 @@ describe("An L-shaped slash and spread", () => {
     cutL();
     AlterEngine.applySpread(0.5, "in", "remove");
     const pts = outlinePoints();
-    // The corner part's point at the left side has gone down past the cut, overlapping the side below.
-    const swung = P(100, 250).rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!);
-    expect(pts.some((pt) => pt.getDistance(swung) < 1e-3)).toBe(true);
-    expect(swung.y).toBeGreaterThan(250);
+    // The corner part has swung down past the cut, over the side below, which it meets halfway across the overlap.
+    const swing = (pt: paper.Point) => pt.rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!);
+    expect(pts.some((pt) => pt.getDistance(swing(P(100, 100))) < 1e-3)).toBe(true);
+    expect(swing(P(100, 250)).y).toBeGreaterThan(250);
+    expect(pts.some((pt) => pt.getDistance(swing(P(100, 250))) < 1e-3)).toBe(false);
     expect(has(pts, 100, 400)).toBe(true);
   });
 

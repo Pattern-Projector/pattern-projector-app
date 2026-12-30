@@ -59,6 +59,11 @@ describe("A pivot slash and spread on a compound outline with a pocket", () => {
 
   it("closes the cut to overlap", () => {
     AlterEngine.applySpread(1, "in", "remove");
-    expect(leftEdgeMoved().y).toBeLessThan(600 - 90);
+    // The hem comes up with the part that moved, and the left edge meets halfway across the overlap.
+    const hem = P(0, 1000).rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!);
+    expect(hem.y).toBeLessThan(1000 - 90);
+    expect(has(hem)).toBe(true);
+    expect(has(P(1, 600).rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!))).toBe(false);
+    for (const p of paths()) expect(p.getIntersections(p, (c: paper.CurveLocation) => c.isCrossing() && c.point.x < 200)).toHaveLength(0);
   });
 });

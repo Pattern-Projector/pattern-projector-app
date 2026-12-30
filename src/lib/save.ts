@@ -12,10 +12,11 @@ import {
   type ProjectRecord,
 } from "@/lib/storage";
 import { isProjectInFile } from "@/lib/save-status";
+import { hashBytes } from "@/lib/hash";
 import { writePatternBlock } from "@/lib/pattern-block";
 import { showToast } from "@/lib/dom";
 import { createModal } from "@/components/modal";
-import { isNativePlatform, NativeFilePicker, blobToBase64, createNativeFile } from "@/lib/native-file-picker";
+import { isNativePlatform, NativeFilePicker, base64ToFile, blobToBase64, createNativeFile } from "@/lib/native-file-picker";
 import { t } from "@/lib/i18n";
 
 interface RuntimeSaveState {
@@ -82,6 +83,11 @@ function setRuntimeSaveState(projectId: string, patch: Partial<RuntimeSaveState>
   const current = getRuntimeSaveState(projectId);
   runtimeStates.set(projectId, { ...current, ...patch });
   notifyListeners();
+}
+
+/** The app's copy and the pattern's file have been compared again: any earlier trouble with it is over. */
+export function noteFileRead(projectId: string) {
+  setRuntimeSaveState(projectId, { fileChangedOutside: false, homeWriteFailed: false });
 }
 
 export function subscribeSaveState(fn: () => void): () => void {
@@ -166,6 +172,29 @@ async function askFileChangedAction(fileName: string): Promise<"replace" | "copy
       ],
     });
   });
+}
+
+/**
+ * The file was changed somewhere else since the app last read or wrote it. The quiet saves leave it
+ * alone (the chip says so); Save asks whether to overwrite it.
+ */
+async function whenFileChanged(id: string, fileName: string, silent: boolean): Promise<"overwrite" | "copy" | "stop"> {
+  setRuntimeSaveState(id, { fileChangedOutside: true });
+  const choice = silent ? "cancel" : await askFileChangedAction(fileName);
+  if (choice === "replace") return "overwrite";
+  setRuntimeSaveState(id, { isSaving: false });
+  return choice === "copy" ? "copy" : "stop";
+}
+
+/** In the iOS and Android apps: whether a file isn't as the app last had it. One that can't be read counts as the same. */
+async function nativeFileChanged(ref: string, knownHash: string): Promise<boolean> {
+  try {
+    const file = await NativeFilePicker.read({ ref });
+    const bytes = await base64ToFile(file.data, file.name, file.mimeType).arrayBuffer();
+    return (await hashBytes(new Uint8Array(bytes))) !== knownHash;
+  } catch {
+    return false;
+  }
 }
 
 type SaveOrDiscard = "save" | "discard" | "cancel";
@@ -301,6 +330,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
   const nextRevision = (existing?.revision ?? 0) + 1;
   const svgWithBlock = writePatternBlock(options.svg, { id, revision: nextRevision });
   const encoded = new TextEncoder().encode(svgWithBlock);
+  const fileHash = await hashBytes(encoded);
   const buffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
 
   if (!silent) {
@@ -372,6 +402,12 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       const base64 = await blobToBase64(new Blob([svgWithBlock], { type: "image/svg+xml" }));
 
       if (existingRef) {
+        const knownHash = existing?.home?.fileHash;
+        if (knownHash && !options.replaceChanged && (await nativeFileChanged(existingRef, knownHash))) {
+          const next = await whenFileChanged(id, existing?.home?.fileName || svgName, silent);
+          if (next === "copy") return savePattern({ ...options, forceSaveAs: true, replaceChanged: true });
+          if (next === "stop") return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+        }
         const res = await NativeFilePicker.write({ ref: existingRef, data: base64 });
         const updated = await updateProject(id, (cur) => ({
           ...cur,
@@ -380,9 +416,10 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
             savedRevision: cur.revision,
             fileLastModified: res?.lastModified ?? Date.now(),
             nativeRef: existingRef,
+            fileHash,
           },
         }));
-        setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false, permission: "granted" });
+        setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false, fileChangedOutside: false, permission: "granted" });
         if (!silent) {
           showToast(t("Files.savedTo").replace("{name}", updated?.home?.fileName || svgName));
         }
@@ -400,6 +437,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
             savedRevision: cur.revision,
             fileLastModified: Date.now(),
             nativeRef: created?.ref,
+            fileHash,
           },
         }));
         setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false, permission: "granted" });
@@ -496,20 +534,9 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       try {
         const diskFile = await handle.getFile();
         if (diskFile.lastModified && diskFile.lastModified !== record.home.fileLastModified) {
-          setRuntimeSaveState(id, { fileChangedOutside: true });
-          if (silent) {
-            setRuntimeSaveState(id, { isSaving: false });
-            return { projectId: id, record, workingCopySaved: true, fileSaved: false };
-          }
-          const choice = await askFileChangedAction(handle.name || svgName);
-          if (choice === "cancel") {
-            setRuntimeSaveState(id, { isSaving: false });
-            return { projectId: id, record, workingCopySaved: true, fileSaved: false };
-          }
-          if (choice === "copy") {
-            setRuntimeSaveState(id, { isSaving: false });
-            return savePattern({ ...options, forceSaveAs: true, replaceChanged: true });
-          }
+          const next = await whenFileChanged(id, handle.name || svgName, silent);
+          if (next === "copy") return savePattern({ ...options, forceSaveAs: true, replaceChanged: true });
+          if (next === "stop") return { projectId: id, record, workingCopySaved: true, fileSaved: false };
         }
       } catch {
         // Proceed if getFile() is unavailable on a mock handle
@@ -539,6 +566,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
         savedRevision: cur.revision,
         fileLastModified,
         handle,
+        fileHash,
       },
     }));
 

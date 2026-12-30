@@ -6,6 +6,7 @@ import { applyTheme, getAppTheme, setAppTheme, type AppTheme } from "@/lib/theme
 import { closePattern } from "@/lib/navigation";
 import { confirm } from "@/components/modal";
 import { PREVIOUS_VERSION_URL, withSiteLink } from "@/components/testing-notice";
+import { isFileSystemAccessSupported } from "@/lib/save";
 import { deleteAllData } from "@/lib/storage";
 import { isNativePlatform } from "@/lib/native-file-picker";
 import { invalidateLoadViewCache } from "@/views/load";
@@ -130,9 +131,22 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             }, [icon("apparel"), t("Core.navPatterns")])
           : null;
 
+        // A change saved to the pattern's file on another device, taken in without closing it.
+        const checkItem = state.view === "project" && state.currentProjectId && isFileSystemAccessSupported()
+          ? el("button", {
+              class: "menu-item btn-check-changes",
+              onclick: async () => {
+                document.querySelector(".sidebar-overlay")?.remove();
+                const { checkForChanges } = await import("@/views/project/check-for-changes");
+                await checkForChanges();
+              },
+            }, [icon("sync"), t("Files.checkForChanges")])
+          : null;
+
         // Every setting is here in the first panel, so it's one tap from the menu.
         return [
           ...(patternsItem ? [patternsItem] : []),
+          ...(checkItem ? [checkItem] : []),
           ...(patternsItem ? [el("hr", { class: "menu-divider" })] : []),
           themeSwitcher,
           ...(fullscreenButton ? [fullscreenButton] : []),

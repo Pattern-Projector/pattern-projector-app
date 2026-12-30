@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A page for checking what the app finds in the corpus patterns, a few at a time: `npm run review`. See plans/pattern-review.md.
 // It's only for this computer. Answers go in corpus/answers.json as they're given, with a copy of what was there each time it starts.
+//   npm run review -- --unseen   asks about the patterns in corpus/unseen instead, with the answers kept there
 //   REVIEW_ANSWERS=<file>   keeps the answers somewhere else, for trying the page out
 //   REVIEW_NO_OPEN=1        doesn't open the browser
 // Reading the patterns again waits for any corpus check, or other gathering, to finish (turn.mjs).
@@ -10,18 +11,23 @@ import http from "node:http";
 import path from "node:path";
 import { nextQuestion, patternsOf, questions, readAnswers, readSource, REVIEW_FOLDER, score, withAnswer, writeAnswers } from "./review-answers.mjs";
 import { KINDS, SOURCES } from "./review-kinds.mjs";
+import { makeUnseenView } from "./quick-set.mjs";
 import { askForTurn, describeHolder } from "./turn.mjs";
 
 const PORT = Number(process.env.PORT) || 5188;
 /** How many evals are run at a time. */
 const AT_ONCE = 3;
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const corpus = path.join(root, "corpus");
+const unseen = process.argv.includes("--unseen");
+const corpus = path.join(root, "corpus", unseen ? "unseen" : "");
 const answersFile = process.env.REVIEW_ANSWERS || path.join(corpus, "answers.json");
 if (!fs.existsSync(corpus)) {
-  console.error("There's no corpus/ folder here, so there's nothing to review.");
+  console.error(`There's no ${path.relative(root, corpus)}/ folder here, so there's nothing to review.`);
   process.exit(1);
 }
+/** Where the evals run, and leave what they find: each reads the corpus/ there. */
+const base = unseen ? makeUnseenView(corpus, path.join(root, REVIEW_FOLDER, "unseen")) : root;
+const config = unseen ? ["--config", path.join(root, "scripts/vitest.quick.config.mjs"), "--root", root] : [];
 
 let answers = readAnswers(answersFile);
 if (fs.existsSync(answersFile)) fs.copyFileSync(answersFile, answersFile.replace(/(\.json)?$/, "-backup.json"));
@@ -33,7 +39,7 @@ const newest = (folder, passes) => Math.max(0, ...fs.readdirSync(folder).filter(
 /** Whether the patterns, or the code that reads them, changed since a source was last gathered. */
 function outOfDate(source) {
   const { files, code, test } = SOURCES[source];
-  const folder = path.join(root, REVIEW_FOLDER, source);
+  const folder = path.join(base, REVIEW_FOLDER, source);
   const wanted = fs.readdirSync(corpus).filter((f) => files.test(f));
   if (wanted.some((f) => !fs.existsSync(path.join(folder, `${f}.json`)))) return true;
   const written = Math.min(...wanted.map((f) => fs.statSync(path.join(folder, `${f}.json`)).mtimeMs));
@@ -72,9 +78,9 @@ function runNext() {
   running++;
   const { source, part, parts } = waiting.shift();
   const { test, on } = SOURCES[source];
-  const child = spawn(process.execPath, [path.join(root, "node_modules/vitest/vitest.mjs"), "run", "--maxWorkers=1", "--minWorkers=1", test], {
+  const child = spawn(process.execPath, [path.join(root, "node_modules/vitest/vitest.mjs"), "run", ...config, "--maxWorkers=1", "--minWorkers=1", test], {
     cwd: root,
-    env: { ...process.env, [on]: "1", REVIEW_PART: `${part}/${parts}` },
+    env: { ...process.env, [on]: "1", REVIEW_PART: `${part}/${parts}`, ...(unseen && { CORPUS_VIEW: base }) },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let said = "";
@@ -105,7 +111,7 @@ function gather(source) {
 }
 process.on("exit", () => (waiting.length = 0));
 
-const patternsFor = (kind) => patternsOf(kind, (sources[kind.source].patterns ??= readSource(root, kind.source)));
+const patternsFor = (kind) => patternsOf(kind, (sources[kind.source].patterns ??= readSource(base, kind.source)));
 
 function scoreOf(kind) {
   const { looked, right, misshapen, missed, wrong } = score(kind, answers, patternsFor(kind));
@@ -116,7 +122,7 @@ function scoreOf(kind) {
 const home = () =>
   KINDS.map((kind) => {
     const { state, done } = sources[kind.source];
-    const there = fs.existsSync(path.join(root, REVIEW_FOLDER, kind.source)) && state !== "gathering";
+    const there = fs.existsSync(path.join(base, REVIEW_FOLDER, kind.source)) && state !== "gathering";
     const { id, name, about, type, noun } = kind;
     return { id, name, about, type, noun, state, done, parts: SOURCES[kind.source].parts ?? 1, left: there ? questions(kind, answers, patternsFor(kind)).length : null, score: there ? scoreOf(kind) : null };
   });

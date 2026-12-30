@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import paper from "paper";
+import * as Engine from "../engine";
+import * as AlterEngine from "../alter-engine";
+import { outlineOf } from "./dart-geometry";
+import { joinedOutline } from "./utils";
+
+const P = (x: number, y: number) => new paper.Point(x, y);
+
+/** A piece made shorter by overlapping it: its seams stop at the overlap, and don't double back on themselves. */
+describe("Taking out an overlap", () => {
+  let scope: paper.PaperScope;
+  const alter = AlterEngine.alterState;
+  const working = () => scope.project.layers.find((l) => l.name === alter.alteredLayerName)!;
+  const outline = () => outlineOf(working())!;
+  const points = () => outline().segments.map((s) => s.point);
+  const has = (x: number, y: number) => points().some((p) => p.getDistance(P(x, y)) < 0.01);
+
+  beforeEach(() => {
+    Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 1100));
+    Engine.setPaperScope(scope);
+    AlterEngine.setSeamAllowance("0");
+  });
+  afterEach(() => {
+    AlterEngine.cancelAlteration();
+    scope.project.clear();
+  });
+
+  function piece(segments: [number, number][]) {
+    const layer = new scope.Layer({ name: "Piece" });
+    new scope.Path({ segments, closed: true, strokeColor: "#ff0000", parent: layer });
+    Engine.settings.activeLayerName = "Piece";
+    return layer;
+  }
+  /** A cut across at y = 500: what's above it moves. */
+  function cut() {
+    AlterEngine.startAlteration("slash_spread", "lengthen");
+    AlterEngine.performSlash(P(-300, 500), P(900, 500), []);
+  }
+  const shorten = (inches: number) => AlterEngine.applySpread(inches, "in", "remove");
+  const RECTANGLE: [number, number][] = [[0, 0], [600, 0], [600, 1000], [0, 1000]];
+  /** A side with a point every 10, as in a PDF, in from `top` to `bottom` across from the middle (300). */
+  const flared = (top: number, bottom: number): [number, number][] => {
+    const half = (y: number) => top + ((bottom - top) * y) / 1000;
+    const ys = Array.from({ length: 101 }, (_, i) => i * 10);
+    return [...ys.map((y): [number, number] => [300 + half(y), y]), ...ys.reverse().map((y): [number, number] => [300 - half(y), y])];
+  };
+  /** The right side's points from top to bottom go steadily down. */
+  const runsDown = () => {
+    const path = outline();
+    const [a, b] = [path.bounds.top, path.bounds.bottom].map((y) => path.getOffsetOf(path.getNearestPoint(P(2000, y))));
+    // The shorter way round is down the side; the outline can start partway along it.
+    const ahead = (b - a + path.length) % path.length;
+    const run = ahead < path.length / 2 ? ahead : ahead - path.length;
+    const ys = Array.from({ length: 300 }, (_, i) => path.getPointAt((a + (run * i) / 299 + path.length) % path.length).y);
+    return ys.every((y, i) => i === 0 || y >= ys[i - 1] - 1e-6);
+  };
+  const crossesItself = () => outline().getIntersections(outline(), (c: paper.CurveLocation) => c.isCrossing()).length > 0;
+
+  it("leaves a rectangle a shorter rectangle", () => {
+    piece(RECTANGLE);
+    cut();
+    shorten(1);
+    expect(outline().length).toBeCloseTo(2 * 600 + 2 * (1000 - 96), 3);
+    expect(Math.abs(outline().area)).toBeCloseTo(600 * (1000 - 96), 1);
+  });
+
+  it("trues a slanted seam with many points, leaving it as it was away from the cut", () => {
+    piece(flared(200, 400));
+    cut();
+    shorten(1);
+    expect(runsDown()).toBe(true);
+    expect(crossesItself()).toBe(false);
+    // Its corners, and 4" from the cut, where they were or moved to.
+    for (const [x, y] of [[500, 96], [520, 196], [680, 900], [700, 1000]]) expect(has(x, y)).toBe(true);
+    // No step: it never turns more than a few degrees along the side.
+    const side = points().filter((p) => p.x > 300);
+    const turns = side.slice(2).map((p, i) => Math.abs(side[i + 1].subtract(side[i]).getDirectedAngle(p.subtract(side[i + 1]))));
+    expect(Math.max(...turns)).toBeLessThan(6);
+  });
+
+  it("goes back and forth between amounts and spreading without anything being left behind", () => {
+    piece(flared(200, 400));
+    cut();
+    shorten(1);
+    const once = outline().pathData;
+    shorten(2);
+    AlterEngine.applySpread(1, "in", "add");
+    const spread = outline().pathData;
+    shorten(1);
+    expect(outline().pathData).toBe(once);
+    AlterEngine.applySpread(1, "in", "add");
+    expect(outline().pathData).toBe(spread);
+    AlterEngine.applySpread(0, "in", "add");
+    expect(outline().bounds.height).toBeCloseTo(1000);
+  });
+
+  it("stops short of a corner near the cut", () => {
+    // The side turns 90° out at y = 600.
+    piece([[0, 0], [500, 0], [550, 600], [700, 600], [700, 1000], [0, 1000]]);
+    cut();
+    shorten(1);
+    for (const [x, y] of [[500, 96], [550, 600], [700, 600]]) expect(has(x, y)).toBe(true);
+    expect(crossesItself()).toBe(false);
+  });
+
+  it("takes in a notch drawn in the outline that's in the overlap", () => {
+    piece([[0, 0], [600, 0], [600, 520], [580, 525], [600, 530], [600, 1000], [0, 1000]]);
+    cut();
+    shorten(1);
+    expect(crossesItself()).toBe(false);
+    expect(runsDown()).toBe(true);
+  });
+
+  it("does the same to a line inside the piece", () => {
+    const layer = piece(RECTANGLE);
+    new scope.Path({ segments: [[300, 200], [300, 480], [300, 520], [300, 800]], strokeColor: "#00ff00", parent: layer });
+    cut();
+    shorten(1);
+    const inside = working().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isHelper })[0] as paper.Path;
+    expect(inside.length).toBeCloseTo(600 - 96);
+  });
+
+  it("carries on along the next line where a seam is drawn in pieces", () => {
+    // Each side is in two lines, meeting just below the cut, and one of them is drawn upwards.
+    const layer = new scope.Layer({ name: "Piece" });
+    for (const segments of [[[100, 505], [100, 0], [500, 0], [530, 505]], [[100, 505.5], [100, 1000], [600, 1000], [530, 505.5]]]) {
+      new scope.Path({ segments, strokeColor: "#ff0000", parent: layer });
+    }
+    Engine.settings.activeLayerName = "Piece";
+    cut();
+    shorten(1);
+    // Still in two lines, meeting where the overlap was.
+    const lines = working().getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper }) as paper.Path[];
+    expect(lines.map((l) => l.closed)).toEqual([false, false]);
+    expect(outline().bounds.height).toBeCloseTo(1000 - 96, 0);
+    expect(runsDown()).toBe(true);
+    expect(crossesItself()).toBe(false);
+    AlterEngine.applySpread(1, "in", "add");
+    expect(outline().bounds.height).toBeCloseTo(1000 + 96, 3);
+  });
+
+  it("a pivot overlaps at its far end only", () => {
+    piece(flared(300, 300));
+    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.performSlash(P(-20, 500), P(620, 500), []);
+    shorten(1);
+    expect(runsDown()).toBe(true);
+    // The hinged side keeps its length, and the other loses about an inch.
+    const lost = 2 * 600 + 2 * 1000 - outline().length;
+    expect(lost).toBeGreaterThan(80);
+    expect(lost).toBeLessThan(100);
+    expect(crossesItself()).toBe(false);
+  });
+
+  it("several cuts each lose their share", () => {
+    piece(flared(200, 400));
+    AlterEngine.startAlteration("slash_spread");
+    alter.spreadType = "parallel";
+    AlterEngine.performSlash(P(-300, 700), P(900, 700), []);
+    AlterEngine.setSeveralCuts(true);
+    alter.slashSeveral = { cuts: 3, apart: 200 };
+    shorten(1.5);
+    expect(outline().bounds.height).toBeCloseTo(1000 - 144, 3);
+    expect(runsDown()).toBe(true);
+    expect(crossesItself()).toBe(false);
+  });
+});
+
+/** Lines that join up end to end are a piece's outline, whatever number of them there are. */
+describe("An outline drawn as separate lines", () => {
+  beforeEach(() => {
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 1100));
+    Engine.setPaperScope(scope);
+  });
+
+  it.each<[string, [number, number][]]>([
+    ["one line", [[0, 4]]],
+    ["two", [[0, 2], [2, 4]]],
+    ["three", [[0, 1], [1, 2], [2, 4]]],
+    ["four", [[0, 1], [1, 2], [2, 3], [3, 4]]],
+  ])("is found in %s", (_name, cuts) => {
+    // A rectangle, each line from one of its corners to another.
+    const corners = [P(0, 0), P(600, 0), P(600, 1000), P(0, 1000), P(0, 2)];
+    const lines = cuts.map(([from, to]) => new paper.Path({ segments: corners.slice(from, to + 1), insert: false }));
+    expect(Math.abs(joinedOutline(lines)!.outline.area)).toBeCloseTo(600 * 1000, -3);
+  });
+
+  it("isn't a line drawn twice or three times over", () => {
+    const line = () => new paper.Path({ segments: [P(0, 0), P(0, 1000)], insert: false });
+    expect(joinedOutline([line(), line()])).toBeNull();
+    expect(joinedOutline([line(), line(), line(), line()])).toBeNull();
+  });
+});

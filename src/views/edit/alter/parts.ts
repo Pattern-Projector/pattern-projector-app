@@ -5,6 +5,7 @@
  * part moves; this does the rest.
  */
 import paper from "paper";
+import { closeOverlap, middleOfOverlap } from "./close-overlap";
 
 /** A straight cut from one end to the other. Lines that cross it open there. */
 interface Cut {
@@ -25,6 +26,15 @@ export interface PartsPlan {
    * joined again halfway, not doubled back on itself.
    */
   overlaps?: boolean;
+  /** Seams are trued where parts overlap. Not when the alteration does its own. */
+  trues?: boolean;
+}
+
+/** The two points a line opened into at a cut. */
+interface Pair {
+  seg: paper.Segment;
+  twin: paper.Segment;
+  cut: Cut;
 }
 
 /** Marks moved whole (with the part their middle is in), not point by point. */
@@ -65,7 +75,7 @@ function sideOf(cut: Cut, pt: paper.Point): number {
  * Opens a line where it crosses a cut: two points where there was none, one ending the line on
  * one side, the other starting it again on the other. Returns which part each new point goes with.
  */
-function openAt(line: paper.Path, cut: Cut, plan: PartsPlan, parts: Map<paper.Segment, number>, pairs: [paper.Segment, paper.Segment][]) {
+function openAt(line: paper.Path, cut: Cut, plan: PartsPlan, parts: Map<paper.Segment, number>, pairs: Pair[]) {
   const cutLine = new paper.Path.Line({ from: cut.from, to: cut.to, insert: false });
   const offsets = line.getIntersections(cutLine).map((loc) => loc.offset).sort((a, b) => b - a);
   for (const offset of offsets) {
@@ -84,7 +94,7 @@ function openAt(line: paper.Path, cut: Cut, plan: PartsPlan, parts: Map<paper.Se
     line.insert(seg.index + 1, twin);
     parts.set(seg, plan.partAt(before));
     parts.set(twin, plan.partAt(after));
-    pairs.push([seg, twin]);
+    pairs.push({ seg, twin, cut });
   }
 }
 
@@ -105,10 +115,10 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
     if (m) mark.transform(m);
   }
 
+  const parts = new Map<paper.Segment, number>();
+  const pairs: Pair[] = [];
   for (const line of lines) {
     if (plan.stays?.(line)) continue;
-    const parts = new Map<paper.Segment, number>();
-    const pairs: [paper.Segment, paper.Segment][] = [];
     dropHiddenFill(line);
     for (const cut of plan.cuts) openAt(line, cut, plan, parts, pairs);
     // Worked out for every point before any moves.
@@ -123,13 +133,14 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
       seg.handleIn = p.handleIn;
       seg.handleOut = p.handleOut;
     });
-    if (plan.overlaps) {
-      for (const [seg, twin] of pairs) {
-        seg.point = seg.point.add(twin.point).divide(2);
-        seg.handleOut = twin.handleOut;
-        twin.remove();
-      }
-    }
+  }
+
+  // Once everything has moved: an overlap can run from one line onto the next.
+  if (!plan.overlaps) return;
+  for (const { seg, twin, cut } of pairs) {
+    const [one, other] = [seg, twin].map((s) => plan.moves[parts.get(s)!] ?? new paper.Matrix());
+    const middle = middleOfOverlap([cut.from, cut.to], (pt) => one.transform(pt), (pt) => other.transform(pt));
+    closeOverlap(seg, twin, middle, !!plan.trues);
   }
 }
 

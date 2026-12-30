@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { chosenLine, closedOutlines, CORNER_REACH, formatFractionOrDecimal, isGrainPart, isHiddenSize, joinedOutline, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
 import { dropHiddenFill, moveParts } from "./parts";
+import { closeOverlap, middleOfOverlap } from "./close-overlap";
 import { outlineOf } from "./dart-geometry";
 import { cutOnLineAt, linesAcross, printedCut } from "./printed-lines";
 import { planSeveral } from "./slash-several";
@@ -613,12 +614,18 @@ export function cutPoints(): paper.Point[] {
 
 /** Which part the cut moves now (negative), as performSlash found it: the turn goes by it too. */
 let movingNow: ((pt: paper.Point) => number) | null = null;
+/** The two points each line opened into at the cut. */
+let openedAt: [paper.Segment, paper.Segment][] = [];
+/** An overlap has been taken out of the lines, so they have to be cut again before they're moved differently. */
+let isClosed = false;
 
 /** Makes the cut from `p1` to `p2`, bending at `corners` (as it bends now, unless given). */
 export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Point[] = alterState.slashCorners) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
   movingNow = null;
+  openedAt = [];
+  isClosed = false;
 
   alterState.slashStart = pivotOnEdge(p1, corners[0] ?? p2);
   alterState.slashEnd = p2.clone();
@@ -738,6 +745,7 @@ export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Po
       path.insert(seg.index + 1, twin);
       (beforeOnB ? move : stay).add(seg);
       (beforeOnB ? stay : move).add(twin);
+      if (cutPath === extendedSlash) openedAt.push([seg, twin]);
     }
     return { stay, move };
   };
@@ -854,11 +862,29 @@ export function applySpread(
     spreadSeveral([points[0], points[1]], amountPx);
     return;
   }
+  if (isClosed) {
+    performSlash(points[0], points[points.length - 1]);
+    return;
+  }
   // The piece turns about the seam line where the cut starts, not its cut edge.
   const edges = cutEdges(points);
   const hinge = hingeFor(points, edges);
   moveSideB(points[0], evenMove(points, amountPx, direction), amountPx, direction, type, edges, hinge, spreadTurn(points, edges.far, hinge, movingNow ?? undefined));
+  if (direction === "remove" && amountPx > 0) closeOverlaps(points);
   drawSpreadHelpers(edges, hinge);
+}
+
+/** Takes the overlap at the cut out of each line that crosses it, and trues it there. */
+function closeOverlaps(points: paper.Point[]) {
+  if (alterState.slashMethod !== "move_nodes") return;
+  const { currentSpreadTranslation: by, currentSpreadAngle: angle, currentSpreadPivot: pivot } = alterState;
+  const move = (pt: paper.Point) => (alterState.spreadType === "pivot" ? (pivot ? pt.rotate(angle, pivot) : pt) : by ? pt.add(by) : pt);
+  // The far end of the cut, where the overlap is, goes with the part beyond a relief cut.
+  const beyond = alterState.reliefNodes.length > 0 ? reliefMove() : null;
+  const onMoving = alterState.reliefOnMoving;
+  const middle = middleOfOverlap(points, beyond && onMoving ? beyond : move, beyond && !onMoving ? beyond : (pt) => pt);
+  for (const [end, start] of openedAt) closeOverlap(end, start, middle, true);
+  isClosed = openedAt.length > 0;
 }
 
 /** Square to a straight cut, into the side that moves. */
@@ -910,7 +936,7 @@ function spreadSeveral(points: [paper.Point, paper.Point], amountPx: number) {
     const turn = (share / arm) * (180 / Math.PI) * spreadTurn(cut, far, hinge);
     return new paper.Matrix().rotate(remove ? turn : -turn, hinge);
   });
-  plan.overlaps = remove;
+  plan.overlaps = plan.trues = remove;
   if (amountPx > 0) moveParts(alteredLayer, plan);
   drawSeveralHelpers(points, plan.each, pivot, remove);
 }

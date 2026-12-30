@@ -12,7 +12,7 @@ import { isNativePlatform } from "@/lib/native-file-picker";
 import { handleFileSelection } from "@/lib/file-utils";
 import { afterPaint, formatPatternName, openingName, openingText, startOpening, stopOpening } from "@/lib/opening";
 import { t, tCount } from "@/lib/i18n";
-import { el, isStandalonePWA } from "@/lib/dom";
+import { el, isStandalonePWA, showToast } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import "@/views/load/style.css";
 import { icon, patternEditIcon, spinner } from "@/lib/icons";
@@ -308,10 +308,6 @@ function renderCard(file: ProjectRecord) {
   }
 
   const selectCard = async (): Promise<boolean> => {
-    if (isSelected) {
-      return true;
-    }
-
     const currentViewLoad = document.querySelector(".view-load");
     if (currentViewLoad) {
       lastScrollTop = currentViewLoad.scrollTop;
@@ -319,6 +315,24 @@ function renderCard(file: ProjectRecord) {
 
     loadingRecentId = file.id;
     state.triggerNotify();
+
+    // Its file may have been changed on another device since.
+    const { takeNewestVersion } = await import("@/lib/newest-version");
+    const newest = await takeNewestVersion(file.id, { shown: isSelected ? state.currentSvg ?? undefined : undefined })
+      .catch((err) => {
+        console.warn("Couldn't take the file's version", err);
+        return "unreachable" as const;
+      });
+    if (newest === "updated") {
+      invalidateLoadViewCache();
+      showToast(t("Files.openedNewest").replace("{name}", formatPatternName(file.name)));
+    } else if (newest === "unreachable") {
+      showToast(t("Files.couldntCheck").replace("{name}", formatPatternName(file.name)), 5000);
+    }
+    if (isSelected && newest !== "updated") {
+      loadingRecentId = null;
+      return true;
+    }
 
     const loaded = await getProjectWithContent(file.id);
     if (!loaded) {
@@ -353,10 +367,10 @@ function renderCard(file: ProjectRecord) {
     if (currentViewLoad) {
       lastScrollTop = currentViewLoad.scrollTop;
     }
-    if (!isSelected) {
-      const ok = await selectCard();
-      if (!ok) return;
-    }
+    // Still on its way in from the last tap.
+    if (loadingRecentId === file.id) return;
+    const ok = await selectCard();
+    if (!ok) return;
     void openPatternMode(mode);
   };
 

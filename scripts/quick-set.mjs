@@ -37,6 +37,15 @@ export function makeQuickView(corpus, folder) {
   return view;
 }
 
+/** Makes `view` a folder whose corpus/ is the unseen patterns, for `npm run review -- --unseen`. What the review evals write goes in it too. */
+export function makeUnseenView(unseen, view) {
+  const link = path.join(view, "corpus");
+  fs.mkdirSync(view, { recursive: true });
+  fs.rmSync(link, { force: true });
+  fs.symlinkSync(fs.realpathSync(unseen), link);
+  return view;
+}
+
 /** The baseline with only the patterns that were run. */
 export const baselineFor = (baseline, patterns) =>
   Object.fromEntries(Object.entries(baseline).map(([name, files]) => [name, Object.fromEntries(Object.entries(files).filter(([file]) => patterns.includes(file)))]));

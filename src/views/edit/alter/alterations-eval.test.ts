@@ -16,10 +16,12 @@ import type { AlterMode } from "./types";
  *
  * The patterns aren't in the repo, so this only runs when asked. `ALTER_ONLY=rothwell` runs only the files with that in their
  * name (or any of several, with commas between), and `ALTER_PART=1/8` an eighth of them: all at once don't fit in memory.
+ * `ALTER_UNSEEN=1` runs the ones in corpus/unseen instead, to see how a change does on patterns it wasn't made on.
  */
 const ONLY = process.env.ALTER_ONLY?.toLowerCase().split(",");
 const [PART, PARTS] = (process.env.ALTER_PART ?? "1/1").split("/").map(Number);
-const files = !process.env.ALTER_EVAL ? [] : fs.readdirSync("corpus").filter((f) => /\.svg$/i.test(f) && (!ONLY || ONLY.some((o) => f.toLowerCase().includes(o)))).sort().filter((_, i) => i % PARTS === PART - 1);
+const FOLDER = process.env.ALTER_UNSEEN ? "unseen/" : "";
+const files = !process.env.ALTER_EVAL ? [] : fs.readdirSync(`corpus/${FOLDER}`).filter((f) => /\.svg$/i.test(f) && (!ONLY || ONLY.some((o) => f.toLowerCase().includes(o)))).sort().filter((_, i) => i % PARTS === PART - 1).map((f) => FOLDER + f);
 
 /** How many of a pattern's pieces are tried, biggest first. */
 const PIECES = 4;

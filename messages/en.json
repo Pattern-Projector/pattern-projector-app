@@ -808,7 +808,17 @@
     "statusNotSaved": "This pattern isn't saved",
     "statusDownloadNow": "Download",
     "backupNudge": "Your changes aren't in a file yet. Save or download a copy when you're ready.",
-    "safariTabWarning": "Safari can clear these if you don't visit for a week. Download a copy of anything you want to keep."
+    "safariTabWarning": "Safari can clear these if you don't visit for a week. Download a copy of anything you want to keep.",
+    "openedNewest": "Opened the newest version of {name}",
+    "couldntCheck": "Couldn't check {name} for changes. This is the version on this device.",
+    "checkForChanges": "Check for changes",
+    "noChanges": "This is the newest version",
+    "cantCheck": "Couldn't read {name}. Check your connection, then try again.",
+    "noFileToCheck": "This pattern isn't in a file that can be checked for changes",
+    "whichVersionTitle": "Which version do you want?",
+    "whichVersionBody": "{name} has changes here that aren't in its file. Using the file's version removes them.",
+    "useFileVersion": "Use the file's",
+    "keepMyVersion": "Keep mine"
   },
   "Import": {
     "doneEdit": "Save and open in Edit",

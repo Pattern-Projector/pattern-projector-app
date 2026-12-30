@@ -69,10 +69,14 @@ describe("A slash and spread with a relief cut", () => {
     const tip = P(300, 100);
     expect(has(tip)).toBe(true);
     const reliefShoulder = P(210, 100).rotate(angle, tip);
-    expect(has(reliefShoulder)).toBe(true);
     const mainHinge = alter.currentSpreadPivot!;
     const bigShoulder = [P(100, 100), P(210, 100)].map((pt) => pt.rotate(angle, mainHinge));
-    for (const pt of bigShoulder) expect(has(pt)).toBe(true);
+    expect(has(bigShoulder[0])).toBe(true);
+    // They meet halfway across the overlap, not doubled back.
+    expect(has(bigShoulder[1]) || has(reliefShoulder)).toBe(false);
+    const start = outline().getOffsetOf(outline().getNearestPoint(bigShoulder[0]));
+    const along = Array.from({ length: 40 }, (_, i) => outline().getPointAt((start + i * 4) % outline().length).x);
+    expect(along.every((x, i) => i === 0 || x > along[i - 1])).toBe(true);
     const run = (a: paper.Point, b: paper.Point) => b.subtract(a).normalize();
     expect(run(reliefShoulder, tip).dot(run(bigShoulder[0], bigShoulder[1]))).toBeCloseTo(1, 6);
     // The armhole below the tip, before the main cut, stays where it was.

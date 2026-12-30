@@ -433,6 +433,18 @@ export function chosenLine(layer: paper.Layer): paper.Path | null {
 
 /** How far apart two lines' ends can be, with the gap between them still at a corner of the piece. */
 export const CORNER_REACH = 40;
+/** The narrowest a piece is, in pattern units: lines closer together than this don't have one between them. */
+const MIN_WIDTH = 12;
+
+/**
+ * Whether lines that join up end to end go round a piece, however many there are: something with
+ * real width, big next to the gaps allowed at its corners. Not a line drawn twice, or a letter.
+ */
+function goRoundPiece(lines: paper.Path[]): boolean {
+  const length = lines.reduce((sum, line) => sum + line.length, 0);
+  const round = new Engine.paperScope!.Path({ segments: lines.flatMap((line) => line.segments.map((s) => s.clone())), closed: true, insert: false });
+  return length > CORNER_REACH * 8 && Math.abs(round.area) > MIN_WIDTH * (length / 2);
+}
 
 /** The lines that go round a piece, end to end (each turned to run the same way round), from the longest or `from`; null if they don't close up. */
 function ringOfLines(lines: paper.Path[], from?: paper.Path): { source: paper.Path; line: paper.Path }[] | null {
@@ -442,9 +454,7 @@ function ringOfLines(lines: paper.Path[], from?: paper.Path): { source: paper.Pa
   const used = new Set([first]);
   for (;;) {
     const tail = ring[ring.length - 1].line.lastSegment.point;
-    // Closed up: round three lines or more, or one long line whose ends nearly meet.
-    const closes = tail.getDistance(ring[0].line.firstSegment.point) <= CORNER_REACH;
-    if (closes && (ring.length >= 3 || (ring.length === 1 && first.length > CORNER_REACH * 8))) return ring;
+    if (tail.getDistance(ring[0].line.firstSegment.point) <= CORNER_REACH) return goRoundPiece(ring.map((r) => r.line)) ? ring : null;
     let best: { source: paper.Path; flip: boolean } | null = null;
     let bestDist = CORNER_REACH;
     for (const source of lines) {

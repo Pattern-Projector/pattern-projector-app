@@ -9,6 +9,8 @@ import {
   saveProject,
   type ProjectRecord,
 } from "@/lib/storage";
+import { hashBytes } from "@/lib/hash";
+import { isProjectInFile } from "@/lib/save-status";
 import { readPatternBlock } from "@/lib/pattern-block";
 import { guessSvgPerInch, setSvgPerInch, svgSizeIsUncertain } from "@/lib/svg-scale";
 import { preRenderPDF, resetSession } from "@/views/import/engine";
@@ -33,6 +35,28 @@ export function sniffMimeType(buf: ArrayBuffer): string | null {
 /** Whether a file name is a photo (not a PDF or SVG): those are imported with Calibrate and Enhance. */
 export function isRasterImageName(name: string | undefined | null): boolean {
   return !!name && /\.(png|jpe?g|gif)$/i.test(name);
+}
+
+/**
+ * An SVG at its real size. A file that doesn't say how big it is (Affinity and Illustrator save 72
+ * to the inch, not 96): asks the first time, then the answer is kept with the pattern. Patterns
+ * saved by this app already carry their real size (unless opened and re-exported from
+ * Affinity/Illustrator).
+ */
+export async function sizeSvg(svgText: string, svgPerInch?: number): Promise<{ text: string; svgPerInch?: number }> {
+  if (!svgSizeIsUncertain(svgText)) return { text: svgText, svgPerInch };
+  if (!svgPerInch) {
+    const fromExternalVectorApp = /affinity\.studio|serif\.com|Adobe Illustrator/i.test(svgText.slice(0, 4000));
+    const fromThisApp = !!readPatternBlock(svgText) && !fromExternalVectorApp;
+    // Inkscape always works at 96 to the inch, so there's nothing to ask. (Files saved by this app
+    // carry Inkscape's namespace, but not its version.)
+    const fromInkscape = /inkscape:version\s*=/.test(svgText.slice(0, 4000));
+    if (!fromThisApp && !fromInkscape) {
+      const { askSvgPerInch } = await import("@/components/svg-scale-modal");
+      svgPerInch = await askSvgPerInch(svgText, guessSvgPerInch(svgText));
+    }
+  }
+  return { text: svgPerInch ? setSvgPerInch(svgText, svgPerInch) : svgText, svgPerInch };
 }
 
 export async function handleFileSelection(
@@ -151,20 +175,15 @@ export async function handleFileSelection(
       existing = byEmbeddedId;
     }
   }
-
-  // A file that doesn't say how big it is (Affinity and Illustrator save 72 to the inch, not 96):
-  // ask the first time, then keep the answer with the pattern. Patterns saved by this app already
-  // carry their real size (unless opened and re-exported from Affinity/Illustrator).
-  const fromExternalVectorApp = /affinity\.studio|serif\.com|Adobe Illustrator/i.test(svgText.slice(0, 4000));
-  const fromThisApp = !!block && !fromExternalVectorApp;
-  // Inkscape always works at 96 to the inch, so there's nothing to ask. (Files saved by this app
-  // carry Inkscape's namespace, but not its version.)
-  const fromInkscape = /inkscape:version\s*=/.test(svgText.slice(0, 4000));
-  let svgPerInch = existing?.svgPerInch;
-  if (!keepActiveCopy && !svgPerInch && !fromThisApp && !fromInkscape && svgSizeIsUncertain(svgText)) {
-    const { askSvgPerInch } = await import("@/components/svg-scale-modal");
-    svgPerInch = await askSvgPerInch(svgText, guessSvgPerInch(svgText));
+  // Picked again while it has changes here that aren't in the file: they aren't lost without asking.
+  const pickedAgain = !!existing?.home && !options?.projectId;
+  if (pickedAgain && existing && !isProjectInFile(existing)) {
+    const { askWhichVersion } = await import("@/lib/newest-version");
+    keepActiveCopy = (await askWhichVersion(trueFile.name)) === "mine";
   }
+
+  const sized = keepActiveCopy ? { text: svgText, svgPerInch: existing?.svgPerInch } : await sizeSvg(svgText, existing?.svgPerInch);
+  const { svgPerInch } = sized;
 
   const now = Date.now();
   const id = existing?.id || generateProjectId();
@@ -178,12 +197,8 @@ export async function handleFileSelection(
     }
   }
 
-  let finalSvgText = svgText;
-  let finalEncoded = encoded;
-  if (svgPerInch && !keepActiveCopy && svgSizeIsUncertain(svgText)) {
-    finalSvgText = setSvgPerInch(svgText, svgPerInch);
-    finalEncoded = new TextEncoder().encode(finalSvgText).buffer;
-  }
+  let finalSvgText = sized.text;
+  let finalEncoded = sized.text === svgText ? encoded : new TextEncoder().encode(sized.text).buffer;
   // The card's preview is drawn when the cards are shown (see the load view).
   const finalThumb = existing?.thumbnail || "";
   if (keepActiveCopy && existing) {
@@ -195,21 +210,17 @@ export async function handleFileSelection(
   }
 
   const revision = existing ? existing.revision : 1;
-  const homeFromOpen = options?.handle
+  const openedFrom = options?.handle ? { handle: options.handle } : options?.nativeRef ? { nativeRef: options.nativeRef } : null;
+  // Keeping the version here leaves it as it was: not in its file yet.
+  const homeFromOpen = openedFrom && !(pickedAgain && keepActiveCopy)
     ? {
         fileName: trueFile.name,
         savedRevision: revision,
         fileLastModified: trueFile.lastModified,
-        handle: options.handle,
+        fileHash: await hashBytes(new Uint8Array(encoded)),
+        ...openedFrom,
       }
-    : options?.nativeRef
-      ? {
-          fileName: trueFile.name,
-          savedRevision: revision,
-          fileLastModified: trueFile.lastModified,
-          nativeRef: options.nativeRef,
-        }
-      : undefined;
+    : undefined;
 
   const record: ProjectRecord = existing
     ? {
