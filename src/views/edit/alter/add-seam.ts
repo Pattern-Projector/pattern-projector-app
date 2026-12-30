@@ -20,7 +20,7 @@ import { cuttingLine, formatFractionOrDecimal, isClosedShape, isHiddenSize, join
 import { openDefinition, type AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { CUT_REACH, defaultSlashLine } from "./slash-spread";
-import { dartsOn, freshCopy, layerNamed, linesOf, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { dartsOn, freshCopy, keepCuttingLine, layerNamed, linesOf, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { dartFromMarks, legLines } from "./dart-marks";
 import { DartMarker } from "./dart-marker";
 import { replaceStretch } from "./true-up";
@@ -268,7 +268,7 @@ function clipTo(shape: paper.PathItem, area: paper.Path, side: Side): paper.Path
  * outline, or null if the lines don't go round a piece.
  */
 function closeDrawnOutline(items: paper.Item[]): paper.Path | null {
-  const joined = joinedOutline(items.filter((i): i is paper.Path => i.className === "Path"));
+  const joined = joinedOutline(items.filter((i): i is paper.Path => i.className === "Path" && !isHiddenSize(i)));
   if (!joined) return null;
   const { outline, ring } = joined;
   const [{ source: main }] = [...ring].sort((a, b) => b.source.length - a.source.length);
@@ -332,11 +332,9 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, seams: Record<Side, pa
     (item.className === "Path" || item.className === "CompoundPath") && (item as paper.PathItem).getIntersections(areas.long).length > 0;
   // The outermost outlines crossed are the cutting lines: they get the seam allowance.
   const outermost = () => cuttingLines(items.filter((i): i is paper.PathItem => isClosedShape(i) && crossing(i)));
-  let outlines = outermost();
-  if (!outlines.length) {
-    closeDrawnOutline(items);
-    outlines = outermost();
-  }
+  // Drawn as separate lines, it's joined up first, even if something closed (a label's box, a letter) is crossed too.
+  if (outlineOf(layer)?.parent === null) closeDrawnOutline(items);
+  const outlines = outermost();
   const [outline] = outlines;
   if (!outline) {
     for (const item of items) markSide(item, areas.sideAt(item.bounds.center));
@@ -893,13 +891,19 @@ function makeParts(): paper.Layer[] | null {
   scope.project.insertLayer(layer.index + 1, second);
   const items: paper.Item[] = [];
   for (const child of [...layer.children]) piecesOf(child, items);
+  const outlines: paper.PathItem[] = [];
   for (const item of items) {
     const { seamSide, seamTint, ...data } = item.data || {};
     item.data = data;
     // The tints were only to tell the two apart.
-    if (seamTint) (item as paper.PathItem).fillColor = null;
+    if (seamTint) {
+      (item as paper.PathItem).fillColor = null;
+      outlines.push(item as paper.PathItem);
+    }
     if (seamSide === 2) second.addChild(item);
   }
+
+  for (const line of outlines) keepCuttingLine(line.layer, line);
 
   // Away from the first, across the seam, until they don't overlap at all, then a gap more.
   const seam = seamPath();

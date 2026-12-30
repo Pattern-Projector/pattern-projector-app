@@ -18,7 +18,7 @@ import type { AlterationDef } from "./registry";
 import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, renderOriginalGhost } from "./utils";
-import { capPoint, dartsOn, freshCopy, isCorner, layerNamed, linesOf, moveCorner, onLeg, originalOutline, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { capPoint, dartsOn, freshCopy, isCorner, joinOutline, keepCuttingLine, layerNamed, linesOf, moveCorner, onLeg, originalOutline, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { legLines } from "./dart-marks";
 import { DartMarker } from "./dart-marker";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
@@ -242,11 +242,18 @@ function refresh() {
   lastPlan = null;
   problem = null;
   lengthenedTo = null;
-  const outline = alteredLayer ? outlineOf(alteredLayer) : null;
+  let outline = alteredLayer ? outlineOf(alteredLayer) : null;
   const depth = depthPx();
   if (alteredLayer && outline && depth !== 0) {
     lastPlan = planDart(outline, depth);
     made = !!lastPlan && makeDart(alteredLayer, outline, lastPlan);
+    // Separate lines may not be found to go round the piece once one has a dart in it: then they're made one line first.
+    if (made && lastPlan && !outline.parent && (outlineOf(alteredLayer)?.bounds.area ?? 0) < outline.bounds.area * 0.9) {
+      freshCopy();
+      outline = joinOutline(alteredLayer)!;
+      made = makeDart(alteredLayer, outline, lastPlan);
+    }
+    if (made && outline.parent) keepCuttingLine(alteredLayer, outline);
     if (made && keepLength && lastPlan) {
       // Joined again from open lines, now they have the dart.
       const now = outlineOf(alteredLayer);

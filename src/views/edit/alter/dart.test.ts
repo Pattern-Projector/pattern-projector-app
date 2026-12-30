@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import paper from "paper";
 import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
+import { outlineOf } from "./dart-geometry";
 import type { DartSettings } from "./types";
 
 /**
@@ -257,6 +258,22 @@ describe("A dart", () => {
       expect(Math.abs(end.x - 580)).toBeGreaterThan(500);
       const meeting = openLines().filter((l) => !l.data.isDartLegs && has(points(l), end.x, end.y));
       expect(meeting).toHaveLength(2);
+    });
+
+    it("makes the lines one when they'd not be found to go round the piece any more", () => {
+      const piece = new scope.Layer({ name: "Skirt front" });
+      piece.activate();
+      // The waist is only just shorter than the right side, until it has the dart. A short line starts nearer its end than the side does.
+      const lines = [[[100, 100], [1060, 100]], [[1060, 110], [1060, 1072]], [[1060, 1072], [100, 1072]], [[100, 1072], [100, 118]], [[1062, 100], [1090, 60]]];
+      for (const segments of lines) new scope.Path({ segments, strokeColor: "black", parent: piece });
+      drawnDart(piece);
+      Engine.settings.activeLayerName = "Skirt front";
+      AlterEngine.startAlteration("dart");
+      deepen(0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const found = outlineOf(working());
+      expect(found?.bounds.width).toBeCloseTo(960, 0);
+      expect(found?.bounds.bottom).toBeCloseTo(1072, 0);
     });
 
     it("moves the dart, joining the lines into one outline", () => {

@@ -4,6 +4,7 @@ import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
 import { deleteForTool } from "../delete";
 import { stitchedSeam } from "./bust/seam-length";
+import { outlineOf as findOutline } from "./dart-geometry";
 
 describe("Adding a seam", () => {
   let scope: paper.PaperScope;
@@ -267,6 +268,41 @@ describe("Adding a seam", () => {
     expect(heights[1]).toBeCloseTo(200 + sa, 0);
     // The corners are carried on to where the lines cross, not cut off across the gaps.
     for (const part of [top, bottom]) expect(outlineOf(part).bounds.width).toBeCloseTo(200, 0);
+  });
+
+  /** A 200 by 300 leg drawn as four lines, in one size. */
+  function drawnLeg(): paper.Layer {
+    const piece = new scope.Layer({ name: "Leg" });
+    piece.activate();
+    Engine.settings.activeLayerName = "Leg";
+    drawnBox(piece, [100, 100, 300, 400], "size-1");
+    return piece;
+  }
+  function drawnBox(piece: paper.Layer, [left, top, right, bottom]: [number, number, number, number], size: string) {
+    const corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+    corners.forEach((from, i) => new scope.Path({ segments: [from, corners[(i + 1) % 4]], strokeColor: "black", data: { layer: size }, parent: piece }));
+  }
+  /** The size of what later alterations take for each part's cutting line, the shorter part first. */
+  const foundOutlines = () =>
+    ["Leg part 1", "Leg part 2"].map((name) => findOutline(layerNamed(name)!)!.bounds.size.round()).sort((a, b) => a.height - b.height).map((s) => [s.width, s.height]);
+
+  it("splits a piece drawn as separate lines by those, not by a label's box the seam crosses", () => {
+    new scope.Path.Rectangle({ point: [150, 280], size: [60, 40], strokeColor: "black", parent: drawnLeg() });
+    AlterEngine.startAlteration("add_seam");
+    const sa = alter.seamAllowancePx;
+    AlterEngine.commitAlteration();
+    expect(foundOutlines()).toEqual([[200, 100 + sa], [200, 200 + sa]]);
+  });
+
+  it("goes on using the line it cut, when another size's lines seem to go round a part", () => {
+    const piece = drawnLeg();
+    // A shorter, wider size, with a line just above the seam that closes it up there.
+    drawnBox(piece, [65, 100, 335, 390], "size-2");
+    new scope.Path({ segments: [[65, 296], [335, 296]], strokeColor: "black", data: { layer: "size-2" }, parent: piece });
+    AlterEngine.startAlteration("add_seam");
+    const sa = alter.seamAllowancePx;
+    AlterEngine.commitAlteration();
+    expect(foundOutlines()).toEqual([[200, 100 + sa], [200, 200 + sa]]);
   });
 });
 

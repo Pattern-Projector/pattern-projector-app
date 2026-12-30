@@ -16,6 +16,7 @@ import type { AlterMode, BustPatternType, SpreadDirection } from "./types";
  *
  * The patterns aren't in the repo, so this only runs when asked. `ALTER_ONLY=rothwell` runs only the files with that in their
  * name (or any of several, with commas between), and `ALTER_PART=1/8` an eighth of them: all at once don't fit in memory.
+ * `ALTER_TRY=seam` makes only the alterations with that in their name.
  * `ALTER_UNSEEN=1` runs the ones in corpus/unseen instead, to see how a change does on patterns it wasn't made on.
  */
 const ONLY = process.env.ALTER_ONLY?.toLowerCase().split(",");
@@ -305,6 +306,7 @@ describe.runIf(process.env.ALTER_EVAL)("alterations on real patterns", () => {
       // Vitest gives up on a test that never pauses.
       await new Promise((done) => setTimeout(done));
       for (const t of TRIES) {
+        if (process.env.ALTER_TRY && !t.name.includes(process.env.ALTER_TRY)) continue;
         if ((t.bust && !bustFront(file, name)) || (t.needsDart && !hasDart) || (t.needsSleeve && !isSleeve(name))) continue;
         let result: Tried;
         try {

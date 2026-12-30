@@ -33,6 +33,8 @@ function joinedLines(layer: paper.Layer) {
     joined.outline.strokeColor = source.strokeColor;
     joined.outline.strokeWidth = source.strokeWidth;
     joined.outline.strokeScaling = source.strokeScaling;
+    joined.outline.dashArray = source.dashArray;
+    joined.outline.data = { ...source.data };
   }
   return joined;
 }
@@ -91,6 +93,15 @@ export function joinOutline(layer: paper.Layer): paper.Path | null {
   outline.insertAbove(ring[0].source);
   ring.forEach(({ source }) => source.remove());
   return outline;
+}
+
+/**
+ * Marks the line an alteration was made on as the cutting line, where the app would take another for it now: some of
+ * the piece's other lines can seem to go round it once it's changed. Otherwise it's left to be found as usual.
+ */
+export function keepCuttingLine(layer: paper.Layer, line: paper.PathItem) {
+  const found = outlineOf(layer);
+  if (found !== line && found?.parent !== line) line.data = { ...line.data, isCuttingLine: true };
 }
 
 /**
