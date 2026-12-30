@@ -20,7 +20,7 @@ import { halvesAlong, lengthAlong, replaceStretch, seamNear } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
 import { CAP_NAME, MARK_ORDER, placedSleeve, sleeveShape } from "./sleeve-template";
 import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
-import { bicepPlan, LOWER_LEFT, LOWER_RIGHT, UPPER_LEFT, UPPER_RIGHT, type BicepMark, type BicepMarks, type BicepPlan } from "./bicep-plan";
+import { bicepPlan, CAP_TOP, LOWER_LEFT, LOWER_RIGHT, UPPER_LEFT, UPPER_RIGHT, type BicepMark, type BicepMarks, type BicepPlan } from "./bicep-plan";
 
 type XY = { x: number; y: number };
 
@@ -60,7 +60,7 @@ function capSeamLonger(original: paper.Layer, altered: paper.Layer): number | nu
   if (!plan || !marks) return null;
   const m = marks;
   const at = (part: number, pt: paper.Point) => plan!.moves[part].transform(pt);
-  const top = keepCapHeight ? m.cap : plan.moves[plan.partAt(m.cap)].transform(m.cap);
+  const top = keepCapHeight ? m.cap : plan.moves[CAP_TOP].transform(m.cap);
   const before = seamNear(linesOf(original), m.cap);
   const after = seamNear(linesOf(altered), top);
   const was = before ? lengthAlong(before, m.left, m.cap, m.right) : null;
@@ -223,7 +223,7 @@ function overlayCap(capLine: paper.Path, original: paper.Path, cap: paper.Point,
 /** Keeps the cap's height: the cap as it was is laid over the spread sleeve's. */
 function keepCap(layer: paper.Layer, original: paper.Layer, p: BicepPlan) {
   const m = marks!;
-  const cap = p.moves[p.partAt(m.cap)].transform(m.cap);
+  const cap = p.moves[CAP_TOP].transform(m.cap);
   const capLine = seamNear(linesOf(layer), cap, true);
   const was = seamNear(linesOf(original), m.cap);
   if (capLine && was) overlayCap(capLine, was, cap, p.moves[LOWER_LEFT].transform(m.left), p.moves[LOWER_RIGHT].transform(m.right));

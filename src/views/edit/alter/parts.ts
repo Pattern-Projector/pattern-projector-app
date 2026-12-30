@@ -6,7 +6,7 @@
  */
 import paper from "paper";
 import { closeOverlap, middleOfOverlap } from "./close-overlap";
-import { overlapsAt, trueSeam } from "./true-up";
+import { closeUp, overlapsAt, trueSeam } from "./true-up";
 import { isHiddenSize } from "./utils";
 
 /** A cut, as the points it runs through: its two ends, and any corners between them. Lines that cross it open there. */
@@ -16,6 +16,8 @@ export interface PartsPlan {
   cuts: Cut[];
   /** Which part a point is in, as an index into `moves`. */
   partAt(pt: paper.Point): number;
+  /** Which part a label or a notch goes with, if not the one its middle is in. */
+  partOfMark?(pt: paper.Point): number;
   /** How each part moves. */
   moves: paper.Matrix[];
   /** Things that stay where they are, like the grainline. */
@@ -140,15 +142,19 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
 
   for (const mark of marks) {
     if (plan.stays?.(mark)) continue;
-    const m = plan.moves[plan.partAt(mark.bounds.center)];
+    const m = plan.moves[(plan.partOfMark ?? plan.partAt)(mark.bounds.center)];
     if (m) mark.transform(m);
   }
 
   const parts = new Map<paper.Segment, number>();
   const pairs: Pair[] = [];
+  /** Lines closed up while they're worked on, and where each starts. */
+  const closedUp: { line: paper.Path; start: paper.Segment; at: paper.Point }[] = [];
   for (const line of lines) {
     if (plan.stays?.(line)) continue;
     dropHiddenFill(line);
+    const start = line.firstSegment;
+    const isClosedUp = !parts.has(start) && closeUp(line);
     if (!parts.has(line.firstSegment)) {
       const copy = onBothEdges(line, plan, parts);
       if (copy) lines.push(copy);
@@ -166,11 +172,11 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
       seg.handleIn = p.handleIn;
       seg.handleOut = p.handleOut;
     });
+    if (isClosedUp) closedUp.push({ line, start, at: start.point.clone() });
   }
 
   // Once everything has moved: an overlap can run from one line onto the next.
-  if (!plan.overlaps && !plan.trues) return;
-  for (const { seg, twin, cut } of pairs) {
+  for (const { seg, twin, cut } of plan.overlaps || plan.trues ? pairs : []) {
     const [one, other] = [seg, twin].map((s) => plan.moves[parts.get(s)!] ?? new paper.Matrix());
     const turned = turnedApart(one, other);
     // Truing the one before can have replaced this one.
@@ -182,6 +188,8 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
       closeOverlap(seg, twin, middle, plan.trues ? turned : null);
     }
   }
+  // Drawn as they were: open, and starting at the same place.
+  for (const { line, start, at } of closedUp) if (line.closed) line.splitAt(start.path === line ? start.location : line.getNearestLocation(at));
 }
 
 /** How far two parts turned from each other, in degrees. */

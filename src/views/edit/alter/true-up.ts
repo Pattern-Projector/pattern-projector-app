@@ -43,11 +43,7 @@ function attach(path: paper.Path, other: paper.Path, atEnd: boolean) {
   }
   if (atEnd) path.addSegments(segments);
   else path.insertSegments(0, segments);
-  if (path.segments.length > 2 && path.firstSegment.point.getDistance(path.lastSegment.point) < TOUCHING) {
-    path.firstSegment.handleIn = path.lastSegment.handleIn;
-    path.lastSegment.remove();
-    path.closed = true;
-  }
+  closeUp(path);
 }
 
 /** How near the ends of two pieces of one seam are: a seam is often broken at a notch. */
@@ -196,17 +192,13 @@ export function replaceStretch(path: paper.Path, from: paper.Point, through: pap
   return true;
 }
 
-/**
- * Smooths `path` across the place `at` along it, `reach` either side: that stretch is drawn again as one smooth
- * curve, leaving the line at each end the way it was going (a straight line stays straight).
- */
-function smoothAcross(path: paper.Path, at: number, reach: number): boolean {
-  if (reach <= 0) return false;
-  const [s, e] = [offsetOn(path, at - reach), offsetOn(path, at + reach)];
-  const [p0, p1] = [path.getPointAt(s), path.getPointAt(e)];
-  const [t0, t1] = [path.getTangentAt(s), path.getTangentAt(e)];
+/** The smooth curve from one place on a line to another, leaving it at each end the way it was going (a straight line stays straight). */
+function smoothBetween(path: paper.Path, from: number, to: number): paper.Path | null {
+  const [p0, p1] = [path.getPointAt(from), path.getPointAt(to)];
+  const [t0, t1] = [path.getTangentAt(from), path.getTangentAt(to)];
+  if (!p0 || !p1 || !t0 || !t1) return null;
   const third = p0.getDistance(p1) / 3;
-  if (!p0 || !p1 || !t0 || !t1 || third < 0.01) return false;
+  if (third < 0.01) return null;
   // The curve heads off each end the way the line was going, towards where those two directions
   // meet (as near a round curve as one piece can be); straight across when they don't meet ahead.
   let [out0, in1] = [t0.multiply(third), t1.multiply(-third)];
@@ -217,11 +209,49 @@ function smoothAcross(path: paper.Path, at: number, reach: number): boolean {
     const meet = p0.add(t0.multiply(along));
     if (along > 0 && meet.subtract(p1).dot(t1) < 0) [out0, in1] = [meet.subtract(p0).multiply(2 / 3), meet.subtract(p1).multiply(2 / 3)];
   }
-  const curve = new paper.Path({
-    segments: [new paper.Segment(p0, new paper.Point(0, 0), out0), new paper.Segment(p1, in1, new paper.Point(0, 0))],
-    insert: false,
-  });
-  return replaceStretch(path, p0, path.getPointAt(offsetOn(path, at)), p1, curve);
+  const none = new paper.Point(0, 0);
+  return new paper.Path({ segments: [new paper.Segment(p0, none, out0), new paper.Segment(p1, in1, none)], insert: false });
+}
+
+/** The parts of its reach a smoothed stretch can go to on each side, furthest first. */
+const REACH_PARTS = [1, 0.7, 0.5, 0.35, 0.25, 0.18];
+
+/** How tightly a line bends where it bends most between two places along it, in degrees for each unit. */
+function tightest(line: paper.Path, from: number, to: number): number {
+  const step = (to - from) / 16;
+  if (step < 0.01) return 0;
+  const ways = Array.from({ length: 17 }, (_, i) => line.getTangentAt(offsetOn(line, from + step * i)));
+  return Math.max(...ways.slice(1).map((way, i) => turnBetween(ways[i], way))) / step;
+}
+
+/** The same for one smooth curve, measured at points along it, so a short sharp bend in a long curve isn't missed. */
+function tightestOf(curve: paper.Curve): number {
+  const bends = Array.from({ length: 17 }, (_, i) => Math.abs(curve.getCurvatureAtTime(i / 16)));
+  return (Math.max(...bends) * 180) / Math.PI;
+}
+
+/**
+ * Smooths `path` across the stretch from `from` to `to` along it, going up to `reach` before and after it, and
+ * more than `least`: it's drawn again as one smooth curve. Each side stops where the seam comes out
+ * gentlest: a line that bends more on one side would be pointed there if both went as far.
+ */
+function smoothAcross(path: paper.Path, from: number, to: number, reach: [number, number], least: number): boolean {
+  const [befores, afters] = reach.map((r) => REACH_PARTS.map((part) => r * part).filter((d) => d > least));
+  // What's left as it was, beside a curve that stops short, counts too.
+  const leftBefore = befores.map((d) => tightest(path, from - reach[0], from - d));
+  const leftAfter = afters.map((d) => tightest(path, to + d, to + reach[1]));
+  let best: { curve: paper.Path; bend: number } | null = null;
+  befores.forEach((before, i) =>
+    afters.forEach((after, j) => {
+      const curve = smoothBetween(path, offsetOn(path, from - before), offsetOn(path, to + after));
+      if (!curve) return;
+      const bend = Math.max(tightestOf(curve.firstCurve), leftBefore[i], leftAfter[j]);
+      if (!best || bend < best.bend * 0.8) best = { curve, bend };
+    }),
+  );
+  const curve = (best as { curve: paper.Path } | null)?.curve;
+  if (!curve) return false;
+  return replaceStretch(path, curve.firstSegment.point, path.getPointAt(offsetOn(path, (from + to) / 2)), curve.lastSegment.point, curve);
 }
 
 /** How far either side of where two parts meet a seam is trued, in pattern units. */
@@ -258,14 +288,21 @@ function seamRun(from: paper.Segment, way: "next" | "previous", keep: paper.Segm
     if (seg !== from && keep.includes(seg)) return run;
     const curve = way === "next" ? seg.curve : seg.previous.curve;
     if (!curve || curve.length < 1e-6) continue;
-    let gone = 0;
-    for (let i = 0; i <= TURN_STEPS; i++) {
-      const time = way === "next" ? i / TURN_STEPS : 1 - i / TURN_STEPS;
-      const tangent = curve.getTangentAtTime(time);
-      heading ??= tangent;
-      if (turnBetween(heading, tangent) > CORNER_TURN) return Math.min(run + gone, TRUE_REACH);
-      const offset = curve.getOffsetAtTime(time);
-      gone = way === "next" ? offset : curve.length - offset;
+    const timeAt = (part: number) => (way === "next" ? part : 1 - part);
+    heading ??= curve.getTangentAtTime(timeAt(0));
+    const isPast = (part: number) => turnBetween(heading!, curve.getTangentAtTime(timeAt(part))) > CORNER_TURN;
+    if (isPast(0)) return run;
+    const past = Array.from({ length: TURN_STEPS }, (_, i) => (i + 1) / TURN_STEPS).find(isPast);
+    if (past !== undefined) {
+      // Where along the curve it has turned that much.
+      let [low, high] = [past - 1 / TURN_STEPS, past];
+      for (let i = 0; i < 12; i++) {
+        const mid = (low + high) / 2;
+        if (isPast(mid)) high = mid;
+        else low = mid;
+      }
+      const offset = curve.getOffsetAtTime(timeAt(low));
+      return Math.min(run + (way === "next" ? offset : curve.length - offset), TRUE_REACH);
     }
     run += curve.length;
   }
@@ -314,6 +351,16 @@ function pastNotch(from: paper.Segment, way: "next" | "previous", keep: paper.Se
   return past;
 }
 
+/** Closes a line whose own ends are at the same place, so it carries on past them. Returns whether it did. */
+export function closeUp(line: paper.Path): boolean {
+  const [first, last] = [line.firstSegment, line.lastSegment];
+  if (line.closed || line.segments.length < 3 || line.length < TOUCHING * 8 || first.point.getDistance(last.point) >= TOUCHING) return false;
+  first.handleIn = last.handleIn;
+  last.remove();
+  line.closed = true;
+  return true;
+}
+
 /** How a seam goes into `last` and out of `first`, and how far to one side `first` starts. Null at a line's end. */
 function joint(last: paper.Segment, first: paper.Segment): { turn: number; step: number } | null {
   const into = curveFrom(last, "previous")?.getTangentAtTime(1);
@@ -337,16 +384,16 @@ export function trueSeam(last: paper.Segment, first: paper.Segment, turned: numb
   let at = joint(from, to);
   if (!at || (at.step <= IN_LINE && Math.abs(turned) < 0.1)) return false;
   // Past a notch, if the seam carries on the same way on the other side of it.
-  const [before, after] = [pastNotch(last, "previous", keep), pastNotch(first, "next", keep)];
-  const beyond = before !== last || after !== first ? joint(before, after) : null;
-  if (beyond && beyond.turn <= most) [from, to, at] = [before, after, beyond];
+  const [past, next] = [pastNotch(last, "previous", keep), pastNotch(first, "next", keep)];
+  const beyond = past !== last || next !== first ? joint(past, next) : null;
+  if (beyond && beyond.turn <= most) [from, to, at] = [past, next, beyond];
   if (at.turn > most) return false;
-  const run = Math.min(seamRun(from, "previous", keep), seamRun(to, "next", keep));
-  if (run <= Math.max(at.step, 1)) return false;
+  const [before, after] = [seamRun(from, "previous", keep), seamRun(to, "next", keep)].map((run) => run - 0.5);
+  const least = Math.max(at.step, 1);
+  if (Math.min(before, after) <= least) return false;
   // What's between them is part of the stretch too. It stops just short of a corner.
-  const line = from.path;
-  const middle = stretchBetween(line, from, to) / 2;
-  return smoothAcross(line, from.location.offset + middle, run + middle - 0.5);
+  const start = from.location.offset;
+  return smoothAcross(from.path, start, start + stretchBetween(from.path, from, to), [before, after], least);
 }
 
 /** How long a line is from one of its points on to another. */

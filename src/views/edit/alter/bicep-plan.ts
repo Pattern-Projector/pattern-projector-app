@@ -47,14 +47,14 @@ export interface BicepPlan extends PartsPlan {
 }
 
 /**
- * The parts: the cap's two halves, the sleeve below the bicep line each side, and the centre line
- * above the cap hinge (the top notch), which moves with the hinge, not with either half.
+ * The parts: the cap's two halves and the sleeve below the bicep line each side. The top notch
+ * moves with the cap hinge, not with either half.
  */
 export const UPPER_LEFT = 0;
 export const UPPER_RIGHT = 1;
 export const LOWER_LEFT = 2;
 export const LOWER_RIGHT = 3;
-const CAP_TOP = 4;
+export const CAP_TOP = 4;
 
 function cross(a: paper.Point, b: paper.Point): number {
   return a.x * b.y - a.y * b.x;
@@ -120,6 +120,12 @@ export function bicepPlan(marks: BicepMarks, amountPx: number, seamAllowancePx: 
   moves[CAP_TOP] = new paper.Matrix().translate(movedHinges.cap.subtract(hinges.cap));
 
   const capSide = cross(bicep, cap.subtract(left));
+  // On the bicep line (an underarm corner, say) goes with the sleeve below.
+  const isUpper = (pt: paper.Point) => cross(bicep, pt.subtract(left)) * Math.sign(capSide) > bicep.length * 0.5;
+  const partAt = (pt: paper.Point) => {
+    const onLeft = cross(down, pt.subtract(cap)) * sideL > 0;
+    return isUpper(pt) ? (onLeft ? UPPER_LEFT : UPPER_RIGHT) : onLeft ? LOWER_LEFT : LOWER_RIGHT;
+  };
   return {
     hinges,
     movedHinges,
@@ -133,13 +139,7 @@ export function bicepPlan(marks: BicepMarks, amountPx: number, seamAllowancePx: 
       [hinges.left, hinges.right],
     ],
     moves,
-    partAt: (pt) => {
-      const across = cross(down, pt.subtract(cap));
-      const onLeft = across * sideL > 0;
-      // On the bicep line (an underarm corner, say) goes with the sleeve below.
-      const upper = cross(bicep, pt.subtract(left)) * Math.sign(capSide) > bicep.length * 0.5;
-      if (upper && Math.abs(across) < 0.2) return CAP_TOP;
-      return upper ? (onLeft ? UPPER_LEFT : UPPER_RIGHT) : onLeft ? LOWER_LEFT : LOWER_RIGHT;
-    },
+    partAt,
+    partOfMark: (pt) => (isUpper(pt) && Math.abs(cross(down, pt.subtract(cap))) < 0.5 ? CAP_TOP : partAt(pt)),
   };
 }

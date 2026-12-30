@@ -64,4 +64,25 @@ describe("Cutting a piece into parts and moving them", () => {
     expect(box(piece.children[0])).toEqual([-96, 1000]);
     expect(piece.children).toHaveLength(1);
   });
+
+  it("trues a seam a cut opened when asked, and leaves the opening as it is when not", () => {
+    // The far side moves up and over, so the slanted seam steps where it was cut.
+    const cut = (trues: boolean) => {
+      piece.removeChildren();
+      const seam = new scope.Path({ segments: [[100, 0], [300, 1000]], strokeColor: "black", parent: piece });
+      moveParts(piece, { ...plan(), trues });
+      return seam;
+    };
+    expect(cut(false).segments).toHaveLength(4);
+    const trued = cut(true);
+    for (let d = 20; d < trued.length - 20; d += 20) expect(Math.abs(trued.getTangentAt(d).getDirectedAngle(trued.getTangentAt(d + 20)))).toBeLessThan(3);
+  });
+
+  it("leaves a line drawn open, open, when its ends all but touch", () => {
+    const line = new scope.Path({ segments: [[0, 0], [400, 0], [400, 1000], [0, 1000], [0, 1]], strokeColor: "black", parent: piece });
+    moveParts(piece, { ...plan(), trues: true });
+    expect(line.closed).toBe(false);
+    expect(line.firstSegment.point.getDistance(P(0, -96))).toBeLessThan(2);
+    expect(line.lastSegment.point.getDistance(line.firstSegment.point)).toBeLessThan(2);
+  });
 });
