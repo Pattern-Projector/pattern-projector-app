@@ -26,6 +26,7 @@ describe("A slash and spread with a relief cut", () => {
     const layer = scope.project.layers.find((l) => l.name === alter.alteredLayerName)!;
     return (layer.getItems({ match: (i: paper.Item) => i.className === "Path" && (i as paper.Path).closed && !i.data?.isHelper }) as paper.Path[])[0];
   };
+  const offOutline = (pt: paper.Point) => outline().getNearestPoint(pt).getDistance(pt);
   const has = (x: paper.Point) => outline().segments.some((sg) => sg.point.getDistance(x) < 1e-3);
 
   function shoulderCut(start = P(310, 200), end = P(200, 90)) {
@@ -49,6 +50,17 @@ describe("A slash and spread with a relief cut", () => {
   afterEach(() => {
     AlterEngine.cancelAlteration();
     scope.project.clear();
+  });
+
+  it("leaves the corner it starts at a corner", () => {
+    shoulderCut();
+    AlterEngine.useSeamAllowance("0.125");
+    AlterEngine.applySpread(0.125, "in", "remove");
+    // The shoulder tip turns about 90°, in one place.
+    const tip = outline().getNearestPoint(P(330, 70));
+    const at = outline().getOffsetOf(tip);
+    const way = (by: number) => outline().getTangentAt((at + by + outline().length) % outline().length);
+    expect(Math.abs(way(-6).getDirectedAngle(way(6)))).toBeGreaterThan(60);
   });
 
   it("starts at the shoulder tip and ends a third of the way along the main cut", () => {
@@ -93,9 +105,9 @@ describe("A slash and spread with a relief cut", () => {
     // What's beyond the relief cut is only moved, not turned: its edges keep their direction.
     const hinge = alter.reliefStart!;
     const by = hinge.rotate(angle, mainHinge).subtract(hinge);
-    const beyond = alter.reliefNodes.map((b) => b.segment.point.subtract(b.point));
-    expect(beyond.length).toBeGreaterThan(0);
-    for (const move of beyond) expect(move.getDistance(by)).toBeLessThan(1e-6);
+    expect(by.length).toBeGreaterThan(1);
+    expect(has(P(300, 100).add(by))).toBe(true);
+    expect(offOutline(P(300, 102).add(by))).toBeLessThan(0.05);
   });
 
   it("on the other side, the shoulder tip's part moves and the rest of the piece stays put", () => {
@@ -106,7 +118,8 @@ describe("A slash and spread with a relief cut", () => {
     for (const [x, y] of [[100, 100], [100, 400], [300, 400]]) expect(has(P(x, y))).toBe(true);
     // The armhole part past the relief cut turned about the main hinge; the shoulder past it only moved.
     const by = alter.reliefStart!.rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!).subtract(alter.reliefStart!);
-    for (const b of alter.reliefNodes) expect(b.segment.point.subtract(b.point).getDistance(by)).toBeLessThan(1e-6);
+    expect(has(P(300, 100).add(by))).toBe(true);
+    expect(offOutline(P(298, 100).add(by))).toBeLessThan(0.05);
   });
 
   it("shades what the relief cut opens, and only as far up the main cut as it starts", () => {
@@ -131,7 +144,11 @@ describe("A slash and spread with a relief cut", () => {
     shoulderCut();
     alter.spreadType = "parallel";
     AlterEngine.applySpread(0.5);
-    for (const b of alter.reliefNodes) expect(b.segment.point.getDistance(b.point)).toBeLessThan(1e-6);
+    const made = outline().pathData;
+    AlterEngine.setRelief(false);
+    AlterEngine.applySpread(0.5);
+    expect(Math.abs(outline().area)).toBeCloseTo(Math.abs(new paper.Path({ pathData: made, insert: false }).area), 1);
+    expect(has(P(300, 100))).toBe(true);
   });
 
   it("follows the main cut when it moves, and is kept with the step", () => {
@@ -154,8 +171,12 @@ describe("A slash and spread with a relief cut", () => {
 
   it("taken away, leaves a plain slash and spread", () => {
     shoulderCut();
+    AlterEngine.applySpread(0.375);
+    const withRelief = outline().pathData;
     AlterEngine.setRelief(false);
     expect(AlterEngine.hasRelief()).toBe(false);
-    expect(alter.reliefNodes).toHaveLength(0);
+    expect(outline().pathData).not.toBe(withRelief);
+    // The shoulder tip stays with its side, and so does the shoulder up to the main cut.
+    expect(has(P(300, 100)) && has(P(210, 100))).toBe(true);
   });
 });

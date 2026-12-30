@@ -5,7 +5,6 @@ export type AlterMode = "none" | AlterationId;
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
 export type SpreadDirection = "add" | "remove";
-export type SlashMethod = "move_nodes" | "cut";
 export type BustPatternType = "dartless" | "darted" | "waist_dart" | "waist_darted" | "princess" | "princess_shoulder";
 export type BustStep = "select_type" | "cut_waist" | "template" | "adjust";
 export type ReconnectMethod = "auto_smooth" | "bridge_segment";
@@ -129,7 +128,6 @@ export interface SlashSettings {
   spreadUnit: SpreadUnit;
   spreadDirection: SpreadDirection;
   spreadType: SpreadType;
-  slashMethod: SlashMethod;
   slashStart: { x: number; y: number } | null;
   slashEnd: { x: number; y: number } | null;
   /** Where the cut bends, start to end: none for a straight cut (and in steps saved before cuts could bend), one for an L. */
@@ -169,7 +167,6 @@ export interface AlterState {
   spreadAmount: number;
   spreadUnit: SpreadUnit;
   spreadDirection: SpreadDirection;
-  slashMethod: SlashMethod;
 
   // Active items and transforms
   originalLayerName: string | null;
@@ -183,16 +180,12 @@ export interface AlterState {
   reliefStart: paper.Point | null;
   /** A relief cut's end on the main cut. */
   reliefEnd: paper.Point | null;
-  /** The nodes beyond the relief cut, which turn about its hinge to keep the seam they're on in line. */
-  reliefNodes: AlterNodeBackup[];
   /** The relief cut is on the side of the main cut that moves (or else on the side that stays). */
   reliefOnMoving: boolean;
   /** The other side of the cut moves from the one it would by how it's drawn. */
   slashSwapped: boolean;
   /** The cut repeated, sharing the amount (slash-several.ts), or null for one cut. */
   slashSeveral: SeveralCuts | null;
-  splitSideA: paper.Item[];
-  splitSideB: paper.Item[];
   movedNodes: AlterNodeBackup[];
   internalItemBackups: InternalItemBackup[];
   lowerItemBackups: Array<{

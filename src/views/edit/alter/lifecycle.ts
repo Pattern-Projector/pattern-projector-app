@@ -240,14 +240,11 @@ function forgetOpenAlteration() {
   alterState.slashCorners = [];
   alterState.reliefStart = null;
   alterState.reliefEnd = null;
-  alterState.reliefNodes = [];
   alterState.slashSwapped = false;
   alterState.slashSeveral = null;
   alterState.originalLayerName = null;
   alterState.alteredLayerName = null;
   alterState.hiddenPieceNames = [];
-  alterState.splitSideA = [];
-  alterState.splitSideB = [];
   alterState.movedNodes = [];
   alterState.currentSpreadAngle = 0;
   alterState.currentSpreadTranslation = null;

@@ -61,10 +61,7 @@ export function planSeveral(
   return {
     each,
     moves,
-    cuts: crossing.map((cut) => {
-      const line = extendedCut(cut.points);
-      return { from: line.firstSegment.point, to: line.lastSegment.point };
-    }),
+    cuts: crossing.map((cut) => extendedCut(cut.points).segments.map((s) => s.point)),
     partAt: (pt) => {
       const off = pt.subtract(points[0]).dot(out);
       return crossing.filter((cut) => off > cut.off + 1e-6).length;

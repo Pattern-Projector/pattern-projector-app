@@ -6,12 +6,10 @@
  */
 import paper from "paper";
 import { closeOverlap, middleOfOverlap } from "./close-overlap";
+import { isHiddenSize } from "./utils";
 
-/** A straight cut from one end to the other. Lines that cross it open there. */
-interface Cut {
-  from: paper.Point;
-  to: paper.Point;
-}
+/** A cut, as the points it runs through: its two ends, and any corners between them. Lines that cross it open there. */
+type Cut = paper.Point[];
 
 export interface PartsPlan {
   cuts: Cut[];
@@ -37,17 +35,26 @@ interface Pair {
   cut: Cut;
 }
 
+function isMark(item: paper.Item): boolean {
+  const d = item.data || {};
+  return !!(d.isNotch || d.isGrainline || d.isArrowGroup || d.isStamp);
+}
+
 /** Marks moved whole (with the part their middle is in), not point by point. */
 function isWhole(item: paper.Item): boolean {
-  const d = item.data || {};
-  if (d.isNotch || d.isGrainline || d.isArrowGroup || d.isStamp) return true;
+  if (isMark(item)) return true;
   return item.className !== "Group" && item.className !== "Layer" && item.className !== "Path" && item.className !== "CompoundPath";
 }
 
-/** What's in `item`: its lines (in compound shapes too), and its marks. Helpers aren't. */
+/** What's in `item`: its lines (in compound shapes too), and its marks. Not helpers, or a size that's hidden, which is left as it was. */
 function collect(item: paper.Item, lines: paper.Path[], marks: paper.Item[]) {
-  if (item.data?.isHelper || item.name === "fabricBoundary") return;
-  if (isWhole(item)) {
+  if (item.data?.isHelper || item.name === "fabricBoundary" || isHiddenSize(item)) return;
+  if (item.className === "Shape" && !isMark(item)) {
+    // A rectangle or circle, as an SVG has them: a line like any other once it's altered.
+    const line = (item as paper.Shape).toPath(true);
+    item.remove();
+    lines.push(line);
+  } else if (isWhole(item)) {
     marks.push(item);
   } else if (item.className === "Path") {
     lines.push(item as paper.Path);
@@ -60,15 +67,34 @@ function collect(item: paper.Item, lines: paper.Path[], marks: paper.Item[]) {
  * A straight line can carry a fill that never shows, as an SVG <line> does by default. Taken off
  * before it's cut, so it doesn't turn solid once it bends.
  */
-export function dropHiddenFill(line: paper.Path) {
+function dropHiddenFill(line: paper.Path) {
   if (!line.closed && line.segments.length === 2 && !line.hasHandles()) line.fillColor = null;
 }
 
-/** Which side of a cut a point is on (above or below nought). */
-function sideOf(cut: Cut, pt: paper.Point): number {
-  const along = cut.to.subtract(cut.from);
-  const off = pt.subtract(cut.from);
-  return along.x * off.y - along.y * off.x;
+/** How near a printed line has to be to a cut to lie on it, and how long it is at least: not a notch that happens to be near. */
+const ON_CUT = 6;
+const PRINTED_LENGTH = 48;
+
+/**
+ * A printed line along a straight cut, such as a lengthen or shorten line, is on both edges once
+ * it's cut: `line` goes with one side, and the copy returned with the other. Null if it isn't on one.
+ */
+function onBothEdges(line: paper.Path, plan: PartsPlan, parts: Map<paper.Segment, number>): paper.Path | null {
+  if (line.closed || line.segments.length < 2 || line.length < PRINTED_LENGTH) return null;
+  for (const cut of plan.cuts) {
+    if (cut.length !== 2) continue;
+    const along = new paper.Path.Line({ from: cut[0], to: cut[1], insert: false });
+    const feet = line.segments.map((seg) => along.getNearestPoint(seg.point));
+    if (feet.some((foot, i) => foot.getDistance(line.segments[i].point) > ON_CUT)) continue;
+    const across = along.getNormalAt(0);
+    const [one, other] = [1, -1].map((way) => feet.map((foot) => plan.partAt(foot.add(across.multiply(way)))));
+    if (one.every((part, i) => part === other[i])) continue;
+    const copy = line.clone() as paper.Path;
+    line.segments.forEach((seg, i) => parts.set(seg, one[i]));
+    copy.segments.forEach((seg, i) => parts.set(seg, other[i]));
+    return copy;
+  }
+  return null;
 }
 
 /**
@@ -76,24 +102,23 @@ function sideOf(cut: Cut, pt: paper.Point): number {
  * one side, the other starting it again on the other. Returns which part each new point goes with.
  */
 function openAt(line: paper.Path, cut: Cut, plan: PartsPlan, parts: Map<paper.Segment, number>, pairs: Pair[]) {
-  const cutLine = new paper.Path.Line({ from: cut.from, to: cut.to, insert: false });
+  const cutLine = new paper.Path({ segments: cut, insert: false });
   const offsets = line.getIntersections(cutLine).map((loc) => loc.offset).sort((a, b) => b - a);
   for (const offset of offsets) {
     const len = line.length;
     if (!line.closed && (offset < 0.5 || offset > len - 0.5)) continue;
     const near = (d: number) => line.getPointAt(line.closed ? (offset + d + len) % len : Math.min(len, Math.max(0, offset + d)));
-    const before = near(-0.5);
-    const after = near(0.5);
-    // Only where it crosses, not where it touches.
-    if (sideOf(cut, before) > 0 === sideOf(cut, after) > 0) continue;
+    const [before, after] = [plan.partAt(near(-0.5)), plan.partAt(near(0.5))];
+    // Only where it goes from one part to another, not where it touches, or crosses past the end of the cut.
+    if (before === after) continue;
     const at = line.getPointAt(offset);
     const seg = line.divideAt(offset) ?? line.segments.find((s) => s.point.getDistance(at) < 1e-6);
     if (!seg) continue;
     const twin = new paper.Segment(seg.point.clone(), new paper.Point(0, 0), seg.handleOut.clone());
     seg.handleOut = new paper.Point(0, 0);
     line.insert(seg.index + 1, twin);
-    parts.set(seg, plan.partAt(before));
-    parts.set(twin, plan.partAt(after));
+    parts.set(seg, before);
+    parts.set(twin, after);
     pairs.push({ seg, twin, cut });
   }
 }
@@ -120,7 +145,11 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
   for (const line of lines) {
     if (plan.stays?.(line)) continue;
     dropHiddenFill(line);
-    for (const cut of plan.cuts) openAt(line, cut, plan, parts, pairs);
+    if (!parts.has(line.firstSegment)) {
+      const copy = onBothEdges(line, plan, parts);
+      if (copy) lines.push(copy);
+      else for (const cut of plan.cuts) openAt(line, cut, plan, parts, pairs);
+    }
     // Worked out for every point before any moves.
     const to = line.segments.map((seg) => {
       const m = plan.moves[parts.get(seg) ?? plan.partAt(seg.point)];
@@ -139,7 +168,7 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
   if (!plan.overlaps) return;
   for (const { seg, twin, cut } of pairs) {
     const [one, other] = [seg, twin].map((s) => plan.moves[parts.get(s)!] ?? new paper.Matrix());
-    const middle = middleOfOverlap([cut.from, cut.to], (pt) => one.transform(pt), (pt) => other.transform(pt));
+    const middle = middleOfOverlap(cut, (pt) => one.transform(pt), (pt) => other.transform(pt));
     closeOverlap(seg, twin, middle, !!plan.trues);
   }
 }

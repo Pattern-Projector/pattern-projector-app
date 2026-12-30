@@ -129,8 +129,8 @@ export function bicepPlan(marks: BicepMarks, amountPx: number, seamAllowancePx: 
     capDrop: movedHinges.cap.subtract(hinges.cap).dot(down),
     cuts: [
       // From past the hem, so it opens there, up to the cap hinge.
-      { from: hem.add(down.multiply(Math.max(48, axis.length / 4))), to: hinges.cap },
-      { from: hinges.left, to: hinges.right },
+      [hem.add(down.multiply(Math.max(48, axis.length / 4))), hinges.cap],
+      [hinges.left, hinges.right],
     ],
     moves,
     partAt: (pt) => {

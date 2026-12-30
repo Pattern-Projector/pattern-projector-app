@@ -115,8 +115,8 @@ export function tummyPlan(centre: paper.Point, side: paper.Point, darts: DartCut
     uprights: cuts.map((cut, i) => ({ index: cut.index, foot: cut.foot, bySide: moves[i + 1], byCentre: moves[i + 2] })),
     moves,
     cuts: [
-      { from: centre.add(along.multiply(PAST)), to: hinge },
-      ...cuts.map((c) => ({ from: c.waist.add(c.waist.subtract(c.foot).normalize(PAST)), to: c.foot })),
+      [centre.add(along.multiply(PAST)), hinge],
+      ...cuts.map((c) => [c.waist.add(c.waist.subtract(c.foot).normalize(PAST)), c.foot]),
     ],
     overlaps: amountPx < 0,
     partAt: (pt) => {

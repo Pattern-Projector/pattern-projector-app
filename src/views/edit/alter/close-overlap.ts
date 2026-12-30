@@ -29,6 +29,16 @@ function segmentAt(line: paper.Path, offset: number): paper.Segment | null {
   return there ?? line.divideAt(offset);
 }
 
+/** Whether a line turns a corner between two points on it: from the way it comes into `last` to the way it leaves `first`. */
+function isCornerBetween(last: paper.Segment, first: paper.Segment): boolean {
+  let into = last.previous?.curve;
+  let out = first.curve;
+  // Two points at the same place have no direction.
+  while (into && into.length < 1e-6 && into.segment1 !== first) into = into.previous;
+  while (out && out.length < 1e-6 && out.segment2 !== last) out = out.next;
+  return !!into && !!out && Math.abs(into.getTangentAtTime(1).getDirectedAngle(out.getTangentAtTime(0))) > CORNER_TURN;
+}
+
 /** How far a line goes from a point on it, one way, without turning a corner: no more than `most`. */
 function straightRun(from: paper.Segment, way: "next" | "previous", most: number): number {
   let run = 0;
@@ -156,7 +166,7 @@ function joinAcross(line: paper.Path, last: paper.Segment, first: paper.Segment,
   last.handleOut = new paper.Point(0, 0);
   first.handleIn = new paper.Point(0, 0);
   const gap = last.point.getDistance(first.point);
-  const run = trued && gap > IN_LINE ? Math.min(straightRun(last, "previous", TRUE_REACH), straightRun(first, "next", TRUE_REACH)) : 0;
+  const run = trued && gap > IN_LINE && !isCornerBetween(last, first) ? Math.min(straightRun(last, "previous", TRUE_REACH), straightRun(first, "next", TRUE_REACH)) : 0;
   const meet = last.point.add(first.point).divide(2);
   // Half the step between them is part of the stretch too. It stops just short of a corner.
   if (run > gap && smoothAcross(line, meet, run + gap / 2 - 0.5)) return meet;
