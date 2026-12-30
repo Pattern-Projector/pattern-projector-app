@@ -122,10 +122,13 @@ export function sayNoCuttingLine(outline: paper.PathItem | null): boolean {
   if (outline || !piece) return false;
   const { center } = Engine.getLayerContentBounds(piece) ?? Engine.paperScope!.view.bounds;
   const line = new Engine.paperScope!.Point(0, 18 / (Engine.settings?.zoom || 1));
-  addHaloText(getHelperGroup(), center, t("Edit.noCuttingLine"), 13, GUIDE_WARN);
+  addHaloText(getHelperGroup(), center, t("Edit.noCuttingLine"), 13, GUIDE_WARN).data.noCuttingLine = true;
   addHaloText(getHelperGroup(), center.add(line), t("Edit.noCuttingLineTry"), 11);
   return true;
 }
+
+/** Whether the alteration open says it can't find the piece's cutting line. */
+export const lacksCuttingLine = () => !!alterState.helperGroup?.children.some((c) => c.data?.noCuttingLine);
 
 /** A mark to drag, a ring with its name above it (or `labelAt` away from it, in screen pixels). */
 export function addMark(group: paper.Group, at: paper.Point, name: string, label: string, color = GUIDE_BLUE, labelAt?: paper.Point) {

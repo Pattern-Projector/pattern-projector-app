@@ -55,6 +55,34 @@ describe("An alteration in a pattern saved and opened again", () => {
     expect(again.area).toBeCloseTo(area, -2);
   });
 
+  it("keeps a cutting line that was drawn, its bend and the lines it replaced", async () => {
+    const box = new paper.Rectangle(0, 0, 960, 1920);
+    const layer = scope.project.layers[0];
+    layer.removeChildren();
+    for (const [from, to] of [[box.topLeft, box.topRight], [box.bottomRight, box.bottomLeft]]) new scope.Path({ segments: [from, to], strokeColor: "black", parent: layer });
+    AlterEngine.startAlteration("cutting_line");
+    AlterEngine.setCuttingLineWay("draw");
+    // Bent out past the corner the file starts at.
+    const left = AlterEngine.loopHitAt(new scope.Point(0, 960), 5)!;
+    AlterEngine.bendLoop(left.index, new scope.Point(-100, 960));
+    AlterEngine.commitAlteration();
+    const { width, height, area } = outline(piece()).bounds;
+    expect(width).toBeCloseTo(1060, 0);
+
+    const svg = Engine.exportSVG();
+    scope.project.clear();
+    await importInitialSvg(svg, "Skirt.svg", { onRasterLoad: () => {}, onOpened: () => {} });
+    expect(outline(piece()).data.isCuttingLine).toBe(true);
+    expect(piece().children.filter((c) => Engine.isOriginalLine(c))).toHaveLength(2);
+
+    AlterEngine.changeStep(piece(), 0);
+    AlterEngine.commitAlteration();
+    const again = outline(piece()).bounds;
+    expect(again.width).toBeCloseTo(width, 1);
+    expect(again.height).toBeCloseTo(height, 1);
+    expect(again.area).toBeCloseTo(area, -2);
+  });
+
   it("leaves no empty piece behind, even one with a fabric outline", async () => {
     const svg = Engine.exportSVG();
     scope.project.clear();

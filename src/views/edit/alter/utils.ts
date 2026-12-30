@@ -137,7 +137,7 @@ export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
   }) as paper.Path[];
 
   allPaths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
-  return allPaths[0] || null;
+  return chosenLine(layer) ?? (allPaths[0] || null);
 }
 
 /** Which side of a piece its centre front (or fold) is on. */
@@ -409,25 +409,34 @@ export function isHiddenSize(item: paper.Item): boolean {
   return false;
 }
 
-/** A piece's closed outlines, of the sizes shown, from the biggest. */
+/** A piece's closed outlines, of the sizes shown, from the biggest (one set as its cutting line first). */
 export function closedOutlines(layer: paper.Layer): paper.PathItem[] {
   const shapes = layer.getItems({
     match: (i: paper.Item) => isClosedShape(i) && !i.data?.isHelper && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath" && !isHiddenSize(i),
   }) as paper.PathItem[];
-  return shapes.sort((a, b) => b.bounds.area - a.bounds.area);
+  // One the person set (cutting-line.ts) comes first, after a seam allowance added round it.
+  const isSet = shapes.some((s) => s.data?.isCuttingLine);
+  const rank = (s: paper.PathItem) => (!isSet ? 0 : s.data?.isSeamAllowance ? 0 : s.data?.isCuttingLine ? 1 : 2);
+  return shapes.sort((a, b) => rank(a) - rank(b) || b.bounds.area - a.bounds.area);
 }
 
-/** A piece's cutting line: its biggest closed outline, of the sizes shown. */
+/** A piece's cutting line: the one the person set or, without that, its biggest closed outline, of the sizes shown. */
 export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
   return closedOutlines(layer)[0] ?? null;
+}
+
+/** The cutting line when the person has set it, so nothing needs to guess whether another line is it. */
+export function chosenLine(layer: paper.Layer): paper.Path | null {
+  const [first, ...others] = closedOutlines(layer);
+  return first?.className === "Path" && [first, ...others].some((s) => s.data?.isCuttingLine) ? (first as paper.Path) : null;
 }
 
 /** How far apart two lines' ends can be, with the gap between them still at a corner of the piece. */
 export const CORNER_REACH = 40;
 
-/** The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they don't close up. */
-function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Path }[] | null {
-  const [first] = [...lines].sort((a, b) => b.length - a.length);
+/** The lines that go round a piece, end to end (each turned to run the same way round), from the longest or `from`; null if they don't close up. */
+function ringOfLines(lines: paper.Path[], from?: paper.Path): { source: paper.Path; line: paper.Path }[] | null {
+  const first = from ?? [...lines].sort((a, b) => b.length - a.length)[0];
   if (!first) return null;
   const ring = [{ source: first, line: first.clone({ insert: false }) as paper.Path }];
   const used = new Set([first]);
@@ -457,7 +466,7 @@ function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Pat
 }
 
 /** Where two straight lines meeting at a gap would cross if carried on, or null (a curve, or lines running on, not turning). */
-function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
+export function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
   const end = a.lastSegment;
   const start = b.firstSegment;
   if (!end.handleIn.isZero() || !start.handleOut.isZero()) return null;
@@ -475,12 +484,12 @@ function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
  * A piece's outline made from its lines where they go round it end to end (a piece drawn as
  * separate lines, or one line, with small gaps at the corners): one closed line, not in the
  * pattern. Lines that turn at a gap are carried on to where they cross; lines that run on are
- * joined straight across. Null if the lines don't go round a piece.
+ * joined straight across. Null if the lines don't go round a piece. `from` is a line it has to go through.
  */
-export function joinedOutline(paths: paper.Path[]): { outline: paper.Path; ring: { source: paper.Path; line: paper.Path }[] } | null {
+export function joinedOutline(paths: paper.Path[], from?: paper.Path): { outline: paper.Path; ring: { source: paper.Path; line: paper.Path }[] } | null {
   const scope = Engine.paperScope!;
   const lines = paths.filter((p) => !p.closed && p.length > 20 && !p.data?.isNotch && !p.data?.isGrainline && !isGrainPart(p));
-  const ring = ringOfLines(lines);
+  const ring = ringOfLines(lines, from);
   if (!ring) return null;
   // Carry each corner's two lines on to where they cross.
   ring.forEach(({ line }, i) => {

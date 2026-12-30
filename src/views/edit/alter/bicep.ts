@@ -12,7 +12,7 @@ import { t } from "@/lib/i18n";
 import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { cuttingLine, formatFractionOrDecimal, isGrainPart, joinedOutline, renderOriginalGhost, resetAlteredLayer, templateBox, useSeamAllowance } from "./utils";
+import { chosenLine, cuttingLine, formatFractionOrDecimal, isGrainPart, joinedOutline, renderOriginalGhost, resetAlteredLayer, templateBox, useSeamAllowance } from "./utils";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, sayNoCuttingLine } from "./draw";
 import { moveParts } from "./parts";
 import { halvesAlong, lengthAlong, replaceStretch, seamNear, smoothAcross } from "./true-up";
@@ -51,6 +51,8 @@ function layerNamed(name: string | null): paper.Layer | null {
  * bigger. A logo or a letter can be closed, so the biggest wins, not the closed one.
  */
 function outlineOf(layer: paper.Layer): paper.Path | null {
+  const chosen = chosenLine(layer);
+  if (chosen) return chosen;
   const scope = Engine.paperScope!;
   const line = cuttingLine(layer);
   const area = (p: paper.Path) => p.bounds.width * p.bounds.height;

@@ -13,7 +13,7 @@ import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
 import type { Loop } from "@/lib/pattern-geometry/loops";
 import { detectPieces, type StyleInfo } from "@/lib/pattern-geometry/pieces";
 import { stylesByPlace } from "@/lib/pattern-geometry/style-places";
-import { polylineLength } from "@/lib/pattern-geometry/polygon";
+import { bboxOf, polygonArea, polylineLength } from "@/lib/pattern-geometry/polygon";
 import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
 import { sizeMarks, sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
 import { chainsOf, LONGEST_STRETCH, stretchStyles, type DashedStretch } from "@/lib/pattern-geometry/solid-stretches";
@@ -304,6 +304,19 @@ export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
 }
 
+/** The line a person set as the piece's cutting line (alter/cutting-line.ts), as an outline: the biggest closed line isn't always it. */
+function lineSet(strokes: readonly Stroke[], items: ReadonlyMap<string, paper.Item>): Loop | null {
+  const stroke = strokes.find((s) => items.get(s.id)?.data?.isCuttingLine);
+  const points = stroke?.polylines[0]?.points ?? [];
+  if (!stroke || points.length < 3) return null;
+  return { points: [...points], strokeIds: [stroke.id], styleKeys: [stroke.styleKey], bridgedGaps: [], area: Math.abs(polygonArea(points)), bbox: bboxOf(points) };
+}
+
+/** A piece's outlines, with the line set in place of the one found for its size. */
+function withLineSet(piece: SizedPiece, keys: readonly string[], set: Loop | null): SizedPiece {
+  return { ...piece, outlines: piece.outlines.map((o) => (set && keys[o.size] === set.styleKeys[0] ? { ...o, loop: set } : o)) };
+}
+
 /** One of a piece's sizes, and its outline. */
 interface SizeOfPiece {
   /** Null, with no name, when the piece has only one. */
@@ -335,10 +348,10 @@ export function pieceSizesOf(layer: paper.Layer): PieceSizes | null {
   const sized = keys.length < 2 ? [] : sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces.filter((p) => p.outlines.length >= 2);
   if (sized.length === 0) {
     const { pieces } = detectPieces(strokes, [...new Set(strokes.map((s) => s.styleKey))], EDIT_PIECE_OPTIONS);
-    const loop = pieces.map((p) => p.boundary).sort((a, b) => b.area - a.area)[0];
+    const loop = lineSet(strokes, items) ?? pieces.map((p) => p.boundary).sort((a, b) => b.area - a.area)[0];
     return loop ? { sizes: [{ id: null, name: "", loop }], unclosed: [], strokes, items, sizeOf: () => null } : null;
   }
-  const { outlines } = sized.sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)[0];
+  const { outlines } = withLineSet(sized.sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)[0], keys, lineSet(strokes, items));
   const placeOf = new Map(outlines.map((o, i) => [keys[o.size], i]));
   const styleOf = new Map(strokes.map((s) => [s.id, s.styleKey]));
   const byLayer = new Map(sizes.flatMap((s, i) => (s.layer ? [[s.layer, keys[i]] as const] : [])));
@@ -463,7 +476,7 @@ export function sizedPiecesOf(layer: paper.Layer): BlendablePiece[] {
   return pieces
     .filter((p) => p.outlines.length >= 2)
     .sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)
-    .map((piece) => readyToBlend(piece, { sizes, keys, strokes, items, looks }, outlineStrokeIds, marks, options));
+    .map((piece, i) => readyToBlend(i === 0 ? withLineSet(piece, keys, lineSet(strokes, items)) : piece, { sizes, keys, strokes, items, looks }, outlineStrokeIds, marks, options));
 }
 
 /** A piece with its sizes in order, its notches and its markings. */

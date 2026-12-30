@@ -31,6 +31,7 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { alterationUi } from "@/views/edit/alterations";
+import { setCuttingLineButton } from "@/views/edit/alterations/cutting-line";
 import { openAlterationPanel } from "@/views/edit/alteration-panel";
 import { buildPieceAlterationMenuItems } from "@/views/edit/drawer";
 import { openMenuPopover } from "@/views/edit/menu-popover";
@@ -924,7 +925,10 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
 
 function renderAlterControls(actions: EditActions, content: HTMLElement[]): void {
   const mode = AlterEngine.alterState.mode;
-  if (mode !== "none") content.push(...alterationUi(mode).controls(actions));
+  if (mode === "none") return;
+  // With no cutting line to go by, its own settings do nothing yet.
+  const setLine = setCuttingLineButton(actions);
+  content.push(...(setLine.length > 0 ? setLine : alterationUi(mode).controls(actions)));
 }
 
 /** A copy picked on a fabric: which it is, and turning it over, turning it, or going to its piece. */

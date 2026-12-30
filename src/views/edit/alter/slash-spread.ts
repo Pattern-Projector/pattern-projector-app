@@ -6,7 +6,7 @@ import { confirmedGrainline } from "./steps";
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { closedOutlines, formatFractionOrDecimal, isGrainPart, isHiddenSize, joinedOutline, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
+import { chosenLine, closedOutlines, CORNER_REACH, formatFractionOrDecimal, isGrainPart, isHiddenSize, joinedOutline, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
 import { dropHiddenFill, moveParts } from "./parts";
 import { outlineOf } from "./dart-geometry";
 import { cutOnLineAt, linesAcross, printedCut } from "./printed-lines";
@@ -549,6 +549,8 @@ function pieceOutline(pivot: paper.Point): paper.Path | null {
   // Not a dart or a mark drawn closed.
   const whole = shapes.filter((p) => p.bounds.area > shapes[0].bounds.area / 2);
   const away = (p: paper.Path) => p.getNearestPoint(pivot).getDistance(pivot);
+  const chosen = chosenLine(layer);
+  if (chosen && away(chosen) <= CORNER_REACH) return chosen;
   if (whole.length) return whole.reduce((a, b) => (away(b) < away(a) ? b : a));
   return joinedOutline(layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper && !isHiddenSize(i) }) as paper.Path[])?.outline ?? null;
 }

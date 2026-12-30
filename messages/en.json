@@ -486,7 +486,7 @@
     "alterationsFit": "Fit",
     "alterationsDarts": "Darts",
     "noCuttingLine": "Can't find this piece's cutting line",
-    "noCuttingLineTry": "Try Slash and spread instead",
+    "noCuttingLineTry": "Set it first, or try Slash and spread",
     "alterationsCuts": "Cuts and seams",
     "alterationOriginalMissing": "Couldn't change this alteration. The piece as it was before wasn't saved.",
     "alterationKept": "The piece as it was before wasn't saved, so the alteration is now part of the piece.",
@@ -972,6 +972,16 @@
     "capSeamLonger": "Cap seam {amount} longer",
     "capSeamShorter": "Cap seam {amount} shorter",
     "keepCapHeight": "Keep cap height"
+  },
+  "CuttingLine": {
+    "name": "Set cutting line",
+    "step": "Cutting line",
+    "choose": "Choose",
+    "draw": "Draw",
+    "chooseHint": "Select the line to cut on",
+    "drawHint": "Drag the points to the corners",
+    "drawMore": "Select the line to add a point, or drag it to bend it",
+    "open": "That line doesn't go all the way round. Try Draw."
   },
   "CutLines": {
     "name": "Choose cut lines",

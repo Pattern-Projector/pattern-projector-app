@@ -145,8 +145,10 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
     return center.subtract(p1).dot(normal) > 0;
   };
 
+  // One set as the cutting line comes first (without a seam allowance added round it).
+  const setLine = pathsToProcess.some((p) => p.data?.isSeamAllowance) ? null : pathsToProcess.find((p) => p.data?.isCuttingLine);
   const sortedByArea = [...pathsToProcess].sort(
-    (a, b) => b.bounds.width * b.bounds.height - a.bounds.width * a.bounds.height
+    (a, b) => Number(b === setLine) - Number(a === setLine) || b.bounds.width * b.bounds.height - a.bounds.width * a.bounds.height
   );
   const mainPath = sortedByArea[0];
   const outlinePaths = sortedByArea.filter((p) => isOutlinePath(p, mainPath));

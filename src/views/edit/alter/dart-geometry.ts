@@ -1,7 +1,7 @@
 /** What the dart tools and the tummy adjustment share: finding darts on a piece, its cutting line, and a dart's cap. */
 import * as Engine from "@/views/edit/engine";
 import { findDarts } from "@/lib/pattern-geometry/darts";
-import { CORNER_REACH, cuttingLine, isGrainPart, isHiddenSize, joinedOutline } from "./utils";
+import { chosenLine, CORNER_REACH, cuttingLine, isGrainPart, isHiddenSize, joinedOutline } from "./utils";
 import { alterState } from "./state";
 import { replaceStretch, seamNear } from "./true-up";
 
@@ -43,6 +43,8 @@ function joinedLines(layer: paper.Layer) {
  * logo or a letter can be closed.
  */
 export function outlineOf(layer: paper.Layer): paper.Path | null {
+  const chosen = chosenLine(layer);
+  if (chosen) return chosen;
   const closed = cuttingLine(layer);
   const joined = joinedLines(layer)?.outline;
   if (joined && (!closed || joined.bounds.area > closed.bounds.area)) return joined;

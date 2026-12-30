@@ -76,6 +76,7 @@ const ICONS = {
   nudge_up: "caret-up:bold",
   label: "tag",
   language: "globe",
+  cutting_line: "polygon",
   lasso_select: "lasso",
   last_page: "caret-line-right:regular",
   launch: "arrow-square-out",

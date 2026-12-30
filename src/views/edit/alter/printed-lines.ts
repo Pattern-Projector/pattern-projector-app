@@ -6,7 +6,7 @@ import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import type { PieceSizes } from "@/views/edit/engine/size-outlines";
 import type { XY } from "./saved-points";
-import { cuttingLine, findCentreFrontSide, isGrainPart, isHiddenSize, joinedOutline } from "./utils";
+import { chosenLine, cuttingLine, findCentreFrontSide, isGrainPart, isHiddenSize, joinedOutline } from "./utils";
 
 /**
  * A piece turned by `turn` degrees (about the origin), with its outline's edges and the side its
@@ -127,6 +127,8 @@ function shapeOf(piece: paper.Layer, turn: number, found?: PieceSizes): Shape | 
   const drawn = shownLines(piece).filter((l) => l.length > 1);
   if (!drawn.length) return null;
   const all = unite(drawn.map((l) => l.bounds));
+  const chosen = chosenLine(piece);
+  if (chosen) return { bounds: chosen.bounds, lines: [chosen] };
   const closed = cuttingLine(piece);
   const ring = joinedOutline(drawn);
   const joined = ring && ((mixesSizes(ring) && largestShown(piece, found)) || ring.outline);

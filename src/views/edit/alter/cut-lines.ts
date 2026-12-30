@@ -513,7 +513,7 @@ function newOutline(size: number, cuts: readonly CutOption[]): paper.Path | null
   path.opacity = like.opacity;
   path.visible = like.visible;
   const layerId = named[size].layer ?? like.data?.layer;
-  path.data = { ...(layerId ? { layer: layerId } : {}), ...(like.data?.splitSource ? { splitSource: like.data.splitSource } : {}) };
+  path.data = { ...(loop.strokeIds.some((id) => items.get(id)!.data?.isCuttingLine) ? { isCuttingLine: true } : {}), ...(layerId ? { layer: layerId } : {}), ...(like.data?.splitSource ? { splitSource: like.data.splitSource } : {}) };
   return path;
 }
 

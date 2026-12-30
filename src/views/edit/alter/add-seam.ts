@@ -283,13 +283,14 @@ function sizeOf(item: paper.Item): string {
 }
 
 /**
- * The cutting lines among closed shapes: the biggest of each size, leaving out shapes far smaller
+ * The cutting lines among closed shapes: the one set, or the biggest, of each size, leaving out shapes far smaller
  * than the piece (a pocket box). The first is the biggest of the sizes shown.
  */
 function cuttingLines(shapes: paper.PathItem[]): paper.PathItem[] {
   const area = (i: paper.Item) => i.bounds.width * i.bounds.height;
   const bySize = new Map<string, paper.PathItem>();
-  for (const shape of [...shapes].sort((a, b) => area(b) - area(a))) {
+  const isSet = (i: paper.Item) => Number(!!i.data?.isCuttingLine);
+  for (const shape of [...shapes].sort((a, b) => isSet(b) - isSet(a) || area(b) - area(a))) {
     if (!bySize.has(sizeOf(shape))) bySize.set(sizeOf(shape), shape);
   }
   const all = [...bySize.values()];
