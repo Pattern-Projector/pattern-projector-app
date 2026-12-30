@@ -29,6 +29,14 @@ describe("Choose cut lines", () => {
   const open = (l = shown()) => paths(l).filter((p) => !p.closed);
   const start = () => AlterEngine.startAlteration("cut_lines");
   const pick = (x: number, y: number) => AlterEngine.pickCutLine(P(x, y), 14);
+  /** Whether any lines are found on a piece. */
+  const hasLines = (l: paper.Layer) => {
+    Engine.settings.activeLayerName = l.name;
+    start();
+    const has = AlterEngine.foundCutLines();
+    AlterEngine.cancelAlteration();
+    return has;
+  };
   const box = (l = shown()) => ["left", "top", "right", "bottom"].map((side) => Math.round(outline(l).bounds[side as "left"]));
 
   beforeEach(() => {
@@ -70,7 +78,7 @@ describe("Choose cut lines", () => {
     // The shorts line went, as it was another choice for the same edge. The waist line is still there to pick.
     expect(open().some((p) => Math.abs(p.bounds.top - 1000) < 1)).toBe(false);
     expect(open().some((p) => Math.abs(p.bounds.top - 100) < 1)).toBe(true);
-    expect(AlterEngine.hasCutLines(shown())).toBe(true);
+    expect(hasLines(shown())).toBe(true);
   });
 
   it("takes away what's in the part cut off, and the end of a line that runs into it", () => {
@@ -208,15 +216,11 @@ describe("Choose cut lines", () => {
     expect(outline().bounds.height).toBeCloseTo(1000, 0);
   });
 
-  it("is offered only on a piece with lines to pick", () => {
-    const offered = (l: paper.Layer) => alterationUi("cut_lines").offered!(l);
-    expect(offered(piece)).toBe(true);
-    piece.visible = false;
-    expect(offered(piece)).toBe(true);
-    expect(piece.visible).toBe(false);
+  it("finds the lines on a piece in one size or several, and none on a plain one", () => {
+    expect(hasLines(piece)).toBe(true);
     const plain = new scope.Layer({ name: "Plain" });
     new scope.Path.Rectangle({ point: [0, 0], size: [960, 1920], strokeColor: "black", parent: plain });
-    expect(offered(plain)).toBe(false);
+    expect(hasLines(plain)).toBe(false);
     const sized = new scope.Layer({ name: "Sized" });
     Engine.settings.patternLayers = ["10", "12"].map((name) => ({ id: name, name, visible: true }));
     for (const [i, id] of ["10", "12"].entries()) {
@@ -224,17 +228,139 @@ describe("Choose cut lines", () => {
       new scope.Path.Rectangle({ point: [0, 0], size: [960 + by, 1920 + by], strokeColor: "black", parent: sized, data: { layer: id } });
       new scope.Path({ segments: [[0, 1500 + by], [960 + by, 1500 + by]], strokeColor: "black", parent: sized, data: { layer: id } });
     }
-    expect(offered(sized)).toBe(true);
+    expect(hasLines(sized)).toBe(true);
   });
 
   it("leaves out a labelled lengthen or shorten line, and the grainline", () => {
     for (const l of [...piece.children].filter((c) => [100, 1000].includes(Math.round(c.bounds.top)) || Math.round(c.bounds.top) === 1500)) l.remove();
     across(600);
-    expect(AlterEngine.hasCutLines(piece)).toBe(true);
+    expect(hasLines(piece)).toBe(true);
     new scope.PointText({ point: [400, 590], content: "Lengthen or shorten here", parent: piece });
-    expect(AlterEngine.hasCutLines(piece)).toBe(false);
+    expect(hasLines(piece)).toBe(false);
     Engine.setGrainlineAt(piece, P(480, 0), P(480, 1965));
-    expect(AlterEngine.hasCutLines(piece)).toBe(false);
+    expect(hasLines(piece)).toBe(false);
+  });
+
+  describe("a line drawn by hand", () => {
+    const points = () => alter.seamPoints;
+    /** Draws a line from one place to another. */
+    const drawFrom = (from: paper.Point, to: paper.Point) => {
+      AlterEngine.drawCutLine();
+      AlterEngine.moveSeamPoint(0, from);
+      AlterEngine.moveSeamPoint(1, to);
+    };
+    const plain = (layers: string[] = []) => {
+      const l = new scope.Layer({ name: "Plain" });
+      Engine.settings.patternLayers = layers.map((name) => ({ id: name, name, visible: true }));
+      (layers.length ? layers : [undefined]).forEach((id, i) =>
+        new scope.Path.Rectangle({ point: [0, 0], size: [960 + i * 40, 1920 + i * 40], strokeColor: "black", parent: l, data: id ? { layer: id } : {} }),
+      );
+      Engine.settings.activeLayerName = "Plain";
+      start();
+      return l;
+    };
+
+    it("cuts a piece with no lines found on it, carried on to the edge from wherever it ends", () => {
+      plain();
+      expect(AlterEngine.foundCutLines()).toBe(false);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      drawFrom(P(200, 1500), P(700, 1500));
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      AlterEngine.commitAlteration();
+      expect(box()).toEqual([0, 0, 960, 1500]);
+      expect(outline().segments).toHaveLength(4);
+    });
+
+    it("keeps its curve, cuts off the other side when swapped, and is saved and opened again", () => {
+      plain();
+      drawFrom(P(-20, 1500), P(980, 1500));
+      AlterEngine.bendSeamThrough(0, P(480, 1600));
+      AlterEngine.commitAlteration();
+      expect(outline().hasHandles()).toBe(true);
+      expect(outline().getNearestPoint(P(480, 1600)).getDistance(P(480, 1600))).toBeLessThan(0.5);
+      expect(box()[1]).toBe(0);
+      AlterEngine.changeStep(shown(), 0);
+      expect(points()).toHaveLength(2);
+      expect(points()[0].handleOut.isZero()).toBe(false);
+      AlterEngine.swapCutSide();
+      AlterEngine.commitAlteration();
+      expect(box()[3]).toBe(1920);
+      expect(box()[1]).toBeGreaterThan(1490);
+      AlterEngine.changeStep(shown(), 0);
+      AlterEngine.commitAlteration();
+      expect(box()[3]).toBe(1920);
+    });
+
+    it("cuts every size", () => {
+      const sized = plain(["10", "12"]);
+      drawFrom(P(-20, 1500), P(1100, 1500));
+      expect(AlterEngine.sizesNotCut()).toEqual([]);
+      AlterEngine.commitAlteration();
+      expect(paths().filter((p) => p.closed).map((p) => Math.round(p.bounds.bottom))).toEqual([1500, 1500]);
+      expect(sized.name).toBe("Plain");
+    });
+
+    it("goes with a line that was found, and takes the place of one that cuts the same part", () => {
+      start();
+      pick(480, 100);
+      pick(480, 1000);
+      drawFrom(P(-20, 1200), P(980, 1200));
+      AlterEngine.commitAlteration();
+      expect(box()).toEqual([0, 100, 960, 1200]);
+    });
+
+    it("doesn't lose a line that was found when it's only dragged over it", () => {
+      start();
+      pick(480, 100);
+      drawFrom(P(-20, 50), P(980, 50));
+      AlterEngine.moveSeamPoint(0, P(-20, 1200));
+      AlterEngine.moveSeamPoint(1, P(980, 1200));
+      AlterEngine.commitAlteration();
+      expect(box()[1]).toBe(100);
+    });
+
+    it("loses a point, then itself, with Delete, and another that's drawn can be picked to shape", () => {
+      plain();
+      drawFrom(P(-20, 1500), P(980, 1500));
+      drawFrom(P(-20, 200), P(980, 200));
+      AlterEngine.addSeamPoint(P(480, 200));
+      expect(points()).toHaveLength(3);
+      AlterEngine.deleteFromCutLine();
+      expect(points()).toHaveLength(2);
+      expect(pick(480, 1500)).toBe(true);
+      expect(points()[0].point.y).toBe(1500);
+      AlterEngine.deleteFromCutLine();
+      expect(AlterEngine.isShapingCutLine()).toBe(false);
+      AlterEngine.commitAlteration();
+      expect(box()).toEqual([0, 200, 960, 1920]);
+    });
+
+    it("starts across the middle of the piece, which stays the piece picked when the pattern's saved", () => {
+      const l = plain();
+      l.activate();
+      AlterEngine.drawCutLine();
+      expect(points().map((p) => p.point.x)).toEqual([144, 816]);
+      Engine.snapshotProject();
+      expect(Engine.getActiveLayer()?.name).toBe(alter.alteredLayerName);
+    });
+
+    it("isn't ready while it's beside the piece", () => {
+      plain();
+      drawFrom(P(1200, 300), P(1500, 300));
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+    });
+
+    it("turns and flips with its piece, still keeping the same side", () => {
+      plain();
+      drawFrom(P(-20, 1500), P(980, 1500));
+      AlterEngine.bendSeamThrough(0, P(480, 1600));
+      AlterEngine.commitAlteration();
+      const area = Math.abs(outline().area);
+      Engine.flipHorizontal();
+      AlterEngine.changeStep(shown(), 0);
+      AlterEngine.commitAlteration();
+      expect(Math.abs(outline().area)).toBeCloseTo(area, -1);
+    });
   });
 
   it("has Swap side once a line is picked", () => {

@@ -12,11 +12,12 @@ import { t } from "@/lib/i18n";
 import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { chosenLine, cuttingLine, formatFractionOrDecimal, isGrainPart, joinedOutline, renderOriginalGhost, resetAlteredLayer, templateBox, useSeamAllowance } from "./utils";
+import { chosenLine, cuttingLine, formatFractionOrDecimal, isGrainPart, joinedOutline, renderOriginalGhost, resetAlteredLayer, useSeamAllowance } from "./utils";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, sayNoCuttingLine } from "./draw";
 import { moveParts } from "./parts";
 import { halvesAlong, lengthAlong, replaceStretch, seamNear, smoothAcross } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
+import { MARK_ORDER, placedSleeve, sleeveShape } from "./sleeve-template";
 import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
 import { bicepPlan, LOWER_LEFT, LOWER_RIGHT, UPPER_LEFT, UPPER_RIGHT, type BicepMark, type BicepMarks, type BicepPlan } from "./bicep-plan";
 
@@ -32,8 +33,6 @@ interface BicepSettings {
   seamAllowance: string;
   seamAllowanceUnit: SpreadUnit;
 }
-
-const MARK_ORDER: BicepMark[] = ["cap", "left", "right", "hem"];
 
 let marks: BicepMarks | null = null;
 let keepCapHeight = false;
@@ -62,60 +61,6 @@ function outlineOf(layer: paper.Layer): paper.Path | null {
   const joined = joinedOutline(lines)?.outline ?? null;
   const best = [closed, joined].filter((p): p is paper.Path => !!p).sort((a, b) => area(b) - area(a))[0];
   return best ?? null;
-}
-
-/** The template at true size, in inches from its cap, cap up: a 5½ in cap, a 13 in bicep, 23 in long. */
-const TEMPLATE: Record<BicepMark, [number, number]> = { cap: [0, 0], left: [-6.5, 5.5], right: [6.5, 5.5], hem: [0, 23] };
-const TEMPLATE_SIZE = { width: 13, height: 23 };
-/** The template in the middle of the clear part of the screen, at true size or as big as fits. */
-function placedTemplate(): BicepMarks {
-  const scope = Engine.paperScope!;
-  const box = templateBox(TEMPLATE_SIZE.width * 96, TEMPLATE_SIZE.height * 96);
-  const per = box.height / TEMPLATE_SIZE.height;
-  const at = ([x, y]: [number, number]) => new scope.Point(box.center.x + x * per, box.top + y * per);
-  return { cap: at(TEMPLATE.cap), left: at(TEMPLATE.left), right: at(TEMPLATE.right), hem: at(TEMPLATE.hem) };
-}
-
-/**
- * The template's cap, in inches from its top, left half (the right is its mirror): out of the
- * underarm it scoops in (concave), then curves over the top (convex), as a real sleeve cap does.
- * Each point with its handles, as offsets from it.
- */
-const CAP_CURVE: { at: [number, number]; in: [number, number]; out: [number, number] }[] = [
-  { at: [-6.5, 5.5], in: [0, 0], out: [1.6, -0.35] },
-  { at: [-3.9, 3.3], in: [-0.75, 1.0], out: [0.75, -1.0] },
-  { at: [0, 0], in: [-2.3, 0], out: [2.3, 0] },
-];
-
-/**
- * The sleeve the marks make: the cap from underarm to underarm (CAP_CURVE, stretched to fit the
- * marks), the sides narrowing a little to the hem.
- */
-function templateShape(m: BicepMarks): paper.Path | null {
-  const scope = Engine.paperScope!;
-  const axis = m.hem.subtract(m.cap);
-  if (axis.length < 1) return null;
-  const down = axis.normalize();
-  const across = m.left.subtract(m.right);
-  const half = across.length / 2;
-  if (half < 1) return null;
-  let toLeft = new scope.Point(-down.y, down.x);
-  if (toLeft.dot(across) < 0) toLeft = toLeft.multiply(-1);
-  const capHeight = Math.max(m.left.add(m.right).divide(2).subtract(m.cap).dot(down), 1);
-  // Inches on the template to the pattern: across (left is less than nought) and down from the cap.
-  const vec = ([x, y]: [number, number]) => toLeft.multiply((-x / 6.5) * half).add(down.multiply((y / 5.5) * capHeight));
-  const left = CAP_CURVE.map((c) => new scope.Segment(m.cap.add(vec(c.at)), vec(c.in), vec(c.out)));
-  const mirror = ([x, y]: [number, number]): [number, number] => [-x, y];
-  const right = [...CAP_CURVE].reverse().slice(1).map((c) => new scope.Segment(m.cap.add(vec(mirror(c.at))), vec(mirror(c.out)), vec(mirror(c.in))));
-  // The underarms are where the marks are (the curve's ends are stretched onto them).
-  left[0].point = m.left.clone();
-  right[right.length - 1].point = m.right.clone();
-  const hemHalf = half * 0.7;
-  return new scope.Path({
-    segments: [...left, ...right, m.hem.subtract(toLeft.multiply(hemHalf)), m.hem.add(toLeft.multiply(hemHalf))],
-    closed: true,
-    insert: false,
-  });
 }
 
 const originalOutline = () => outlineOf(layerNamed(alterState.originalLayerName)!);
@@ -188,7 +133,7 @@ function drawHelpers(original: paper.Layer | null, altered: paper.Layer | null) 
   if (sayNoCuttingLine(original && outlineOf(original)) || !marks) return;
   const group = getHelperGroup();
   const spread = amountPx() !== 0 && !!plan;
-  const shape = templateShape(marks);
+  const shape = sleeveShape(marks);
   if (spread) {
     renderOriginalGhost();
   } else if (shape) {
@@ -364,7 +309,7 @@ export const bicepAdjustment: AlterationDef<BicepSettings> = {
       asSaved = true;
     } else {
       asSaved = false;
-      marks = placedTemplate();
+      marks = placedSleeve();
       alterState.spreadAmount = 0;
       keepCapHeight = false;
     }
@@ -390,11 +335,11 @@ export const bicepAdjustment: AlterationDef<BicepSettings> = {
   },
   template: {
     // Shown (to move, turn and flip) until it's spread.
-    area: () => (marks && !(plan && amountPx() !== 0) ? templateShape(marks) : null),
+    area: () => (marks && !(plan && amountPx() !== 0) ? sleeveShape(marks) : null),
     move: (delta) => moveMarks((p) => p.add(delta)),
     turn: (degrees, centre) => moveMarks((p) => p.rotate(degrees, centre)),
     flip: (upAndDown) => {
-      const centre = marks && templateShape(marks)?.bounds.center;
+      const centre = marks && sleeveShape(marks)?.bounds.center;
       if (centre) moveMarks(flippedAbout(centre, upAndDown));
     },
     // Marks let go of near the sleeve's outline go onto it.

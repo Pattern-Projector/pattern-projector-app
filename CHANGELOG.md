@@ -14,6 +14,9 @@ when that matters.
 
 - The tummy or seat adjustment now starts as a template you drag to match your piece, so it works on pieces that are sideways or have darts the app misses.
 - When a dart isn't found on your pattern, you can now drag marks onto it to make it deeper or shallower.
+- Move a dart and Darts into a seam also work on a dart you mark yourself.
+- Fit the sleeve cap has marks you drag to match your sleeve, so it works on sleeves with rounded underarms.
+- Draw a line to cut on in Choose cut lines, when it isn't found on your pattern.
 - Set cutting line: choose or draw the line a piece is cut on, when the app can't find it or picks the wrong one.
 - Alterations tell you when they can't find a piece's cutting line.
 - Switch measurements in Edit between inches and centimetres in the Measure toolbar.

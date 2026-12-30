@@ -121,6 +121,62 @@ describe("Darts into a seam", () => {
     expect(alter.seamPoints).toHaveLength(2);
   });
 
+  describe("a dart marked by hand", () => {
+    const def = () => AlterEngine.openDefinition()!;
+    const mark = (tip: paper.Point, a: paper.Point, b: paper.Point) => {
+      AlterEngine.markSeamDart();
+      for (const [key, pt] of [["leg0", a], ["leg1", b], ["tip", tip]] as const) {
+        def().moveHandle!(key, pt);
+        def().dropHandle!();
+      }
+    };
+    /** The top dart, its legs stopping too far short of the point to be found. */
+    function missedTop() {
+      draw([[370, 0], [388, 240]]);
+      draw([[430, 0], [412, 240]]);
+    }
+
+    it("is taken in as one that was found is, and opens again that way", () => {
+      missedTop();
+      draw(bottomDart);
+      start();
+      expect(alter.seamPoints).toHaveLength(3);
+      AlterEngine.markSeamDart();
+      expect(def().template!.area()).not.toBeNull();
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      mark(P(400, 400), P(368, 5), P(433, -4));
+      AlterEngine.finishSeamDart();
+      expect(def().handles!()).toEqual([]);
+      expect(alter.seamPoints.map((p) => Math.round(p.point.y)).sort((a, b) => a - b)).toEqual([0, 400, 1100, 1600]);
+      AlterEngine.commitAlteration();
+      for (const part of parts()) {
+        expect(areaOf(part)).toBeCloseTo((800 * 1600 - TAKEN) / 2, -1);
+        expect(part.getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isSeamLine && !i.parent?.data?.isNotch })).toHaveLength(0);
+      }
+      const before = areaOf(parts()[0]);
+      AlterEngine.reopenAlteration(parts()[0]);
+      AlterEngine.commitAlteration();
+      expect(areaOf(parts()[0])).toBeCloseTo(before, 0);
+    });
+
+    it("only moves the nearest end once the seam's been shaped, and does nothing if it's never put on the piece", () => {
+      missedTop();
+      start();
+      AlterEngine.moveSeamPoint(0, P(100, -20));
+      AlterEngine.moveSeamPoint(1, P(600, 1620));
+      mark(P(400, 400), P(370, 0), P(430, 0));
+      AlterEngine.finishSeamDart();
+      expect(alter.seamPoints).toHaveLength(2);
+      expect(alter.seamPoints[0].point.getDistance(P(400, 0))).toBeLessThan(0.5);
+      expect(alter.seamPoints[1].point).toEqual(P(600, 1620));
+      const saved = alter.seamPoints.map((p) => p.point.clone());
+      AlterEngine.markSeamDart();
+      AlterEngine.finishSeamDart();
+      expect(alter.seamPoints.map((p) => p.point)).toEqual(saved);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+    });
+  });
+
   it("opens again as it was made; Add a seam across a dart still leaves it alone", () => {
     draw(topDart);
     draw(bottomDart);

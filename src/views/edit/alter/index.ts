@@ -8,13 +8,13 @@ export { capFitPiece, capFitPieces, setCapFitPiece, swapCapHalf } from "./cap-fi
 export { setTummyDartOnPattern, setTummyDarts, tummyDarts } from "./tummy";
 export { onLargestSize } from "./largest-size";
 export * from "./blend-sizes";
-export { allowWholePiece, cutsMade, hasCutLinePicked, hasCutLines, hasLabelledCutLine, isKeptWhole, isMatchTied, pickCutLine, sizesNotCut, swapCutSide } from "./cut-lines";
+export { allowWholePiece, cutsMade, deleteFromCutLine, drawCutLine, foundCutLines, hasCutLinePicked, hasLabelledCutLine, isKeptWhole, isMatchTied, isShapingCutLine, pickCutLine, sizesNotCut, swapCutSide } from "./cut-lines";
 export { addLoopPoint, bendLoop, canRemoveLoopPoint, cuttingLineOpen, cuttingLineWay, goBackAfterCuttingLine, loopHitAt, moveLoopPoint, pickCuttingLine, removeLoopPoint, selectedLoopPoint, selectLoopPoint, setCuttingLineWay, takeGoBack } from "./cutting-line";
 export { lacksCuttingLine } from "./draw";
 export { dartIsOnPattern, dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartKeepsSeamLength, setDartOnPattern } from "./dart";
 export { fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";
 export { layerNamed } from "./dart-geometry";
-export { CUP_SET_BACK, movePart, moveSetBack, moveSourceIsDart, setMovePart, setMoveSetBack } from "./dart-move";
+export { CUP_SET_BACK, movePart, moveSetBack, moveSourceIsDart, setMoveOnPattern, setMovePart, setMoveSetBack } from "./dart-move";
 export * from "./centre-front";
 export * from "./bust";
 export * from "./seam-allowance";

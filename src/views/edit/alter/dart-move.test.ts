@@ -276,6 +276,97 @@ describe("Moving a dart", () => {
     });
   });
 
+  describe("a dart marked by hand", () => {
+    const openLines = () => working().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isDartLegs && !i.data?.isHelper });
+    const keys = () => def().handles!().map((h) => h.key);
+    const at = (key: string) => def().handles!().find((h) => h.key === key)!.point;
+    const drop = (key: string, pt: paper.Point) => {
+      def().moveHandle!(key, pt);
+      def().dropHandle!();
+    };
+    const shape = () => corners().map((p) => p.round().toString()).sort();
+    const leg = (piece: paper.Layer, segments: unknown[]) => new scope.Path({ segments, strokeColor: "black", parent: piece } as object);
+    const found = (piece: paper.Layer, y = 450) => [y, y + 80].forEach((end) => leg(piece, [[450, end], [330, y + 20]]));
+    /** Its legs stop too far short of the point to be found. */
+    function missed(piece: paper.Layer) {
+      leg(piece, [[450, 450], [375, 462.5]]);
+      leg(piece, [[450, 530], [375, 492.5]]);
+    }
+
+    it("moves the same as one that was found, with its old legs gone", () => {
+      found(bodice());
+      AlterEngine.startAlteration("dart", "move");
+      def().moveHandle!("target", P(330, 810));
+      const want = shape();
+      AlterEngine.cancelAlteration();
+      scope.project.clear();
+
+      missed(bodice());
+      AlterEngine.startAlteration("dart", "move");
+      expect(AlterEngine.moveSourceIsDart()).toBe(false);
+      AlterEngine.setMoveOnPattern(true);
+      // Just the dart to mark, until it's marked.
+      expect(keys()).toEqual(["leg0", "leg1", "tip"]);
+      expect(def().template!.area()).not.toBeNull();
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      drop("leg0", P(455, 448));
+      drop("leg1", P(446, 533));
+      drop("tip", P(330, 470));
+      expect(def().template!.area()).toBeNull();
+      expect(at("apex").getDistance(P(330, 470))).toBeLessThan(1);
+      def().moveHandle!("target", P(330, 810));
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(shape()).toEqual(want);
+      expect(openLines()).toHaveLength(0);
+
+      AlterEngine.commitAlteration();
+      const piece = scope.project.layers.find((l) => l.name === "Front bodice (Altered)")!;
+      expect(AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0])).toMatchObject({ kind: "move", marked: { found: false } });
+      AlterEngine.changeStep(piece, 0);
+      expect(AlterEngine.moveSourceIsDart()).toBe(true);
+      expect(shape()).toEqual(want);
+    });
+
+    it("can be dragged off one that was found, and the tip shows once the apex is apart from it", () => {
+      found(bodice());
+      AlterEngine.startAlteration("dart", "move");
+      expect(keys()).toEqual(["apex", "target", "leg0", "leg1"]);
+      drop("apex", P(250, 480));
+      expect(keys()).toContain("tip");
+      drop("leg0", P(450, 400));
+      expect(at("leg0").y).toBeCloseTo(400, 3);
+      expect(at("apex").x).toBe(250);
+    });
+
+    it("goes onto another dart that was found, and a wedge stays off them", () => {
+      const piece = bodice();
+      found(piece);
+      found(piece, 640);
+      AlterEngine.startAlteration("dart", "move");
+      const other = at("source").y < 600 ? 680 : 490;
+      drop("source", P(445, other));
+      expect(at("source").y).toBeCloseTo(other, 3);
+      expect(at("apex").y).toBeCloseTo(other - 20, 3);
+      AlterEngine.setMoveOnPattern(false);
+      expect(AlterEngine.moveSourceIsDart()).toBe(false);
+      drop("source", P(450, 492));
+      expect(at("source").y).toBeCloseTo(492, 3);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+    });
+
+    it("opens one saved before darts could be marked as it did", () => {
+      found(bodice());
+      AlterEngine.startAlteration("dart", "move");
+      const old = { kind: "move", source: { x: 450, y: 488 }, apex: { x: 330, y: 470 }, target: { x: 330, y: 800 }, wedge: 0, unit: "in", setBack: 1, press: 0 };
+      def().start(old);
+      expect(AlterEngine.moveSourceIsDart()).toBe(true);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      def().start({ ...old, source: { x: 375, y: 220 }, wedge: 0.5 });
+      expect(AlterEngine.moveSourceIsDart()).toBe(false);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+    });
+  });
+
   it("can't put the new dart where the source is, or pivot about a point off the piece", () => {
     armholeWedge();
     def().moveHandle!("target", P(375, 215));

@@ -139,6 +139,86 @@ describe("Fit the sleeve cap", () => {
     expect(capLength(shown(), corner(P(1200, 500))) - capLength(piece, P(1200, 500))).toBeCloseTo(-48, 1);
   });
 
+  describe("marked by hand", () => {
+    const drop = (key: string, at: paper.Point) => def().moveHandle!(key, at);
+    /** The same size of sleeve, with underarms that curve from the cap into the seams. */
+    function rounded() {
+      const piece = new scope.Layer({ name: "Sleeve" });
+      new scope.Path({
+        segments: [
+          new scope.Segment(P(0, 560), P(0, 60), P(0, -40)),
+          new scope.Segment(P(240, 300), P(-70, 90), P(70, -90)),
+          new scope.Segment(P(600, 0), P(-220, 0), P(220, 0)),
+          new scope.Segment(P(960, 300), P(-70, -90), P(70, 90)),
+          new scope.Segment(P(1200, 560), P(0, -40), P(0, 60)),
+          P(1000, 2000),
+          P(200, 2000),
+        ],
+        closed: true, strokeColor: "black", parent: piece,
+      });
+      return piece;
+    }
+
+    it("starts as a sleeve to drag onto one with rounded underarms, and fits its cap", () => {
+      const piece = rounded();
+      fit(0.5);
+      expect(def().template!.area()).not.toBeNull();
+      expect(alter.helperGroup!.children.some((c) => c.data?.isTemplateMove)).toBe(true);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      for (const [key, at] of [["cap", P(600, -10)], ["left", P(-8, 560)], ["right", P(1210, 560)], ["hem", P(600, 2010)]] as const) drop(key, at);
+      expect(def().template!.area()).toBeNull();
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const on = outlineOf(shown())!;
+      const underarm = on.segments.map((s) => s.point).filter((p) => p.x > 1000 && Math.abs(p.y - 560) < 1)[0];
+      expect(underarm.x).toBeLessThan(1190);
+      expect(capLength(shown(), underarm, P(0, 560)) - capLength(piece, P(1200, 560), P(0, 560))).toBeCloseTo(-48, 1);
+      for (const pt of [P(0, 560), P(600, 0), P(1000, 2000), P(200, 2000)]) expect(corner(pt).getDistance(pt)).toBeLessThan(0.01);
+      const before = underarm.x;
+      AlterEngine.commitAlteration();
+      const made = scope.project.layers.find((l) => AlterEngine.alterationSteps(l).length > 0)!;
+      AlterEngine.reopenAlteration(made);
+      expect(mark("hem").getDistance(P(600, 2000))).toBeLessThan(0.5);
+      expect(outlineOf(shown())!.segments.some((s) => Math.abs(s.point.x - before) < 0.01)).toBe(true);
+    });
+
+    it("eases back to as it was at the hem mark, wherever that's put", () => {
+      sleeve();
+      fit(0.5);
+      const hem = () => outlineOf(shown())!.getNearestPoint(P(1100, 1250)).getDistance(P(1100, 1250));
+      const low = hem();
+      drop("hem", P(1100, 1250));
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(low).toBeGreaterThan(10);
+      expect(hem()).toBeLessThan(0.1);
+      drop("hem", P(20, 490));
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+    });
+
+    it("goes back to the shape when a mark's dragged off, and turns and flips with it", () => {
+      sleeve();
+      fit(0.5);
+      drop("hem", P(600, 1500));
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      const { template } = def();
+      expect(template!.area()).not.toBeNull();
+      const cap = mark("cap").clone();
+      template!.flip(true);
+      expect(mark("cap").y).toBeGreaterThan(cap.y);
+      template!.flip(true);
+      expect(mark("cap").getDistance(cap)).toBeLessThan(0.01);
+    });
+
+    it("opens one saved before the hem had a mark just as it was made", () => {
+      sleeve();
+      fit(0.5);
+      const want = outlineOf(shown())!.segments.map((s) => s.point.round().toString());
+      const saved = def().current() as { marks: { hem?: unknown } };
+      delete saved.marks.hem;
+      def().start(saved);
+      expect(outlineOf(shown())!.segments.map((s) => s.point.round().toString())).toEqual(want);
+    });
+  });
+
   it("can't be done when the cap can't change that much", () => {
     sleeve();
     fit(20);

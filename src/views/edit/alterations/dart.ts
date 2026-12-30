@@ -1,6 +1,6 @@
 /**
  * A dart. Adding or deepening: a new one, or one on the pattern made deeper or shallower, how much, keeping the seam's length, and which
- * way it's pressed. Moving: how much of the dart (or the wedge's depth, where there's none), how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
+ * way it's pressed. Moving: a dart that's on the pattern or a wedge, how much of the dart (or the wedge's depth, where there's none), how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
  * how wide, the piece across the seam to carry it onto, and which way it's pressed there.
  */
 import { t } from "@/lib/i18n";
@@ -14,7 +14,7 @@ import { openMenuPopover } from "@/views/edit/menu-popover";
 import { textButton } from "@/views/edit/toolbar-buttons";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { AlterationUi } from "./index";
-import { alterAmount, sizesNote, toggleAmountUnit, amountUnit } from "./controls";
+import { alterAmount, sizesNote, toggleAmountUnit } from "./controls";
 
 function pressButton(actions: EditActions) {
   return textButton({
@@ -30,9 +30,10 @@ function pressButton(actions: EditActions) {
 
 const moreMenu = anchoredPopover();
 
-/** What's changed less often when adding or deepening a dart: keeping the seam's length, and which way it's pressed. */
+/** What's changed less often: which way a dart's pressed, and, when adding or deepening one, keeping the seam's length. */
 function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
-  const keeps = AlterEngine.dartKeepsSeamLength();
+  const adding = AlterEngine.dartKind() === "add";
+  const keeps = adding && AlterEngine.dartKeepsSeamLength();
   const button = textButton({
     icon: "more_horiz",
     text: t("Common.more"),
@@ -40,16 +41,20 @@ function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
     active: keeps,
     className: "edit-alter-more",
     onclick: () => openMenuPopover(moreMenu, button, t("Common.more"), "edit-piece-menu", [
-      {
-        label: t("Dart.keepLength"),
-        title: t("Dart.keepLengthTitle"),
-        className: "edit-dart-keep-length",
-        checked: keeps,
-        run: () => {
-          AlterEngine.setDartKeepsSeamLength(!keeps);
-          redraw();
-        },
-      },
+      ...(adding
+        ? [
+            {
+              label: t("Dart.keepLength"),
+              title: t("Dart.keepLengthTitle"),
+              className: "edit-dart-keep-length",
+              checked: keeps,
+              run: () => {
+                AlterEngine.setDartKeepsSeamLength(!keeps);
+                redraw();
+              },
+            },
+          ]
+        : []),
       {
         label: t("Dart.pressOtherWay"),
         title: t("Dart.pressOtherWayTitle"),
@@ -65,6 +70,24 @@ function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
   button.setAttribute("aria-haspopup", "menu");
   button.setAttribute("aria-expanded", "false");
   return button;
+}
+
+/** Whether a dart that's on the pattern is moved, or a wedge folded out of the seam. */
+function moveChoice(redraw: () => void): HTMLElement {
+  const choice = renderDropdown(
+    [
+      { value: "dart", label: t("Dart.source") },
+      { value: "wedge", label: t("Dart.wedge") },
+    ],
+    AlterEngine.moveSourceIsDart() ? "dart" : "wedge",
+    (v) => {
+      AlterEngine.setMoveOnPattern(v === "dart");
+      redraw();
+    },
+  );
+  choice.classList.add("edit-dart-move-which");
+  choice.setAttribute("title", t("Dart.moveWhich"));
+  return choice;
 }
 
 /** How much of the dart moves, in percent: less than all of it splits it in two. */
@@ -156,15 +179,14 @@ export const dartUi: AlterationUi = {
     };
     if (AlterEngine.dartKind() === "fishEye") return [alterAmount(apply, redraw), ...otherPieceChoice(redraw), pressButton(actions), ...sizesNote()];
     if (AlterEngine.dartKind() === "move") {
-      // The wedge and the set-back are in the one unit, which follows them. Moving a dart,
-      // the set-back is the only length, and has the unit itself.
+      // The wedge and the set-back are in the one unit, which is on the wedge's amount when there is one.
       const wedge = !AlterEngine.moveSourceIsDart();
       return [
-        // How much of the dart to move, or, where there's none, the wedge to fold out.
-        wedge ? alterAmount(apply, redraw, undefined, true) : partStepper(actions),
+        moveChoice(redraw),
+        // How much of the dart to move, or how deep a wedge to fold out.
+        wedge ? alterAmount(apply, redraw) : partStepper(actions),
         setBackStepper(actions, apply, redraw, wedge),
-        ...(wedge ? [amountUnit(apply, redraw)] : []),
-        pressButton(actions),
+        moreButton(actions, redraw),
         ...sizesNote(),
       ];
     }

@@ -411,6 +411,12 @@ export function setBeforeSnapshot(fn: () => void) {
   beforeSnapshot = fn;
 }
 
+/** Whether a piece is being altered: the copy being altered stays the piece picked, whatever paper.js has as the active layer. */
+let isAltering: () => boolean = () => false;
+export function setIsAltering(fn: () => boolean) {
+  isAltering = fn;
+}
+
 /** The pattern as snapshotProject last kept it, in parts, and as the string settings.paperJSON has. */
 let lastSnap: { snap: PatternSnap; json: string } | null = null;
 
@@ -441,7 +447,7 @@ export function whereDiffers(a: string, b: string): string {
 export function snapshotProject() {
   if (!paperScope || !paperScope.project) return;
   const activeLayer = paperScope.project.activeLayer;
-  if (activeLayer && activeLayer.name !== 'Background') {
+  if (activeLayer && activeLayer.name !== 'Background' && !isAltering()) {
     settings.activeLayerName = activeLayer.name;
   }
   beforeSnapshot?.();

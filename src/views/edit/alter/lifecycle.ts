@@ -172,7 +172,9 @@ function withoutOpenAlteration<T>(fn: () => T): T {
   }
 }
 Engine.setIOHooks({ aroundExport: withoutOpenAlteration });
-Engine.setHistoryHooks({ isAlterationOpen: () => alterState.mode !== "none" });
+const isOpen = () => alterState.mode !== "none";
+Engine.setHistoryHooks({ isAlterationOpen: isOpen });
+Engine.setIsAltering(isOpen);
 Engine.setMeasuredAlteration(() =>
   alterState.mode === "none"
     ? null

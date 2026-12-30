@@ -38,8 +38,6 @@ describe("When nothing's found on a piece", () => {
   });
 
   const starts = AlterEngine.alterationIds()
-    // Only offered on a piece with lines to cut on.
-    .filter((id) => id !== "cut_lines")
     .flatMap((id) => (id === "dart" ? [undefined, "move", "fishEye"] : [undefined]).map((preset) => ({ id, preset })));
 
   for (const [kind, draw] of [["loose lines", looseLines], ["a round outline", round]] as const) {
@@ -49,12 +47,12 @@ describe("When nothing's found on a piece", () => {
       AlterEngine.startAlteration(id, preset);
       expect(AlterEngine.alterState.mode).toBe(id);
       const drawn = AlterEngine.alterState.helperGroup?.children.length ?? 0;
-      // Grading says it in its toolbar.
-      expect(drawn > 0 || (id === "blend_sizes" && !!AlterEngine.blendProblem())).toBe(true);
+      // Grading and choosing cut lines say it in their toolbars.
+      expect(drawn > 0 || (id === "blend_sizes" && !!AlterEngine.blendProblem()) || (id === "cut_lines" && !AlterEngine.foundCutLines())).toBe(true);
     });
   }
 
-  it.each(starts.filter(({ id }) => ["dart", "tummy_adjustment", "cap_fit", "bicep_adjustment"].includes(id)))("$id $preset says there's no cutting line", ({ id, preset }) => {
+  it.each(starts.filter(({ id }) => ["dart", "tummy_adjustment", "cap_fit", "bicep_adjustment", "cut_lines"].includes(id)))("$id $preset says there's no cutting line", ({ id, preset }) => {
     looseLines();
     Engine.settings.activeLayerName = "Piece";
     AlterEngine.startAlteration(id, preset);

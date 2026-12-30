@@ -13,16 +13,15 @@ import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import type { AddDartSettings, DartSettings } from "./types";
 import { fishEye } from "./dart-fisheye";
-import { drawMoveGuides, moveHandles, moveMade, moveMoveHandle, movePress, moveSettings, pressMoveOtherWay, refreshMove, resetMove, startMove } from "./dart-move";
+import { dropMoveHandle, drawMoveGuides, moveHandles, moveMade, moveMoveHandle, movePress, moveSettings, moveTemplate, pressMoveOtherWay, refreshMove, resetMove, startMove } from "./dart-move";
 import type { AlterationDef } from "./registry";
 import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, renderOriginalGhost, resetAlteredLayer } from "./utils";
 import { capPoint, dartsOn, isCorner, layerNamed, linesOf, moveCorner, onLeg, originalOutline, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
-import { dartFromMarks, dartTemplate, dragMark, drawReplacedLegs, legLines, marksOf, moveMarks, snapMarks, snapTip, type DartMarks } from "./dart-marks";
-import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, guideTint, sayNoCuttingLine } from "./draw";
-import { drawTemplateButtons } from "./template-buttons";
-import { flippedAbout } from "./template-marks";
+import { legLines } from "./dart-marks";
+import { DartMarker } from "./dart-marker";
+import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
 
 /** How far a dart can be from where it was saved and still be it, after an earlier step has changed the piece. */
 const PICK_REACH = 1.5 * PX_PER_IN;
@@ -36,18 +35,11 @@ let point: paper.Point | null = null;
 let press: 0 | 1 = 0;
 /** The darts drawn on the piece as it was. */
 let found: FoundDart[] = [];
-/** Whether the dart worked out, the last time it was. */
 /** It's a dart on the pattern that's changed, not a new one. */
 let onPattern = false;
-/** Where that dart is, and the one found that its marks are on (until one's moved). */
-let marks: DartMarks | null = null;
-let marksFrom: FoundDart | null = null;
-/** The dart found that the marks were last put on, so nudging its tip doesn't put its legs back. */
-let lastFound: FoundDart | null = null;
-/** The mark being dragged. */
-let dragged: string | null = null;
-/** The marks are as they were found or saved, on the piece even if a step before this one has changed it. */
-let settled = false;
+/** The marks that say where that dart is. */
+const marker = new DartMarker();
+/** Whether the dart worked out, the last time it was. */
 let made = false;
 /** The dart as it was last worked out, to draw its guides by. */
 let lastPlan: DartPlan | null = null;
@@ -77,17 +69,14 @@ function foundNear(at: paper.Point): FoundDart | null {
   return near.sort((a, b) => mouthOf(a).getDistance(at) - mouthOf(b).getDistance(at))[0] ?? null;
 }
 
-/** Puts the marks on a dart that was found. */
-function markFound(dart: FoundDart) {
-  marks = marksOf(dart);
-  marksFrom = lastFound = dart;
-  settled = true;
-}
+/** The dart on the pattern that's made deeper or shallower. */
+const markedDart = (outline: paper.Path): FoundDart | null => (onPattern ? marker.dart(outline) : null);
 
-/** The dart on the pattern that's made deeper or shallower: the one found, as it was, until a mark's moved. */
-function markedDart(outline: paper.Path): FoundDart | null {
-  if (!onPattern || !marks) return null;
-  return marksFrom ?? dartFromMarks(outline, marks, settled);
+/** The piece to mark a dart on, while one on the pattern is what's changed. */
+function pieceToMark() {
+  const piece = onPattern ? layerNamed(alterState.originalLayerName) : null;
+  const outline = piece && outlineOf(piece);
+  return outline ? { piece, outline } : null;
 }
 
 /** What the dart does to the cutting line: its legs on it, its point, and the cap between the legs (none for a V). */
@@ -228,7 +217,7 @@ function carryDarts(layer: paper.Layer, outline: paper.Path, which: 0 | 1, { fro
 /** The darts found on the piece besides the one that's changing. */
 function otherDarts(was: FoundDart | null): FoundDart[] {
   // Marked by hand, it can still be one that was found, a little off.
-  return found.filter((d) => d !== was && !(was && was !== marksFrom && mouthOf(d).getDistance(mouthOf(was)) < PICK_REACH));
+  return found.filter((d) => d !== was && !(was && was !== marker.found && mouthOf(d).getDistance(mouthOf(was)) < PICK_REACH));
 }
 
 /** Which end of the seam to lengthen: the one asked for, or the one farther from the dart. */
@@ -297,40 +286,15 @@ function drawPressArrow(group: paper.Group) {
   group.addChild(arrow);
 }
 
-/** The marked dart as a shape, to turn it about the middle of. */
-const marksShape = (m: DartMarks) => new Engine.paperScope!.Path({ segments: [m.legs[0], m.tip, m.legs[1]], closed: true, insert: false });
-
-/**
- * The guides on a dart that's on the pattern: its three marks, with the lines that'll be replaced
- * picked out. Until the marks are on a dart, they're a shape to move, turn and flip onto it.
- */
+/** The guides on a dart that's on the pattern: its marks, and what's done to it. */
 function drawMarks(outline: paper.Path) {
-  if (!marks) return;
-  const scope = Engine.paperScope!;
-  const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();
-  const dart = markedDart(outline);
   if (made) renderOriginalGhost();
-  if (dart) drawReplacedLegs(group, layerNamed(alterState.originalLayerName)!, outline, dart);
-  if (!made) {
-    const shape = marksShape(marks);
-    Object.assign(shape, { fillColor: guideTint(dart ? 0.12 : 0.38), strokeColor: GUIDE_BLUE, strokeWidth: 1.2, strokeScaling: false, dashArray: [4, 4], data: { isHelper: true } });
-    group.addChild(shape);
-    if (!dart) drawTemplateButtons(group, shape.bounds);
-  }
+  marker.drawShape(group, { piece: layerNamed(alterState.originalLayerName)!, outline }, made);
   drawPressArrow(group);
-  const { tip, legs } = marks;
-  const mid = legs[0].add(legs[1]).divide(2);
-  const down = tip.subtract(mid).length > 1e-6 ? tip.subtract(mid).normalize(18) : new scope.Point(0, 18);
-  const text = new scope.Point(0, 3);
-  legs.forEach((leg, i) => {
-    const out = leg.subtract(mid);
-    addMark(group, leg, `leg${i}`, t("Dart.leg"), GUIDE_BLUE, (out.length > 1e-6 ? out.normalize(22) : down.multiply(-1)).add(text));
-  });
-  if (lengthenedTo) addMark(group, lengthenedTo, "end", t("Dart.lengthened"), GUIDE_BLUE, new scope.Point(0, -14));
-  addMark(group, tip, "tip", t("Dart.point"), GUIDE_BLUE, down.add(text));
-  const note = problem ?? (dart ? null : "putOnDart");
-  if (note) addHaloText(group, tip.add(down.multiply(2).divide(zoom)).add(text), t(`Dart.${note}`), 11, problem ? GUIDE_WARN : undefined);
+  if (lengthenedTo) addMark(group, lengthenedTo, "end", t("Dart.lengthened"), GUIDE_BLUE, new Engine.paperScope!.Point(0, -14));
+  const note = problem ?? (markedDart(outline) ? null : "putOnDart");
+  marker.drawMarks(group, note && t(`Dart.${note}`), !!problem);
   group.bringToFront();
 }
 
@@ -394,8 +358,8 @@ export function setDartOnPattern(on: boolean) {
   onPattern = on;
   const outline = originalOutline();
   if (on) {
-    if (!marks && found[0]) markFound(found[0]);
-    marks ??= dartTemplate();
+    if (!marker.marks && found[0]) marker.putOn(found[0]);
+    marker.putTemplate();
   } else {
     alterState.spreadDirection = "add";
     if (outline && !seamAt) {
@@ -406,13 +370,6 @@ export function setDartOnPattern(on: boolean) {
   refresh();
 }
 
-/** Moves the marks by hand: they're where they're put from then on, not on the dart that was found. */
-function remark(moved: DartMarks) {
-  marks = moved;
-  marksFrom = null;
-  settled = false;
-}
-
 /** A point the length of a new dart into the piece, square to the seam at `at`. */
 function inward(outline: paper.Path, at: paper.Point): paper.Point {
   const normal = outline.getNormalAt(outline.getNearestLocation(at).offset);
@@ -421,8 +378,9 @@ function inward(outline: paper.Path, at: paper.Point): paper.Point {
 }
 
 function settings(): AddDartSettings | null {
-  const at = onPattern ? marks && marks.legs[0].add(marks.legs[1]).divide(2) : seamAt;
-  const tip = onPattern ? marks?.tip : point;
+  const at = onPattern ? marker.middle() : seamAt;
+  const tip = onPattern ? marker.marks?.tip : point;
+  const legs = onPattern ? marker.savedLegs() : null;
   if (!at || !tip) return null;
   return {
     seamAt: toXY(at),
@@ -432,15 +390,8 @@ function settings(): AddDartSettings | null {
     direction: alterState.spreadDirection,
     press,
     ...(keepLength ? { keepLength, ...(end !== null ? { lengthenEnd: end } : {}) } : {}),
-    marked: onPattern && marks ? { legs: [toXY(marks.legs[0]), toXY(marks.legs[1])], found: !!marksFrom } : null,
+    marked: legs && { legs, found: !!marker.found },
   };
-}
-
-/** Moves all three marks, off the piece until they're let go. */
-function moveTemplate(to: (p: paper.Point) => paper.Point) {
-  if (!marks) return;
-  remark(moveMarks(marks, to));
-  drawHelpers();
 }
 
 /** Adding a dart, or making one deeper or shallower. */
@@ -449,17 +400,16 @@ const addDart: AlterationDef<AddDartSettings> = {
   start(saved) {
     const original = layerNamed(alterState.originalLayerName);
     found = original ? dartsOn(original) : [];
-    marks = marksFrom = lastFound = seamAt = point = null;
-    settled = onPattern = false;
+    marker.clear();
+    seamAt = point = null;
+    onPattern = false;
     if (saved) {
       const at = toPoint(saved.seamAt);
       const near = saved.marked === undefined || saved.marked?.found ? foundNear(at) : null;
       onPattern = !!near || !!saved.marked;
-      if (near) markFound(near);
-      else if (saved.marked) {
-        marks = { tip: toPoint(saved.point), legs: [toPoint(saved.marked.legs[0]), toPoint(saved.marked.legs[1])] };
-        settled = true;
-      } else [seamAt, point] = [at, toPoint(saved.point)];
+      if (near) marker.putOn(near);
+      else if (saved.marked) marker.putWhereSaved(saved.point, saved.marked.legs);
+      else [seamAt, point] = [at, toPoint(saved.point)];
       press = saved.press;
       keepLength = !!saved.keepLength;
       end = saved.lengthenEnd ?? null;
@@ -487,8 +437,9 @@ const addDart: AlterationDef<AddDartSettings> = {
     return piece && saved && made && alterState.spreadAmount > 0 ? { pieces: [piece], settings: saved } : null;
   },
   reset() {
-    seamAt = point = marks = marksFrom = lastFound = dragged = null;
-    onPattern = settled = false;
+    marker.clear();
+    seamAt = point = null;
+    onPattern = false;
     press = 0;
     found = [];
     made = false;
@@ -500,8 +451,8 @@ const addDart: AlterationDef<AddDartSettings> = {
   },
   drawGuides: drawHelpers,
   handles: () => [
-    ...(onPattern && marks
-      ? [...marks.legs.map((leg, i) => ({ key: `leg${i}`, point: leg })), { key: "tip", point: marks.tip }]
+    ...(onPattern
+      ? marker.handles()
       : seamAt && point
         ? [{ key: "seam", point: seamAt }, { key: "point", point }]
         : []),
@@ -511,7 +462,6 @@ const addDart: AlterationDef<AddDartSettings> = {
     const original = layerNamed(alterState.originalLayerName);
     const outline = original ? outlineOf(original) : null;
     if (!original || !outline) return;
-    dragged = key;
     if (key === "end") {
       // Dragged toward the seam's other end: lengthened there instead.
       const alteredOutline = layerNamed(alterState.alteredLayerName);
@@ -527,46 +477,13 @@ const addDart: AlterationDef<AddDartSettings> = {
       const at = outline.getNearestPoint(pt);
       point = point.add(at.subtract(seamAt));
       seamAt = at;
-    } else if (marks) remark(dragMark(original, outline, marks, key, pt));
+    } else marker.drag({ piece: original, outline }, key, pt);
     refresh();
   },
   dropHandle() {
-    const original = layerNamed(alterState.originalLayerName);
-    const outline = originalOutline();
-    if (dragged?.startsWith("leg") && marks && original && outline) {
-      // With both legs on theirs, the tip can go to where they meet.
-      const tip = snapTip(original, outline, marks);
-      if (!tip.equals(marks.tip)) {
-        remark({ ...marks, tip });
-        refresh();
-      }
-    }
-    // The tip dropped on another dart that was found: that one, legs and all.
-    const other = dragged === "tip" && marks ? found.find((d) => d !== lastFound && toPoint(d.point).getDistance(marks!.tip) < 1) : null;
-    dragged = null;
-    if (!other) return;
-    markFound(other);
-    refresh();
+    if (marker.drop(pieceToMark(), found)) refresh();
   },
-  template: {
-    // Shown (to move, turn and flip) until the marks are on a dart.
-    area: () => {
-      const outline = originalOutline();
-      return onPattern && marks && outline && !markedDart(outline) ? marksShape(marks) : null;
-    },
-    move: (delta) => moveTemplate((p) => p.add(delta)),
-    turn: (degrees, centre) => moveTemplate((p) => p.rotate(degrees, centre)),
-    flip: (upAndDown) => {
-      const centre = marks && marksShape(marks).bounds.center;
-      if (centre) moveTemplate(flippedAbout(centre, upAndDown));
-    },
-    settle: () => {
-      const original = layerNamed(alterState.originalLayerName);
-      const outline = originalOutline();
-      if (marks && original && outline) remark(snapMarks(original, outline, marks));
-      refresh();
-    },
-  },
+  template: marker.template(pieceToMark, drawHelpers, refresh),
   summary: (s) => `${s.direction === "remove" ? "−" : ""}${formatFractionOrDecimal(s.amount, s.unit, 16)} ${s.unit}`,
 };
 
@@ -593,6 +510,8 @@ const ops = (): KindOps =>
     : kind === "fishEye"
       ? fishEye
       : { refresh: () => addDart.refresh(), ready: () => addDart.isReady(), settings: () => addDart.current(), guides: () => addDart.drawGuides!(), handles: () => addDart.handles!(), moveHandle: (k, p) => addDart.moveHandle!(k, p) };
+
+const template = () => (kind === "move" ? moveTemplate : addDart.template!);
 
 /** Adding or deepening a dart; or, offered as "move" or "fishEye" (or saved that way), moving one or a fish-eye. */
 export const dart: AlterationDef<DartSettings> = {
@@ -627,12 +546,19 @@ export const dart: AlterationDef<DartSettings> = {
     kind = "add";
   },
   drawGuides: () => ops().guides(),
-  // Its buttons are only drawn for a dart being marked.
-  template: addDart.template,
+  // Only shown for a dart being marked.
+  template: {
+    area: () => template().area(),
+    move: (delta) => template().move(delta),
+    turn: (degrees, centre) => template().turn(degrees, centre),
+    flip: (upAndDown) => template().flip(upAndDown),
+    settle: () => template().settle(),
+  },
   handles: () => ops().handles(),
   moveHandle: (key, pt) => ops().moveHandle(key, pt),
   dropHandle() {
     if (kind === "add") addDart.dropHandle!();
+    else if (kind === "move") dropMoveHandle();
   },
   summary: (s) => (s.kind === "move" ? (s.part ? `${Math.round(s.part * 100)}%` : "") : s.kind === "fishEye" ? `${formatFractionOrDecimal(s.width, s.unit, 16)} ${s.unit}` : addDart.summary!(s)),
 };

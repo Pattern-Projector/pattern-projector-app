@@ -3,8 +3,8 @@
  * apex, so a dart (or a wedge folded out of a seam) closes where it was and opens as a new dart
  * somewhere else on the cutting line.
  *
- * The source is a dart drawn on the piece, or, where there isn't one, a wedge of the amount at the
- * seam (gaping to take out, p. 118). The part of the piece between the source and the target turns:
+ * The source is a dart on the pattern, where its marks are (dart-marker.ts), or a wedge of the amount
+ * at the seam (gaping to take out, p. 118). The part of the piece between the source and the target turns:
  * the smaller part. The new dart's point is set back from the
  * apex (by cup size, p. 41), and the seam across it gets a cap, as when a dart is added. Where the
  * source closed, the seam is trued into one smooth curve.
@@ -19,9 +19,11 @@ import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { piecesOf, renderOriginalGhost, resetAlteredLayer } from "./utils";
 import { pointAt, smoothAcross } from "./true-up";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
-import { capPoint, dartsOn, joinOutline, layerNamed, onLeg, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { capPoint, dartsOn, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { legLines } from "./dart-marks";
+import { DartMarker } from "./dart-marker";
 
-/** How far from a dart's legs the source can be picked to pick that dart. */
+/** How near a dart that was found the source has to be to be that one. */
 const PICK_REACH = 1.5 * PX_PER_IN;
 /** Closer than this, the two ends of the closed source are one point. */
 const MERGE = 0.25 * PX_PER_IN;
@@ -35,9 +37,17 @@ const CORNER_TURN = 30;
 /** How far the new dart's point is set back from the apex for each cup size, in inches (p. 41). */
 export const CUP_SET_BACK: Record<string, number> = { A: 0.75, B: 1, C: 1.25, D: 1.5, E: 1.75, "E+": 2 };
 
+/** The source is a dart on the pattern, not a wedge. */
+let onPattern = false;
+/** Where that dart is. */
+const marker = new DartMarker();
+/** The middle of the source on the seam: the wedge's, or the dart's. */
 let source: paper.Point | null = null;
 let apex: paper.Point | null = null;
 let target: paper.Point | null = null;
+/** Whether the apex and target have been put somewhere. Until then, they go by the source dart. */
+let apexPlaced = false;
+let targetPlaced = false;
 /** The other part of the piece turns, not the smaller one: only from a step saved that way. */
 let swapped = false;
 /** How far the new dart's point is from the apex, in inches. */
@@ -56,7 +66,6 @@ interface MovePlan {
   legs: [paper.Point, paper.Point];
   tip: paper.Point;
   turned: paper.Path;
-  source: FoundDart | null;
   /** The smaller dart left at the source when only part of it moved. */
   left: LeftDart | null;
 }
@@ -73,12 +82,40 @@ function wedgePx(): number {
   return alterState.spreadAmount * (alterState.spreadUnit === "cm" ? PX_PER_IN / 2.54 : PX_PER_IN);
 }
 
-/** The dart drawn where the source is, if there is one. */
-function sourceDart(): FoundDart | null {
-  if (!source) return null;
-  const mid = (d: FoundDart) => toPoint(d.legs[0]).add(toPoint(d.legs[1])).divide(2);
-  const near = found.filter((d) => mid(d).getDistance(source!) < PICK_REACH);
-  return near.sort((a, b) => mid(a).getDistance(source!) - mid(b).getDistance(source!))[0] ?? null;
+const mouthOf = (d: FoundDart) => toPoint(d.legs[0]).add(toPoint(d.legs[1])).divide(2);
+
+/** The dart that was found nearest a place, if there's one near it. */
+function foundNear(at: paper.Point): FoundDart | null {
+  const near = found.filter((d) => mouthOf(d).getDistance(at) < PICK_REACH);
+  return near.sort((a, b) => mouthOf(a).getDistance(at) - mouthOf(b).getDistance(at))[0] ?? null;
+}
+
+/** The piece to mark a dart on, while a dart is the source. */
+function pieceToMark() {
+  const piece = onPattern ? layerNamed(alterState.originalLayerName) : null;
+  const outline = piece && outlineOf(piece);
+  return outline ? { piece, outline } : null;
+}
+
+/** Where the new dart starts: square to the source from the apex. */
+function squareToSource(outline: paper.Path): paper.Point | null {
+  const along = source!.subtract(apex!);
+  const origin = new Engine.paperScope!.Point(0, 0);
+  return rayHit(outline, apex!, along.rotate(90, origin)) ?? rayHit(outline, apex!, along.rotate(-90, origin));
+}
+
+/** Puts the source on the dart marked, and the apex and target by it if they haven't been moved. The dart, or null if it's not marked yet. */
+function followMarks(outline: paper.Path): FoundDart | null {
+  const dart = marker.dart(outline);
+  source = dart && mouthOf(dart);
+  if (!dart || !source) return null;
+  if (!apexPlaced) {
+    const tip = toPoint(dart.point);
+    // A V's point is on the cutting line: the apex goes just inside it.
+    apex = dart.drawn === "outline" ? tip.add(tip.subtract(source).normalize(1)) : tip;
+  }
+  if (!targetPlaced) target = squareToSource(outline);
+  return dart;
 }
 
 /**
@@ -130,8 +167,8 @@ function leftDart(outline: paper.Path, dart: FoundDart, legs: [paper.Point, pape
  * Turns part of `outline` (the piece as it was, changed in place) about the apex: the source closes
  * and a new dart opens at the target. Null, with `problem` set, if it can't be.
  */
-function moveDart(outline: paper.Path): MovePlan | null {
-  if (!source || !apex || !target) return null;
+function moveDart(outline: paper.Path, dart: FoundDart | null): MovePlan | null {
+  if (!source || !apex || !target || (onPattern && !dart)) return null;
   if (!outline.contains(apex)) return (problem = "apexOutside"), null;
   const len = outline.length;
   const at = (o: number) => outline.getPointAt(((o % len) + len) % len);
@@ -139,7 +176,6 @@ function moveDart(outline: paper.Path): MovePlan | null {
   const ahead = (from: number, to: number) => (((to - from) % len) + len) % len;
 
   // The source: its legs on the cutting line, and a point between them on the stretch that goes.
-  const dart = sourceDart();
   let legs: [paper.Point, paper.Point];
   let through: paper.Point;
   if (dart) {
@@ -242,7 +278,7 @@ function moveDart(outline: paper.Path): MovePlan | null {
   const newLegs: [paper.Point, paper.Point] = [tP.point.clone(), tQ.point.clone()];
   const kept = [added[P.length - 1], added[P.length + 1]];
   if (!left) smoothClosed(outline, merged ? [added[0]] : [added[0], added[added.length - 1]], kept);
-  return { angle, legs: newLegs, tip, turned, source: dart, left };
+  return { angle, legs: newLegs, tip, turned, left };
 }
 
 /** Works the move out again from the piece as it was. */
@@ -258,14 +294,14 @@ export function refreshMove() {
     // What's on the part that turns, before the cutting line changes.
     const others: paper.Item[] = [];
     for (const child of alteredLayer.children) piecesOf(child, others);
-    last = moveDart(outline);
+    const dart = onPattern ? followMarks(outline) : null;
+    const oldLegs = dart ? legLines(alteredLayer, outline, dart) : [];
+    last = moveDart(outline, dart);
     if (last && apex) {
-      const was = last.source;
       for (const item of others) {
         if (item === outline) continue;
-        const tip = was ? toPoint(was.point) : null;
         // The source's legs go: it's closed, or drawn again smaller.
-        if (was && tip && item instanceof Engine.paperScope!.Path && !item.closed && item.segments.every((s) => onLeg(s.point, tip, toPoint(was.legs[0])) || onLeg(s.point, tip, toPoint(was.legs[1])))) item.remove();
+        if (oldLegs.includes(item as paper.Path)) item.remove();
         else if (last.turned.contains(item.bounds.center)) item.rotate(last.angle, apex);
       }
       // The new dart's legs, and those of what's left of the source (a V's are in the cutting line).
@@ -286,25 +322,58 @@ export function refreshMove() {
   drawMoveGuides();
 }
 
+/** The dart's tip and the apex start in the same place, and only the apex shows until they're apart. */
+const tipIsApart = () => !!marker.marks && !!apex && marker.marks.tip.getDistance(apex) > 2;
+
+/** Whether there's another dart that was found, to drag the source onto. */
+const canPickOther = () => found.some((d) => d !== marker.found);
+
 /** The guides: the piece as it was, the source, apex and target with lines from the apex, and why it can't be made. */
 export function drawMoveGuides() {
   clearHelpers();
-  if (sayNoCuttingLine(originalOutline()) || !source || !apex || !target) return;
+  const outline = originalOutline();
+  if (sayNoCuttingLine(outline)) return;
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();
   if (made) renderOriginalGhost();
+  if (onPattern) {
+    marker.drawShape(group, { piece: layerNamed(alterState.originalLayerName)!, outline: outline! }, made);
+    const isMarked = !!marker.dart(outline!);
+    marker.drawMarks(group, isMarked ? null : t("Dart.putOnDart"), false, !isMarked || tipIsApart());
+    group.bringToFront();
+    if (!isMarked) return;
+  }
+  if (!source || !apex || !target) return;
   for (const to of [source, target]) {
     const line = new scope.Path.Line({ from: apex, to, strokeColor: GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [6 / zoom, 4 / zoom] });
     line.data = { isHelper: true };
     group.addChild(line);
   }
   const out = (p: paper.Point) => (p.subtract(apex!).length > 1e-6 ? p.subtract(apex!).normalize(18) : new scope.Point(0, -14));
-  addMark(group, source, "source", t(sourceDart() ? "Dart.source" : "Dart.wedge"), GUIDE_BLUE, out(source).add(new scope.Point(0, 3)));
+  if (!onPattern || canPickOther()) addMark(group, source, "source", t(onPattern ? "Dart.source" : "Dart.wedge"), GUIDE_BLUE, out(source).add(new scope.Point(0, 3)));
   addMark(group, target, "target", t("Dart.target"), GUIDE_BLUE, out(target).add(new scope.Point(0, 3)));
   addMark(group, apex, "apex", t("Dart.apex"), problem === "apexOutside" ? GUIDE_WARN : GUIDE_BLUE, new scope.Point(0, 18));
   if (problem) addHaloText(group, apex.add(new scope.Point(0, 36 / zoom)), t(`Dart.${problem}`), 10, GUIDE_WARN);
   group.bringToFront();
+}
+
+/** A wedge to start with: where the dart was, or in the middle of the top, with the apex in the middle of the piece. */
+function startWedge(outline: paper.Path) {
+  source = outline.getNearestPoint(source ?? outline.bounds.topCenter);
+  apex ??= outline.bounds.center;
+  target ??= squareToSource(outline);
+}
+
+/** Moves a dart that's on the pattern (the first one found, or marks to put on it), or a wedge folded out of the seam. */
+export function setMoveOnPattern(on: boolean) {
+  onPattern = on;
+  const outline = originalOutline();
+  if (on) {
+    if (!marker.marks && found[0]) marker.putOn(found[0]);
+    marker.putTemplate();
+  } else if (outline) startWedge(outline);
+  refreshMove();
 }
 
 /** Starts it: from saved settings, or on the dart drawn on the piece (else a wedge at the top), with the target square to it from the apex. */
@@ -312,8 +381,15 @@ export function startMove(saved?: MoveDartSettings) {
   const original = layerNamed(alterState.originalLayerName);
   const outline = original ? outlineOf(original) : null;
   found = original ? dartsOn(original) : [];
+  marker.clear();
+  apexPlaced = targetPlaced = !!saved;
   if (saved) {
     source = toPoint(saved.source);
+    // Before darts could be marked, it was whichever was found there.
+    const near = saved.marked === undefined || saved.marked?.found ? foundNear(source) : null;
+    onPattern = !!near || !!saved.marked;
+    if (near) marker.putOn(near);
+    else if (saved.marked) marker.putWhereSaved(saved.marked.tip, saved.marked.legs);
     apex = toPoint(saved.apex);
     target = toPoint(saved.target);
     swapped = !!saved.swapSide;
@@ -330,24 +406,22 @@ export function startMove(saved?: MoveDartSettings) {
     alterState.spreadAmount = 0;
     alterState.spreadDirection = "add";
     source = apex = target = null;
-    if (outline) {
-      const first = found[0];
-      source = first ? toPoint(first.legs[0]).add(toPoint(first.legs[1])).divide(2) : outline.getNearestPoint(outline.bounds.topCenter);
-      apex = first ? toPoint(first.point) : outline.bounds.center;
-      const along = source.subtract(apex);
-      target = rayHit(outline, apex, along.rotate(90, new Engine.paperScope!.Point(0, 0))) ?? rayHit(outline, apex, along.rotate(-90, new Engine.paperScope!.Point(0, 0)));
-    }
+    onPattern = found.length > 0;
+    if (onPattern) marker.putOn(found[0]);
+    else if (outline) startWedge(outline);
   }
   refreshMove();
 }
 
 export function moveSettings(): MoveDartSettings | null {
   if (!source || !apex || !target) return null;
+  const legs = onPattern ? marker.savedLegs() : null;
   return {
     kind: "move",
     source: toXY(source),
     apex: toXY(apex),
     target: toXY(target),
+    marked: legs && { tip: toXY(marker.marks!.tip), legs, found: !!marker.found },
     wedge: alterState.spreadAmount,
     unit: alterState.spreadUnit,
     setBack,
@@ -360,6 +434,8 @@ export function moveSettings(): MoveDartSettings | null {
 export const moveMade = () => made;
 
 export function resetMove() {
+  marker.clear();
+  onPattern = apexPlaced = targetPlaced = false;
   source = apex = target = null;
   swapped = false;
   setBack = CUP_SET_BACK.B;
@@ -371,31 +447,48 @@ export function resetMove() {
   problem = null;
 }
 
-export const moveHandles = () =>
-  source && apex && target
-    ? [
-        { key: "source", point: source },
-        { key: "apex", point: apex },
-        { key: "target", point: target },
-      ]
-    : [];
+export function moveHandles(): { key: string; point: paper.Point }[] {
+  const outline = originalOutline();
+  if (!outline) return [];
+  const isMarked = onPattern && !!marker.dart(outline);
+  // Until the dart's marked, that's all there is to do.
+  if (onPattern && !isMarked) return marker.handles();
+  if (!source || !apex || !target) return [];
+  return [
+    ...(!onPattern || canPickOther() ? [{ key: "source", point: source }] : []),
+    { key: "apex", point: apex },
+    { key: "target", point: target },
+    ...(onPattern ? marker.handles().filter((h) => h.key !== "tip" || tipIsApart()) : []),
+  ];
+}
 
-/** The source and target slide along the cutting line (the source onto a dart drawn near it); the apex goes anywhere. */
+/** The target and a wedge slide along the cutting line, and a dart's marks go onto what's drawn. The apex goes anywhere. */
 export function moveMoveHandle(key: string, pt: paper.Point) {
   const original = layerNamed(alterState.originalLayerName);
   const outline = original ? outlineOf(original) : null;
-  if (key === "apex") apex = pt;
-  else if (outline && key === "target") target = outline.getNearestPoint(pt);
-  else if (outline && key === "source") {
-    source = outline.getNearestPoint(pt);
-    const dart = sourceDart();
-    if (dart) source = toPoint(dart.legs[0]).add(toPoint(dart.legs[1])).divide(2);
-  }
+  if (key === "apex") {
+    apex = pt;
+    apexPlaced = true;
+  } else if (outline && key === "target") {
+    target = outline.getNearestPoint(pt);
+    targetPlaced = true;
+  } else if (outline && key === "source") {
+    // Another dart that was found, legs and all.
+    const dart = onPattern ? foundNear(pt) : null;
+    if (dart) marker.putOn(dart);
+    else if (!onPattern) source = outline.getNearestPoint(pt);
+  } else if (original && outline) marker.drag({ piece: original, outline }, key, pt);
   refreshMove();
 }
 
-/** Whether the source is a dart drawn on the piece (else it's a wedge of the amount). */
-export const moveSourceIsDart = () => !!sourceDart();
+export function dropMoveHandle() {
+  if (marker.drop(pieceToMark(), found)) refreshMove();
+}
+
+export const moveTemplate = marker.template(pieceToMark, drawMoveGuides, refreshMove);
+
+/** Whether the source is a dart on the pattern (else it's a wedge of the amount). */
+export const moveSourceIsDart = () => onPattern;
 export const movePress = () => press;
 export function pressMoveOtherWay() {
   press = press === 0 ? 1 : 0;

@@ -431,7 +431,11 @@
     "dart": "Dart",
     "addSeam": "Add a seam",
     "dartsIntoSeam": "Darts into a seam",
-    "noDartsForSeam": "Drag an end of the seam onto a dart to take it in",
+    "noDartsForSeam": "Drag an end of the seam onto a dart, or press Mark a dart",
+    "markDart": "Mark a dart",
+    "markDartTitle": "Mark a dart that wasn't found, for the seam to take in",
+    "markDartDone": "Take in this dart",
+    "seamDartMarked": "Press Done to take in this dart",
     "seamLineHint": "Drag to bend, select to add a point",
     "addSeamAllowance": "Seam allowance to add on each side of the seam",
     "deleteSeamPoint": "Delete point",
@@ -938,6 +942,7 @@
     "otherDoesntFit": "It doesn't fit on the other piece: drag its mark along the seam, or make the dart smaller",
     "largestSize": "This goes on the largest size shown. For another size, apply it, then use Grade between sizes.",
     "moved": "Dart moved",
+    "moveWhich": "Move a dart that's on the pattern, or a wedge folded out of the seam where there's no dart",
     "part": "Move",
     "partTitle": "How much of the dart to move, in percent. Less than 100 splits it in two: the rest stays where it was as a smaller dart",
     "source": "Dart",
@@ -948,7 +953,7 @@
     "setBackTitle": "How far the new dart's point is set back from the apex. By cup size: {cups}",
     "apexOutside": "Put the apex inside the piece",
     "targetOnSource": "Put the new dart away from the one that closes",
-    "noWedge": "Set how deep a wedge to fold out, or drag onto a dart",
+    "noWedge": "Set the wedge's depth, or choose Dart",
     "pressOtherWayTitle": "Press the dart toward its other leg: the seam across it is shaped to match",
     "pointOutside": "Put the dart's point inside the piece",
     "noDart": "There's no dart here to make shallower",
@@ -986,6 +991,10 @@
   "CutLines": {
     "name": "Choose cut lines",
     "pick": "Select the lines to cut on",
+    "noneFound": "No lines found",
+    "draw": "Draw a line",
+    "drawTitle": "Draw a line to cut on, when it isn't found on the pattern",
+    "deleteDrawn": "Delete the point selected, or the line",
     "pickOrWhole": "Select the lines to cut on, or press Apply to keep it whole",
     "notFound": "Not found on {sizes}. Select the line there, or it stays whole.",
     "swapSide": "Swap side",
@@ -1027,7 +1036,6 @@
     "tooMuch": "Can't change this piece that much. Try a smaller amount."
   },
   "CapFit": {
-    "noCorners": "Can't find the underarms on this piece",
     "step": "Sleeve cap",
     "cap": "Cap top",
     "underarm": "Underarm",
@@ -1048,7 +1056,7 @@
     "armholeShorter": "Armhole {amount} shorter",
     "armholeSame": "Armhole hasn't changed",
     "cantCompare": "Can't compare this piece with how it was. Type the amount instead",
-    "marksDontFit": "Put the cap mark on the top of the cap, and a mark on each underarm",
+    "marksDontFit": "Put the cap mark on the top of the cap, a mark on each underarm, and the hem mark below them",
     "tooMuch": "Can't change this cap that much. Try a smaller amount."
   },
   "SvgScale": {

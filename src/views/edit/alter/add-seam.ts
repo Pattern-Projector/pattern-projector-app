@@ -6,7 +6,10 @@
  *
  * Started as Darts into a seam, it takes in darts at its ends (as in a princess seam from a shoulder
  * and a waist dart, or a yoke from an armhole dart): each piece is cut along its own leg of the
- * dart, so what the dart took up goes between the pieces.
+ * dart, so what the dart took up goes between the pieces. A dart that wasn't found can be marked by
+ * hand (dart-marker.ts). The seam's own points are put away while it is.
+ *
+ * Drawing a line to cut on (drawn-cuts.ts) shapes its line with the same points.
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
@@ -14,10 +17,12 @@ import { offsetPath } from "@/lib/math/geometry";
 import type { SeamPoint } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { cuttingLine, formatFractionOrDecimal, isClosedShape, isHiddenSize, joinedOutline, piecesOf, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
-import type { AlterationDef } from "./registry";
+import { openDefinition, type AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { CUT_REACH, defaultSlashLine } from "./slash-spread";
-import { dartsOn, linesOf, onLeg, PX_PER_IN, rayHit, toPoint, type FoundDart } from "./dart-geometry";
+import { dartsOn, layerNamed, linesOf, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { dartFromMarks, legLines } from "./dart-marks";
+import { DartMarker } from "./dart-marker";
 import { replaceStretch } from "./true-up";
 import { centreLine, readPiece, seamDistances, seamWay, shiftToDistance, snapSeamPoint, type PieceFrame, type SeamDistance, type SeamEdge, type SeamSnap, type SeamWay } from "./seam-place";
 
@@ -36,8 +41,14 @@ const DART_REACH = 0.5 * PX_PER_IN;
 
 /** Started as Darts into a seam: an end of the seam on a dart takes it in. */
 let takesDarts = false;
-/** The darts drawn on the piece, when it does. */
-let found: FoundDart[] = [];
+/** The darts on the piece, when it does: those found, and those marked by hand in place of any found there. */
+let darts: FoundDart[] = [];
+let marked: FoundDart[] = [];
+/** The marks for a dart, while one's being marked. */
+const marker = new DartMarker();
+let marking = false;
+/** The seam's been shaped by hand, so marking a dart only moves an end of it. */
+let shaped = false;
 
 /** The piece as it was before the seam, to centre it and measure to its edges. */
 let piece: PieceFrame | null = null;
@@ -111,7 +122,7 @@ const mouthOf = (d: FoundDart) => toPoint(d.legs[0]).add(toPoint(d.legs[1])).div
 function dartsTaken(): (FoundDart | null)[] {
   const pts = alterState.seamPoints;
   if (!takesDarts || pts.length < 2) return [null, null];
-  return [pts[0], pts[pts.length - 1]].map((p) => found.find((d) => mouthOf(d).getDistance(p.point) < 1) ?? null);
+  return [pts[0], pts[pts.length - 1]].map((p) => darts.find((d) => mouthOf(d).getDistance(p.point) < 1) ?? null);
 }
 
 /**
@@ -164,7 +175,7 @@ function roundEdge(box: paper.Rectangle, p: paper.Point): number {
 }
 
 /** The line carried on straight from both its ends to the edge of `box` (which it's inside). */
-function reachEdges(line: paper.Path, box: paper.Rectangle): paper.Path {
+export function reachEdges(line: paper.Path, box: paper.Rectangle): paper.Path {
   const long = line.clone({ insert: false }) as paper.Path;
   long.insert(0, exitPoint(box, line.firstSegment.point, line.getTangentAt(0).multiply(-1)));
   long.add(exitPoint(box, line.lastSegment.point, line.getTangentAt(line.length)));
@@ -312,12 +323,8 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, seams: Record<Side, pa
   const areasOf = darts.length ? { 1: seamAreas(seams[1], bounds, allowance), 2: seamAreas(seams[2], bounds, allowance) } : { 1: areas, 2: areas };
 
   // The legs of a dart taken in are the new edges.
-  for (const dart of darts) {
-    const [tip, a, b] = [toPoint(dart.point), toPoint(dart.legs[0]), toPoint(dart.legs[1])];
-    for (const leg of linesOf(layer)) {
-      if (!leg.closed && leg.segments.every((s) => onLeg(s.point, tip, a) || onLeg(s.point, tip, b))) leg.remove();
-    }
-  }
+  const cutOn = darts.length ? outlineOf(layer) : null;
+  if (cutOn) for (const leg of darts.flatMap((dart) => legLines(layer, cutOn, dart))) leg.remove();
 
   const items: paper.Item[] = [];
   for (const child of [...layer.children]) piecesOf(child, items);
@@ -548,12 +555,9 @@ export function measureSeamFrom(edge: SeamEdge) {
   measuredEdge = edge;
 }
 
-/** The seam's line and its points, to drag. The point picked is filled in. */
-function drawSeamHelpers() {
+/** The line being shaped, dashed. */
+function drawSeamLine(group: paper.Group): paper.Path {
   const scope = Engine.paperScope!;
-  const zoom = Engine.settings?.zoom || 1;
-  clearHelpers();
-  const group = getHelperGroup();
   const line = seamPath();
   line.strokeColor = new scope.Color(GUIDE_BLUE);
   line.strokeWidth = 2;
@@ -561,14 +565,13 @@ function drawSeamHelpers() {
   line.strokeScaling = false;
   line.data = { isHelper: true };
   group.addChild(line);
-  const ends = straightSeam();
-  if (ends && line.length > 0) {
-    // Until it's been shaped: how to shape it. Beside the first part of it, clear of the distances.
-    const at = line.getPointAt(line.length / 4);
-    const upright = Math.abs(ends[1].y - ends[0].y) > Math.abs(ends[1].x - ends[0].x);
-    addHaloText(group, at.add(upright ? [10 / zoom, 0] : [0, -10 / zoom]), t("Edit.seamLineHint"), 10, undefined, upright ? "left" : "center");
-    for (const distance of currentDistances()) drawDistance(group, distance);
-  }
+  return line;
+}
+
+/** The points of the line being shaped, to drag. The one picked is heavier. */
+function drawSeamPoints(group: paper.Group) {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
   if (snapped) drawSnap(group, snapped);
   alterState.seamPoints.forEach((p, i) => {
     const handle = new scope.Path.Circle(p.point, POINT_RADIUS / zoom);
@@ -581,6 +584,42 @@ function drawSeamHelpers() {
     handle.data = { isHelper: true, isSeamPoint: i };
     group.addChild(handle);
   });
+}
+
+/** The line being shaped for another alteration, and its points. */
+export function drawShapedLine(group: paper.Group) {
+  if (alterState.seamPoints.length < 2) return;
+  drawSeamLine(group);
+  drawSeamPoints(group);
+}
+
+/** How to shape a straight line: written beside the first part of it, clear of the seam's distances. */
+export function drawShapeHint(group: paper.Group) {
+  const ends = straightSeam();
+  const line = seamPath();
+  if (!ends || line.length <= 0) return;
+  const zoom = Engine.settings?.zoom || 1;
+  const upright = Math.abs(ends[1].y - ends[0].y) > Math.abs(ends[1].x - ends[0].x);
+  addHaloText(group, line.getPointAt(line.length / 4).add(upright ? [10 / zoom, 0] : [0, -10 / zoom]), t("Edit.seamLineHint"), 10, undefined, upright ? "left" : "center");
+}
+
+/** The seam's line and its points, or the dart being marked. */
+function drawSeamHelpers() {
+  clearHelpers();
+  const group = getHelperGroup();
+  drawSeamLine(group);
+  const at = pieceToMark();
+  if (at) {
+    marker.drawShape(group, at, false);
+    marker.drawMarks(group, t(marker.dart(at.outline) ? "Edit.seamDartMarked" : "Dart.putOnDart"));
+    group.bringToFront();
+    return;
+  }
+  if (straightSeam()) {
+    drawShapeHint(group);
+    for (const distance of currentDistances()) drawDistance(group, distance);
+  }
+  drawSeamPoints(group);
   group.bringToFront();
 }
 
@@ -592,18 +631,62 @@ function refreshAddSeam() {
   drawSeamHelpers();
 }
 
+/** The piece to mark a dart on, while one's being marked. */
+function pieceToMark() {
+  const piece = marking ? layerNamed(alterState.originalLayerName) : null;
+  const outline = piece && outlineOf(piece);
+  return outline ? { piece, outline } : null;
+}
+
+export const isMarkingSeamDart = () => marking;
+
+/** Shows marks to put on a dart that wasn't found, for the seam to take in. */
+export function markSeamDart() {
+  marker.clear();
+  marker.putTemplate();
+  marking = true;
+  alterState.selectedSeamPoint = null;
+  drawSeamHelpers();
+}
+
+/** Puts the marks away. The dart they were on is taken in: by a new line through it, or, once the seam's been shaped, by the end nearest it. */
+export function finishSeamDart() {
+  const at = pieceToMark();
+  const dart = at && marker.dart(at.outline);
+  marking = false;
+  marker.clear();
+  if (at && dart) {
+    const isElsewhere = (d: FoundDart) => mouthOf(d).getDistance(mouthOf(dart)) > DART_REACH && toPoint(d.point).getDistance(toPoint(dart.point)) > DART_REACH;
+    marked = [...marked.filter(isElsewhere), dart];
+    darts = [...darts.filter(isElsewhere), dart];
+    const through = shaped ? null : seamThroughDarts(at.outline, dart);
+    if (through) alterState.seamPoints = through;
+    else {
+      const mouth = mouthOf(dart);
+      const taken = dartsTaken();
+      const pts = alterState.seamPoints;
+      const ends = [0, pts.length - 1].filter((_, i) => !taken[i]);
+      const [nearest] = (ends.length ? ends : [0, pts.length - 1]).sort((a, b) => pts[a].point.getDistance(mouth) - pts[b].point.getDistance(mouth));
+      moveSeamPoint(nearest, mouth);
+    }
+  }
+  refreshAddSeam();
+}
+
 /**
  * The seam through the darts drawn on the piece: down the first, through both points and up the
  * second, curving between them. The two are the nearest that don't point the same way; with only
- * one to go by, the seam goes straight on from its point to the edge. Null with no darts.
+ * one to go by, the seam goes straight on from its point to the edge. Null with no darts. It goes
+ * through `by`, if that's given.
  */
-function seamThroughDarts(outline: paper.PathItem | null): SeamPoint[] | null {
+function seamThroughDarts(outline: paper.PathItem | null, by?: FoundDart): SeamPoint[] | null {
   const tip = (d: FoundDart) => toPoint(d.point);
   const into = (d: FoundDart) => tip(d).subtract(mouthOf(d)).normalize();
   const none = () => new Engine.paperScope!.Point(0, 0);
   const corner = (point: paper.Point): SeamPoint => ({ point, handleIn: none(), handleOut: none() });
-  const pairs = found
-    .flatMap((a, i) => found.slice(i + 1).map((b) => [a, b] as const))
+  const pairs = darts
+    .flatMap((a, i) => darts.slice(i + 1).map((b) => [a, b] as const))
+    .filter((pair) => !by || pair.includes(by))
     .filter(([a, b]) => into(a).dot(into(b)) < 0.5)
     .sort(([a, b], [c, d]) => tip(a).getDistance(tip(b)) - tip(c).getDistance(tip(d)));
   if (pairs.length) {
@@ -616,11 +699,14 @@ function seamThroughDarts(outline: paper.PathItem | null): SeamPoint[] | null {
       corner(mouthOf(b)),
     ];
   }
-  const [only] = found;
+  const only = by ?? darts[0];
   // From just past its point, which is on the outline when the dart's a V cut into it.
   const far = only && outline?.className === "Path" ? rayHit(outline as paper.Path, tip(only).add(into(only)), into(only)) : null;
   return far ? [corner(mouthOf(only)), corner(tip(only)), corner(far)] : null;
 }
+
+/** Whether it's Darts into a seam, not Add a seam. */
+export const seamTakesDarts = () => takesDarts;
 
 /** Whether it's Darts into a seam, with no dart on the piece to take in. */
 export function seamHasNoDarts(): boolean {
@@ -628,16 +714,18 @@ export function seamHasNoDarts(): boolean {
 }
 
 /** Starts with a straight line across the piece, like slash and spread's, to shape, or a line through its darts. */
-function startAddSeam(points?: SeamPoint[]) {
+function startAddSeam(points?: SeamPoint[], savedDarts: SavedDart[] = []) {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
   const layer = scope.project.layers.find((l) => l.name === alterState.alteredLayerName);
-  found = takesDarts && layer ? dartsOn(layer) : [];
+  const outline = savedDarts.length && layer ? outlineOf(layer) : null;
+  marked = outline ? savedDarts.flatMap(({ tip, legs }) => dartFromMarks(outline, { tip: toPoint(tip), legs: [toPoint(legs[0]), toPoint(legs[1])] }, true) ?? []) : [];
+  const isMarked = (d: FoundDart) => marked.some((m) => mouthOf(m).getDistance(mouthOf(d)) <= DART_REACH || toPoint(m.point).getDistance(toPoint(d.point)) <= DART_REACH);
+  darts = takesDarts && layer ? [...dartsOn(layer).filter((d) => !isMarked(d)), ...marked] : [];
+  shaped = !!points;
   points ??= (takesDarts && layer && seamThroughDarts(cuttingLine(layer) ?? joinedOutline(linesOf(layer))?.outline ?? null)) || undefined;
   const line = points ? null : defaultSlashLine(layer ? Engine.getLayerContentBounds(layer) : null);
-  const zero = () => new scope.Point(0, 0);
-  alterState.seamPoints = points ?? (line ? [line.start, line.end].map((point) => ({ point, handleIn: zero(), handleOut: zero() })) : []);
-  alterState.selectedSeamPoint = null;
+  shapeLine(points ?? (line ? straightPoints(line.start, line.end) : []));
   readSeamPiece();
   refreshAddSeam();
 }
@@ -668,12 +756,13 @@ export function moveSeamPoint(index: number, pt: paper.Point, tolerance = 0) {
   const p = alterState.seamPoints[index];
   if (!p) return;
   const isEnd = index === 0 || index === alterState.seamPoints.length - 1;
-  const dart = takesDarts && isEnd ? found.find((d) => mouthOf(d).getDistance(pt) < DART_REACH) : undefined;
+  const dart = takesDarts && isEnd ? darts.find((d) => mouthOf(d).getDistance(pt) < DART_REACH) : undefined;
   snapped = !dart && piece && tolerance > 0 ? snapSeamPoint(piece, pt, straightNeighbours(index), tolerance) : null;
   p.point = dart ? mouthOf(dart) : (snapped?.at ?? pt).clone();
+  shaped = true;
   // The line stays smooth through it, and through smooth points either side.
   for (const i of [index - 1, index, index + 1]) smoothSeamPoint(i);
-  refreshAddSeam();
+  openDefinition()?.refresh();
 }
 
 /** The points either side of one of the seam's that a straight line joins it to. */
@@ -690,7 +779,7 @@ function straightNeighbours(index: number): paper.Point[] {
 export function dropSeamPoint() {
   if (!snapped) return;
   snapped = null;
-  drawSeamHelpers();
+  openDefinition()?.drawGuides?.();
 }
 
 /** Bends the line between two of the seam's points (the `curve`th) so it goes through `pt`. */
@@ -698,10 +787,11 @@ export function bendSeamThrough(curve: number, pt: paper.Point) {
   const path = seamPath();
   if (!path.curves[curve]) return;
   Engine.bendCurveThrough(path.curves[curve], pt);
+  shaped = true;
   alterState.seamPoints = fromPath(path);
   keepSmooth(alterState.seamPoints[curve], "out");
   keepSmooth(alterState.seamPoints[curve + 1], "in");
-  refreshAddSeam();
+  openDefinition()?.refresh();
 }
 
 /**
@@ -714,32 +804,34 @@ export function addSeamPoint(pt: paper.Point) {
   if (!loc) return;
   const seg = path.divideAt(loc) ? path.segments.findIndex((s) => s.point.getDistance(loc.point) < 1e-6) : -1;
   if (seg < 0) return;
+  shaped = true;
   alterState.seamPoints = fromPath(path);
   alterState.seamPoints[seg].smooth = true;
   smoothSeamPoint(seg);
   alterState.selectedSeamPoint = seg;
-  refreshAddSeam();
+  openDefinition()?.refresh();
 }
 
 /** Picks a point of the seam (to delete), or none. */
 export function selectSeamPoint(index: number | null) {
   alterState.selectedSeamPoint = index;
-  drawSeamHelpers();
+  openDefinition()?.drawGuides?.();
 }
 
 /** A seam keeps at least its two ends. */
 export function canRemoveSeamPoint(): boolean {
-  return alterState.mode === "add_seam" && alterState.selectedSeamPoint !== null && alterState.seamPoints.length > 2;
+  return alterState.selectedSeamPoint !== null && alterState.seamPoints.length > 2;
 }
 
 /** Takes the picked point out of the seam. */
 export function removeSeamPoint() {
   if (!canRemoveSeamPoint()) return;
   const index = alterState.selectedSeamPoint!;
+  shaped = true;
   alterState.seamPoints.splice(index, 1);
   alterState.selectedSeamPoint = null;
   for (const i of [index - 1, index]) smoothSeamPoint(i);
-  refreshAddSeam();
+  openDefinition()?.refresh();
 }
 
 type SavedSeamPoint = { x: number; y: number; inX: number; inY: number; outX: number; outY: number; smooth?: boolean };
@@ -828,16 +920,44 @@ function makeParts(): paper.Layer[] | null {
   return [layer, second];
 }
 
+/** A dart marked by hand, by its tip and the ends of its legs. */
+interface SavedDart {
+  tip: { x: number; y: number };
+  legs: [{ x: number; y: number }, { x: number; y: number }];
+}
+
 interface SeamSettings {
   seamPoints: SavedSeamPoint[];
   seamAllowance: string;
   seamAllowanceUnit: "in" | "cm";
   /** Started as Darts into a seam: its ends take in the darts they're on. */
   darts?: boolean;
+  /** The darts that were marked by hand. */
+  marked?: SavedDart[];
 }
 
 function seamSettings(): SeamSettings {
-  return { seamPoints: saveSeamPoints(alterState.seamPoints), seamAllowance: alterState.seamAllowanceStr, seamAllowanceUnit: alterState.seamAllowanceUnit, ...(takesDarts ? { darts: true } : {}) };
+  const byHand = marked.map((d): SavedDart => ({ tip: toXY(toPoint(d.point)), legs: [toXY(toPoint(d.legs[0])), toXY(toPoint(d.legs[1]))] }));
+  return { seamPoints: saveSeamPoints(alterState.seamPoints), seamAllowance: alterState.seamAllowanceStr, seamAllowanceUnit: alterState.seamAllowanceUnit, ...(takesDarts ? { darts: true } : {}), ...(byHand.length ? { marked: byHand } : {}) };
+}
+
+/** Forgets the line being shaped. */
+export function resetShapedLine() {
+  piece = null;
+  snapped = null;
+  shapeLine([]);
+}
+
+/** Shapes a line from these points. */
+export function shapeLine(points: SeamPoint[]) {
+  alterState.seamPoints = points;
+  alterState.selectedSeamPoint = null;
+}
+
+/** A straight line's points, to shape. */
+export function straightPoints(...ends: paper.PointLike[]): SeamPoint[] {
+  const { Point } = Engine.paperScope!;
+  return ends.map((end) => ({ point: new Point(end), handleIn: new Point(0, 0), handleOut: new Point(0, 0) }));
 }
 
 export const addSeam: AlterationDef<SeamSettings> = {
@@ -846,7 +966,7 @@ export const addSeam: AlterationDef<SeamSettings> = {
   start(saved, preset) {
     takesDarts = saved ? !!saved.darts : preset === "darts";
     if (saved) useSeamAllowance(saved.seamAllowance, saved.seamAllowanceUnit);
-    startAddSeam(saved ? loadSeamPoints(saved.seamPoints) : undefined);
+    startAddSeam(saved ? loadSeamPoints(saved.seamPoints) : undefined, saved?.marked);
   },
   // Saved before the registry: the same, kept beside the record's other fields.
   upgrade: (old) => ({
@@ -856,7 +976,7 @@ export const addSeam: AlterationDef<SeamSettings> = {
   }),
   refresh: refreshAddSeam,
   drawGuides: drawSeamHelpers,
-  isReady: seamSplitsPiece,
+  isReady: () => splitsPiece && !marking,
   current: seamSettings,
   finish() {
     const pieces = makeParts();
@@ -864,12 +984,21 @@ export const addSeam: AlterationDef<SeamSettings> = {
     return { pieces, settings: seamSettings() };
   },
   reset() {
-    takesDarts = false;
-    found = [];
-    piece = null;
-    snapped = null;
+    resetShapedLine();
+    takesDarts = marking = shaped = false;
+    darts = marked = [];
+    marker.clear();
     measuredEdge = "near";
-    alterState.seamPoints = [];
-    alterState.selectedSeamPoint = null;
   },
+  // Only a dart being marked has these: the seam's own points are shaped by its presses.
+  handles: () => (marking ? marker.handles() : []),
+  moveHandle(key, pt) {
+    const at = pieceToMark();
+    if (at) marker.drag(at, key, pt);
+    drawSeamHelpers();
+  },
+  dropHandle() {
+    if (marker.drop(pieceToMark(), darts)) drawSeamHelpers();
+  },
+  template: marker.template(pieceToMark, () => drawSeamHelpers(), () => drawSeamHelpers()),
 };

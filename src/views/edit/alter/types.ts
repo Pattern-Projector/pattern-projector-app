@@ -86,6 +86,12 @@ export interface MoveDartSettings {
   apex: { x: number; y: number };
   /** Where the new dart opens, on the cutting line. */
   target: { x: number; y: number };
+  /**
+   * The dart on the pattern that's moved, and whether it's one the app found, to find again after an
+   * earlier step has changed. Null for a wedge. Unset on ones saved before darts could be marked here:
+   * the dart found near `source`, or a wedge.
+   */
+  marked?: { tip: { x: number; y: number }; legs: [{ x: number; y: number }, { x: number; y: number }]; found: boolean } | null;
   /** The wedge's depth at the seam, where the source isn't a dart. */
   wedge: number;
   unit: SpreadUnit;
