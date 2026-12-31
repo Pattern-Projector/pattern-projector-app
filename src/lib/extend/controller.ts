@@ -141,7 +141,7 @@ export function setViewListener(listener: Listener | null) {
   viewListener = listener;
 }
 
-/** The projector window's screen, for the calibration warnings. */
+/** The projector window's screen, kept with the calibration. */
 export function getProjectorContext(): CalibrationContext | null {
   return connected ? projectorContext : null;
 }
@@ -175,7 +175,7 @@ export function zoomView(zoomDelta: number, x: number, y: number): boolean {
     x: x - (x - before.offsetX) * k - fitted.offsetX,
     y: y - (y - before.offsetY) * k - fitted.offsetY,
   };
-  // Pinched back to about where it started: snap to the fitted view, so the warning goes.
+  // Pinched back to about where it started: snap to the fitted view, so the chip goes.
   if (Math.abs(controllerZoom - 1) < 0.03) resetViewState();
   if (wasZoomed !== isViewZoomed()) notify();
   return true;
@@ -205,7 +205,7 @@ function resetViewState() {
 }
 
 /** Brings the projector window to the front (so its full screen button is a click away). */
-export function focusProjector() {
+function focusProjector() {
   try {
     projectorWindow?.focus();
   } catch {}
@@ -327,8 +327,8 @@ export function resetCalibrationPoints(s: Engine.CalibrateSettings) {
   if (!projectorSize) return;
   projectorPoints = defaultPoints(projectorSize);
   pointsUntouched = true;
+  stateDirty = true;
   saveStoredCalibration();
-  lastViewPoints = null;
   const frame = currentFrame();
   if (frame) s.points = toController(projectorPoints, frame);
   lastViewPoints = s.points.map((p) => ({ ...p }));

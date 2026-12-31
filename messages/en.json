@@ -203,9 +203,7 @@
     "windowChanged": "The window changed since calibrating",
     "recalibrate": "recalibrate",
     "recalibrateCapital": "Recalibrate",
-    "scaleIs": "Scale is",
-    "zoomedHere": "This screen is zoomed and not true to size",
-    "goBackFromZoom": "Go back to where you were"
+    "scaleIs": "Scale is"
   },
   "Install": {
     "iosSafari26More": "Select <more/> beside the address bar.",
@@ -626,6 +624,8 @@
     "guidelineAngleDegrees": "Guideline angle",
     "turnOffMirror": "Turn off mirror",
     "mirrored": "Mirrored",
+    "zoomed": "Zoomed",
+    "goBackFromZoom": "Go back to where you were before zooming",
     "openingPattern": "Getting your pattern ready…",
     "openFailed": "Couldn't get this pattern ready. Open it again from your patterns.",
     "rotated": "Rotated {n}°",

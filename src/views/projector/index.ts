@@ -10,7 +10,7 @@ import { forgetPieceBounds } from "@/views/project/piece-moves";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderButton } from "@/components/button";
-import { el, isFullscreen } from "@/lib/dom";
+import { el, isWindowFullscreen, BROWSER_FULLSCREEN_QUERY } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
 import { getCalibrationContext } from "@/lib/calibration-context";
@@ -276,7 +276,7 @@ export function startProjector(openLink: (onMessage: (msg: ToProjector) => void)
     post({
       type,
       size: { width: workspace.clientWidth || window.innerWidth, height: workspace.clientHeight || window.innerHeight },
-      context: getCalibrationContext(isFullscreen()),
+      context: getCalibrationContext(isWindowFullscreen()),
       ...(type === "hello" ? { protocol: PROTOCOL_VERSION } : {}),
     } as ToController);
   };
@@ -293,6 +293,8 @@ export function startProjector(openLink: (onMessage: (msg: ToProjector) => void)
   };
   window.addEventListener("resize", onResize);
   document.addEventListener("fullscreenchange", onResize);
+  // The browser's own full screen doesn't fire fullscreenchange, and can settle after the last resize.
+  window.matchMedia?.(BROWSER_FULLSCREEN_QUERY).addEventListener?.("change", onResize);
 
   // ---- Keys go to the controller; pointer input does nothing here. ----
   window.addEventListener("keydown", (e) => {
@@ -369,7 +371,7 @@ export function startProjector(openLink: (onMessage: (msg: ToProjector) => void)
   }
 
   function updatePicker() {
-    const needFullscreen = !native && !isFullscreen();
+    const needFullscreen = !native && !isWindowFullscreen();
     const patternShowing = hasState && active;
     picker.style.display = needFullscreen && !patternShowing ? "flex" : "none";
     fullscreenBtn.style.display = needFullscreen && patternShowing ? "inline-flex" : "none";

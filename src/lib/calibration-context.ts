@@ -34,7 +34,7 @@ export function getIsInvalidatedCalibrationContext(
   return calibrationContextsDiffer(context, getCalibrationContext(fullScreen));
 }
 
-/** Whether the window has changed since calibrating (in extended mode, the projector window's). */
+/** Whether the window has changed since calibrating. */
 export function calibrationContextsDiffer(saved: CalibrationContext, current: CalibrationContext): boolean {
   return (
     saved.windowInnerWidth !== current.windowInnerWidth ||

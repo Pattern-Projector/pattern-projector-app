@@ -29,6 +29,9 @@ when that matters.
 
 ### Fixed
 
+- With a 2nd window, a small Zoomed button takes you back to where you were, instead of a warning across the pattern.
+- With a 2nd window, Reset puts the calibration corners back to where they started.
+- The projector window's Enter full screen button goes away however you go full screen.
 - The tummy or seat adjustment works when two darts are put on the same dart: they count as one.
 - Alterations do as much as they can and tell you what's different, instead of refusing: slash and spread, darts, fish-eye darts, the tummy or seat adjustment and Fit the sleeve cap.
 - Altering a piece with several sizes on it no longer mixes up the sizes' lines.

@@ -30,13 +30,11 @@ export interface WarningActions {
   exitFullScreen: () => void;
   recalibrate: () => void;
   resetScale: () => void;
-  goBackFromZoom: () => void;
 }
 
 export type ProjectWarning =
   | { kind: "calibration"; mismatch: CalibrationMismatch }
-  | { kind: "scale"; percent: number }
-  | { kind: "zoomed" };
+  | { kind: "scale"; percent: number };
 
 /**
  * The banner's message, with the fix as a link in it ("Enter full screen", "recalibrate",
@@ -72,14 +70,6 @@ export function getWarningParts(warning: ProjectWarning, actions: WarningActions
           { text: t("Warning.recalibrateCapital"), onClick: actions.recalibrate },
         ];
     }
-  }
-  if (warning.kind === "zoomed") {
-    // Extended mode: this screen is zoomed but the projector isn't. Someone showing this screen
-    // on the projector too (mirroring it) would be cutting at the wrong size.
-    return [
-      `${t("Warning.zoomedHere")}: `,
-      { text: t("Warning.goBackFromZoom"), onClick: actions.goBackFromZoom },
-    ];
   }
   return [
     `${t("Warning.scaleIs")} ${warning.percent}%: `,
