@@ -9,6 +9,7 @@ import {
 } from "./blend-sizes";
 import type { Loop } from "./loops";
 import { bboxOf, signedArea, selfCrosses } from "./polygon";
+import { cornersOnMore, startingCorners } from "./match-sizes";
 import type { Point2D } from "./types";
 
 const P = (x: number, y: number): Point2D => ({ x, y });
@@ -321,6 +322,28 @@ describe("blendPiece with corners matched by hand", () => {
   it("takes a corner given twice as one", () => {
     expect(blendPiece(sizes, value, undefined, byHand([0, 1, 1, 2, 3]))).toEqual(blendPiece(sizes, value));
     expect(blendPiece(sizes, value, undefined, byHand([0, 0]))).toMatchObject({ reason: "no-corners" });
+  });
+
+  it("starts from the corners the app finds, on every size", () => {
+    const corners = startingCorners(sizes);
+    expect(corners).toHaveLength(4);
+    expect(blendPiece(sizes, value, undefined, corners)).toEqual(blendPiece(sizes, value));
+  });
+
+  it("starts from the sizes that match, when one doesn't", () => {
+    const triangle = loopOf([P(-150, -150), P(150, 150), P(-150, 150)]);
+    const mixed = sizes.map((s) => (s.size === 3 ? { size: 3, loop: triangle } : s));
+    const corners = startingCorners(mixed);
+    expect(corners).toHaveLength(4);
+    for (const c of corners) expect(Object.keys(c)).toEqual(["1", "2"]);
+  });
+
+  it("puts corners matched on two sizes on another that matches one of them", () => {
+    const filled = cornersOnMore(byHand([0, 1, 2, 3], [1, 3]), sizes);
+    filled.forEach((c, i) => {
+      expect(c[2].x).toBeCloseTo(corner(2, i).x);
+      expect(c[2].y).toBeCloseTo(corner(2, i).y);
+    });
   });
 
   it("needs two corners that are on every size", () => {

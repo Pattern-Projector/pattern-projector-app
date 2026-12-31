@@ -8,6 +8,7 @@ export { capFitPiece, capFitPieces, setCapFitPiece, swapCapHalf } from "./cap-fi
 export { setTummyDartOnPattern, setTummyDarts, tummyDarts } from "./tummy";
 export { onLargestSize } from "./largest-size";
 export * from "./blend-sizes";
+export { canRemoveCorner, cornerAt, cornersLeft, hasWrongCorner, isMatchingCorners, moveCorner, nextToMatch, removeCorner, startCornersAgain, tapCorner } from "./corner-pairs";
 export { allowWholePiece, cutsMade, deleteFromCutLine, drawCutLine, foundCutLines, hasCutLinePicked, hasLabelledCutLine, isKeptWhole, isMatchTied, isShapingCutLine, pickCutLine, sizesNotCut, swapCutSide } from "./cut-lines";
 export { addLoopPoint, bendLoop, canRemoveLoopPoint, cuttingLineOpen, cuttingLineWay, goBackAfterCuttingLine, loopHitAt, moveLoopPoint, pickCuttingLine, removeLoopPoint, selectedLoopPoint, selectLoopPoint, setCuttingLineWay, takeGoBack } from "./cutting-line";
 export { lacksCuttingLine } from "./draw";

@@ -869,7 +869,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   // The tip of a narrow dart can be drawn as a closed sliver: its short end is where the dart's sides meet it.
   const slivers = closedFrags.map((f) => ({ ...f, points: f.points.slice(0, -1) })).filter((f) => f.points.length > 1);
   const drawn = [...open, ...slivers];
-  const loops = outsideEdges(live, options).map((cycle) => reachDartPoints(toLoop(cycle, options), drawn, options));
+  const loops = outsideEdges(live, at, options).map((cycle) => reachDartPoints(toLoop(cycle, options), drawn, options));
   return { loops, openChains: chainsOf(removed) };
 }
 
@@ -938,7 +938,37 @@ interface Half {
   from: number;
   to: number;
   points: Point2D[];
+  /** The direction the line heads off in. */
   angle: number;
+  /** Which way the line is, a little along it, from the point it leaves: lines that meet there can each start a little to one side of it. */
+  bearing: number;
+}
+
+/** How far round it is from one direction to another, the short way: more than 0 for clockwise on the page. */
+const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/**
+ * Puts the ways out of a point in order round it, by the direction each heads off in. Two that head off nearly the same way
+ * can start side by side, and cross further on: there it's which side each is on that says which comes first.
+ */
+function putInOrder(ways: Half[]) {
+  ways.sort((x, y) => x.angle - y.angle);
+  if (ways.length < 3) return;
+  const isSwapped = (x: Half, y: Half) => {
+    const apart = turnTo(x.bearing, y.bearing);
+    return Math.abs(turnTo(x.angle, y.angle)) <= STRAIGHT_ON && apart < 0 && apart > -Math.PI / 2;
+  };
+  // Each round can move one along past its neighbour, so it takes no more than there are of them.
+  for (let round = 0; round < ways.length; round++) {
+    let moved = false;
+    for (let i = 0; i < ways.length; i++) {
+      const j = (i + 1) % ways.length;
+      if (!isSwapped(ways[i], ways[j])) continue;
+      [ways[i], ways[j]] = [ways[j], ways[i]];
+      moved = true;
+    }
+    if (!moved) break;
+  }
 }
 
 /**
@@ -946,7 +976,7 @@ interface Half {
  * one side. Where it passes through the same point twice (two outlines touching at a corner), it's
  * split there into separate outlines.
  */
-function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
+function outsideEdges(edges: readonly Edge[], at: readonly Point2D[], options: LoopOptions): Half[][] {
   const reach = Math.max(options.lookAlong, 1);
   const halves: Half[] = [];
   const out = new Map<number, Half[]>();
@@ -957,13 +987,15 @@ function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
       [e.a, e.b, fwd],
       [e.b, e.a, back],
     ] as const) {
-      const d = setOff(points, Math.min(reach, e.length / 3));
-      const h: Half = { edge: e, from, to, points, angle: Math.atan2(d.y, d.x) };
+      const along = Math.min(reach, e.length / 3);
+      const d = setOff(points, along);
+      const bearing = Math.atan2(points[0].y + d.y * along - at[from].y, points[0].x + d.x * along - at[from].x);
+      const h: Half = { edge: e, from, to, points, angle: Math.atan2(d.y, d.x), bearing };
       halves.push(h);
       (out.get(from) ?? out.set(from, []).get(from)!).push(h);
     }
   }
-  for (const list of out.values()) list.sort((x, y) => x.angle - y.angle);
+  for (const list of out.values()) putInOrder(list);
   const twin = new Map<Half, Half>();
   for (let i = 0; i < halves.length; i += 2) {
     twin.set(halves[i], halves[i + 1]);

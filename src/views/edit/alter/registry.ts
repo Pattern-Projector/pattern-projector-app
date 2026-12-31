@@ -62,6 +62,8 @@ export interface AlterationDef<Settings = unknown> {
   stepFor?(settings: Settings): boolean;
   /** Whether a step made with these settings is offered to repeat on another piece (repeat.ts). Without this, it isn't. */
   repeats?(settings: Settings): boolean;
+  /** Its settings without what's only for the piece it was made on, to repeat it on another. */
+  forAnotherPiece?(settings: Settings): Settings;
   /**
    * Starts on the copy of the piece (alterState.alteredLayerName). With settings, it's opened
    * as it was saved, to change. `preset` is how it was offered (slash and spread as Lengthen).

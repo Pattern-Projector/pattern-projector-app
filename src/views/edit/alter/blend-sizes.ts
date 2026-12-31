@@ -12,15 +12,16 @@
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import { blendPiece, directionAt, markingsToKeep, sizeMixer, valueAlongGrain } from "@/lib/pattern-geometry/blend-sizes";
-import { DEFAULT_MATCH_OPTIONS, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import { blendLine, planLines, type LinePlan } from "@/lib/pattern-geometry/size-lines";
 import { MEASUREMENTS, type Measurement } from "@/lib/pattern-geometry/sizes";
 import type { Point2D } from "@/lib/pattern-geometry/types";
 import { blendablePieceOf, sizeStyleKeyOf, type BlendablePiece } from "@/views/edit/engine/size-outlines";
+import { CORNER_OPTIONS, keepSizeCorners, sizeCornersOf, type SizeCorner } from "@/views/edit/engine/size-corners";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { addHaloText, GUIDE_BLUE } from "./draw";
 import { alterationSteps } from "./steps";
+import { closeCornerMatching, cornersNow, drawCorners, isMatchingCorners, numbered, openCornerMatching, setCorners, setMatchedSizes, setWrongCorner } from "./corner-pairs";
 
 /** A blend line: how far along the axis it is from the piece's top, in pattern units, and the size (its id) the piece is there. */
 interface BlendLine {
@@ -34,6 +35,8 @@ interface BlendSettings {
   lines: BlendLine[];
   /** How far the axis is turned from the grainline, in degrees clockwise. */
   angle: number;
+  /** The corners matched between the sizes by hand. Without them, the app matches its own. */
+  corners?: SizeCorner[];
 }
 
 /** How close to a multiple of 45° from the grainline a turn settles on it, in degrees. */
@@ -197,7 +200,7 @@ function linesPlan(): LinePlan {
   const sizes = [...picked].sort((a, b) => a - b).join();
   if (linePlan?.sizes !== sizes) {
     const inside = piece!.markings.map((m) => ({ id: String(m.item.id), size: m.size, centre: m.centre, points: m.points }));
-    linePlan = { sizes, plan: planLines(piece!.outlines, inside, picked, scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72)) };
+    linePlan = { sizes, plan: planLines(piece!.outlines, inside, picked, CORNER_OPTIONS) };
   }
   return linePlan.plan;
 }
@@ -207,6 +210,7 @@ const markingsKept = () => markingsToKeep(linesPlan().kept, valueFn(), piece!.ou
 
 /** Why a piece can't be blended, in words for the person. */
 function whyNot(reason: string, piece: string): string {
+  if (cornersNow()) return t(reason === "corner-order" ? "Blend.cornersCrossed" : "Blend.cornersTooFew");
   const key = { "corner-count": "Blend.cornerCount", "corner-order": "Blend.cornerOrder", "no-corners": "Blend.noCorners" }[reason] ?? "Blend.cornerOrder";
   return t(key).replace("{piece}", piece);
 }
@@ -350,7 +354,7 @@ export function setBlendPickerHook(hook: PickerHook) {
 
 function placePickers() {
   if (!pickerHook) return;
-  if (!piece || lines.length === 0) {
+  if (!piece || lines.length === 0 || isMatchingCorners()) {
     pickerHook(null);
     return;
   }
@@ -391,11 +395,14 @@ function drawBlend() {
   // Only the sizes picked are blended: another size that can't be matched doesn't stop it.
   const picked = pickedSizes();
   const outlines = piece.outlines.filter((o) => picked.has(o.size));
-  const result = blendPiece(outlines, value, scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72));
+  const order = [...outlines].sort((a, b) => a.size - b.size);
+  setMatchedSizes(order.map((outline, i) => ({ id: piece!.sizes[outline.size].id, colour: lineColour(i / Math.max(1, order.length - 1)), outline })));
+  const result = blendPiece(outlines, value, CORNER_OPTIONS, outlines.length > 1 ? numbered() : undefined);
+  setWrongCorner("outline" in result ? null : (result.corner ?? null));
   if (!("outline" in result)) {
     problem = whyNot(result.reason, Engine.withoutAltered(working.name));
-    for (const item of piece.sourceItems) item.opacity = 1;
-    drawLines(widthOf(piece));
+    for (const item of piece.sourceItems) item.opacity = isMatchingCorners() ? SOURCE_OPACITY : 1;
+    drawGuidesNow();
     return;
   }
 
@@ -453,8 +460,39 @@ function drawBlend() {
   }
   tinted = result.outline;
   drawOverlay(result.outline);
-  drawLines(widthOf(piece));
+  drawGuidesNow();
 }
+
+/** What's dragged or selected on the piece: the blend lines, or the corners while they're being matched. */
+function drawGuidesNow() {
+  if (isMatchingCorners()) drawCorners();
+  else drawLines(widthOf(piece!));
+}
+
+/** Whether the piece is graded between sizes, so there are corners to match. */
+export const canMatchCorners = () => !!piece && pickedSizes().size > 1;
+
+/** Starts matching the sizes' corners by hand. */
+export function startMatchingCorners() {
+  openCornerMatching();
+  refresh();
+}
+
+/** Goes back to the blend lines, and keeps the corners with the piece for New size and the next time it's graded. */
+export function doneMatchingCorners() {
+  closeCornerMatching();
+  // Not when it's altered already: the piece the corners would go on isn't the one they were matched on.
+  const own = alterState.stepsBefore.length === 0 ? layerNamed(alterState.stepOriginalName ?? alterState.originalLayerName) : null;
+  if (own && piece) {
+    keepSizeCorners(own, piece, cornersNow());
+    // They stay with it if the grading's cancelled, so the pattern needs saving.
+    Engine.markChanged();
+  }
+  refresh();
+}
+
+/** A size's name, by its id. */
+export const blendSizeName = (id: string) => piece?.sizes.find((s) => s.id === id)?.name ?? "";
 
 /** The lines of a piece that hasn't been blended yet: one near its top and one near its bottom, in the sizes the last blend went between. */
 function startingLines(): BlendLine[] {
@@ -499,6 +537,7 @@ function startBlend(saved?: BlendSettings) {
   const ys = outline.map((p) => p.y);
   middle = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
   setAxis(saved ? (saved.angle ?? 0) : startingAngle());
+  setCorners(saved ? (saved.corners ?? null) : sizeCornersOf(layerNamed(alterState.originalLayerName), piece));
   lines = (saved?.lines ?? startingLines()).map((l) => ({ ...l }));
   refresh();
 }
@@ -569,7 +608,8 @@ export function blendProblem(): string | null {
 }
 
 function settingsNow(): BlendSettings {
-  return { lines: lines.map((l) => ({ ...l })), angle };
+  const corners = cornersNow();
+  return { lines: lines.map((l) => ({ ...l })), angle, ...(corners ? { corners } : {}) };
 }
 
 /**
@@ -596,6 +636,8 @@ export const blendSizes: AlterationDef<BlendSettings> = {
   version: 3,
   // Pieces sewn together need the same sizes where they meet.
   repeats: () => true,
+  // Another piece has corners of its own.
+  forAnotherPiece: ({ corners: _, ...settings }) => settings,
   upgrade: (saved, version) => upgraded(saved.settings, version),
   start: startBlend,
   refresh,
@@ -604,6 +646,7 @@ export const blendSizes: AlterationDef<BlendSettings> = {
   finish() {
     const working = layerNamed(alterState.alteredLayerName);
     if (!working || !piece || problem) return null;
+    if (isMatchingCorners()) doneMatchingCorners();
     const settings = settingsNow();
     refresh();
     if (problem) return null;
@@ -618,6 +661,8 @@ export const blendSizes: AlterationDef<BlendSettings> = {
     tinted = null;
     problem = null;
     placesHeld = null;
+    setCorners(null);
+    setMatchedSizes([]);
     pickerHook?.(null);
   },
   placeControls: placePickers,
@@ -625,10 +670,10 @@ export const blendSizes: AlterationDef<BlendSettings> = {
     if (!piece) return;
     clearHelpers();
     if (tinted) drawOverlay(tinted);
-    drawLines(widthOf(piece));
+    drawGuidesNow();
   },
   handles() {
-    if (!piece || lines.length < 2) return [];
+    if (!piece || lines.length < 2 || isMatchingCorners()) return [];
     const scope = Engine.paperScope!;
     const w = widthOf(piece);
     const handle = (key: string, p: Point2D) => ({ key, point: new scope.Point(p.x, p.y) });

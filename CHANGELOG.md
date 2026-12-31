@@ -23,11 +23,13 @@ when that matters.
 - Opening a recent pattern gets the newest version of its file, so a change you save to Google Drive on your computer shows up on your phone.
 - Check for changes, in the menu while projecting, gets a change to the pattern's file without closing the pattern.
 - When Auto isn't sure how a PDF's pages go together, it now shows its best guess and asks you to check it, instead of giving up.
+- Grade between sizes: press Match corners to show which corner is which on each size, for pieces whose sizes couldn't be matched. New size uses them too.
 
 ### Fixed
 
 - Split finds more of the pieces, each with all its sizes, on patterns with a layer for each size.
 - Splitting with some sizes hidden keeps every size with its piece, instead of leaving lines in Leftovers.
+- A size is no longer cut short, or left out, on pieces with several necklines drawn close together.
 - The fold line can be found and selected on more pieces, and you can select any straight line as the fold.
 - Choose cut lines finds dashed lines that turn a corner, like a cropped hem, on more sizes.
 - Darts, the tummy or seat, bicep and sleeve cap adjustments, and seams work on pieces whose lines are all drawn as one shape.

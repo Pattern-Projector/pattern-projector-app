@@ -5,7 +5,7 @@
  */
 import { lineOf, pointOn, positionOn, stretchOf, type Line } from "./along";
 import { findDarts } from "./darts";
-import { endDirection, nearestOnPolyline, type OutlineRun } from "./loops";
+import { DEFAULT_LOOP_OPTIONS, endDirection, nearestOnPolyline, type OutlineRun } from "./loops";
 import { bboxesOverlap, bboxOf, pointInPolygon, pointToSegment, polygonArea, polylineLength, samplePolyline } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 
@@ -46,8 +46,8 @@ const GRID_GAP = 1.5;
 const SHORT_OF = 0.85;
 /** Ends of two lines this close meet. */
 const MEET = 0.055;
-/** A line drawn as separate dashes can have gaps up to this long between them. */
-const DASH_GAP = 0.21;
+/** A line drawn as separate dashes can have gaps between them up to as long as an outline can. */
+const DASH_GAP = DEFAULT_LOOP_OPTIONS.gapTolerance / 72;
 /** The outline is looked for this near a point. Further off is only "away from it". */
 const LOOK = 0.3;
 /** A line that never gets this far from the outline follows it (a hem, a line drawn twice). */

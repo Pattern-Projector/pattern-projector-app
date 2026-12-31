@@ -942,18 +942,21 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
       return;
     }
     Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
+    const [a, b] = Engine.gradedFrom(size);
     const { graded, failed } = Engine.addGradedSize(size);
     Engine.syncLayoutCopies();
     Engine.saveSettings();
     actions.refresh();
     actions.refreshCanvas();
-    const said = graded === 0
-      ? t("Edit.sizeNotGradedAny").replace("{size}", size.name)
-      : [tCount("Edit.sizeGraded", graded).replace("{size}", size.name), ...(failed.length > 0 ? [t("Edit.sizeNotGraded").replace("{pieces}", failed.join(", "))] : [])].join(" ");
+    const sizes = t("Edit.sizesAnd").replace("{a}", a).replace("{b}", b);
+    const said = [
+      ...(graded > 0 ? [tCount("Edit.sizeGraded", graded).replace("{size}", size.name)] : failed.length === 0 ? [t("Edit.sizeNotGradedAny").replace("{size}", size.name)] : []),
+      ...(failed.length > 0 ? [t("Edit.sizeNotGraded").replace("{pieces}", failed.join(", ")).replace("{sizes}", sizes)] : []),
+    ].join(" ");
     const unmatched = failed.length > 0 || graded === 0;
     // Outlines drawn again as one line each often match up after all.
     const offer = unmatched && actions.cleanUp && Engine.worthCleaningUp();
-    showToast(said, { durationMs: unmatched ? (offer ? 10000 : 6000) : 3000, ...(offer ? { action: { label: t("Edit.cleanUpOffer"), onClick: () => actions.cleanUp?.() } } : {}) });
+    showToast(said, { durationMs: unmatched ? 10000 : 3000, ...(offer ? { action: { label: t("Edit.cleanUpOffer"), onClick: () => actions.cleanUp?.() } } : {}) });
   };
   return [menuButton("add", t("Edit.newSizeTitle"), t("Edit.newSize"), "edit-new-size-menu",
     [

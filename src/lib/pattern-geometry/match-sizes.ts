@@ -452,6 +452,12 @@ export function matchToEach(
   options: MatchOptions = DEFAULT_MATCH_OPTIONS,
   everyCorner = false
 ): OutlineMatch[] | (MatchFailure & { index: number }) {
+  const matches = matchCorners(a, others, options, everyCorner);
+  return Array.isArray(matches) ? withNotches(matches, options) : matches;
+}
+
+/** `matchToEach` by the corners alone, without the notches drawn in the outlines. */
+function matchCorners(a: Loop, others: readonly Loop[], options: MatchOptions, everyCorner = false): OutlineMatch[] | (MatchFailure & { index: number }) {
   let failure: (MatchFailure & { index: number }) | null = null;
   for (const clipped of [false, true]) {
     const matches: OutlineMatch[] = [];
@@ -468,10 +474,10 @@ export function matchToEach(
       }
       matches.push(match);
     }
-    if (matches.length === others.length) return withNotches(matches, options);
+    if (matches.length === others.length) return matches;
   }
   const aligned = alignToEach(a, others, options, everyCorner);
-  return aligned ? withNotches(aligned, options) : failure!;
+  return aligned ?? failure!;
 }
 
 /**
@@ -606,8 +612,8 @@ function outOfOrder(a: Cut, b: Cut, touch: number): number {
  * same order round every size. Returns why not when there aren't, as `matchToEach` does.
  */
 export function matchByHand(
-  a: { size: number; loop: Loop },
-  others: readonly { size: number; loop: Loop }[],
+  a: NumberedOutline,
+  others: readonly NumberedOutline[],
   corners: HandCorners,
   options: MatchOptions = DEFAULT_MATCH_OPTIONS
 ): OutlineMatch[] | (MatchFailure & { index: number }) {
@@ -634,6 +640,72 @@ export function matchByHand(
     matches.push({ a: cutA, b });
   }
   return withNotches(matches, options);
+}
+
+/** A size's outline, by the size's number. */
+interface NumberedOutline {
+  size: number;
+  loop: Loop;
+}
+
+/**
+ * The corners to start matching a piece's sizes by hand from: the ones the app would match by itself, or when it can't,
+ * those it can tell on as many of the sizes as it can. A size it can't tell any on has no places in them. None when it can't tell any.
+ */
+export function startingCorners(outlines: readonly NumberedOutline[], options: MatchOptions = DEFAULT_MATCH_OPTIONS): HandCorners {
+  const bySize = [...outlines].sort((a, b) => b.size - a.size);
+  const [largest, ...smaller] = bySize;
+  if (smaller.length === 0) return [];
+  const matched = matchCorners(largest.loop, smaller.map((o) => o.loop), options);
+  if (Array.isArray(matched)) {
+    return inOrderOnly(matched[0].a.corners.map((_, i) => Object.fromEntries([[largest.size, pointAtPlace(matched[0], "a", i)], ...matched.map((m, k) => [smaller[k].size, pointAtPlace(m, "b", i)])])), bySize, options);
+  }
+  // Each size tried as the one the others are lined up with.
+  let best: { corners: HandCorners; on: NumberedOutline[] } = { corners: [], on: [] };
+  for (const base of bySize) {
+    const cut = cutAtCorners(base.loop.points, options, true);
+    if (!cut) continue;
+    const lined = bySize.flatMap((o) => {
+      const other = o === base ? null : cutAtCorners(woundLike(base.loop, o.loop), options, true);
+      const pairs = other && alignCorners(cut, other, options);
+      return other && pairs && pairs.size >= 2 ? [{ o, other, pairs }] : [];
+    });
+    if (lined.length + 1 <= best.on.length || lined.length === 0) continue;
+    const shared = cut.corners.map((_, i) => i).filter((i) => lined.every(({ pairs }) => pairs.has(i)));
+    const at = (c: Cut, i: number) => pointAlong(c.points, c.at, c.total, c.corners[i]);
+    const corners = shared.map((i) => Object.fromEntries([[base.size, at(cut, i)], ...lined.map(({ o, other, pairs }) => [o.size, at(other, pairs.get(i)!)])]));
+    best = { corners, on: [base, ...lined.map(({ o }) => o)] };
+  }
+  return inOrderOnly(best.corners, best.on, options);
+}
+
+/** The corners given, without any that aren't in order round every one of `outlines` (two can be at one place on one size and not on another). */
+function inOrderOnly(corners: HandCorners, outlines: readonly NumberedOutline[], options: MatchOptions): HandCorners {
+  let kept = [...corners];
+  while (kept.length >= 2) {
+    const matches = matchByHand(outlines[0], outlines.slice(1), kept, options);
+    if (Array.isArray(matches) || matches.corner === undefined) break;
+    const wrong = matches.corner;
+    kept = kept.filter((_, i) => i !== wrong);
+  }
+  return kept;
+}
+
+/** Corners matched by hand, put on each size that has none of them and that the app can match to one that has. */
+export function cornersOnMore(corners: HandCorners, outlines: readonly NumberedOutline[], options: MatchOptions = DEFAULT_MATCH_OPTIONS): HandCorners {
+  let filled = corners;
+  const has = (o: NumberedOutline) => filled.some((c) => c[o.size]);
+  for (const o of outlines) {
+    if (has(o)) continue;
+    const nearestFirst = outlines.filter(has).sort((p, q) => Math.abs(p.size - o.size) - Math.abs(q.size - o.size));
+    for (const known of nearestFirst) {
+      const match = matchOutlines(known.loop, o.loop, options);
+      if ("reason" in match) continue;
+      filled = filled.map((c) => (c[known.size] ? { ...c, [o.size]: pointAtPlace(match, "b", placeOf(match, "a", c[known.size])) } : c));
+      break;
+    }
+  }
+  return filled;
 }
 
 /**

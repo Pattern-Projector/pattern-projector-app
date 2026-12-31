@@ -391,9 +391,9 @@ function writeFabricPages(svg: Element, fabrics: { g: Element; layer: paper.Laye
  * copies and fabric (taken out on opening, see takeLayoutFromImport), and whether the fabric is a
  * page beside the pattern; and how an altered piece was altered (its slash and spread steps, or
  * its bust adjustment or added seam) and the piece it started from, so the alteration can still be
- * changed or taken back when the pattern is opened again.
+ * changed or taken back when the pattern is opened again; and its sizes' corners matched by hand.
  */
-const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "splitSources", "traced", "madeByHand", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isLayoutPage", "isMarkings", "isLeftovers", "isAlteredLayer", "alterationRecord", "alterationOriginal", "alterationSteps"];
+const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "splitSources", "traced", "madeByHand", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isLayoutPage", "isMarkings", "isLeftovers", "isAlteredLayer", "alterationRecord", "alterationOriginal", "alterationSteps", "sizeCorners"];
 
 function keptLayerData(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== "object") return {};

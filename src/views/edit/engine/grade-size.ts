@@ -6,7 +6,6 @@
  */
 import { directionAt, type SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
 import { gradePiece, type GradeOutline } from "@/lib/pattern-geometry/grade-sizes";
-import { DEFAULT_MATCH_OPTIONS, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import { guessSizes, nextSizeName, sizeNameOf } from "@/lib/pattern-geometry/sizes";
 import type { Point2D } from "@/lib/pattern-geometry/types";
 import type { PatternLayer } from "@/lib/pattern-layers";
@@ -18,6 +17,7 @@ import { isSetAside } from "./original-lines";
 import { collectLeafItems, findPatternStrokeAtPoint } from "./piece-detect";
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { isSizeLine, missedLinesOf, ownStyleKeyOf, sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeysBefore, sizeStyles, type BlendablePiece } from "./size-outlines";
+import { CORNER_OPTIONS, handCorners, sizeCornersOf, type SizeCorner } from "./size-corners";
 import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 
 /** A size that can be graded: its name, as its layer will be named, and whether it's the size below the smallest (-1) or above the largest (1). */
@@ -281,6 +281,12 @@ export function newSizeChoices(): NewSize[] {
   return [named(-1), named(1)];
 }
 
+/** The names of the two sizes a new size is graded from, at the least. */
+export function gradedFrom({ dir }: NewSize): string[] {
+  const names = sizesFound().names.map(sizeNameOf);
+  return dir > 0 ? names.slice(-2) : names.slice(0, 2);
+}
+
 /** A layer id no layer has yet. */
 export function newLayerId(): string {
   const used = new Set((settings.patternLayers ?? []).map((l) => l.id));
@@ -300,7 +306,7 @@ function renamed(value: unknown, map: ReadonlyMap<string, string>): unknown {
 /** Changes the sizes that a piece's alterations, and the sizes picked by measurements, were saved with. */
 function renameSizes(pieces: readonly paper.Layer[], names: ReadonlyMap<string, string>) {
   for (const piece of pieces) {
-    for (const key of ["alterationSteps", "alterationRecord"]) {
+    for (const key of ["alterationSteps", "alterationRecord", "sizeCorners"]) {
       if (piece.data?.[key]) piece.data = { ...piece.data, [key]: renamed(piece.data[key], names) };
     }
   }
@@ -439,9 +445,9 @@ function placeLine(item: paper.Item, to: readonly Point2D[]) {
  * Draws one piece in the new size on its layer: its outline, drawn like the nearest size's, and the
  * nearest size's notches and markings, moved with the outline. `value` is the new size's place
  * among the pattern's sizes, and `placeOf` each size's, by its id. Returns why not when its sizes
- * can't be matched, and skips a piece that isn't drawn in the size next to the new one.
+ * can't be matched, and skips a piece that isn't drawn in the size next to the new one. `corners` are the ones matched by hand.
  */
-function gradeOne(piece: BlendablePiece, into: paper.Layer, value: number, layer: string, placeOf: ReadonlyMap<string, number>): "graded" | "failed" | "skipped" {
+function gradeOne(piece: BlendablePiece, into: paper.Layer, value: number, layer: string, placeOf: ReadonlyMap<string, number>, corners: readonly SizeCorner[] | null): "graded" | "failed" | "skipped" {
   const scope = paperScope!;
   const values = piece.sizes.map((s) => placeOf.get(s.id));
   if (values.some((v) => v === undefined)) return "skipped";
@@ -452,7 +458,9 @@ function gradeOne(piece: BlendablePiece, into: paper.Layer, value: number, layer
     marks: markingsOf(o.size).map((m) => linePoints(m.item)),
     entry: o,
   }));
-  const result = gradePiece(outlines, value, scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72));
+  const byHand = corners ? gradePiece(outlines, value, CORNER_OPTIONS, handCorners(corners, (id) => placeOf.get(id), outlines)) : null;
+  // Corners matched on other sizes than the ones it's graded from are no help.
+  const result = byHand && "outline" in byHand ? byHand : gradePiece(outlines, value, CORNER_OPTIONS);
   if (!result) return "skipped";
   if (!("outline" in result)) return "failed";
   const entryOf = (o: SizedOutline) => outlines.find((x) => x.loop === o.loop)!.entry;
@@ -527,8 +535,9 @@ export function addGradedSize(size: NewSize): Graded {
 
   const done: Graded = { graded: 0, failed: [] };
   for (const piece of gradablePieces()) {
-    for (const found of sizedPiecesOf(piece)) {
-      const outcome = gradeOne(found, piece, value, layer.id, placeOf);
+    for (const [i, found] of sizedPiecesOf(piece).entries()) {
+      // Corners are matched on the biggest piece of a layer, which is the one that's graded between sizes.
+      const outcome = gradeOne(found, piece, value, layer.id, placeOf, i === 0 ? sizeCornersOf(piece, found) : null);
       if (outcome === "graded") done.graded++;
       else if (outcome === "failed" && !done.failed.includes(piece.name)) done.failed.push(piece.name);
     }

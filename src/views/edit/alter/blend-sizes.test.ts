@@ -199,6 +199,144 @@ describe("Blending between sizes", () => {
     expect(controls.some((c) => c.matches(".edit-blend-clean-up") || c.querySelector(".edit-blend-clean-up"))).toBe(true);
   });
 
+  describe("matching corners by hand", () => {
+    /** The largest size as a triangle: the app can't match its three corners to the others' four. */
+    const triangle = [[200, 100], [680, 100], [200, 700]];
+    beforeEach(() => {
+      scope.project.activeLayer.children.filter((c) => c.data.layer === "layer-12").forEach((c) => c.remove());
+      new scope.Path({ segments: triangle, closed: true, strokeColor: "black", strokeWidth: 1, data: { layer: "layer-12" }, parent: scope.project.activeLayer });
+      Engine.settings.measurementSizes = { bust: "layer-10", hip: "layer-12" };
+    });
+    const tap = (x: number, y: number) => AlterEngine.tapCorner({ x, y }, 10);
+    /** The corners of size 10 with the ones of the triangle they go with. */
+    const pairs = [[280, 180, 200, 100], [520, 180, 680, 100], [280, 620, 200, 700]];
+    const matchAll = () => {
+      AlterEngine.startMatchingCorners();
+      for (const [x, y, u, v] of pairs) {
+        tap(x + 3, y - 2);
+        tap(u, v);
+      }
+    };
+
+    it("grades a piece whose sizes couldn't be matched, asking for the same corner on each size in turn", () => {
+      AlterEngine.startAlteration("blend_sizes");
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      AlterEngine.startMatchingCorners();
+      expect(AlterEngine.nextToMatch()).toEqual({ id: "layer-10", same: false });
+      expect(AlterEngine.cornersLeft()).toBe(4);
+      expect(tap(400, 400)).toBe(false);
+      // It settles on the corner.
+      expect(tap(284, 176)).toBe(true);
+      expect(AlterEngine.nextToMatch()).toEqual({ id: "layer-12", same: true });
+      expect(tap(200, 100)).toBe(true);
+      expect(AlterEngine.cornersLeft()).toBe(3);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      for (const [x, y, u, v] of pairs.slice(1)) {
+        tap(x, y);
+        tap(u, v);
+      }
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      AlterEngine.doneMatchingCorners();
+      expect(AlterEngine.blendProblem()).toBeNull();
+      AlterEngine.commitAlteration();
+      const [outline] = outlines(layerNamed("Front (Altered)")!);
+      expect(outline.bounds.top).toBeCloseTo(180, 0);
+      expect(outline.bounds.bottom).toBeCloseTo(700, 0);
+    });
+
+    it("keeps the corners with the grading, to open again, and with the piece, to grade it again", () => {
+      AlterEngine.startAlteration("blend_sizes");
+      matchAll();
+      AlterEngine.doneMatchingCorners();
+      const corners = (now() as Saved & { corners: unknown[] }).corners;
+      expect(corners).toHaveLength(3);
+      AlterEngine.commitAlteration();
+      AlterEngine.reopenAlteration(layerNamed("Front (Altered)")!);
+      expect((now() as Saved & { corners: unknown[] }).corners).toEqual(corners);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      AlterEngine.cancelAlteration();
+      AlterEngine.revertAlteration(layerNamed("Front (Altered)")!);
+
+      // Moved since: they go with it.
+      const front = layerNamed("Front")!;
+      for (const item of front.children) item.translate(new scope.Point(50, 20));
+      front.activate();
+      Engine.settings.activeLayerName = "Front";
+      AlterEngine.startAlteration("blend_sizes");
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+    });
+
+    it("leaves out corners kept with a piece that's been turned since", () => {
+      AlterEngine.startAlteration("blend_sizes");
+      matchAll();
+      AlterEngine.doneMatchingCorners();
+      AlterEngine.cancelAlteration();
+      const front = layerNamed("Front")!;
+      for (const item of front.children) item.scale(-1, 1, new scope.Point(400, 400));
+      front.activate();
+      AlterEngine.startAlteration("blend_sizes");
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+    });
+
+    it("goes back to the corners the app finds with fewer than two matched", () => {
+      AlterEngine.startAlteration("blend_sizes");
+      AlterEngine.startMatchingCorners();
+      tap(280, 180);
+      tap(200, 100);
+      AlterEngine.doneMatchingCorners();
+      expect(now()).not.toHaveProperty("corners");
+      expect(AlterEngine.blendProblem()).toMatch(/Couldn't match/);
+    });
+
+    it("says when a corner is out of order, until it's dragged to its place or taken out", () => {
+      AlterEngine.startAlteration("blend_sizes");
+      matchAll();
+      AlterEngine.moveCorner(1, "layer-12", new scope.Point(200, 400), 5);
+      expect(AlterEngine.hasWrongCorner()).toBe(true);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      AlterEngine.moveCorner(1, "layer-12", new scope.Point(678, 102), 5);
+      expect(AlterEngine.hasWrongCorner()).toBe(false);
+      // Picked with a tap, then taken out.
+      expect(AlterEngine.canRemoveCorner()).toBe(false);
+      tap(520, 180);
+      expect(AlterEngine.canRemoveCorner()).toBe(true);
+      AlterEngine.removeCorner();
+      expect(AlterEngine.nextToMatch()).toEqual({ id: "layer-10", same: false });
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+    });
+
+    it("starts from the corners the app matched, when it could", () => {
+      Engine.settings.measurementSizes = { bust: "layer-8", hip: "layer-10" };
+      AlterEngine.startAlteration("blend_sizes");
+      AlterEngine.startMatchingCorners();
+      expect(AlterEngine.cornersLeft()).toBe(0);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+    });
+
+    it("are still there once the pattern's saved and opened again", () => {
+      AlterEngine.startAlteration("blend_sizes");
+      matchAll();
+      AlterEngine.doneMatchingCorners();
+      AlterEngine.cancelAlteration();
+      const { svg } = Engine.prepareSvgForPaperImport(Engine.exportSVG());
+      scope.project.clear();
+      Engine.unpackImportedSvgLayers(scope.project.importSVG(svg), "pattern.svg");
+      layerNamed("Front")!.activate();
+      Engine.settings.activeLayerName = "Front";
+      AlterEngine.startAlteration("blend_sizes");
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+    });
+
+    it("draws a new size from them", () => {
+      expect(Engine.addGradedSize({ dir: 1, name: "14" }).failed).toEqual(["Front"]);
+      AlterEngine.startAlteration("blend_sizes");
+      matchAll();
+      AlterEngine.doneMatchingCorners();
+      AlterEngine.cancelAlteration();
+      expect(Engine.addGradedSize({ dir: 1, name: "14" })).toEqual({ graded: 1, failed: [] });
+    });
+  });
+
   it("blends a piece whose largest size has a ledge in its side, as the same corners", () => {
     scope.project.activeLayer.children.filter((c) => c.data.layer === "layer-12").forEach((c) => c.remove());
     new scope.Path({ segments: [[260, 160], [540, 160], [540, 300], [520, 300], [520, 640], [260, 640]], closed: true, strokeColor: "black", strokeWidth: 1, data: { layer: "layer-12" }, parent: scope.project.activeLayer });

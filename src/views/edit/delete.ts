@@ -88,6 +88,8 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
       // Adding a seam, or drawing the cutting line: the point of it picked. A line drawn to cut on goes too, with none picked.
       if (AlterEngine.isShapingCutLine()) return () => AlterEngine.deleteFromCutLine();
       if (AlterEngine.canRemoveLoopPoint()) return () => AlterEngine.removeLoopPoint();
+      // Matching corners between sizes: the one picked.
+      if (AlterEngine.canRemoveCorner()) return () => AlterEngine.removeCorner();
       return AlterEngine.canRemoveSeamPoint() ? () => AlterEngine.removeSeamPoint() : null;
     case "rectangle":
       if (Engine.getSelectedRectangleItem()) return () => void Engine.deleteSelectedRectangle();

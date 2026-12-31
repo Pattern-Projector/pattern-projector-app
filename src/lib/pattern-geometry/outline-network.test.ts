@@ -26,6 +26,23 @@ describe("findOutlines", () => {
     expect(loops[0].bridgedGaps).toHaveLength(0);
   });
 
+  it("goes all the way round where a second neckline starts beside the first", () => {
+    const { loops } = findOutlines([
+      line("shoulder", [P(0, 40), P(281.5, 13.7), P(292.3, 9.8), P(296.1, 20.7)]),
+      line("neck start", [P(299.7, 31.4), P(301.9, 37.7)]),
+      line("neck", [P(303.7, 43), P(313, 70.2), P(325.3, 100.5), P(347.4, 138.4), P(377.2, 171.4), P(419.7, 200.5), P(470.3, 218.2), P(577.1, 225.9)]),
+      line("neck end", [P(582.8, 225.9), P(594.4, 225.9), P(594.4, 237.5)]),
+      line("body", [P(594.4, 243), P(594.4, 900), P(0, 900), P(0, 40)]),
+      // Dashes a hair to one side of the first neckline's, where they start.
+      line("lower start", [P(301.5, 35.5), P(302.6, 47)]),
+      line("lower next", [P(303.7, 58.5), P(304.4, 65.4)]),
+      line("lower neck", [P(305, 71.2), P(311.9, 130.1), P(321.9, 191.7), P(363.1, 338.6), P(436.3, 467.3), P(503.4, 531.5), P(580.7, 587.2), P(594.4, 596.9)]),
+    ]);
+    const [outline] = [...loops].sort((a, b) => b.area - a.area);
+    expect(outline.strokeIds.sort()).toEqual(["body", "neck", "neck end", "neck start", "shoulder"]);
+    expect(outline.bbox).toEqual({ minX: 0, minY: 9.8, maxX: 594.4, maxY: 900 });
+  });
+
   it("keeps closed paths as they are", () => {
     const { loops } = findOutlines([
       { id: "sq", styleKey: "cut", polylines: [{ points: [P(0, 0), P(100, 0), P(100, 100), P(0, 100), P(0, 0)], closed: true }] },
