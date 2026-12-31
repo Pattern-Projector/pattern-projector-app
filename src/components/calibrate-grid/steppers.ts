@@ -1,6 +1,6 @@
 /**
  * The width and height boxes on the calibration grid: where they sit (they follow the grid's
- * edges, and are hidden rather than ever covering a corner), and what they show.
+ * edges, clear of the rail, and are hidden rather than ever covering a corner), and what they show.
  */
 import { el } from "@/lib/dom";
 import { renderStepper } from "@/components/stepper";
@@ -55,6 +55,7 @@ export function createSizeSteppers(s: CalibrateSettings, o: {
   let heightSpot: StepperSpot | null = null;
   const STEPPER_GAP = 25;
   const CORNER_CLEARANCE = 28;
+  const RAIL_GAP = 8;
   const coversCorner = (spot: StepperSpot, box: HTMLElement, turned: boolean, pts: Point[]) => {
     const w = (turned ? box.offsetHeight : box.offsetWidth) / 2 + CORNER_CLEARANCE;
     const h = (turned ? box.offsetWidth : box.offsetHeight) / 2 + CORNER_CLEARANCE;
@@ -93,6 +94,22 @@ export function createSizeSteppers(s: CalibrateSettings, o: {
     }
     return null;
   };
+  /** Moved the shortest way off the rail when it'd be under it, if there's room for it there. */
+  const clearOfRail = (spot: StepperSpot | null, box: HTMLElement, turned: boolean, pts: Point[]): StepperSpot | null => {
+    const rail = document.querySelector(".app-rail")?.getBoundingClientRect();
+    if (!spot || !rail || !rail.width || !rail.height) return spot;
+    const from = o.container().getBoundingClientRect();
+    const w = (turned ? box.offsetHeight : box.offsetWidth) / 2 + RAIL_GAP;
+    const h = (turned ? box.offsetWidth : box.offsetHeight) / 2 + RAIL_GAP;
+    const left = rail.left - from.left - w, right = rail.right - from.left + w;
+    const top = rail.top - from.top - h, bottom = rail.bottom - from.top + h;
+    if (spot.x <= left || spot.x >= right || spot.y <= top || spot.y >= bottom) return spot;
+    const away = (p: StepperSpot) => Math.abs(p.x - spot.x) + Math.abs(p.y - spot.y);
+    const beside = [{ x: left, y: spot.y }, { x: right, y: spot.y }, { x: spot.x, y: top }, { x: spot.x, y: bottom }]
+      .sort((a, b) => away(a) - away(b))
+      .find((p) => onScreen(p, box, turned) && !coversCorner(p, box, turned, pts));
+    return beside ?? spot;
+  };
   const place = (pts: Point[], draggingCorner: boolean) => {
     if (!(draggingCorner && widthSpot && heightSpot)) {
       widthSpot = clearSpot(pts, wOverlay, false, (u) => {
@@ -103,6 +120,8 @@ export function createSizeSteppers(s: CalibrateSettings, o: {
         const p = getPointInQuad(pts, 0, v);
         return { x: p.x + STEPPER_GAP, y: p.y };
       }) ?? outsideSpot(pts, hOverlay, true, (u) => getPointInQuad(pts, u, 0.5));
+      widthSpot = clearOfRail(widthSpot, wOverlay, false, pts);
+      heightSpot = clearOfRail(heightSpot, hOverlay, true, pts);
     }
     // Where a stepper would sit on a corner, it's hidden until the corner's moved on.
     const placeBox = (box: HTMLElement, spot: StepperSpot | null, turned: boolean) => {

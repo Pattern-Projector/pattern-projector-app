@@ -77,6 +77,29 @@ test.describe("Edit view: drawing only what changed", () => {
     expect((await drawnInPart(page)) - before).toBeGreaterThanOrEqual(10);
   });
 
+  test("matches the whole pattern drawn again, while a line is drawn with the pen and once it's finished", async ({ page }) => {
+    await page.goto("/");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg", "edit");
+    await page.locator(".btn-edit-lines").click();
+    await page.locator('.edit-lines-mode [data-value="trace"]').click();
+
+    await page.mouse.click(250, 580);
+    await page.waitForTimeout(450);
+    await page.mouse.click(360, 540);
+    await page.waitForTimeout(450);
+    await page.mouse.move(430, 590, { steps: 4 });
+
+    expect(await offFromWhole(page)).toBeLessThanOrEqual(2);
+
+    // Finish the line so vertex and waypoint handles are shown on top, then compare again.
+    await page.mouse.click(430, 590);
+    await page.waitForTimeout(450);
+    await page.mouse.click(430, 590);
+    await page.mouse.move(200, 500, { steps: 3 });
+
+    expect(await offFromWhole(page)).toBeLessThanOrEqual(2);
+  });
+
   // Just an outline, and an outline with a text in it: moved together, each has to be noted.
   for (const withText of [false, true]) test(`a dragged piece leaves nothing behind where it was (${withText ? "outline and text" : "just an outline"})`, async ({ page }) => {
     // Well inside its page: near the edge the page behind it grows, and is all drawn again.

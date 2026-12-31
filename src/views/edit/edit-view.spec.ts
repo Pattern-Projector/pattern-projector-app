@@ -178,7 +178,7 @@ test.describe("Edit view", () => {
     await length.press("Enter");
     await expect(fabricControls.locator('input[aria-label="Fabric width"]')).toHaveValue("45");
     await expect(fabricControls.locator('input[aria-label="Fabric length"]')).toHaveValue("2 1/2");
-    await expect(fabricControls.locator('select[aria-label="Unit"]').last()).toHaveValue("yd");
+    await expect(fabricControls.locator(".unit-dropdown").nth(1)).toHaveText("yd");
     await fabricControls.locator(".edit-autofit").click();
     await expect(page.locator(".toast")).toContainText("Laid out");
   });
@@ -213,7 +213,7 @@ test.describe("Edit view", () => {
     // Another fabric, from a piece's cutting: it's shown in Fabrics, with its own width; the first keeps its.
     await page.locator('.edit-drawer .edit-drawer-tab[data-tab="pieces"]').click();
     await page.locator(".edit-drawer .edit-piece .edit-piece-name").first().click();
-    await page.locator(".edit-drawer .edit-cutting-add").click();
+    await page.locator(".edit-drawer").getByRole("button", { name: "Add fabric" }).click();
     await page.locator('.edit-drawer .edit-drawer-tab[data-tab="fabrics"]').click();
     const rows = page.locator(".edit-drawer .edit-fabric-row");
     await expect(rows).toHaveCount(2);
@@ -256,15 +256,16 @@ test.describe("Edit view", () => {
     await expect(page.locator(".pattern-page use")).toHaveCount(2);
     // Projecting: calibrated (the default corners) on the way to Edit.
     await expect(page.locator(".full-page-loader")).toBeHidden({ timeout: 20000 });
-    const show = page.locator('.btn-appearance[data-label="Show"]').first();
-    await expect(show).toBeVisible();
-    await show.click();
-    // The pattern's page first, then the fabric's.
+    // The first time, Fabric & Pieces is open, on the fabric the pieces are laid out on.
+    await expect(page.locator(".btn-appearance")).toHaveAttribute("aria-pressed", "true");
     const pages = page.locator(".show-pages button");
-    await expect(pages).toHaveText(["Pattern", "Main"]);
-    await expect(pages.first()).toHaveAttribute("aria-pressed", "true");
-    await pages.nth(1).click();
-    await expect(page.locator(".show-pages button").nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(pages).toHaveText(["All pieces", "Main"]);
+    await expect(pages.nth(1)).toHaveAttribute("aria-pressed", "true");
+    // The page with every piece, then the fabric's again.
+    for (const i of [0, 1]) {
+      await pages.nth(i).click();
+      await expect(pages.nth(i)).toHaveAttribute("aria-pressed", "true");
+    }
     await expect(page.locator(".full-page-loader")).toBeHidden();
 
     // To Edit and back with nothing changed: the pattern's SVG goes on the page just as it was, so
@@ -407,47 +408,6 @@ test.describe("Edit view", () => {
 
     const currentFile = await page.evaluate(() => (window as any).state.currentFileName);
     expect(currentFile).toBe("1inch-grid-pattern.svg");
-  });
-
-  test("pen drawing fast path matches a full redraw", async ({ page }) => {
-    await openInEditView(page);
-    await linesMode(page, "trace");
-
-    await page.mouse.click(250, 580);
-    await page.waitForTimeout(450);
-    await page.mouse.click(360, 540);
-    await page.waitForTimeout(450);
-    await page.mouse.move(430, 590, { steps: 4 });
-
-    const compareWithFullRedraw = async () =>
-      page.evaluate(() => {
-        const canvas = document.querySelector("#edit-canvas") as HTMLCanvasElement;
-        const ctx = canvas.getContext("2d")!;
-        const view = (canvas as any).__paperView;
-        const fastData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-        view._needsUpdate = true;
-        Object.getPrototypeOf(view).update.call(view);
-        const fullData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-        let maxChannelDiff = 0;
-        for (let i = 0; i < fastData.length; i++) {
-          const diff = Math.abs(fastData[i] - fullData[i]);
-          if (diff > maxChannelDiff) maxChannelDiff = diff;
-        }
-        view._project._changed(1);
-        view._needsUpdate = true;
-        view.update();
-        return maxChannelDiff;
-      });
-
-    expect(await compareWithFullRedraw()).toBeLessThanOrEqual(2);
-
-    // Finish the line so vertex and waypoint handles are shown on top, then compare again.
-    await page.mouse.click(430, 590);
-    await page.waitForTimeout(450);
-    await page.mouse.click(430, 590);
-    await page.mouse.move(200, 500, { steps: 3 });
-
-    expect(await compareWithFullRedraw()).toBeLessThanOrEqual(2);
   });
 
   test("a traced piece's cutting opens with one click on its row, while its name is still being written", async ({ page }) => {

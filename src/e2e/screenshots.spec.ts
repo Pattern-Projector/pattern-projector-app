@@ -64,6 +64,13 @@ async function setupPage(
   );
 }
 
+/** Save and project. The corners set above don't say which window they were set in, so it asks to check them first. */
+async function saveAndProject(page: Page) {
+  await page.locator('.btn-save-project-calibrate').click();
+  await page.getByRole('button', { name: 'Save anyway' }).click();
+  await page.waitForSelector('.project-workspace.webgl-ready');
+}
+
 test.describe('Full App Visual Screenshot Suite', () => {
   test('load view empty - dark mode', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -158,8 +165,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
 
     // Click Save and project button to enter projection mode
-    await page.locator('.btn-save-project-calibrate').click();
-    await page.waitForSelector('.project-workspace.webgl-ready');
+    await saveAndProject(page);
     await page.waitForFunction(() => {
       const loader = document.querySelector('.full-page-loader') as HTMLElement | null;
       return !loader || loader.style.display === 'none';
@@ -186,8 +192,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await openPattern(page, SVG_FIXTURE);
     await page.waitForSelector('.btn-save-project-calibrate');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
-    await page.locator('.btn-save-project-calibrate').click();
-    await page.waitForSelector('.project-workspace.webgl-ready');
+    await saveAndProject(page);
     await page.waitForFunction(() => {
       const loader = document.querySelector('.full-page-loader') as HTMLElement | null;
       return !loader || loader.style.display === 'none';
@@ -258,6 +263,8 @@ test.describe('Full App Visual Screenshot Suite', () => {
 
     await expect(page).toHaveScreenshot('sidebar-multi-drawer-dark.png', {
       fullPage: true,
+      // The date the app was built.
+      mask: [page.locator('.about-updated')],
     });
   });
 

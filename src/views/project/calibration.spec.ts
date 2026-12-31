@@ -68,6 +68,25 @@ test.describe("Project Calibration", () => {
     await expect(heightInput).toHaveValue("8");
   });
 
+  test("on a phone, the width and height boxes are clear of the rail", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    // Added after the corners above, so these are the ones used: the left edge is under the rail.
+    await page.addInitScript(() => {
+      const points = [{ x: 50, y: 120 }, { x: 325, y: 120 }, { x: 325, y: 550 }, { x: 50, y: 550 }];
+      window.localStorage.setItem("project-settings", JSON.stringify({ calibrationMode: "custom_grid", width: 8, height: 10, unit: "in", points }));
+    });
+    await page.goto("/");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
+    await page.waitForSelector(".calibrate-grid-svg");
+    for (const box of [".width-stepper", ".height-stepper"]) {
+      await expect(page.locator(box)).toBeVisible();
+      await expect.poll(async () => {
+        const [a, b] = [(await page.locator(box).boundingBox())!, (await page.locator(".app-rail").boundingBox())!];
+        return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+      }).toBe(false);
+    }
+  });
+
   test("should allow dragging calibration handle", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");

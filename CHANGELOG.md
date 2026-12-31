@@ -33,6 +33,7 @@ when that matters.
 - Alterations do as much as they can and tell you what's different, instead of refusing: slash and spread, darts, fish-eye darts, the tummy or seat adjustment and Fit the sleeve cap.
 - Altering a piece with several sizes on it no longer mixes up the sizes' lines.
 - Choosing a grainline or fold line only offers the lines you can see, not ones on sizes or layers that are hidden.
+- On phones, the toolbar no longer covers the height box while calibrating.
 - Switching between inches and centimetres while calibrating, or for your fabric, keeps the numbers you typed.
 - The app can be used from the keyboard throughout: Tab no longer gets stuck or loses its place, menus and lists use the arrow keys, and Escape closes menus and dialogs.
 - Dragging a template's marks onto a piece keeps up with your finger better on phones.
