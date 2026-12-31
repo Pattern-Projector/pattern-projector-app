@@ -13,6 +13,7 @@ import * as Engine from "@/views/edit/engine";
 import { sizeText } from "@/views/edit/fabric-pages";
 import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renameOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { attachNameRenameTriggers, fabricRenameInput, renameInput, startRename } from "@/views/edit/rename-input";
+import { largestTextInSelection } from "@/views/edit/picked-name";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { openAlterationPanel } from "@/views/edit/alteration-panel";
 import {
@@ -277,6 +278,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   };
 
   const items: (MenuItem | "divider")[] = [
+    { icon: "edit", label: t("Common.rename"), className: "edit-piece-rename-item", run: rename },
     ...buildPieceAlterationMenuItems(layer, redraw),
     "divider",
     ...(pieceLayers().length > 1
@@ -294,7 +296,6 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
           },
         }]
       : []),
-    { icon: "edit", label: t("Common.rename"), className: "edit-piece-rename-item", run: rename },
     {
       icon: "delete",
       label: t("Common.delete"),
@@ -329,8 +330,23 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     }
   };
 
+  /** What's picked for a new piece: the lines and texts selected, or in Points the line whose points are shown. */
+  const pickedForPiece = (): paper.Item[] => {
+    const items = Engine.paperScope?.project?.selectedItems.filter((i) => i.name !== "fabricBoundary" && !i.data?.isHelper) ?? [];
+    const shown = Engine.settings.activeTool === "node" ? Engine.selectedPathForHandles : null;
+    return items.length === 0 && shown?.isInserted() ? [shown] : items;
+  };
+
+  /** A new piece, with what's picked moved into it, or blank when nothing is. */
   const addPiece = () => {
     if (!Engine.paperScope?.project) return;
+    const picked = pickedForPiece();
+    if (picked.length > 0) {
+      Engine.moveSelectionToGroup("new", largestTextInSelection(picked) ?? undefined);
+      actions.refresh();
+      actions.refreshCanvas();
+      return;
+    }
     Engine.pushHistory();
     const name = Engine.nextPieceName();
     const layer = new Engine.paperScope.Layer();
@@ -521,7 +537,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     actions: cleaning ? cleanUpBar(actions) : [
       splitBtn,
       cleanUpButton(actions),
-      smallButton("add_piece", t("Edit.addPiece"), addPiece, { label: t("Edit.addPieceLabel") }),
+      smallButton("add_piece", t("Edit.addPieceTitle"), addPiece, { label: t("Edit.addPieceLabel") }),
       smallButton("file_plus", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
       ...(allLayers.length > 0
         ? [

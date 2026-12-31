@@ -8,6 +8,7 @@ import { state } from "@/state";
 import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
+import { largestTextInSelection } from "@/views/edit/picked-name";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { canDeleteForTool, deleteForTool } from "@/views/edit/delete";
 import { renderDropdown } from "@/components/dropdown";
@@ -282,34 +283,6 @@ function linesModeControl(mode: Engine.LinesMode, actions: EditActions): HTMLEle
 
 /** Picked in the piece dropdown for a new piece (not a piece's name: those are paper-safe). */
 const NEW_PIECE = "\u0000new";
-
-/** Largest non-empty text in `picked`, to pre-fill a new piece's name. */
-function largestTextInSelection(picked: paper.Item[]): string | null {
-  type Candidate = { text: string; size: number; area: number };
-  let best: Candidate | null = null;
-  const consider = (c: Candidate) => {
-    if (!best || c.size > best.size || (c.size === best.size && c.area > best.area)) {
-      best = c;
-    }
-  };
-  const visit = (item: paper.Item) => {
-    if (item.className === "PointText") {
-      const pt = item as paper.PointText;
-      const text = (pt.content || "").trim().replace(/\s+/g, " ");
-      if (!text) return;
-      const fontSize = typeof pt.fontSize === "number" ? pt.fontSize : parseFloat(String(pt.fontSize)) || 0;
-      const size = fontSize * Math.abs(pt.scaling?.y ?? 1);
-      const area = pt.bounds?.area || 0;
-      consider({ text, size, area });
-      return;
-    }
-    if (item.children) {
-      for (const child of item.children) visit(child);
-    }
-  };
-  for (const item of picked) visit(item);
-  return (best as Candidate | null)?.text ?? null;
-}
 
 /** Start/end arrow and grainline controls for an open path. */
 function renderOpenPathControls(

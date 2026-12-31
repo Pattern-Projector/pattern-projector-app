@@ -26,6 +26,9 @@ when that matters.
 - Grade between sizes: press Match corners to show which corner is which on each size, for pieces whose sizes couldn't be matched. New size uses them too.
 - Break a line at the points you select, with Break in the Points and Pen toolbars.
 - Join two lines by dragging the end of one onto the end of the other.
+- With the rectangle or lasso, Shift-click a line or text to take it out of the selection, or add it.
+- Dragging a rectangle or lasso to the edge of the screen moves the pattern along, so you can keep selecting.
+- Add piece puts the lines and text you've selected into the new piece.
 
 ### Fixed
 
@@ -72,6 +75,9 @@ when that matters.
 - Sizes are found on more patterns: ones with sizes A, B, C and on past K, or AA before A, ones with a dash after the size, like "XS-", and ones with a word before it in any language, like "EU38" or "Taille 38".
 - After you add a seam or a dart, the app keeps the right cutting line on pieces drawn as separate lines, so the next alteration and laying out follow it.
 - Splitting into pieces no longer shows red dots on the pattern. Red marks only show in Clean up.
+- Select all of a style in Edit tells dashed lines apart by their dashes, and picks the line closest to where you click.
+- A piece's grainline is highlighted in yellow, so it stands out from what's selected.
+- Rename is at the top of a piece's menu.
 
 ## 2026-12-28
 

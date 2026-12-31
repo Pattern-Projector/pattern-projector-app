@@ -1,5 +1,4 @@
-import { isHeldLine } from "./clean-up-draft";
-import { collectLeafItems, getStrokeStyleKeyAndSummary, getTextStyleKeyAndSummary } from "./piece-detect";
+import { getStrokeStyleKeyAndSummary, getTextStyleKeyAndSummary } from "./piece-detect";
 
 /** Marks of the app's own (seam allowance, notches, grainlines, stamps…), which aren't in a style. */
 const OWN_MARKS = ["isHelper", "isSeamAllowance", "isNotch", "isGrainline", "isStamp", "isGuideline", "isPieceLabel", "isCutLabel", "isMarkings"];
@@ -19,26 +18,4 @@ export function styleKeyOf(item: paper.Item): string | null {
     return getStrokeStyleKeyAndSummary(item).key;
   }
   return null;
-}
-
-/**
- * Picks every line and text drawn in the same style as `item`, in all of `layers`. With `additive`,
- * the other picks stay, and a style that's all picked already is let go instead.
- */
-export function pickStyleOf(layers: paper.Layer[], item: paper.Item, additive: boolean): void {
-  const key = styleKeyOf(item);
-  if (!key) return;
-  const same: paper.Item[] = [];
-  for (const layer of layers) {
-    const leaves: paper.Item[] = [];
-    collectLeafItems(layer, leaves);
-    for (const leaf of leaves) {
-      if (styleKeyOf(leaf) === key && !isHeldLine(leaf)) same.push(leaf);
-    }
-  }
-  // All of them are an unfinished clean-up's: what's picked stays.
-  if (same.length === 0) return;
-  const letGo = additive && same.every((i) => i.selected);
-  if (!additive) item.project.deselectAll();
-  for (const i of same) i.selected = !letGo;
 }

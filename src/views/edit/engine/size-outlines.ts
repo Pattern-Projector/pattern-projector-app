@@ -33,7 +33,7 @@ const numbered = (n: number) => t("Edit.sizeNumbered").replace("{n}", String(n))
 const sizeKeyOf = (size: PatternSize) => `size:${sizeIdOf(size)}`;
 
 /**
- * What a line is drawn like, for telling sizes apart: its colour, width and dashes. The select tool
+ * What a line is drawn like, for telling sizes apart: its colour, width and dashes. `styleKeyOf`
  * counts every dashed line of a colour and width as one style, because the dashes of one printed
  * line come out a little different on each path. Sizes drawn with different dashes (long dashes,
  * dots, dash and dot) need telling apart, so a dashed line also has how many dashes and gaps
@@ -68,6 +68,22 @@ function dashedLineOf(item: paper.Item, style: string): DashedLine | null {
   const { length } = item as paper.Path;
   if (!item.dashArray?.length || !style.includes(":dashed") || !(length > 0)) return null;
   return { style, paint: paintOf(style), dashes: item.dashArray.map((n) => n * PX_SCALE), length };
+}
+
+/**
+ * Gives a dashed line's style among `items`, by what it's drawn in and its dashes: one style however the dashes are
+ * stretched to fit each line. Null for anything that isn't a dashed line.
+ */
+export function dashStyles(items: readonly paper.Item[]): (item: paper.Item) => string | null {
+  const lineOf = (item: paper.Item) => {
+    const own = ownStyleKeyOf(item);
+    return own ? dashedLineOf(item, own) : null;
+  };
+  const styleOf = dashedStyles(items.flatMap((item) => lineOf(item) ?? []));
+  return (item) => {
+    const line = lineOf(item);
+    return line && styleOf(line).style;
+  };
 }
 
 /** The styles of the pattern's lines that aren't just what they're drawn like, by the item's id, until its lines change. */

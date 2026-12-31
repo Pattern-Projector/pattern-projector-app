@@ -19,7 +19,7 @@ import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import "@/components/stepper/index.css";
 import * as Engine from "./engine";
-import { INK_KEY } from "./engine/ink";
+import { INK_YELLOW } from "@/lib/ink-colours";
 import { isEditingText } from "./text-editor";
 import { alterState } from "./alter/state";
 import { spreadGrain } from "./alter/slash-spread";
@@ -427,6 +427,7 @@ export function renderCuttingChoices() {
   };
   const onFold = !altering && Engine.getCutting(piece).rows.some((r) => r.onFold);
   const FOLD = Engine.EDIT_ANNOTATION_COLOR;
+  const GRAIN = INK_YELLOW;
   const picked = altering ? alterState.grainLine : null;
   const grain = picked
     ? { a: new scope.Point(picked.a.x, picked.a.y), b: new scope.Point(picked.b.x, picked.b.y), guessed: false }
@@ -443,8 +444,8 @@ export function renderCuttingChoices() {
         line(choice.a, choice.b, FOLD, choice.outline ? 0.18 : 0.14, 14, false, "round");
         line(choice.a, choice.b, FOLD, choice.outline ? 0.7 : 0.55, 3.5, true, "round");
       } else if (pickingNow === "grain" && !choice.outline && !same(choice, grain)) {
-        line(choice.a, choice.b, INK_KEY, 0.18, 14, false, "round");
-        line(choice.a, choice.b, INK_KEY, 0.7, 3.5, true, "round");
+        line(choice.a, choice.b, GRAIN, 0.18, 14, false, "round");
+        line(choice.a, choice.b, GRAIN, 0.7, 3.5, true, "round");
       }
     }
   }
@@ -452,8 +453,8 @@ export function renderCuttingChoices() {
   if (grain) {
     const emphasize = hoveredNow === "grain" || pickingNow === "grain";
     const dim = hoveredNow === "fold" || pickingNow === "fold";
-    line(grain.a, grain.b, INK_KEY, emphasize ? 0.34 : dim ? 0.1 : 0.22, emphasize ? 18 : 14, false, "round");
-    line(grain.a, grain.b, INK_KEY, dim ? 0.45 : 0.95, emphasize ? 6 : 4.5, grain.guessed, "round");
+    line(grain.a, grain.b, GRAIN, emphasize ? 0.34 : dim ? 0.1 : 0.22, emphasize ? 18 : 14, false, "round");
+    line(grain.a, grain.b, GRAIN, dim ? 0.45 : 0.95, emphasize ? 6 : 4.5, grain.guessed, "round");
 
     const delta = grain.b.subtract(grain.a);
     const len = delta.length;
@@ -466,7 +467,7 @@ export function renderCuttingChoices() {
           const perp = new scope.Point(-away.y, away.x).multiply(head * 0.6);
           const p = new scope.Path([base.subtract(perp), tip, base.add(perp)]);
           p.data = { isHelper: true, isCuttingChoice: true };
-          p.strokeColor = new scope.Color(INK_KEY);
+          p.strokeColor = new scope.Color(GRAIN);
           p.strokeColor.alpha = dim ? 0.45 : 0.95;
           p.strokeWidth = emphasize ? 3 : 2.5;
           p.strokeCap = "round";

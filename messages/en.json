@@ -293,7 +293,7 @@
     "markings": "Markings",
     "pattern": "Pattern",
     "piece": "Piece",
-    "addPiece": "New blank piece",
+    "addPieceTitle": "New piece from what's selected, or a blank one",
     "addPieceLabel": "Add piece",
     "sizeNumbered": "Size {n}",
     "importSvg": "Import SVG as piece",

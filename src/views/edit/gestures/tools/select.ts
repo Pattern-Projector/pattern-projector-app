@@ -2,7 +2,7 @@
 import * as Engine from "@/views/edit/engine";
 import { layoutLayerAt } from "@/views/edit/layout-pieces";
 import type { Drag, Press, ToolContext } from "../drag";
-import { distanceTo, findStampAtPoint, isBendable, lineTolerance, pathAt, pickTolerance } from "../hit-test";
+import { distanceTo, findStampAtPoint, isBendable, lineTolerance, nearestItemAt, pathAt, pickTolerance } from "../hit-test";
 import { letGoOfPicked } from "./let-go";
 import { panDrag } from "./pan";
 import { boxDrag, lassoDrag } from "./selection-shape";
@@ -40,16 +40,7 @@ function pickStyleAt(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press 
   const layers = Engine.paperScope.project.layers.filter(
     (l) => l.name !== "Background" && Engine.isLayerVisible(l),
   );
-  const tolerance = pickTolerance(e);
-  let hit: paper.Item | null = null;
-  for (let i = layers.length - 1; i >= 0 && !hit; i--) {
-    hit = layers[i].hitTest(pt, {
-      fill: true,
-      stroke: true,
-      tolerance,
-      match: (h: paper.HitResult) => h.item?.name !== "fabricBoundary" && Engine.styleKeyOf(h.item) !== null,
-    })?.item ?? null;
-  }
+  const hit = nearestItemAt(pt, pickTolerance(e), (i) => i.name !== "fabricBoundary" && Engine.styleKeyOf(i) !== null);
   if (!hit) {
     letGoOfEverything(ctx);
     return panDrag(ctx, e);
@@ -70,6 +61,38 @@ function pickStyleAt(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press 
   });
 }
 
+/** Whether an item can be picked on its own: part of the pattern, not of what's drawn over it. */
+function isPickable(item: paper.Item): boolean {
+  if (item.name === "fabricBoundary" || Engine.isSetAside(item) || Engine.isHeldLine(item)) return false;
+  for (let at: paper.Item | null = item; at; at = at.parent) if (at.data?.isHelper) return false;
+  return true;
+}
+
+/**
+ * Rectangle and lasso: Shift-click (or a tap with Select more) lets go of the line, text or mark there, or picks it
+ * too if it wasn't picked. A miss leaves what's picked as it is.
+ */
+function togglePickedAt(ctx: ToolContext, e: PointerEvent, pt: paper.Point) {
+  const tolerance = pickTolerance(e);
+  const hit = nearestItemAt(pt, tolerance, (i) => {
+    if (!isPickable(i)) return false;
+    // Inside a filled shape that isn't picked is a miss: it can be the page behind the lines.
+    return i.selected || (i.className !== "Path" && i.className !== "CompoundPath") || distanceTo(i as paper.PathItem, pt) <= tolerance;
+  });
+  if (!hit) return;
+  let whole = hit;
+  for (let at: paper.Item | null = hit; at; at = at.parent) if (at.data?.isGrainline || at.data?.isStamp) whole = at;
+  Engine.setPiecePicked(false);
+  Engine.setActiveGrainlineItem(null);
+  Engine.setActiveStampItem(null);
+  Engine.setPickedPath(null);
+  whole.selected = !whole.selected;
+  if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
+  Engine.clearPathHandles();
+  Engine.updateLayoutSelectionBoxes();
+  ctx.redraw();
+}
+
 export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean): Press {
   const { deps } = ctx;
   const s = Engine.settings;
@@ -87,8 +110,8 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
     });
   };
 
-  if (s.selectTool === "lasso") return lassoDrag(ctx, e, pt);
-  if (s.selectTool === "rect") return boxDrag(ctx, e, pt);
+  if (s.selectTool === "lasso") return lassoDrag(ctx, e, pt, (up) => togglePickedAt(ctx, up, pt));
+  if (s.selectTool === "rect") return boxDrag(ctx, e, pt, (up) => togglePickedAt(ctx, up, pt));
   if (s.selectTool === "style") return pickStyleAt(ctx, e, pt);
 
   const shownLayers = Engine.paperScope.project.layers.filter(

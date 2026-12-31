@@ -239,12 +239,11 @@ html[data-show-labels="true"] .view-edit .edit-drawer-slot {
 /* The colours of the grainline, the fold line and the cutting dot, in the drawer and the toolbar. */
 .view-edit {
   --cutting-badge: #ea580c;
-  --grain-line-color: #2f5d8a;
+  --grain-line-color: var(--color-yellow);
   --fold-line-color: #7341a8;
 }
 html[data-theme="dark"] .view-edit {
   --cutting-badge: #fb923c;
-  --grain-line-color: #7ab3e0;
   --fold-line-color: #c09be8;
 }
 

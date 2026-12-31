@@ -15,6 +15,7 @@ export * from "./engine/layers";
 export * from "./engine/piece-order";
 export * from "./engine/piece-detect";
 export * from "./engine/style-select";
+export * from "./engine/pick-style";
 export * from "./engine/size-outlines";
 export * from "./engine/grade-size";
 export * from "./engine/missed-size";

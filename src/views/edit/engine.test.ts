@@ -2027,7 +2027,7 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(document.querySelector(".edit-alteration-panel")).toBeNull();
       more.click();
       menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;
-      expect(menu.querySelector(".edit-piece-rename-item")).not.toBeNull();
+      expect(menu.querySelector("[role^='menuitem']")!.classList.contains("edit-piece-rename-item")).toBe(true);
       expect(menu.querySelector(".edit-piece-delete")).not.toBeNull();
       // Not altered yet: nothing to change or take back.
       expect(menu.querySelector(".edit-alteration-reopen")).toBeNull();
@@ -2066,6 +2066,28 @@ describe('Edit Engine (Paper.js version)', () => {
       // Nothing left for a later frame to draw (the test canvas can't draw curves).
       scope.project.clear();
     }
+  });
+
+  it("Add piece makes a piece of what's selected, or a blank one", async () => {
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const front = new scope.Layer({ name: "Front" });
+    const [kept, moved] = [100, 200].map((y) => new scope.Path.Line({ from: [0, y], to: [50, y], strokeColor: "black", parent: front }));
+    const { renderEditDrawer, selectDrawerTab } = await import("./drawer");
+    selectDrawerTab("pieces");
+    const drawer = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
+    const addPiece = drawer.querySelector<HTMLElement>('[data-label="Add piece"]')!;
+    moved.selected = true;
+    addPiece.click();
+    expect(moved.layer).not.toBe(front);
+    expect(scope.project.activeLayer).toBe(moved.layer);
+    expect(kept.layer).toBe(front);
+    scope.project.deselectAll();
+    addPiece.click();
+    expect(scope.project.activeLayer.children).toHaveLength(0);
+    expect(kept.layer).toBe(front);
+    Engine.resetHistory();
   });
 
   it('slash and spread has no setup steps: a cut across the screen, not opened yet, ready to apply', () => {
@@ -3582,7 +3604,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         "visibility",
       ]);
       expect(pieceActionButtons[4].classList.contains("edit-drawer-action-trailing")).toBe(true);
-      const addPieceBtn = piecesDrawer.querySelector<HTMLButtonElement>('.edit-drawer-tab-actions button[title="New blank piece"]');
+      const addPieceBtn = piecesDrawer.querySelector<HTMLButtonElement>(`.edit-drawer-tab-actions button[title="New piece from what's selected, or a blank one"]`);
       expect(addPieceBtn?.dataset.label).toBe("Add piece");
 
       // Piece needs-review badge uses orange dot, not seal_question.
