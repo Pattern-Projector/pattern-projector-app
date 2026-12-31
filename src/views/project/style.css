@@ -734,6 +734,15 @@ html.dragging-handle-active *,
   padding: 0.5rem 0.5rem 0.25rem;
 }
 
+/* In the apps, Project from says how a projector connects, with nothing to choose. */
+.project-on-note {
+  max-width: 220px;
+  margin: 0;
+  padding: 0 0.5rem 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
 .display-panel .dropdown-item,
 .project-on-menu .dropdown-item {
   gap: 0.6rem;

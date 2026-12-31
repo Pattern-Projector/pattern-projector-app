@@ -300,7 +300,7 @@ export function resumeExtend() {
 /**
  * In the iOS and Android apps: when an external display is plugged in, the app opens the
  * projector in a second web view there by itself; extended mode starts when it says hello and
- * ends when it goes quiet (unplugged), so there's no Extend button.
+ * ends when it goes quiet (unplugged), so Project from only explains that.
  */
 export function listenForNativeDisplay() {
   if (nativeMode || typeof BroadcastChannel === "undefined" || !isNativeApp()) return;

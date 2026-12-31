@@ -194,4 +194,22 @@ describe("renderProjectToolbar when isCalibrating", () => {
     expect(mockActions.resetSession).toHaveBeenCalledTimes(1);
     expect(mockActions.refreshView).toHaveBeenCalled();
   });
+
+  it("in the apps, Project from says how to connect a projector, with nothing to choose", () => {
+    // Well after the test before closed its panel: a press right after a close is ignored.
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10_000);
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+    renderProjectToolbar(settings, mockActions);
+    const btn = state.headerToolbar!.querySelector(".btn-extend") as HTMLButtonElement;
+    expect(btn.getAttribute("data-label")).toBe("Project from");
+    document.body.appendChild(btn);
+    btn.click();
+    expect(document.querySelector(".project-on-note")?.textContent).toContain("Connect your projector");
+    expect(document.querySelector(".project-on-menu .dropdown-item")).toBeNull();
+    btn.click();
+    expect(document.querySelector(".project-on-menu")).toBeNull();
+    btn.remove();
+    now.mockRestore();
+    vi.unstubAllGlobals();
+  });
 });

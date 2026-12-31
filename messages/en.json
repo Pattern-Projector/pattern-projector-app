@@ -238,6 +238,8 @@
     "projectFrom": "Project from",
     "thisScreen": "This screen",
     "extendedDisplay": "2nd window",
+    "appConnect": "Connect your projector to this device, and your pattern shows on it by itself.",
+    "appConnected": "Your projector is connected. Your pattern shows on it, and you control it from this screen.",
     "differentVersions": "The projector has a different version of Pattern Projector. Update the app to the newest version."
   },
   "CastTest": {

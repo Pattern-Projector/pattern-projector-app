@@ -1,4 +1,4 @@
-import { el } from "@/lib/dom";
+import { el, isNativeApp } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { icon, type IconName } from "@/lib/icons";
 import { renderButton } from "@/components/button";
@@ -163,13 +163,29 @@ export function renderDisplayButton(patternScale = 100, onRefresh?: () => void):
 }
 
 /**
+ * The Project from popover in the apps: there's nothing to choose, as the app uses a projector by
+ * itself once it's connected, so it says that, or that one is.
+ */
+function showAppProjectFrom(btn: HTMLElement) {
+  const panel = el("div", { class: "dropdown-menu project-on-menu", role: "dialog", "aria-label": t("Extend.projectFrom"), tabindex: "-1" }, [
+    el("div", { class: "display-panel-title" }, [t("Extend.projectFrom")]),
+    el("p", { class: "project-on-note" }, [t(Extend.isExtended() ? "Extend.appConnected" : "Extend.appConnect")]),
+  ]);
+  projectOnMenu.show(panel, btn, () => { closedAt = Date.now(); });
+  // Nothing in it to go to, so it takes the focus itself, for screen readers to read it.
+  panel.focus({ preventScroll: true });
+}
+
+/**
  * Project on: this screen, or extended display (a second window on the projector). Cast comes
- * later. Only where a second window can be opened; otherwise it's always this screen.
+ * later. In the apps, it explains how a projector connects instead. Not there in a browser that
+ * can't open a second window.
  */
 export function renderProjectOnButton(): HTMLElement | null {
-  if (!Extend.canExtend()) return null;
+  const native = isNativeApp();
+  if (!native && !Extend.canExtend()) return null;
   const extended = Extend.isExtended();
-  const label = `${t("Extend.projectFrom")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`;
+  const label = `${t("Extend.projectFrom")}: ${t(!extended ? "Extend.thisScreen" : native ? "Extend.projectorTitle" : "Extend.extendedDisplay")}`;
   const btn = renderButton({
     variant: "ghost",
     className: "btn-extend has-popover",
@@ -184,6 +200,10 @@ export function renderProjectOnButton(): HTMLElement | null {
         return;
       }
       if (justClosed()) return;
+      if (native) {
+        showAppProjectFrom(btn);
+        return;
+      }
       const item = (label: string, iconName: IconName, className: string, checked: boolean, run: () => void) =>
         el("button", {
           type: "button",
@@ -207,6 +227,6 @@ export function renderProjectOnButton(): HTMLElement | null {
       projectOnMenu.show(menu, btn, () => { closedAt = Date.now(); });
     },
   });
-  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-haspopup", native ? "dialog" : "menu");
   return btn;
 }

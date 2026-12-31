@@ -128,14 +128,22 @@ test.describe("Extended mode", () => {
     await page.waitForSelector(".calibrate-grid-svg");
     const dialogButton = page.locator(".modal-actions button").last();
     if (await dialogButton.isVisible().catch(() => false)) await dialogButton.click();
-    // No Extend button in the apps: they open the projector when a display is plugged in.
-    await expect(page.locator(".btn-extend")).toHaveCount(0);
+    // Nothing to choose in the apps: they open the projector when a display is plugged in, and
+    // Project from says so.
+    await page.locator(".btn-extend").click();
+    await expect(page.locator(".project-on-menu .dropdown-item")).toHaveCount(0);
+    await expect(page.locator(".project-on-note")).toContainText("Connect your projector");
 
     // What the app does: a second web view at ?display=extended.
     const projector = await context.newPage();
     await projector.goto("/index.html?display=extended");
     await expect(page.locator(".projector-frame-edge")).toBeVisible();
     await expect(projector.locator(".calibrate-grid-svg circle")).toHaveCount(4);
+    // Now it says the projector's connected.
+    await expect(page.locator(".project-on-note")).toHaveCount(0);
+    await page.waitForTimeout(500); // A press right after it closes is ignored.
+    await page.locator(".btn-extend").click();
+    await expect(page.locator(".project-on-note")).toContainText("Your projector is connected");
     // Already full screen on its display: no picker.
     await expect(projector.locator(".projector-picker")).toBeHidden();
 
