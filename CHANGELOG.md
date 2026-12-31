@@ -37,6 +37,9 @@ when that matters.
 - Altering a piece with several sizes on it no longer mixes up the sizes' lines.
 - Choosing a grainline or fold line only offers the lines you can see, not ones on sizes or layers that are hidden.
 - On phones, the toolbar no longer covers the height box while calibrating.
+- Move the whole calibration grid from anywhere on the screen: click to select it, then drag.
+- While calibrating, Tab goes round the corners, or between the width and height. Press Enter or Escape to move on.
+- Double-clicking a button or a number box no longer brings up the nudge pad.
 - Switching between inches and centimetres while calibrating, or for your fabric, keeps the numbers you typed.
 - The app can be used from the keyboard throughout: Tab no longer gets stuck or loses its place, menus and lists use the arrow keys, and Escape closes menus and dialogs.
 - Dragging a template's marks onto a piece keeps up with your finger better on phones.

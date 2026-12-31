@@ -57,13 +57,25 @@ test.describe("Keyboard", () => {
     await openPattern(page, FIXTURE);
     await page.waitForSelector(".calibrate-workspace");
     await tabTo(page, ".calibrate-workspace");
-    for (let i = 0; i < 3; i++) {
+    // Round the corners, more than once.
+    for (let i = 0; i < 9; i++) {
       await page.keyboard.press("Tab");
       expect(await page.evaluate(() => document.activeElement?.matches(".calibrate-workspace"))).toBe(true);
     }
+    // Then between the width and height.
+    await page.keyboard.press("Enter");
+    for (const box of [".width-stepper", ".height-stepper", ".width-stepper"]) {
+      await page.keyboard.press("Tab");
+      expect(await focusIn(page, box)).toBe(true);
+    }
+    // And on, past them.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Tab");
-    expect(await focusIn(page, ".width-stepper, .height-stepper, .calibrate-stepper")).toBe(true);
-    await tabTo(page, ".calibrate-workspace", "Shift+Tab");
+    expect(await focusIn(page, ".calibrate-workspace")).toBe(false);
+    await tabTo(page, ".height-stepper .stepper-input", "Shift+Tab");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
     await tabTo(page, ".app-rail button", "Shift+Tab");
     // A list opens onto what's chosen in it, and Escape goes back.
     await tabTo(page, ".app-rail .dropdown-trigger", "Shift+Tab");
@@ -124,6 +136,8 @@ test.describe("Keyboard", () => {
 
   test("the arrows step a number, and Tab passes the projected grid by", async ({ page }) => {
     await openPattern(page, FIXTURE);
+    await tabTo(page, ".calibrate-workspace");
+    await page.keyboard.press("Enter");
     await tabTo(page, ".width-stepper .stepper-input");
     const input = page.locator(".width-stepper .stepper-input");
     const was = Number(await input.inputValue());

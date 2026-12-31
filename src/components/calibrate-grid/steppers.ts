@@ -157,7 +157,28 @@ export function createSizeSteppers(s: CalibrateSettings, o: {
     fitInput();
   };
 
+  const inputs = [wOverlay, hOverlay].map((box) => box.querySelector("input")!);
+  /** Goes from the width to the height, or back. False when the other one's hidden. */
+  const switchBox = (from: HTMLInputElement): boolean => {
+    const other = inputs.find((i) => i !== from)!;
+    if ([wOverlay, hOverlay].some((box) => box.style.visibility === "hidden")) return false;
+    other.focus();
+    other.select();
+    return true;
+  };
+  /** Has Tab go past the boxes, until the focus has left the grid. */
+  const passByTab = () => {
+    for (const input of inputs) input.tabIndex = -1;
+    o.container().addEventListener("focusout", function onOut(e) {
+      if (e.target !== o.container()) return;
+      o.container().removeEventListener("focusout", onOut);
+      for (const input of inputs) input.tabIndex = 0;
+    });
+  };
+
   return {
+    switchBox,
+    passByTab,
     wOverlay,
     hOverlay,
     place,

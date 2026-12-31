@@ -130,6 +130,14 @@ test.describe("Project Calibration", () => {
     const back = (await pad.boundingBox())!;
     expect(back.x + back.width).toBeLessThanOrEqual(viewport.width);
     expect(Math.abs(back.x + back.width / 2 - at.x)).toBeLessThan(40);
+
+    // Not on a button: that's stepping the number twice.
+    await pad.locator(".move-handle").click();
+    await page.waitForTimeout(300);
+    for (const button of await page.locator(".calibrate-stepper .stepper-btn").all()) await button.dblclick();
+    await page.waitForTimeout(300);
+    const still = (await pad.boundingBox())!;
+    expect(still.x + still.width).toBeGreaterThan(viewport.width);
   });
 
   test("should reset calibration when reset button is clicked", async ({ page }) => {
