@@ -51,7 +51,7 @@ describe("cleaning up a size that didn't close", () => {
     return all.map((i) => i.content);
   };
   const moveHem = () => {
-    Engine.pushHistory("Moved");
+    Engine.pushHistory();
     const { line } = size12();
     const { bottom } = line!.bounds;
     for (const s of line!.segments) if (s.point.y > bottom - 5) s.point.y += 20;
@@ -60,7 +60,7 @@ describe("cleaning up a size that didn't close", () => {
   };
   const begin = () => {
     Engine.snapshotProject();
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     startCleaningUp(actions);
   };
 

@@ -47,7 +47,7 @@ describe("edit view gestures: how a drag ends", () => {
     layer = new scope.Layer({ name: "Piece 1" });
     layer.activate();
     Engine.settings.activeLayerName = "Piece 1";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     wrapper = document.createElement("div");
     document.body.appendChild(wrapper);
     cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {} });

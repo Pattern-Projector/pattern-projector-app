@@ -27,7 +27,7 @@ describe("edit view gestures", () => {
     Engine.setSelectedFabric(null);
     Engine.settings.currentTracePoints = [];
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     wrapper = document.createElement("div");
     document.body.appendChild(wrapper);
     cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {} });
@@ -196,6 +196,7 @@ describe("edit view gestures", () => {
       // What saveSettings does after a change, with a pattern open.
       Engine.snapshotProject();
       Engine.commitHistory();
+      const steps = Engine.getHistoryList().length;
 
       wrapper.dispatchEvent(pointer("pointerdown", 200, 100, "touch"));
       wrapper.dispatchEvent(pointer("pointermove", 200, 85, "touch"));
@@ -207,7 +208,7 @@ describe("edit view gestures", () => {
       expect(path.segments).toHaveLength(4);
       expect(onCurve(path, 210, 70)).toBeLessThan(0.5);
       expect(Engine.getSelectedWaypoint()).toMatchObject({ path, curve: 0, index: 0 });
-      expect(Engine.getHistoryList().map((h) => h.label).slice(-2)).toEqual(["Drew a line", "Added a waypoint"]);
+      expect(Engine.getHistoryList()).toHaveLength(steps + 1);
     });
 
     it("a drag from the line between two waypoints adds one between them", () => {
@@ -297,7 +298,7 @@ describe("edit view gestures", () => {
     new scope.Layer({ name: "Piece 1" });
     const path = new scope.Path({ segments: [[100, 100], [300, 100]], strokeColor: "black" });
     Engine.settings.activeTool = "trace";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     for (let i = 0; i < 2; i++) {
       wrapper.dispatchEvent(pointer("pointerdown", 200, 101));
       wrapper.dispatchEvent(pointer("pointerup", 200, 101));
@@ -818,7 +819,7 @@ describe("edit view gestures", () => {
 
     input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(wrapper.querySelector(".edit-text-on-pattern")).toBeNull();
-    expect(Engine.getHistoryList().map((h) => h.label)).toHaveLength(2);
+    expect(Engine.getHistoryList()).toHaveLength(2);
   });
 
   it("text: a drag moves selected text without writing in it", () => {
@@ -839,7 +840,7 @@ describe("edit view gestures", () => {
 
   it("a two-finger tap undoes and a three-finger tap redoes", () => {
     new scope.Layer({ name: "Piece 1" });
-    Engine.pushHistory("Added a line");
+    Engine.pushHistory();
     new scope.Path.Line({ from: [10, 10], to: [90, 90], strokeColor: "black" });
     Engine.saveSettings();
     Engine.commitHistory();
@@ -936,7 +937,7 @@ describe("edit view gestures", () => {
     layer.activate();
     const rect = new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
     Engine.settings.activeTool = "select";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
 
     // Pick the whole piece by tapping inside it.
     wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
@@ -972,8 +973,8 @@ describe("edit view gestures", () => {
     const layer = new scope.Layer({ name: "Front" });
     layer.activate();
     new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
-    Engine.resetHistory("Opened");
-    Engine.pushHistory("Added line");
+    Engine.resetHistory();
+    Engine.pushHistory();
     new scope.Path.Line({ from: [120, 120], to: [180, 120], strokeColor: "black" });
     Engine.commitHistory();
     Engine.settings.activeTool = "select";
@@ -1171,7 +1172,7 @@ describe("edit view gestures", () => {
       layer.activate();
       new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
       Engine.settings.activeTool = "select";
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
       wrapper.dispatchEvent(pointer("pointerup", 200, 200));
 

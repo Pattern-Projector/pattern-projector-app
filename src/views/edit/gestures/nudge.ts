@@ -1,6 +1,5 @@
 /** Moving what's picked: which items that is, and the arrow keys. */
 import * as Engine from "@/views/edit/engine";
-import { t } from "@/lib/i18n";
 import { nudgeTarget } from "../pen-nudge";
 
 /** The lines and texts picked, each once: a group that's picked, not its lines too. */
@@ -48,7 +47,7 @@ export function nudgeSelection(id: "nudgeSelection" | "nudgeSelectionLarge", key
   const path = Engine.selectedPathForHandles;
   const points = Engine.getSelectedSegmentsForHandles();
   if (path && Engine.selectedNodeCount() > 0) {
-    if (!held) Engine.pushHistory(t("Edit.historyMovedPoints"));
+    if (!held) Engine.pushHistory();
     const kept = Engine.holdWaypoints(path);
     const shift = (p: paper.Point) => path.globalToLocal(path.localToGlobal(p).add(d));
     for (const seg of points) seg.point = shift(seg.point);

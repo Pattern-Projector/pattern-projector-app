@@ -29,7 +29,6 @@ describe("Clean up in the Pieces tab", () => {
   const sizes = () => [...drawer().querySelectorAll<HTMLButtonElement>(".edit-clean-up-sizes button")].map((b) => (b.disabled ? `(${b.textContent})` : b.textContent));
   /** The pattern, without what the app draws over it. */
   const pattern = () => scope.project.layers.filter((l) => !l.data?.isHelper).map((l) => l.children.filter((c) => !c.data?.isHelper).map((c) => c.exportJSON()));
-  const labels = () => Engine.getHistoryList().map((h) => h.label);
   const preview = () => scope.project.layers.find((l) => l.data?.isCleanUpPreview);
   const lines = (name: string) =>
     scope.project.layers.find((l) => l.name === name)!.getItems({ match: (i: paper.Item) => i.className === "Path" && !Engine.isSetAside(i) }) as paper.Path[];
@@ -58,7 +57,7 @@ describe("Clean up in the Pieces tab", () => {
     // The history keeps the pattern as it's saved, which takes a name.
     state.currentFileName = "test.svg";
     Engine.snapshotProject();
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
   });
   afterEach(() => {
     leaveCleaningUp();
@@ -116,7 +115,7 @@ describe("Clean up in the Pieces tab", () => {
     expect(isCleaningUp()).toBe(false);
     for (const name of ["Front", "Back"]) expect(lines(name).map((l) => l.closed)).toEqual([false, false, false, false, true, true].slice(-lines(name).length));
     expect(toast.mock.calls.at(-1)![0]).toBe("Cleaned up 2 pieces.");
-    expect(labels()).toEqual(["Opened", "Started cleaning up", "Cleaned up outlines"]);
+    expect(Engine.getHistoryList()).toHaveLength(3);
     Engine.undo();
     expect(isCleaningUp()).toBe(true);
     Engine.undo();

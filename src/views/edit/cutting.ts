@@ -143,7 +143,7 @@ function resolveChoice(value: string): string {
 /** Changes how the piece is cut (one step in the history). Anything changed is the person's, no longer a guess. */
 function changeRows(piece: paper.Layer, a: Redraw, change: (rows: CutRow[]) => CutRow[]) {
   const cutting = Engine.getCutting(piece);
-  Engine.pushHistory(t("Edit.historyCutChoice"));
+  Engine.pushHistory();
   const rows = change(cutting.rows.map((row) => ({ ...row })));
   Engine.ensureFabricsFor(rows);
   Engine.setCutting(piece, { ...cutting, rows, confirmed: true });
@@ -308,7 +308,7 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
   const pickingFold = pickingLine === "fold";
 
   const clearFold = () => {
-    Engine.pushHistory(t("Edit.historyFoldSide"));
+    Engine.pushHistory();
     Engine.clearFoldEdge(piece);
     const nextRows = cutting.rows.map((r) => ({ ...r, onFold: false }));
     Engine.setCutting(piece, { ...cutting, rows: nextRows, confirmed: true });
@@ -551,7 +551,7 @@ export function handleCuttingTap(
     hit = Engine.findLineAt(piece, at, tolerance, kind);
   }
   if (!hit) return false;
-  Engine.pushHistory(hit.kind === "fold" ? t("Edit.historyFoldSide") : t("Edit.historyGrain"));
+  Engine.pushHistory();
   const done = hit.kind === "fold" ? Engine.setFoldEdgeAt(piece, at, tolerance) : Engine.setGrainlineAt(piece, hit.a, hit.b);
   if (!done) return false;
   if (hit.kind === "fold") {

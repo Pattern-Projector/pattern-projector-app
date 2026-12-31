@@ -320,7 +320,7 @@ describe("Fit the sleeve cap", () => {
   it("compares a bodice after a bust adjustment and a dart in its armhole", () => {
     const at = (x: number, y: number) => P(60 + x * 96, 60 + y * 96);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const piece = new scope.Layer({ name: "Bodice" });
     const outline = new scope.Path({ closed: true, strokeColor: "black", parent: piece });
     outline.add(at(0, 3.5), at(2.1, 2.5), at(5.35, 0.9));

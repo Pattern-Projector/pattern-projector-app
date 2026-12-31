@@ -271,9 +271,9 @@ describe("cleaning up a pattern's outlines", () => {
 
     it("is undone in one step", () => {
       Engine.snapshotProject();
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       const before = lines().length;
-      Engine.pushHistory("Cleaned up outlines");
+      Engine.pushHistory();
       cleanUpOutlines();
       Engine.snapshotProject();
       Engine.commitHistory();
@@ -290,9 +290,9 @@ describe("cleaning up a pattern's outlines", () => {
 
     it("is undone in one step after layers are shown and hidden to compare, which stay as they are", () => {
       Engine.snapshotProject();
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       const before = lines().length;
-      Engine.pushHistory("Cleaned up outlines");
+      Engine.pushHistory();
       cleanUpOutlines();
       Engine.snapshotProject();
       Engine.commitHistory();

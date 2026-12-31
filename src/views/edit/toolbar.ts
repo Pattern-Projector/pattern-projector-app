@@ -767,7 +767,7 @@ function renderRectangleControls(actions: EditActions, content: HTMLElement[]): 
   const side = (which: "w" | "h") => {
     const stepper = renderStepper(which === "w" ? w : h, 0.1, null, (val) => {
       if (rect) {
-        Engine.pushHistory(t("Edit.historyRect"));
+        Engine.pushHistory();
         Engine.updateSelectedRectangleDimensions(which === "w" ? val : undefined, which === "h" ? val : undefined);
         actions.refreshCanvas();
       } else if (which === "w") {
@@ -819,7 +819,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
     const override = side >= 0 ? path?.data?.segmentOverrides?.[side] : undefined;
     if (override !== undefined) value = parseFloat(String(override));
     const apply = (val: number) => {
-      Engine.pushHistory(t("Edit.historySeam"));
+      Engine.pushHistory();
       if (side >= 0) Engine.updateSelectedSeamAllowanceSegment(val);
       else {
         s.seamAllowanceDistance = String(val);

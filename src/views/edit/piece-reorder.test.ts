@@ -87,8 +87,8 @@ describe("The order of the Pieces list", () => {
     });
 
     it("moves a row that's dragged, and undoes it", () => {
-      Engine.resetHistory("Initial");
-      Engine.pushHistory("Start");
+      Engine.resetHistory();
+      Engine.pushHistory();
       show();
       // Rows 40 tall, one after another in the page's order.
       const place = (row: Element) => [...row.parentElement!.children].indexOf(row) * 40;

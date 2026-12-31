@@ -179,7 +179,6 @@ export function renderAlterations(
     if (stepOpen && AlterEngine.isAlterationReady()) AlterEngine.commitAlteration();
     const piece = Engine.paperScope?.project.layers.find((l) => l.name === pieceName) ?? layer;
     AlterEngine.changeStep(piece, index);
-    Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
     redraw();
   };
 
@@ -193,7 +192,6 @@ export function renderAlterations(
     onSelect: () => change(index),
     onDelete: !stepOpen && index === steps.length - 1
       ? () => {
-          Engine.setPendingHistoryLabel(t(steps.length > 1 ? "Edit.deletedAlterationStep" : "Edit.revertedAlteration"));
           AlterEngine.deleteAlterationStep(layer, index);
           redraw();
         }
@@ -212,11 +210,9 @@ export function renderAlterations(
         layer.activate();
         Engine.settings.activeLayerName = layer.name;
         AlterEngine.reopenAlteration(layer);
-        Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
         redraw();
       },
       onDelete: () => {
-        Engine.setPendingHistoryLabel(t("Edit.revertedAlteration"));
         AlterEngine.revertAlteration(layer);
         redraw();
       },

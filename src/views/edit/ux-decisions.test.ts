@@ -21,7 +21,7 @@ describe("edit view UX decisions", () => {
     Engine.setPiecePicked(false);
     Engine.settings.currentTracePoints = [];
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     wrapper = document.createElement("div");
     document.body.appendChild(wrapper);
     cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {} });

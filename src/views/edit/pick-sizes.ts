@@ -105,7 +105,7 @@ function useSizes(actions: PickActions): void {
   if (!picked || picked.length < 2) return;
   const styles = picked;
   picked = null;
-  Engine.pushHistory(t("Edit.historyPickSizes"));
+  Engine.pushHistory();
   Engine.settings.styleSizes = styles;
   Engine.saveSettings();
   actions.refresh();
@@ -132,7 +132,7 @@ function addSizes(actions: PickActions): void {
     return;
   }
   picked = null;
-  Engine.pushHistory(t("Edit.historyAddMissedSizes"));
+  Engine.pushHistory();
   const { added, renumbered, notPlaced } = Engine.addMissedSizes(styles);
   Engine.syncLayoutCopies();
   Engine.saveSettings();

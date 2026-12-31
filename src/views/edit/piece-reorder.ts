@@ -22,7 +22,7 @@ const layerOf = (entry: Element | null) => {
 
 /** Lists a piece before another (or last), as a step that can be undone. */
 function place(piece: paper.Layer, next: paper.Layer | null, actions: ReorderActions) {
-  Engine.pushHistory(t("Edit.historyReorderPieces"));
+  Engine.pushHistory();
   if (Engine.listPieceBefore(piece, next)) {
     Engine.saveSettings();
     Engine.commitHistory();

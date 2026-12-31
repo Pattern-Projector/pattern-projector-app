@@ -60,7 +60,7 @@ describe("edit view gestures: panning, picking and moving", () => {
     layer.activate();
     Engine.settings.activeLayerName = "Piece 1";
     state.currentFileName = "test.svg";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     wrapper = document.createElement("div");
     document.body.appendChild(wrapper);
     cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {} });
@@ -113,7 +113,7 @@ describe("edit view gestures: panning, picking and moving", () => {
 
     it("a second finger while a line's moved keeps the move, as a step", () => {
       const l = picked(line());
-      Engine.resetHistory("Picked");
+      Engine.resetHistory();
       touch("pointerdown", 1, 200, 200);
       touch("pointermove", 1, 200, 230);
       touch("pointerdown", 2, 400, 230);
@@ -204,7 +204,7 @@ describe("edit view gestures: panning, picking and moving", () => {
   describe("moving, turning and resizing", () => {
     it("each drag of a picked line is its own step", () => {
       picked(line());
-      Engine.resetHistory("Picked");
+      Engine.resetHistory();
       drag([200, 200], [200, 220]);
       Engine.commitHistory();
       drag([200, 220], [200, 250]);
@@ -270,7 +270,7 @@ describe("edit view gestures: panning, picking and moving", () => {
 
     it("drags the picked piece, and one undo puts it back", () => {
       new scope.Path.Rectangle({ point: [100, 200], size: [200, 100], strokeColor: "black", parent: layer });
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       tap(200, 250);
       const from = handle("isMoveHandle");
       drag([from.x, from.y], [from.x + 50, from.y + 20]);
@@ -291,7 +291,7 @@ describe("edit view gestures: panning, picking and moving", () => {
     item.name = "dragged";
     item.selected = true;
     if (tool === "rectangle") Engine.setActiveRectangleItem(item as paper.Path);
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const dragged = () => piece().children.find((c) => c.name === "dragged")!;
     const at = () => dragged().position.x;
     const start = at();

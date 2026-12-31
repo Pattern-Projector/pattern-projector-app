@@ -23,7 +23,7 @@ export function createNotchCount(deps: {
     if (!notch) return;
     const now = Engine.notchCount(notch);
     if (now + delta < 1) {
-      Engine.pushHistory(t("Edit.historyDeleteNotch"));
+      Engine.pushHistory();
       notch.remove();
       Engine.setActiveNotch(null);
       deps.renderDrawings();
@@ -32,7 +32,7 @@ export function createNotchCount(deps: {
     }
     const next = Engine.clampNotchCount(now + delta);
     if (next === now) return;
-    Engine.pushHistory(t("Edit.historyNotchCount"));
+    Engine.pushHistory();
     Engine.setNotchCount(notch, next);
     // The next notch gets as many.
     Engine.settings.notchType = next;

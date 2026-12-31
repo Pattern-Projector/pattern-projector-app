@@ -44,7 +44,7 @@ describe("bust adjustment: waist dart only", () => {
     scope.setup(new paper.Size(1200, 2000));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     waistDartBodice(scope);
     AlterEngine.startBustAdjustment();
     AlterEngine.setBustPatternType("waist_dart");
@@ -148,7 +148,7 @@ describe("bust adjustment: angled/curved waist & ends at waist", () => {
     scope.setup(new paper.Size(1200, 2000));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     curvedWaistBodice(scope);
     AlterEngine.startBustAdjustment();
     AlterEngine.setBustPatternType("waist_dart");
@@ -290,7 +290,7 @@ describe("bust adjustment: cutting and stitching outlines together", () => {
     scope.setup(new paper.Size(1400, 2200));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
   });
 
   it("alters both solid cutting and dashed stitching outlines when bustEndsAtWaist is enabled", () => {
@@ -374,7 +374,7 @@ describe("bust adjustment: the waist dart is drawn once", () => {
     scope.setup(new paper.Size(1200, 2000));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
   });
 
   const markDart = (tip: [number, number], left: [number, number], right: [number, number]) => {
@@ -453,7 +453,7 @@ describe("bust adjustment: the top of a template with no shoulder node", () => {
     scope.setup(new paper.Size(1200, 2000));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const layer = new scope.Layer({ name: "Bodice" });
     layer.activate();
     new scope.Path({ segments: outline.map(([x, y]) => at(x, y)), closed: true, strokeColor: "black" });
@@ -492,7 +492,7 @@ describe("bust adjustment: the grainline", () => {
     scope.setup(new paper.Size(1200, 2000));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     waistDartBodice(scope);
     // As Split leaves a printed one: a guide, the printed shaft and arrowheads over it, as separate lines.
     const a = at(1.5, 7);
@@ -540,7 +540,7 @@ describe.each([["waist_dart", "a waist dart"], ["waist_darted", "both darts"]] a
     scope.setup(new paper.Size(1200, 2200));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const layer = new scope.Layer({ name: "Bodice" });
     layer.activate();
     for (const [name, points] of Object.entries(lines)) draw(name, points, true);

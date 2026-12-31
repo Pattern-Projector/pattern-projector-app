@@ -36,7 +36,6 @@ let matching: { name: string; to: CutPiece } | null = null;
 function openCutLines(name: string, actions: Redraw, to?: CutPiece) {
   if (AlterEngine.startCutLines(name, to?.made)) {
     matching = to ? { name, to } : null;
-    Engine.setPendingHistoryLabel(t("CutLines.name"));
     setOpenCuttingPiece(name);
   }
   actions.refresh();
@@ -146,7 +145,6 @@ export const cutLinesUi: AlterationUi = {
       disabled: !AlterEngine.hasCutLinePicked(),
       onclick: () => {
         const made = AlterEngine.keepAsAnotherPiece();
-        Engine.setPendingHistoryLabel(t("CutLines.name"));
         if (made) {
           AlterEngine.allowWholePiece();
           setOpenCuttingPiece(made.next);

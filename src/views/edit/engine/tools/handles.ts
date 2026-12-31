@@ -1,5 +1,4 @@
 import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, getSelectedCopy, getTopLevelItems } from "../state";
-import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import { deletePoints, getSelectedWaypoints, holdWaypoints, isSameWaypoint, lineCurves, selectedWaypointPoints, setSelectedWaypoint, setSelectedWaypoints, splitLineAt, userSegments, waypointLines, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
@@ -13,7 +12,7 @@ interface HandlesHooks {
   getSelectedTextItem?: () => paper.PointText | null;
   syncGrainlineDataInItem?: (item: paper.Item) => void;
   saveSettings?: () => void;
-  pushHistory?: (label?: string) => void;
+  pushHistory?: () => void;
   commitHistory?: () => boolean;
   onUpdateHandles?: (path: paper.Path) => void;
 }
@@ -125,7 +124,7 @@ export function deleteSelectedNodes(): boolean {
   if (doomed.length === 0) return false;
 
   if (handlesHooks.pushHistory) {
-    handlesHooks.pushHistory(t("Edit.historyDeletePoints"));
+    handlesHooks.pushHistory();
   }
   selectedPathForHandles = path;
   deletePoints(path, doomed);
@@ -152,7 +151,7 @@ export function addPointAt(path: paper.Path, global: paper.Point): paper.Segment
   // Near the line's ends (not the points made between its cubics, which aren't the user's).
   const line = lineCurves(path, loc.curve);
   if (loc.point.getDistance(line[0].point1) < tooNear || loc.point.getDistance(line[line.length - 1].point2) < tooNear) return null;
-  handlesHooks.pushHistory?.(t("Edit.historyAddedPoint"));
+  handlesHooks.pushHistory?.();
   const seg = splitLineAt(path, loc.curve.index, loc.time);
   if (!seg) return null;
   selectedSegmentsForHandles = [seg];
@@ -163,7 +162,7 @@ export function addPointAt(path: paper.Path, global: paper.Point): paper.Segment
 
 /** Makes a point of a waypoint (a double-click on it), and picks the point. Returns it. */
 export function makePointOfWaypoint(ref: WaypointRef): paper.Segment | null {
-  handlesHooks.pushHistory?.(t("Edit.historyAddedPoint"));
+  handlesHooks.pushHistory?.();
   const seg = waypointToPoint(ref);
   if (!seg) return null;
   setSelectedWaypoint(null);
@@ -189,7 +188,7 @@ const endsMeet = (path: paper.Path) => path.firstSegment.point.getDistance(path.
  */
 export function closeLine(path: paper.Path, record = true): boolean {
   if (!canCloseLine(path)) return false;
-  if (record) handlesHooks.pushHistory?.(t("Edit.historyClosedLine"));
+  if (record) handlesHooks.pushHistory?.();
   if (endsMeet(path)) {
     const last = path.lastSegment;
     path.firstSegment.handleIn = last.handleIn.clone();
@@ -221,7 +220,7 @@ export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   const segmentsToMove = [...selectedSegmentsForHandles];
 
   if (handlesHooks.pushHistory) {
-    handlesHooks.pushHistory(t("Edit.historyMovedPoints"));
+    handlesHooks.pushHistory();
   }
   selectedPathForHandles = path;
   selectedSegmentsForHandles = segmentsToMove;

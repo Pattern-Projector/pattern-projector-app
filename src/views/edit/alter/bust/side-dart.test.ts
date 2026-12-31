@@ -19,7 +19,7 @@ describe.each([
     scope.setup(new paper.Size(1200, 2000));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const layer = new scope.Layer({ name: "Bodice" });
     layer.activate();
     const outline: [number, number][] = [[0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 17.5], [0, 17.5]];
@@ -84,7 +84,7 @@ describe("bust adjustment with a side dart: the rest of the piece", () => {
     scope.setup(new paper.Size(1200, 2200));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const layer = new scope.Layer({ name: "Bodice" });
     layer.activate();
     draw("cut", FRONT, true);

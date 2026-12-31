@@ -81,7 +81,7 @@ describe("Edit View Autosave and Dirty State", () => {
     await vi.waitFor(() => expect(getSaveBtn(editView.element)).not.toBeNull());
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
-    Engine.pushHistory("Add shape");
+    Engine.pushHistory();
     expect(hasSaveDot(editView.element)).toBe(true);
     expect(getStatusChip(editView.element)).toBeNull();
 
@@ -101,7 +101,7 @@ describe("Edit View Autosave and Dirty State", () => {
 
     // Make a change
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
-    Engine.pushHistory("Add shape");
+    Engine.pushHistory();
 
     // Dirty: beforeunload should be prevented
     const dirtyEvent = new Event("beforeunload", { cancelable: true }) as BeforeUnloadEvent;
@@ -116,7 +116,7 @@ describe("Edit View Autosave and Dirty State", () => {
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
-    Engine.pushHistory("Add shape");
+    Engine.pushHistory();
 
     getSaveBtn(editView.element).click();
     // Saving draws the pattern out first, which takes over a second on a busy CI machine.
@@ -135,7 +135,7 @@ describe("Edit View Autosave and Dirty State", () => {
     vi.useFakeTimers();
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
-    Engine.pushHistory("Add shape");
+    Engine.pushHistory();
 
     // Advance timers to trigger debounced autosave (2000ms)
     await vi.advanceTimersByTimeAsync(2100);
@@ -155,7 +155,7 @@ describe("Edit View Autosave and Dirty State", () => {
     const move = () => canvasArea.dispatchEvent(new Event("pointermove", { bubbles: true }));
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
-    Engine.pushHistory("Add shape");
+    Engine.pushHistory();
     // Busy on the pattern: not saved yet.
     for (let t = 0; t < 4000; t += 500) {
       move();
@@ -178,7 +178,7 @@ describe("Edit View Autosave and Dirty State", () => {
     const move = () => canvasArea.dispatchEvent(new Event("pointermove", { bubbles: true }));
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(70, 10, 20, 20));
-    Engine.pushHistory("Add shape");
+    Engine.pushHistory();
     await vi.advanceTimersByTimeAsync(500);
     move();
     await vi.advanceTimersByTimeAsync(2000);
@@ -198,7 +198,7 @@ describe("Edit View Autosave and Dirty State", () => {
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
-    Engine.pushHistory("Add shape");
+    Engine.pushHistory();
 
     // Navigate away and destroy the view
     state.view = "project";

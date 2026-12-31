@@ -258,7 +258,7 @@ export async function renderEditView(): Promise<ViewResult> {
     resetDiscoveryCache(fileName);
     // Measurements saved before they followed their piece are put on its lines, as part of opening it.
     Engine.settleMeasurements();
-    Engine.resetHistory(t("Edit.historyOpened"));
+    Engine.resetHistory();
     // Nothing picked on the fabrics of another pattern.
     Engine.setSelectedCopy(null);
     Engine.setSelectedFabric(null);

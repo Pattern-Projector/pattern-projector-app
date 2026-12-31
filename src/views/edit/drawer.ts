@@ -244,7 +244,6 @@ function repeatItems(layer: paper.Layer, index: number, actions: DrawerActions):
     run: () => {
       setOpenCuttingPiece(onto.name);
       AlterEngine.repeatStep(layer, index, onto);
-      Engine.setPendingHistoryLabel(t("Edit.repeatedAlteration"));
       actions.refresh();
       actions.refreshCanvas();
     },
@@ -332,7 +331,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
 
   const addPiece = () => {
     if (!Engine.paperScope?.project) return;
-    Engine.pushHistory(t("Edit.historyAddPiece"));
+    Engine.pushHistory();
     const name = Engine.nextPieceName();
     const layer = new Engine.paperScope.Layer();
     layer.name = name;
@@ -452,9 +451,9 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         actions.refreshCanvas();
       },
       onkeydown: (e: KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") {
           // Not on a button in the row: that's pressed instead.
           if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           (e.currentTarget as HTMLElement).click();
         } else if (e.key === "F2") {
@@ -587,7 +586,7 @@ function syncFabricsTabBadge(drawerRoot: ParentNode | null): void {
 function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerActions): HTMLElement {
   const unit: "in" | "cm" = fab.unit === "cm" ? "cm" : "in";
   const change = (fn: () => void) => {
-    Engine.pushHistory(t("Edit.historyFabric"));
+    Engine.pushHistory();
     fn();
     Engine.saveSettings();
     actions.refresh();
@@ -616,7 +615,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
       null,
       (val, typing) => {
         if (!typingHistoryPushed) {
-          Engine.pushHistory(t("Edit.historyFabric"));
+          Engine.pushHistory();
           typingHistoryPushed = typing;
         } else if (!typing) {
           typingHistoryPushed = false;
@@ -677,7 +676,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     });
     let res: ReturnType<typeof Engine.autofitPieces>;
     try {
-      Engine.pushHistory(t("Edit.historyLayout"));
+      Engine.pushHistory();
       res = Engine.autofitPieces();
       Engine.saveSettings();
     } finally {
@@ -893,7 +892,7 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
     return isPicked ? el("div", { class: "edit-fabric-open" }, [row, renderFabricControls(fabric, sizeEl, actions)]) : row;
   });
   const addNewFabric = () => {
-    Engine.pushHistory(t("Edit.historyAddFabric"));
+    Engine.pushHistory();
     const fab = Engine.addFabric();
     fab.added = true;
     Engine.saveSettings();
@@ -945,7 +944,7 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
       showToast(t("Edit.sizeNotGradedMissed").replace("{size}", size.name), { durationMs: 10000, ...(pick && actions.pickSizes ? { action: { label: pick, onClick: () => actions.pickSizes?.() } } : {}) });
       return;
     }
-    Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
+    Engine.pushHistory();
     const [a, b] = Engine.gradedFrom(size);
     const { graded, failed } = Engine.addGradedSize(size);
     Engine.syncLayoutCopies();
@@ -1000,7 +999,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
   const setShown = (names: string[], visible: boolean) => {
     // A size by line style hidden: the sizes get layers first (a step).
     if (!visible && bySize.some((l) => names.includes(l.name))) {
-      Engine.pushHistory(t("Edit.historySizeLayers"));
+      Engine.pushHistory();
       Engine.giveStyleSizesLayers();
       Engine.syncLayoutCopies();
       bySize = [];
@@ -1179,7 +1178,7 @@ async function importSvgAsPiece(file: File): Promise<void> {
   Engine.settings.patternLayers = layers;
   const { inlineStyles } = await import("@/worker/svg-processor");
   const finalSvg = inlineStyles(prepared);
-  Engine.pushHistory(t("Edit.historyImport"));
+  Engine.pushHistory();
   const empty = scope.project.layers.find(
     (l) => l.name !== "Background" && l.children.filter((c) => c.name !== "fabricBoundary" && !c.data?.isHelper).length === 0,
   );

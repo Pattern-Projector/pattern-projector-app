@@ -31,7 +31,7 @@ describe("Edit View: joining pieces from a piece's menu", () => {
     sleeve.addChild(new scope.Path.Rectangle({ from: [700, 100], to: [900, 400], strokeColor: "#111111", strokeWidth: 2 }));
     back.activate();
     Engine.settings.activeLayerName = "Back";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     return { back, cut, label, stitchLayer, stitch, pieceLabel, sleeve };
   }
 
@@ -77,7 +77,7 @@ describe("Edit View: joining pieces from a piece's menu", () => {
     left.addChild(new scope.Path.Rectangle({ from: [100, 100], to: [400, 500], strokeColor: "#111111" }));
     const strip = new scope.Layer({ name: "Strip" });
     strip.addChild(new scope.Path.Rectangle({ from: [400, 100], to: [460, 500], strokeColor: "#111111" }));
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     startJoiningPieces(left);
     handleJoinPiecesTap(new scope.Point(430, 300), 1);
     (renderJoinPiecesToolbar(actions).querySelector(".edit-join-pieces-apply") as HTMLButtonElement).click();

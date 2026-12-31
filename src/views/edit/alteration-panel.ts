@@ -14,7 +14,7 @@ const GROUP_TITLES = { fit: "Edit.alterationsFit", darts: "Edit.alterationsDarts
 
 export function openAlterationPanel(layer: paper.Layer, redraw: () => void): void {
   if (waitForCleanUp()) return;
-  const start = (mode: AlterEngine.AlterMode, label: string, preset?: string) => {
+  const start = (mode: AlterEngine.AlterMode, preset?: string) => {
     if (layer !== Engine.getActiveLayer()) {
       layer.activate();
       Engine.settings.activeLayerName = layer.name;
@@ -22,8 +22,6 @@ export function openAlterationPanel(layer: paper.Layer, redraw: () => void): voi
     // A step's panel opens, so the steps are there to see once it's applied.
     if (AlterEngine.isStepAlteration(mode)) setOpenCuttingPiece(layer.name);
     AlterEngine.startAlteration(mode, preset);
-    // One step in the history, named for it, when it's applied.
-    Engine.setPendingHistoryLabel(label);
     redraw();
   };
   const offered = AlterEngine.alterationIds().flatMap((id) => alterationUi(id).menu().map((item) => ({ id, ...item })));
@@ -40,7 +38,7 @@ export function openAlterationPanel(layer: paper.Layer, redraw: () => void): voi
             className: `edit-alteration-choice ${item.className}`,
             onclick: () => {
               close();
-              start(item.id, item.label, item.preset);
+              start(item.id, item.preset);
             },
           }),
         )),

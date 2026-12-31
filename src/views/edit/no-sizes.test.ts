@@ -17,7 +17,7 @@ describe("Edit View: why no sizes were found", () => {
     scope.setup(new paper.Size(1000, 1000));
     Engine.setPaperScope(scope);
     new scope.Layer({ name: "Secret Dress Front" });
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
   });
   afterEach(() => vi.unstubAllGlobals());
 

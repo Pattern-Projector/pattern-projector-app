@@ -52,7 +52,7 @@ describe("Layers a piece shows for itself", () => {
     Engine.settings.pieceLayers = { Sleeve: { ...FIVE } };
     Engine.showPatternLayers();
     pick("Sleeve");
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
   });
 
   afterEach(() => {
@@ -257,7 +257,7 @@ describe("Layers a piece shows for itself", () => {
         i.visible = true;
       });
       Engine.settings.styleSizes = piece("Skirt").children.map((c) => sizeStyleKeyOf(c)!);
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       open("layers");
       expect(showing()).toEqual(["Size 1", "Size 2"]);
       choose("Skirt");

@@ -3,13 +3,12 @@ import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import * as Engine from "@/views/edit/engine";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { Drag, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import { handleTolerance, pickTolerance, snapTolerance } from "@/views/edit/gestures/hit-test";
-import { alterationUi, type AlterationUi } from "./index";
+import type { AlterationUi } from "./index";
 
 /** A drag on the loop: `follow` as it moves, `tapped` if it's let go where it was. */
 function loopDrag(ctx: ToolContext, follow: (pt: paper.Point, e: PointerEvent) => void, tapped: () => void): Drag {
@@ -43,7 +42,6 @@ export function setCuttingLineButton(actions: EditActions): HTMLElement[] {
         const preset = mode === "dart" ? AlterEngine.dartKind() : undefined;
         AlterEngine.startAlteration("cutting_line");
         if (mode !== "none") AlterEngine.goBackAfterCuttingLine(mode, preset);
-        Engine.setPendingHistoryLabel(t("CuttingLine.name"));
         actions.refresh();
         actions.refreshCanvas();
       },
@@ -94,7 +92,6 @@ export const cuttingLineUi: AlterationUi = {
     AlterEngine.commitAlteration();
     if (!next || AlterEngine.alterState.mode !== "none") return;
     AlterEngine.startAlteration(next.mode, next.preset);
-    Engine.setPendingHistoryLabel(AlterEngine.isRegistered(next.mode) ? alterationUi(next.mode).label() : "");
   },
   press(ctx, e, pt, isSecondTap) {
     if (AlterEngine.cuttingLineWay() === "choose") {

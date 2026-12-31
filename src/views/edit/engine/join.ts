@@ -2,7 +2,6 @@
  * Joining pieces after a split: a piece that came out as two (a cut line and its stitching line, a
  * strip of seam allowance beside a piece) put back together as one.
  */
-import { t } from "@/lib/i18n";
 import { bboxOf, polygonArea } from "@/lib/pattern-geometry/polygon";
 import type { Loop } from "@/lib/pattern-geometry/loops";
 import { findStitchLine } from "./piece-plan";
@@ -48,7 +47,7 @@ export function joinPieceLayers(layers: readonly paper.Layer[]): paper.Layer | n
 function joinLayers(layers: readonly paper.Layer[]): paper.Layer | null {
   const [target, ...others] = layers;
   if (!paperScope || !target || others.length === 0) return null;
-  pushHistory(t("Edit.historyJoinPieces"));
+  pushHistory();
   const hadSeamAllowance = paperScope.project.getItems({ match: (i: paper.Item) => !!i.data?.isSeamAllowance }).length > 0;
   const outlines = layers.map(mainOutline).filter((p): p is paper.Path => !!p);
 

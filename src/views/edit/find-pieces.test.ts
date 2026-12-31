@@ -148,7 +148,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
       fillColor: new scope.Color("#000000"),
     });
 
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
   }
 
   it("detects pieces, multi-size outlines, names, cut notes, and grainlines", () => {
@@ -241,7 +241,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     Engine.syncLayoutCopies();
     // (What saving does in the app, which keeps the pattern in the settings)
     Engine.snapshotProject();
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
 
     Engine.applyPieceDetectionPlan(Engine.runPieceDetection());
     Engine.snapshotProject();
@@ -250,7 +250,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     Engine.syncLayoutCopies();
     Engine.snapshotProject();
     Engine.commitHistory();
-    expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Split into pieces"]);
+    expect(Engine.getHistoryList()).toHaveLength(2);
 
     Engine.undo();
     expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Base Pattern"]);
@@ -268,7 +268,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     mine.data = { cutting: { rows: [{ fabric: "main", count: 1, onFold: true }], confirmed: true } };
     const collar = new scope.Path.Rectangle({ from: [1000, 100], to: [1300, 250], strokeColor: "#000000" });
     const mark = new scope.Path.Line({ from: [1050, 150], to: [1250, 150], strokeColor: "#000000" });
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const before = Engine.getPatternLayers().map((l) => l.name);
     expect(before).toEqual(["Base Pattern", "My collar"]);
 
@@ -284,7 +284,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const root = reopened.project.importSVG(prepared) as paper.Item;
     Engine.unpackImportedSvgLayers(root, "pattern.svg");
     root.remove();
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
 
     expect(Engine.unsplitPieces()).not.toBeNull();
     expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(before);
@@ -314,7 +314,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
       }
       group.visible = i < 2;
     });
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
 
     const created = Engine.applyPieceDetectionPlan(Engine.runPieceDetection());
     expect(created.map((l) => l.name)).toEqual(["Piece 1", "Piece 2"]);
@@ -449,7 +449,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     // A change after the split, which undoing the split keeps
     const added = new scope.Path.Circle({ center: [200, 300], radius: 10, strokeColor: "#000000" });
     front.addChild(added);
-    Engine.pushHistory("Added");
+    Engine.pushHistory();
 
     // Save and open again: the pieces still know where they came from
     const svg = Engine.exportSVG();
@@ -460,7 +460,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const root = reopened.project.importSVG(prepared) as paper.Item;
     Engine.unpackImportedSvgLayers(root, "pattern.svg");
     root.remove();
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const reopenedFront = Engine.getPatternLayers().find((l) => l.name === "Front Bodice")!;
     expect(reopenedFront.data.splitFrom).toBe("Base Pattern");
     expect(reopenedFront.data.cutInfo).toEqual(front.data.cutInfo);
@@ -491,7 +491,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(openMenu().querySelector(".edit-find-pieces-undo-split-btn")).toBeNull();
 
     // Undoing the split is one step in the history
-    expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Undo split"]);
+    expect(Engine.getHistoryList()).toHaveLength(2);
     Engine.undo();
     expect(Engine.getSplitPieceLayers().length).toBe(3);
   });
@@ -524,7 +524,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     // 5/8 in all round, but none along the fold on the left.
     const cut = new scope.Path.Rectangle({ from: [100, 100], to: [460, 560], strokeColor: "#111111", strokeWidth: 2 });
     const stitch = new scope.Path.Rectangle({ from: [100, 160], to: [400, 500], strokeColor: "#111111", strokeWidth: 2 });
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
 
     expect(Engine.runPieceDetection({ seamAllowanceLines: false }).pieces).toHaveLength(2);
     const plan = Engine.runPieceDetection();
@@ -558,7 +558,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const stitch = new scope.Path.Rectangle({ from: [160, 160], to: [400, 500], strokeColor: "#111111", strokeWidth: 2 });
     const other = new scope.Path.Rectangle({ from: [700, 100], to: [900, 400], strokeColor: "#111111", strokeWidth: 2 });
     Engine.applySeamAllowanceToPath(other);
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
 
     Engine.applyPieceDetectionPlan(Engine.runPieceDetection());
     expect(Engine.settings.seamAllowanceDistance).toBe("0.5");
@@ -571,7 +571,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     Engine.settings.activeLayerName = "Base Pattern";
     new scope.Path.Rectangle({ from: [100, 100], to: [460, 560], strokeColor: "#111111", strokeWidth: 2 });
     new scope.Path.Rectangle({ from: [160, 160], to: [400, 500], strokeColor: "#111111", strokeWidth: 2 });
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
 
     const apart = Engine.runPieceDetection({ seamAllowanceLines: false, ignoreNestedPieces: false });
     expect(apart.pieces).toHaveLength(2);
@@ -589,7 +589,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     new scope.Path.Rectangle({ from: [400, 100], to: [460, 500], strokeColor: "#111111", strokeWidth: 2 });
     const mark = new scope.Path.Line({ from: [420, 290], to: [440, 310], strokeColor: "#222222", strokeWidth: 1 });
     new scope.Path.Rectangle({ from: [700, 100], to: [900, 400], strokeColor: "#111111", strokeWidth: 2 });
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
     openFindPiecesWizard(actions);
     const plan = findPiecesState.plan!;

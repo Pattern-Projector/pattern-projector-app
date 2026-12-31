@@ -580,7 +580,7 @@ export function setActiveFabric(id: string) {
 export function turnCopy(copy: paper.Group, how: "over" | "quarter") {
   const bounds = getLayerContentBounds(copy);
   if (!bounds) return;
-  pushHistory(t("Edit.historyLaidOut"));
+  pushHistory();
   if (how === "over") copy.scale(-1, 1, bounds.center);
   else copy.rotate(90, bounds.center);
   recordLayoutCopyPlacements();

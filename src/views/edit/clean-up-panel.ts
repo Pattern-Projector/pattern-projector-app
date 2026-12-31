@@ -44,8 +44,8 @@ export const isCleaningUp = () => looking !== null || draft() !== null;
 export const showsCleanUp = () => draft() !== null && (Engine.settings.activeTool === "select" || Engine.settings.activeTool === "node");
 
 /** Makes a change to the pattern or the draft, as a step of its own. */
-function step(label: string, change: () => void): void {
-  Engine.pushHistory(label);
+function step(change: () => void): void {
+  Engine.pushHistory();
   change();
   Engine.saveSettings();
   Engine.commitHistory();
@@ -71,7 +71,7 @@ export function startCleaningUp(actions: CleanUpActions): void {
     looking = null;
     if (plan && Engine.hasAnythingToDraft(plan)) {
       Engine.deselectEverything();
-      step(t("Edit.historyCleanUpStart"), () => Engine.draftCleanUp(plan));
+      step(() => Engine.draftCleanUp(plan));
     } else {
       const foundAny = plan?.layers.some((l) => l.pieces.some((p) => p.outlines.length > 0));
       showToast(t(!plan ? "Edit.cleanUpFailed" : foundAny ? "Edit.cleanUpNone" : "Edit.cleanUpNoneClosed"), 5000);
@@ -123,13 +123,13 @@ export function leaveCleaningUp(): void {
 
 function cancel(): void {
   letGoOfOutline();
-  if (!stopLooking() && draft()) step(t("Edit.historyCleanUpCancel"), Engine.dropDraft);
+  if (!stopLooking() && draft()) step(Engine.dropDraft);
 }
 
 function apply(): void {
   letGoOfOutline();
   const count = Engine.cleanUpPieces().filter((p) => p.outlines.some((o) => o.state === "drawn")).length;
-  step(t("Edit.historyCleanUp"), () => {
+  step(() => {
     Engine.applyCleanUp();
     Engine.syncLayoutCopies();
   });

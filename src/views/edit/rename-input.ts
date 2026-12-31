@@ -38,7 +38,7 @@ export function renameInput(layer: paper.Layer, value: string, actions: RenameAc
     // (A name that's only a number: paper.js won't take it.)
     const next = Engine.paperSafeName(raw.trim());
     if (!next || next === layer.name) return false;
-    Engine.pushHistory(t("Edit.historyRename"));
+    Engine.pushHistory();
     const was = layer.name;
     Engine.renamePiece(layer, raw);
     onRenamed?.(was);
@@ -51,7 +51,7 @@ export function fabricRenameInput(fabric: Fabric, value: string, actions: Rename
   return inlineRenameInput(value, actions, className, (raw) => {
     const trimmed = raw.trim();
     if (!trimmed || trimmed === Engine.fabricName(fabric.id)) return false;
-    Engine.pushHistory(t("Edit.historyRenameFabric"));
+    Engine.pushHistory();
     Engine.renameFabric(fabric, trimmed);
     return true;
   });

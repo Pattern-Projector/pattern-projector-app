@@ -471,7 +471,7 @@ export async function loadSettings(fileName: string) {
     }
   }
   if (paperScope) paperScope.project.clear();
-  resetHistory("Initial");
+  resetHistory();
 }
 
 function isLassoLayerEligible(layer: paper.Layer | null | undefined): boolean {

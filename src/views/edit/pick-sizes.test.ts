@@ -29,7 +29,7 @@ describe("Edit View: picking the sizes by their lines", () => {
   it("makes sizes of two line styles that aren't taken for sizes on their own", () => {
     square(320, "#ff0000");
     square(360, "#0000ff");
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     expect(Engine.newSizeChoices()).toEqual([]);
 
     startPickingSizes();
@@ -58,7 +58,7 @@ describe("Edit View: picking the sizes by their lines", () => {
   it("is one step to undo", () => {
     square(320, "#ff0000");
     square(360, "#0000ff");
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     startPickingSizes();
     tapSquare(320);
     tapSquare(360);
@@ -106,7 +106,7 @@ describe("Edit View: picking the sizes by their lines", () => {
     square(320, "#ff0000");
     square(400, "#0000ff");
     const open = new scope.Path({ segments: [[220, 580], [220, 220], [580, 220]], strokeColor: "#00aa00", strokeWidth: 2 });
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     startPickingSizes();
     for (const side of [320, 400, 360]) tapSquare(side);
     button("apply").click();
@@ -135,7 +135,7 @@ describe("Edit View: picking the sizes by their lines", () => {
     const missing = (side: number) => {
       const lines = new Map([320, 360, 400, 440].map((s) => [s, square(s, COLORS[s])]));
       Engine.giveStyleSizesLayers([...lines].filter(([s]) => s !== side).map(([, l]) => Engine.sizeStyleKeyOf(l)!));
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       return lines;
     };
     const sizeOf = (line: paper.Item) => Engine.settings.patternLayers!.find((l) => l.id === line.data.layer)?.name;

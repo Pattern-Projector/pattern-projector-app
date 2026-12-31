@@ -358,7 +358,7 @@ describe("Edit View: a traced piece's label says how to cut it", () => {
     scope.setup(new paper.Size(2000, 1500));
     Engine.setPaperScope(scope);
     scope.project.clear();
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
   });
 
   function tracePiece(name: string, traced = true) {

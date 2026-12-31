@@ -703,7 +703,6 @@ describe("Choose cut lines", () => {
       Engine.undo();
       expect(listed()).toEqual(["Leg"]);
       for (let i = 0; i < 3; i++) Engine.redo();
-      expect(Engine.getHistoryList().slice(-2).map((h) => h.label)).toEqual(["Added a piece", "Choose cut lines"]);
       expect(listed()).toEqual(["Leg (Altered)", "Leg 2 (Altered)"]);
     });
 

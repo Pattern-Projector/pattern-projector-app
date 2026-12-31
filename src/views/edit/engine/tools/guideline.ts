@@ -10,7 +10,6 @@ import { alongLines, detach, isPutAway, patternLines, placed, setAlong, settleMe
 import { pushHistory } from "../history";
 import { inkLabel, inkPoint, styleGuideLine } from "../ink";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
-import { t } from "@/lib/i18n";
 
 interface GuidelineHooks {
   saveSettings?: () => void;
@@ -532,9 +531,9 @@ function between(chain: Chain, s: number): [number, number] {
 }
 
 /** Takes away measurements, in one step. */
-function removeMeasurements(left: EditGuideline[], label?: string) {
+function removeMeasurements(left: EditGuideline[]) {
   if (settings.guidelines.length === 0) return;
-  pushHistory(label);
+  pushHistory();
   settings.guidelines = left;
   pickedMeasurement = null;
   selectedMeasureEnd = null;
@@ -551,5 +550,5 @@ export function deleteMeasurement() {
 
 /** Takes away every measurement. */
 export function clearMeasurements() {
-  removeMeasurements([], t("Edit.historyClearedMeasurements"));
+  removeMeasurements([]);
 }

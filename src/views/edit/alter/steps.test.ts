@@ -52,8 +52,8 @@ describe("A piece's slash and spread steps", () => {
   });
 
   it("Undo after Cancel goes back to before the alteration, not to its working copy", () => {
-    Engine.resetHistory("Initial");
-    Engine.pushHistory("Added");
+    Engine.resetHistory();
+    Engine.pushHistory();
     const before = names();
     AlterEngine.startAlteration("slash_spread");
     AlterEngine.applySpread(0.5);

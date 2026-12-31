@@ -1,6 +1,5 @@
 import paper from "paper";
 import { el } from "@/lib/dom";
-import { t } from "@/lib/i18n";
 import { createMagnifierCallout, drawMagnified, PEN_NUDGE_SIZE } from "@/lib/magnifier";
 import { createLoupeNudgeButtons, createNudgeOpenButton, type NudgeDirection } from "@/components/loupe-nudge";
 import * as Engine from "@/views/edit/engine";
@@ -51,7 +50,7 @@ export function nudgeTarget(): NudgeTarget | null {
       return {
         at: owner.localToGlobal(local),
         move: (d, first) => {
-          if (first) Engine.pushHistory(t("Edit.historyMovedWaypoint"));
+          if (first) Engine.pushHistory();
           const now = Engine.waypointPoint(moving);
           if (now) moving = Engine.moveWaypoint(moving, owner.globalToLocal(owner.localToGlobal(now).add(d)));
           Engine.updatePathHandles(owner);
@@ -65,7 +64,7 @@ export function nudgeTarget(): NudgeTarget | null {
       return {
         at: path.localToGlobal(seg.point),
         move: (d, first) => {
-          if (first) Engine.pushHistory(t("Edit.historyMovedPoints"));
+          if (first) Engine.pushHistory();
           const held = Engine.holdWaypoints(path);
           seg.point = path.globalToLocal(path.localToGlobal(seg.point).add(d));
           held.refit();

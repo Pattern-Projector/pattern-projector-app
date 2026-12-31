@@ -20,7 +20,7 @@ function setUp() {
   Engine.setPaperScope(scope);
   Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
   Engine.settings.zoom = 1;
-  Engine.resetHistory("Opened");
+  Engine.resetHistory();
 }
 
 /** Every line on the pieces that aren't hidden, by piece, point by point. */

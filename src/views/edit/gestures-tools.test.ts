@@ -55,7 +55,7 @@ describe("edit view gestures: tools, cancelling, keys and the wheel", () => {
     layer = new scope.Layer({ name: "Piece 1" });
     layer.activate();
     Engine.settings.activeLayerName = "Piece 1";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     onShortcut.mockClear();
     onSave.mockClear();
     wrapper = document.createElement("div");
@@ -245,7 +245,7 @@ describe("edit view gestures: tools, cancelling, keys and the wheel", () => {
     it("cancelled, a drag of the picked piece leaves it where it got to, as one step", () => {
       state.currentFileName = "test.svg";
       const path = outline();
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       tap(200, 250);
       drag([200, 250], [230, 250], undefined, "pointercancel");
       expect(path.bounds.left).toBeCloseTo(130);

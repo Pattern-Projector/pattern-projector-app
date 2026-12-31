@@ -23,7 +23,7 @@ describe("bust adjustment with no dart", () => {
     scope.setup(new paper.Size(1200, 2200));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const layer = new scope.Layer({ name: "Bodice" });
     layer.activate();
     draw("cut", FRONT, true);

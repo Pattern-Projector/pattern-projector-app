@@ -735,7 +735,7 @@ function applyPlan(plan: PieceDetectionPlan): paper.Layer[] {
   const enabledPieces = plan.pieces.filter((p) => p.enabled);
   if (enabledPieces.length === 0) return [];
 
-  pushHistory(t("Edit.historyFindPieces"));
+  pushHistory();
 
   const project = paperScope.project;
   const sourceLayers = getVisiblePatternLayers();
@@ -1137,7 +1137,7 @@ export function unsplitPieces(): paper.Layer | null {
   const splitLayers = getSplitPieceLayers();
   if (!project || splitLayers.length === 0) return null;
 
-  pushHistory(t("Edit.undoSplit"));
+  pushHistory();
   const fallback = paperSafeName(splitLayers[0].data.splitFrom);
   const sources: Record<string, SplitSource> = {};
   for (const layer of splitLayers) Object.assign(sources, layer.data?.splitSources ?? {});

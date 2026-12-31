@@ -204,11 +204,11 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     Engine.syncLayoutCopies();
     // As on opening: saved first, so the history starts from the pattern as it is
     Engine.snapshotProject();
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const startX = placed(copyLayers()[0]).left;
 
     // Moved and turned on the layout
-    Engine.pushHistory("Laid out");
+    Engine.pushHistory();
     Engine.rotateLayerItems(copyLayers()[0], 90);
     Engine.translateLayerItems(copyLayers()[0], new scope.Point(300, 50));
     Engine.snapshotProject(); // what saving after a change does

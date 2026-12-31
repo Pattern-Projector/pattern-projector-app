@@ -1875,26 +1875,24 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.setPaperScope(scope);
 
     // Initial state pushed on setup or manually
-    Engine.resetHistory("Initial");
+    Engine.resetHistory();
 
     expect(Engine.getHistoryList().length).toBe(1);
-    expect(Engine.getHistoryList()[0].label).toBe("Initial");
     expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
 
     // Make change 1: Pen stroke
     Engine.settings.activeTool = "pen";
     const layer = scope.project.activeLayer;
     new scope.Path.Line(new scope.Point(0, 0), new scope.Point(100, 100));
-    Engine.pushHistory("Pen stroke");
+    Engine.pushHistory();
 
     // Make change 2: Stamp
     Engine.settings.activeTool = "stamp";
     new scope.Path.Circle(new scope.Point(50, 50), 20);
-    Engine.pushHistory("Stamp");
+    Engine.pushHistory();
 
     let history = Engine.getHistoryList();
     expect(history.length).toBe(3);
-    expect(history.map(h => h.label)).toEqual(["Initial", "Pen stroke", "Stamp"]);
     expect(history[2].isCurrent).toBe(true);
     expect(Engine.canUndo()).toBe(true);
     expect(Engine.canRedo()).toBe(false);
@@ -1924,8 +1922,8 @@ describe('Edit Engine (Paper.js version)', () => {
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
     const path = new scope.Path.Line(new scope.Point(0, 0), new scope.Point(100, 100));
-    Engine.pushHistory("setup");
-    Engine.resetHistory("Opened");
+    Engine.pushHistory();
+    Engine.resetHistory();
 
     // Selecting, zooming: not a step.
     path.selected = true;
@@ -1935,11 +1933,11 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Engine.canUndo()).toBe(false);
 
     // The gestures push before the change; the redraw after it records it.
-    Engine.pushHistory("Moved");
+    Engine.pushHistory();
     path.position = path.position.add(new scope.Point(50, 0));
     Engine.settings.paperJSON = scope.project.exportJSON({ asString: true });
     expect(Engine.commitHistory()).toBe(true);
-    expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Moved"]);
+    expect(Engine.getHistoryList()).toHaveLength(2);
 
     // Undo goes back to before it, keeping the zoom.
     expect(Engine.undo()).toBe(true);
@@ -1955,8 +1953,8 @@ describe('Edit Engine (Paper.js version)', () => {
     const piece = new scope.Layer();
     piece.name = "Front";
 
-    Engine.resetHistory("Step 1");
-    Engine.pushHistory("Step 2");
+    Engine.resetHistory();
+    Engine.pushHistory();
 
     const { renderEditDrawer } = await import('./drawer');
     let refreshed = 0;
@@ -2464,10 +2462,10 @@ describe('Edit Engine (Paper.js version)', () => {
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
 
-    Engine.resetHistory("Initial");
+    Engine.resetHistory();
     Engine.settings.activeTool = "pen";
     new scope.Path.Line(new scope.Point(0, 0), new scope.Point(50, 50));
-    Engine.pushHistory("Line drawn");
+    Engine.pushHistory();
 
     expect(Engine.getHistoryList().length).toBe(2);
     expect(Engine.getHistoryList()[1].isCurrent).toBe(true);
@@ -2576,7 +2574,7 @@ describe('Edit Engine (Paper.js version)', () => {
       return layer;
     });
     Engine.settings.hiddenPieceNames = [];
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
 
     // As saving does in the app (it needs a pattern open from the library).
     const settle = () => {
@@ -3222,8 +3220,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Object.assign(Engine.activeFabric(), { width: 45, length: 60, unit: "in" });
       Engine.settings.groups = [{ id: "grp1", name: "Group 1" }] as any;
 
-      const step = Engine.capture("Step 1");
-      expect(step.label).toBe("Step 1");
+      const step = Engine.capture();
       expect(step.paperJSON).toBe(samplePaperJson);
       expect(step.rest).not.toContain("paperJSON");
       expect(step.patternRest).not.toContain("paperJSON");
@@ -3249,12 +3246,12 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Engine.settings.zoom = 1;
       Engine.settings.panX = 0;
       Engine.settings.activeTool = "select";
-      const a = Engine.capture("A");
+      const a = Engine.capture();
 
       Engine.settings.zoom = 3;
       Engine.settings.panX = -200;
       Engine.settings.activeTool = "trace";
-      const b = Engine.capture("B");
+      const b = Engine.capture();
 
       expect(Engine.samePattern(a, b)).toBe(true);
       expect(a.key).toBeUndefined();
@@ -3265,10 +3262,10 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const samplePaperJson = JSON.stringify([["Layer", { name: "Piece 1", children: [] }]]);
       Engine.settings.paperJSON = samplePaperJson;
       Engine.settings.hiddenPieceNames = [];
-      const a = Engine.capture("A");
+      const a = Engine.capture();
 
       Engine.settings.hiddenPieceNames = ["Sleeve"];
-      const b = Engine.capture("B");
+      const b = Engine.capture();
 
       expect(Engine.samePattern(a, b)).toBe(false);
     });
@@ -3284,7 +3281,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         },
       ];
       Engine.settings.paperJSON = JSON.stringify([baseLayer]);
-      const a = Engine.capture("A");
+      const a = Engine.capture();
 
       const withHelperAndSelection = [
         "Layer",
@@ -3298,7 +3295,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         },
       ];
       Engine.settings.paperJSON = JSON.stringify([withHelperAndSelection]);
-      const b = Engine.capture("B");
+      const b = Engine.capture();
 
       expect(Engine.samePattern(a, b)).toBe(true);
 
@@ -3312,7 +3309,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         },
       ];
       Engine.settings.paperJSON = JSON.stringify([movedGeometry]);
-      const c = Engine.capture("C");
+      const c = Engine.capture();
 
       expect(Engine.samePattern(a, c)).toBe(false);
     });
@@ -3434,7 +3431,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
 
       const path = new scope.Path([new scope.Point(10, 20), new scope.Point(50, 20), new scope.Point(50, 80)]);
       Engine.snapshotProject();
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       Engine.setSelectedSegmentsForHandles([path.segments[0]]);
       Engine.updatePathHandles(path);
 
@@ -3443,7 +3440,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(path.segments[0].point.x).toBe(22);
       expect(path.segments[0].point.y).toBe(15);
       expect(Engine.canUndo()).toBe(true);
-      expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Moved points"]);
+      expect(Engine.getHistoryList()).toHaveLength(2);
 
       expect(Engine.undo()).toBe(true);
       const restored = scope.project.layers.find((l: paper.Layer) => l.name === "Front")!.children.find((c: paper.Item) => c.className === "Path") as paper.Path;
@@ -3460,7 +3457,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Engine.settings.fabrics = [{ ...newFabric("main"), width: 0, length: 0 }];
       Engine.setSelectedFabric("main");
       Engine.snapshotProject();
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
 
       const { renderEditDrawer, selectDrawerTab } = await import("./drawer");
       selectDrawerTab("fabrics");
@@ -3522,6 +3519,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(Engine.fabricName("main")).toBe("Main");
 
       // Long-press on touch also opens inline rename.
+      const steps = Engine.getHistoryList().length;
       vi.useFakeTimers();
       const nameSpan2 = drawer.querySelector<HTMLElement>(".edit-fabric-row-name")!;
       nameSpan2.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", clientX: 10, clientY: 10, bubbles: true }));
@@ -3533,7 +3531,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       renameBox2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       expect(Engine.fabricName("main")).toBe("Linen");
       expect(fabricsWorthSaving(Engine.settings.fabrics)).toBe(true);
-      expect(Engine.getHistoryList().map((h) => h.label)).toContain("Renamed a fabric");
+      expect(Engine.getHistoryList()).toHaveLength(steps + 1);
 
       Engine.setSelectedFabric(null);
       Engine.settings.fabrics = [newFabric("main")];

@@ -90,7 +90,7 @@ describe("Undo with the pattern kept in parts", () => {
       scope.project.clear();
       makePattern(scope, true);
       Engine.snapshotProject();
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       const recorded: string[] = [patternText(Engine.settings.paperJSON!)];
       const current = () => Engine.getHistoryList().findIndex((s) => s.isCurrent);
       const rnd = random(seed);
@@ -98,7 +98,7 @@ describe("Undo with the pattern kept in parts", () => {
         if (rnd() < 0.7) {
           // The layers' visibility is the view's, put back as it is now: not changed here.
           makeEdit(scope, rnd, n, { visibility: false, copies: false });
-          Engine.pushHistory(`Edit ${n}`);
+          Engine.pushHistory();
           // A step's added, the ones to redo dropped; or the pattern's as it was, and they're kept.
           recorded.length = Engine.getHistoryList().length;
           recorded[current()] = patternText(Engine.settings.paperJSON!);
@@ -118,16 +118,16 @@ describe("Undo with the pattern kept in parts", () => {
   });
 
   it("keeps only once what steps share, so many more steps of a big pattern fit", () => {
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const layer = new scope.Layer({ name: "Big" });
     for (let i = 0; i < 200; i++) layer.addChild(new scope.Path.Rectangle({ point: [i, i], size: [10, 10], strokeColor: "#000000" }));
-    Engine.pushHistory("Big");
+    Engine.pushHistory();
     const size = Engine.settings.paperJSON!.length;
     // Room for about three whole patterns.
     Object.assign(historyLimits, { chars: size * 3, minSteps: 2, maxSteps: 50 });
     for (let i = 0; i < 20; i++) {
       new scope.Path.Line({ from: [i, 0], to: [i, 10], strokeColor: "#000000", parent: layer });
-      Engine.pushHistory(`Line ${i}`);
+      Engine.pushHistory();
     }
     // Each step adds a line to what's shared: all 22 kept.
     expect(Engine.getHistoryList().length).toBe(22);
