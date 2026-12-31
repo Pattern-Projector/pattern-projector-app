@@ -1,6 +1,7 @@
 /** A menu of choices opened from a button: a piece's ⋮, Download, and a toolbar's More. */
 import { el } from "@/lib/dom";
 import { icon, type IconName } from "@/lib/icons";
+import { focusPopup } from "@/lib/focus";
 import type { anchoredPopover } from "@/components/anchored-popover";
 
 export type MenuItem = {
@@ -32,6 +33,8 @@ export function openMenuPopover(
     if (item === "divider") return el("div", { class: "dropdown-divider", role: "separator" });
     const choose = () => {
       popover.close();
+      // What it does can draw the button again, or put the focus somewhere of its own.
+      btn.focus({ preventScroll: true });
       void item.run();
     };
     const mark = icon("checked" in item ? "check" : item.icon);
@@ -50,6 +53,7 @@ export function openMenuPopover(
       onkeydown: (e: KeyboardEvent) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
+          e.stopPropagation();
           choose();
         }
       },
@@ -62,5 +66,5 @@ export function openMenuPopover(
     btn.setAttribute("aria-expanded", "false");
     btn.classList.remove("is-open");
   });
-  rows.find((r) => r.getAttribute("role")?.startsWith("menuitem"))?.focus();
+  focusPopup(menu);
 }

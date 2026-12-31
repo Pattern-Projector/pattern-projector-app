@@ -1,3 +1,4 @@
+import { focusPopup, isUsingKeys, popupKeys } from "@/lib/focus";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
@@ -125,26 +126,33 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
       ? "arrow_upward"
       : "arrow_downward";
 
+  // Opened with the keyboard there's no pointer: it goes by the button.
+  const button = targetBtn?.getBoundingClientRect();
+  const at = e.detail === 0 && button ? { x: button.left, y: button.bottom } : { x: e.clientX, y: e.clientY };
+
   const menu = el("div", { 
     class: "page-context-menu",
-    style: `left: ${e.clientX}px; top: ${e.clientY}px;`
+    role: "menu",
+    "aria-label": t("Common.options"),
+    style: `left: ${at.x}px; top: ${at.y}px;`
   }, [
-    el("button", { class: "menu-item danger", onclick: () => handlePageAction(deps, index, "delete") }, [
+    el("button", { class: "menu-item danger", role: "menuitem", onclick: () => handlePageAction(deps, index, "delete") }, [
       icon("delete"), t("StitchMenu.deletePage")
     ]),
     el("button", {
+      role: "menuitem",
       class: `menu-item ${isCurrentFirst ? "disabled" : ""}`,
       disabled: isCurrentFirst,
       onclick: () => handlePageAction(deps, index, "setFirstPage"),
     }, [
       icon("first_page"), t("StitchMenu.setAsFirstPage")
     ]),
-    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
+    el("button", { class: "menu-item", role: "menuitem", onclick: () => handlePageAction(deps, index, "fillLine") }, [
       icon("last_page"),
       isColFlow ? t("StitchMenu.fillLine.row") : t("StitchMenu.fillLine.column")
     ]),
     el("div", { class: "page-divider" }),
-    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "insert", 0) }, [
+    el("button", { class: "menu-item", role: "menuitem", onclick: () => handlePageAction(deps, index, "insert", 0) }, [
       icon(moveIcon), moveText
     ]),
     el("div", { class: "page-divider" }),
@@ -166,8 +174,8 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
 
   // Adjust position to keep menu on screen
   const rect = menu.getBoundingClientRect();
-  let left = e.clientX;
-  let top = e.clientY;
+  let left = at.x;
+  let top = at.y;
   
   if (left + rect.width > window.innerWidth) {
     left = Math.max(0, left - rect.width);
@@ -185,6 +193,8 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
     document.removeEventListener("click", close);
   };
   setTimeout(() => document.addEventListener("click", close), 10);
+  popupKeys(menu, { close, opener: () => (targetBtn as HTMLElement | null | undefined) ?? null });
+  if (isUsingKeys()) focusPopup(menu);
 }
 
 export function fitToScreen(deps: PrepInteractionDeps, saveToCache: boolean = true) {

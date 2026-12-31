@@ -47,12 +47,6 @@ export function openAlterationPanel(layer: paper.Layer, redraw: () => void): voi
     ]),
   );
 
-  // Escape closes it, and goes no further: it would also drop what's picked behind it.
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    e.stopPropagation();
-    close();
-  };
   const head = el("div", { class: "edit-alteration-head" }, [
     el("h2", {}, [t("Edit.addAlteration")]),
     renderButton({ icon: "close", iconOnly: true, label: "", title: t("Common.cancel"), ariaLabel: t("Common.cancel"), className: "edit-alteration-close", onclick: () => close() }),
@@ -61,7 +55,5 @@ export function openAlterationPanel(layer: paper.Layer, redraw: () => void): voi
     title: head,
     className: "edit-alteration-panel",
     body: groups,
-    onClose: () => window.removeEventListener("keydown", onKey, true),
   });
-  window.addEventListener("keydown", onKey, true);
 }

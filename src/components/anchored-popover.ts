@@ -1,6 +1,9 @@
+import { focusPopup, isUsingKeys, popupKeys } from "@/lib/focus";
+
 /**
  * A popover that opens beside a rail button, or at a point (a tap on the canvas). Only one is
- * open at a time per instance, and it closes on Escape or a click outside it.
+ * open at a time per instance, and it closes on Escape or a click outside it. The keyboard goes into
+ * it as it opens, and back to the button as it closes.
  */
 export function anchoredPopover() {
   let active: HTMLElement | null = null;
@@ -25,6 +28,8 @@ export function anchoredPopover() {
   /** Shows the popover next to the anchor. onClose runs after it's removed by any route. */
   function show(popover: HTMLElement, anchor: HTMLElement | { x: number; y: number }, onClose: () => void) {
     const anchorEl = anchor instanceof HTMLElement ? anchor : null;
+    const hadFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener = () => (anchorEl?.isConnected ? anchorEl : hadFocus);
     const rect: Pick<DOMRect, "left" | "right" | "top"> = anchor instanceof HTMLElement
       ? anchor.getBoundingClientRect()
       : { left: anchor.x, right: anchor.x, top: anchor.y };
@@ -90,9 +95,15 @@ export function anchoredPopover() {
       if (!popover.contains(e.target as Node) && !anchorEl?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // It closes this, and doesn't also drop what's picked behind it.
+      e.preventDefault();
+      e.stopPropagation();
+      close();
     };
     document.addEventListener("keydown", onKey);
+    popupKeys(popover, { close, opener });
+    if (isUsingKeys()) focusPopup(popover);
     queueMicrotask(() => {
       document.addEventListener("pointerdown", outsideClick);
     });

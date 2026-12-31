@@ -1,3 +1,4 @@
+import { isUsingKeys } from "@/lib/focus";
 import { pacePenMoves } from "@/lib/pen-moves";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
@@ -123,17 +124,13 @@ function gridCursor(dragging: number[], hovering: number[], focused: number[]): 
   return hovering.length === 1 ? "move" : "";
 }
 
-/** The handles picked after Tab (or Shift+Tab): the next one, or the whole grid turned a corner. */
-function nextFocusIndices(focused: number[], count: number, back: boolean): number[] {
-  if (focused.length <= 1) {
-    const current = focused[0] ?? -1;
-    const next = back
-      ? (current <= 0 ? count - 1 : current - 1)
-      : (current >= count - 1 || current === -1 ? 0 : current + 1);
-    return [next];
-  }
-  const inc = back ? 3 : 1;
-  return focused.map((c) => (c + inc) % 4);
+/**
+ * The handle picked after Tab (or Shift+Tab): the next one, or the first after a side or the whole grid.
+ * Null past the last: Tab goes on to what's after the grid.
+ */
+function nextFocusIndices(focused: number[], count: number, back: boolean): number[] | null {
+  const next = focused.length === 1 ? focused[0] + (back ? -1 : 1) : back ? count - 1 : 0;
+  return next >= 0 && next < count ? [next] : null;
 }
 
 /** What the grid's element can be asked, for the views that hold it. */
@@ -294,9 +291,21 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
   };
 
+  /** The handles Tab goes through: the corners, and the inset point (when there's one). */
+  const handleCount = () => Math.min(4, s.points.length) + (s.points.length >= 4 && insetPoint() ? 1 : 0);
+
   const container = el("div", { 
     class: `calibrate-workspace`,
     tabindex: "0",
+    // Coming to it with Tab starts from the first corner, or with Shift+Tab from the last.
+    onfocus: (e: FocusEvent) => {
+      const from = e.relatedTarget;
+      if (!isUsingKeys() || !(from instanceof Element) || handleCount() === 0) return;
+      const isBack = !!(container.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING);
+      focusIndices = [isBack ? handleCount() - 1 : 0];
+      updateUI();
+      options.onUpdate?.();
+    },
     onkeydown: (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "Escape") {
@@ -306,11 +315,12 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
           options.onDragHandle?.(0, 0, false);
         }
       }
-      if (e.key === "Tab") {
+      // Only while it's on the grid itself, not a box or button on it.
+      if (e.key === "Tab" && e.target === container && !options.isOverlay?.()) {
+        const next = nextFocusIndices(focusIndices, handleCount(), e.shiftKey);
+        if (!next) return;
         e.preventDefault();
-        const count = Math.min(4, s.points.length) + (s.points.length >= 4 && insetPoint() ? 1 : 0);
-        if (count === 0) return;
-        focusIndices = nextFocusIndices(focusIndices, count, e.shiftKey);
+        focusIndices = next;
         updateUI();
         if (focusIndices.length === 1) showHandleAt(focusIndices[0]);
         options.onUpdate?.();
@@ -362,6 +372,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     container.classList.toggle("is-overlay", isOverlayVal);
+    // Only to look at while projecting, so Tab passes it by.
+    container.tabIndex = isOverlayVal ? -1 : 0;
   };
 
   ro.observe(container); // Start observing immediately
@@ -403,7 +415,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   }
 
   const onDocKeyDown = (e: KeyboardEvent) => {
-    if (!ARROW_DIRECTIONS[e.key] || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!ARROW_DIRECTIONS[e.key] || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!container.isConnected || container.offsetParent === null) return;
     if (options.isOverlay?.()) return;
     const target = e.target as HTMLElement | null;

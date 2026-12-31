@@ -1,6 +1,7 @@
 /**
  * The edit view's keys, and undo and redo (which a tap with two or three fingers does too).
  */
+import { pressesControl } from "@/lib/focus";
 import { findShortcut } from "@/lib/shortcuts";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
@@ -129,6 +130,8 @@ export function createGestureKeyboard(
       }
       return;
     }
+    // The button, tab or grip that has the focus has used the key, or is about to.
+    if (e.defaultPrevented || pressesControl(e)) return;
 
     if (e.code === "Space") {
       if (!isSpacePressed) {

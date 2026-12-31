@@ -2,6 +2,7 @@ import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { el, isFullscreen, canUseFullscreen, requestFullscreen, exitFullscreen, isNativeApp, showToast } from "@/lib/dom";
 import { renderSegmentedControl } from "@/components/segmented-control";
+import { holdFocus, isUsingKeys } from "@/lib/focus";
 import { applyTheme, getAppTheme, setAppTheme, type AppTheme } from "@/lib/theme";
 import { closePattern } from "@/lib/navigation";
 import { confirm } from "@/components/modal";
@@ -29,10 +30,19 @@ function isMultiSidebarMode(): boolean {
   return window.innerWidth >= MULTI_SIDEBAR_MIN_WIDTH;
 }
 
+const sidebarElement = () => document.querySelector<HTMLElement>(".sidebar-overlay");
+/** Gives the keyboard back to what's behind the open sidebar. */
+let letGo: (() => void) | null = null;
+
+function closeSidebar() {
+  sidebarElement()?.remove();
+  letGo?.();
+  letGo = null;
+}
+
 export function toggleSidebar(initialSection: SidebarSection = "main") {
-  const existing = document.querySelector(".sidebar-overlay");
-  if (existing) {
-    existing.remove();
+  if (sidebarElement()) {
+    closeSidebar();
     return;
   }
 
@@ -46,6 +56,10 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
     if (existingSidebar) {
       isInitialRender = false;
       existingSidebar.replaceWith(renderSidebar());
+      // Into the section that's opened. Otherwise the focus keeps its place (lib/focus.ts).
+      if (isUsingKeys() && currentSidebarSection !== "main" && previousSection !== currentSidebarSection) {
+        sidebarElement()?.querySelector<HTMLElement>(".sidebar-drawer:last-child .sidebar-header button")?.focus();
+      }
       previousSection = currentSidebarSection;
     }
   };
@@ -125,7 +139,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ? el("button", {
               class: "menu-item btn-nav-patterns",
               onclick: () => {
-                document.querySelector(".sidebar-overlay")?.remove();
+                closeSidebar();
                 closePattern();
               },
             }, [icon("apparel"), t("Core.navPatterns")])
@@ -136,7 +150,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ? el("button", {
               class: "menu-item btn-check-changes",
               onclick: async () => {
-                document.querySelector(".sidebar-overlay")?.remove();
+                closeSidebar();
                 const { checkForChanges } = await import("@/views/project/check-for-changes");
                 await checkForChanges();
               },
@@ -374,7 +388,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           },
           [
             el("div", { class: "sidebar-header" }, [
-              sidebarHeaderButton(t("Common.close"), "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
+              sidebarHeaderButton(t("Common.close"), "chevron_left", () => { closeSidebar(); }),
               el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
                 t("Core.brand"),
               ]),
@@ -422,7 +436,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               [
                 currentSidebarSection !== "main"
                   ? sidebarHeaderButton(t("Common.back"), "arrow_back", () => { currentSidebarSection = "main"; updateSidebar(); })
-                  : sidebarHeaderButton(t("Common.close"), "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
+                  : sidebarHeaderButton(t("Common.close"), "chevron_left", () => { closeSidebar(); }),
                 el(
                   "h2",
                   {
@@ -449,8 +463,11 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
       "div",
       {
         class: "sidebar-overlay",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": t("Core.menu"),
         onclick: (e: Event) => {
-          if (e.target === sidebarOverlay) sidebarOverlay.remove();
+          if (e.target === sidebarOverlay) closeSidebar();
         },
       },
       drawers,
@@ -459,6 +476,16 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
   };
 
   container.appendChild(renderSidebar());
+  letGo = holdFocus(sidebarElement, {
+    onEscape: () => {
+      if (currentSidebarSection === "main" || initialSection !== "main") {
+        closeSidebar();
+        return;
+      }
+      currentSidebarSection = "main";
+      updateSidebar();
+    },
+  });
 }
 
 /** The back or close button at the top of a sidebar drawer. */

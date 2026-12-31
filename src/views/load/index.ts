@@ -1,3 +1,4 @@
+import { focusPopup, isUsingKeys, popupKeys } from "@/lib/focus";
 import { state, type ViewResult } from "@/state";
 import {
   listProjects,
@@ -478,11 +479,14 @@ function renderCard(file: ProjectRecord) {
       document.querySelectorAll(".card-menu-popover").forEach((n) => n.remove());
       menuEl = el("div", {
         class: "card-menu-popover",
+        role: "menu",
+        "aria-label": t("Common.options"),
         onclick: (ev: Event) => ev.stopPropagation(),
       }, [
         el("button", {
           type: "button",
           class: "card-menu-item",
+          role: "menuitem",
           onclick: async () => {
               closeMenu();
               exportCard("svg");
@@ -494,6 +498,7 @@ function renderCard(file: ProjectRecord) {
           el("button", {
             type: "button",
             class: "card-menu-item",
+            role: "menuitem",
             onclick: () => {
               closeMenu();
               exportCard("pdf");
@@ -504,6 +509,8 @@ function renderCard(file: ProjectRecord) {
           ]),
         ]);
         cardEl.appendChild(menuEl);
+        popupKeys(menuEl, { close: closeMenu, opener: () => menuBtn });
+        if (isUsingKeys()) focusPopup(menuEl);
         setTimeout(() => document.addEventListener("click", closeMenu, { once: true }), 0);
       },
   });

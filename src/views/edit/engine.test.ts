@@ -2025,7 +2025,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const order = [...panel.querySelectorAll(".edit-alteration-group")].map((group) =>
         [...group.querySelectorAll(".edit-alteration-choice")].map((item) => /edit-start-([\w-]+)/.exec(item.className)?.[1]).join(" "));
       expect(order).toEqual(["blend-sizes lengthen bust bicep cap-fit tummy", "dart move-dart fish-eye", "cutting-line cut-lines slash seam dart-seam"]);
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       expect(document.querySelector(".edit-alteration-panel")).toBeNull();
       more.click();
       menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;

@@ -156,8 +156,11 @@ async function askFileChangedAction(fileName: string): Promise<"replace" | "copy
       modal.close();
       resolve(choice);
     };
+    const cancel = renderButton({ variant: "ghost", text: t("Common.cancel"), onclick: () => finish("cancel") });
     const modal = createModal({
       title: t("Files.fileChangedTitle"),
+      // Enter doesn't replace the file by itself.
+      focus: cancel,
       body: t("Files.fileChangedBody").replace("{name}", fileName),
       onClose: () => {
         if (!settled) {
@@ -166,7 +169,7 @@ async function askFileChangedAction(fileName: string): Promise<"replace" | "copy
         }
       },
       actions: [
-        renderButton({ variant: "ghost", text: t("Common.cancel"), onclick: () => finish("cancel") }),
+        cancel,
         renderButton({ variant: "ghost", text: t("Files.saveAsCopy"), onclick: () => finish("copy") }),
         renderButton({ variant: "primary", text: t("Files.replaceIt"), onclick: () => finish("replace") }),
       ],

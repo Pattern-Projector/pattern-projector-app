@@ -34,6 +34,8 @@ interface FloatingDragOptions {
 const DOUBLE_TAP_MS = 350;
 /** A tap moves less than this (px); more is a drag. */
 const TAP_SLOP_PX = 6;
+/** How far an arrow key moves a bar by its handle (px). */
+const KEY_MOVE_PX = 16;
 
 interface SavedPosition {
   left: number;
@@ -533,10 +535,9 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       "div",
       {
         class: `floating-drag-handle floating-drag-handle-${options.orientation} floating-drag-handle-${end}`,
-        role: "button",
-        tabindex: "0",
-        "aria-label": label,
         title: label,
+        // The keyboard needs only one of them.
+        ...(end === "start" ? { role: "button", tabindex: "0", "aria-label": label } : { "aria-hidden": "true" }),
       },
       [el("span", { class: "floating-drag-pill", "aria-hidden": "true" })],
     );
@@ -736,6 +737,28 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   };
   bindHandle(handle);
   bindHandle(endHandle);
+
+  // With the keyboard: the arrows move the bar (further with Shift), and Enter turns it, as a double tap does.
+  handle.addEventListener("keydown", (e: KeyboardEvent) => {
+    if ((e.key === "Enter" || e.key === " ") && options.onHandleDoubleTap) {
+      e.preventDefault();
+      e.stopPropagation();
+      options.onHandleDoubleTap();
+      return;
+    }
+    const by = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+    if (!by || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cancelInertia(options.id);
+    const before = readPanelPosition(panel);
+    const step = e.shiftKey ? KEY_MOVE_PX * 4 : KEY_MOVE_PX;
+    const pos = { left: Math.round(before.left + by[0] * step), top: Math.round(before.top + by[1] * step) };
+    applyFloatingPosition(panel, pos.left, pos.top);
+    savedPositions.set(options.id, pos);
+    options.onMove?.(pos);
+    settleInReach(panel, options, before);
+  });
 
   // 2. Whole-bar scrolling: moves the entire bar along its axis while keeping enough on screen to scroll back
   if (!panel.dataset.floatingScrollBound) {

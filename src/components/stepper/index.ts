@@ -229,7 +229,17 @@ export function renderStepper(
     if (e.key === "Enter") {
       evaluateInput();
       input.blur();
+    } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      // As the + and − buttons do, which Tab passes by.
+      e.preventDefault();
+      stepBy(e.key === "ArrowUp" ? stepAmount : -stepAmount);
     }
+  };
+
+  const stepBy = (delta: number) => {
+    const current = typed ? committedValue : (evaluateMath(input.value, true) ?? lastValidValue);
+    typed = false;
+    update(current + delta);
   };
 
   let holdTimer: number | null = null;
@@ -278,9 +288,7 @@ export function renderStepper(
 
     const step = () => {
       if (!input.isConnected) return stopHold();
-      const current = typed ? committedValue : (evaluateMath(input.value, true) ?? lastValidValue);
-      typed = false;
-      update(current + delta);
+      stepBy(delta);
     };
 
     step();
@@ -323,6 +331,17 @@ export function renderStepper(
     unitEl = el("span", { class: "stepper-unit stepper-unit-inside" }, [currentUnit]);
   }
 
+  const stepButton = (delta: number, label: string) => ({
+    "aria-label": label,
+    // The keyboard has the arrows, in the box.
+    tabindex: "-1",
+    onpointerdown: (e: PointerEvent) => startHold(e, delta),
+    // Pressed by a screen reader, with no pointer.
+    onclick: (e: MouseEvent) => {
+      if (e.detail === 0 && e.isTrusted) stepBy(delta);
+    },
+  });
+
   const container = el(
     "div",
     {
@@ -334,7 +353,7 @@ export function renderStepper(
         {
           type: "button",
           class: "stepper-btn",
-          onpointerdown: (e: PointerEvent) => startHold(e, -stepAmount),
+          ...stepButton(-stepAmount, t("Common.less")),
           oncontextmenu: (e: Event) => e.preventDefault(),
         },
         [icon("remove", { style: decreaseIconStyle })],
@@ -347,7 +366,7 @@ export function renderStepper(
         {
           type: "button",
           class: "stepper-btn",
-          onpointerdown: (e: PointerEvent) => startHold(e, stepAmount),
+          ...stepButton(stepAmount, t("Common.more")),
           oncontextmenu: (e: Event) => e.preventDefault(),
         },
         [icon("add")],

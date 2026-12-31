@@ -19,6 +19,7 @@ interface KeyContext {
 
 export function createKeyHandler({ vs, preview, updateTransform, fitToScreen, selection, currentTab, navigateTo }: KeyContext) {
   const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
     const target = e.target as HTMLElement | null;
     const tag = target?.tagName?.toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;

@@ -114,7 +114,7 @@ export function renderProjectView(): ViewResult {
   if (padPutAway && Engine.settings.showMovement) {
     requestAnimationFrame(() => (movementPad as any).putAway?.(true));
   }
-  const workspace = el("div", { class: "project-workspace", tabindex: "0" });
+  const workspace = el("div", { class: "project-workspace", tabindex: "-1" });
   const loader = createProjectLoader({
     vs,
     gridOverlay,
@@ -608,7 +608,8 @@ export function renderProjectView(): ViewResult {
 
   requestAnimationFrame(() => {
     if (workspace.isConnected) {
-      container.focus();
+      // Unless the keyboard is somewhere already: on the button that opened this view, say.
+      if (!document.activeElement || document.activeElement === document.body) container.focus();
       if (Engine.settings.isCalibrating) {
         showAutoFullScreenModal();
       }

@@ -452,9 +452,12 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         actions.refreshCanvas();
       },
       onkeydown: (e: KeyboardEvent) => {
+          // Not on a button in the row: that's pressed instead.
+          if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           (e.currentTarget as HTMLElement).click();
+          e.preventDefault();
         } else if (e.key === "F2") {
           rename();
         }
@@ -863,6 +866,7 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
       },
       onkeydown: (e: KeyboardEvent) => {
         if ((e.target as HTMLElement).closest("input")) return;
+          if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           (e.currentTarget as HTMLElement).click();

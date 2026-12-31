@@ -80,7 +80,8 @@ function alterationRow(o: {
     ...(o.disabled ? { "aria-disabled": "true" } : {}),
     onclick: select,
     onkeydown: (e: KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
+      // Not on a button in the row: that's pressed instead.
+      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
         select();
       }
