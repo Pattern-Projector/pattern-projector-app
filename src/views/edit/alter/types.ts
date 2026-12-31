@@ -116,6 +116,10 @@ export interface ChangeDartSettings {
   /** Keep seam length, as when a dart's added. */
   keepLength?: boolean;
   lengthenEnd?: 0 | 1;
+  /** How curved the legs are, in inches: how much wider the dart is halfway down (fitted), or with a minus, narrower (looser). Unset, as they're drawn. */
+  contour?: number;
+  /** Curved legs the pattern came with stay curved. Unset on steps from before there was contour, which drew them straight. */
+  keepsShape?: boolean;
   apex: { x: number; y: number };
   /** Where the new dart opens, on the cutting line, once some of the dart moves. */
   target?: { x: number; y: number };

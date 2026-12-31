@@ -152,35 +152,44 @@ export function seamEnd(outline: paper.Path, from: number, way: 1 | -1): paper.S
   return sorted.find((seg) => isCorner(outline, seg)) ?? null;
 }
 
-/** Every dart drawn on a piece. */
+/** Whether a line is a dart's legs drawn by the app with a curve to them, in one line from leg to point to leg. */
+export const isCurvedLegs = (line: paper.Path) => !!line.data?.isDartLegs && !line.closed && line.segments.length === 3 && line.hasHandles();
+
+/** Every dart drawn on a piece. Legs the app curved are a dart however much they curve. */
 export function dartsOn(layer: paper.Layer): FoundDart[] {
-  const lines = linesOf(layer).map((path) => {
+  const all = linesOf(layer);
+  const curved = all.filter(isCurvedLegs).map((path): FoundDart => {
+    const [a, tip, b] = path.segments.map((s) => toXY(s.point));
+    return { point: tip, legs: [a, b], drawn: "v" };
+  });
+  const lines = all.filter((path) => !isCurvedLegs(path)).map((path) => {
     const flat = path.clone({ insert: false }) as paper.Path;
     if (flat.hasHandles()) flat.flatten(1);
     return { points: flat.segments.map((s) => toXY(s.point)), closed: path.closed };
   });
-  return findDarts(lines);
+  return [...curved, ...findDarts(lines)];
 }
 
 /**
  * Where the seam beyond the leg the dart is pressed toward meets the fold of the dart, unfolded:
  * the cap's point. Folded closed and pressed, the cutting line across the dart follows that seam
- * on until the fold; the fold is the middle of the dart, so the cap's point is on its middle line.
+ * on until the fold; the fold is the middle of the dart, so the cap's point is on its middle line. `along` is
+ * the way the leg runs where it meets the seam, when it isn't straight from the tip.
  */
-export function capPoint(tip: paper.Point, legs: [paper.Point, paper.Point], toward: 0 | 1, seamAway: paper.Point): paper.Point {
+export function capPoint(tip: paper.Point, legs: [paper.Point, paper.Point], toward: 0 | 1, seamAway: paper.Point, along?: paper.Point): paper.Point {
   const leg = legs[toward];
   const uA = leg.subtract(tip).normalize();
   const uB = legs[1 - toward].subtract(tip).normalize();
   const middle = uA.add(uB).normalize();
-  // The fold, with the dart closed: the middle line turned over onto the pressed side.
-  const fold = uA.multiply(2 * uA.dot(middle)).subtract(middle);
-  const cross = (a: paper.Point, b: paper.Point) => a.x * b.y - a.y * b.x;
+  const way = along?.normalize() ?? uA;
+  // The seam beyond the leg, turned over it onto the dart as it's unfolded, and where that meets the middle.
+  const turned = way.multiply(2 * way.dot(seamAway)).subtract(seamAway);
   const d = leg.subtract(tip);
-  const den = cross(fold, seamAway);
+  const den = turned.cross(middle);
   // When the seam runs along the fold, straight across the dart instead.
   let reach = d.length / Math.max(uA.dot(middle), 0.2);
   if (Math.abs(den) > 1e-9) {
-    const r = cross(d, seamAway) / den;
+    const r = d.subtract(turned.multiply(d.cross(middle) / den)).dot(middle);
     if (r > 0) reach = r;
   }
   return tip.add(middle.multiply(reach));

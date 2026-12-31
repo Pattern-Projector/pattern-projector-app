@@ -207,6 +207,18 @@ describe("Tummy or seat adjustment", () => {
     expect(AlterEngine.isAlterationReady()).toBe(true);
   });
 
+  it("keeps the curve of a dart that was contoured", () => {
+    const legs = new scope.Path({ strokeColor: "black", parent: piece, data: { isDartLegs: true } });
+    // 24 wider halfway down than with straight legs.
+    legs.addSegments([new scope.Segment(P(440, 0), undefined, P(13 - 16, 100)), new scope.Segment(P(480, 300), P(-13 - 16, -100), P(13 + 16, -100)), new scope.Segment(P(520, 0), P(-13 + 16, 100))]);
+    start(1);
+    const [now, ...others] = shown().getItems({ match: (i: paper.Item) => !!i.data?.isDartLegs }) as paper.Path[];
+    expect(others).toHaveLength(0);
+    const [a, b] = now.curves.map((c) => c.getPointAtTime(0.5));
+    expect(a.getDistance(b)).toBeCloseTo(depthAt(480) / 2 + 24, -1);
+    expect(depthAt(480)).toBeGreaterThan(80 + 60);
+  });
+
   it("keeps a V in the cutting line a V", () => {
     piece.removeChildren();
     new scope.Path({ segments: [[0, 0], [440, 0], [480, 300], [520, 0], [960, 0], [960, 1920], [0, 1920]], closed: true, strokeColor: "black", parent: piece });

@@ -14,6 +14,7 @@ import type { FishEyeDartSettings } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { renderOriginalGhost } from "./utils";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
+import { drawLegs } from "./dart-contour";
 import { capPoint, freshCopy, layerNamed, originalOutline, outlineOf, PX_PER_IN, replaceSeam, seamEnd, toPoint, toXY } from "./dart-geometry";
 import { chooseOtherPiece, clearOtherPiece, finishOtherPiece } from "./other-piece";
 import { alterationSteps } from "./steps";
@@ -84,7 +85,7 @@ function drawDart(layer: paper.Layer, outline: paper.Path, { tip, legs }: SeamDa
   const cap = capPoint(tip, legs, toward, away);
   const across = new scope.Path({ segments: [legs[0], cap, legs[1]], insert: false });
   if (!replaceSeam(layer, outline, legs[0], through, legs[1], across)) return false;
-  new scope.Path({ segments: [legs[0], tip, legs[1]], strokeColor: outline.strokeColor, strokeWidth: outline.strokeWidth, strokeScaling: outline.strokeScaling, parent: layer, data: { isDartLegs: true } });
+  drawLegs(layer, outline, legs, tip);
   return true;
 }
 

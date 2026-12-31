@@ -4,7 +4,7 @@
  * drag onto the one that's drawn, and they snap to the pattern's lines when they're let near them.
  */
 import * as Engine from "@/views/edit/engine";
-import { linesOf, onLeg, PX_PER_IN, toPoint, type FoundDart } from "./dart-geometry";
+import { isCurvedLegs, linesOf, onLeg, PX_PER_IN, toPoint, type FoundDart } from "./dart-geometry";
 import { templateBox } from "./utils";
 import { GUIDE_BLUE } from "./draw";
 
@@ -156,11 +156,14 @@ export function legLines(piece: paper.Layer, outline: paper.Path, dart: FoundDar
     // Too short to tell which way it runs: a corner at the tip.
     return a.getDistance(b) < 4 || Math.min(turn, 180 - turn) <= LEG_TURNS;
   };
+  // Curved by the app: known by their ends.
+  const isOurs = (line: paper.Path) =>
+    isCurvedLegs(line) && line.segments[1].point.getDistance(tip) < NARROWEST && legs.every((leg) => [line.firstSegment, line.lastSegment].some((end) => end.point.getDistance(leg) < NARROWEST));
   return linesOf(piece).filter(
     (line) =>
       line !== outline &&
       !line.closed &&
       line.length >= NARROWEST &&
-      line.curves.every((c) => legs.some((leg) => alongLeg(c.point1, c.point2, leg))),
+      (isOurs(line) || line.curves.every((c) => legs.some((leg) => alongLeg(c.point1, c.point2, leg)))),
   );
 }

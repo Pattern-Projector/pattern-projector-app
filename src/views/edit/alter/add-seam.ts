@@ -20,7 +20,8 @@ import { cuttingLine, formatFractionOrDecimal, isClosedShape, isHiddenSize, join
 import { openDefinition, type AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { CUT_REACH, defaultSlashLine } from "./slash-spread";
-import { dartsOn, freshCopy, keepCuttingLine, layerNamed, linesOf, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { drawnBow, legSegments } from "./dart-contour";
+import { dartsOn, freshCopy, keepCuttingLine, layerNamed, linesOf, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { dartFromMarks, legLines } from "./dart-marks";
 import { DartMarker } from "./dart-marker";
 import { replaceStretch } from "./true-up";
@@ -125,6 +126,14 @@ function dartsTaken(): (FoundDart | null)[] {
   return [pts[0], pts[pts.length - 1]].map((p) => darts.find((d) => mouthOf(d).getDistance(p.point) < 1) ?? null);
 }
 
+/** How curved a dart's legs are (dart-contour.ts), worked out once for each. */
+const contours = new WeakMap<FoundDart, number>();
+function contourOf(dart: FoundDart): number {
+  const [piece, outline] = [layerNamed(alterState.originalLayerName), originalOutline()];
+  if (!contours.has(dart) && piece && outline) contours.set(dart, drawnBow(piece, outline, dart, true));
+  return contours.get(dart) ?? 0;
+}
+
 /**
  * The seam's line for each of the two pieces: the same, but where it takes in a dart, each runs
  * down that piece's own leg, not the dart's middle.
@@ -149,6 +158,13 @@ function seamLines(): Record<Side, paper.Path> {
       for (const [seg, handle] of [[end, atEnd ? "handleIn" : "handleOut"], [next, atEnd ? "handleOut" : "handleIn"]] as const) {
         if (!seg[handle].isZero()) seg[handle] = seg[handle].rotate(turn, origin);
       }
+      // Straight down a dart with contoured legs, it follows the leg's curve.
+      const tip = toPoint(dart.point);
+      const [atLeg, atTip] = atEnd ? (["handleIn", "handleOut"] as const) : (["handleOut", "handleIn"] as const);
+      if (next.point.getDistance(tip) > 1 || !end[atLeg].isZero() || !next[atTip].isZero()) continue;
+      const [one, point, two] = legSegments([legs[0], legs[1]], tip, contourOf(dart));
+      end[atLeg] = side === 1 ? one.handleOut : two.handleIn;
+      next[atTip] = side === 1 ? point.handleIn : point.handleOut;
     }
   });
   return lines;

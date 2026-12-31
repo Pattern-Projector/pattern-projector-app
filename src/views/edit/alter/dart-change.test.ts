@@ -264,6 +264,203 @@ describe("Changing a dart on the pattern", () => {
     expect(result()).toEqual(was);
   });
 
+  describe("contour", () => {
+    const legs = () => working().getItems({ match: (i: paper.Item) => !!i.data?.isDartLegs }) as paper.Path[];
+    const line = () => (working().getItems({ match: (i: paper.Item) => i.className === "Path" && (i as paper.Path).closed && !i.data?.isHelper }) as paper.Path[])[0];
+    const tip = new paper.Point(SIDE_TIP);
+    /** How wide the dart drawn with `path` is halfway down. */
+    const width = (path: paper.Path, [a, b]: paper.Point[] = [path.firstSegment.point, path.lastSegment.point], t = tip) => {
+      const mid = a.add(b).divide(2).add(t).divide(2);
+      const square = a.add(b).divide(2).subtract(t).normalize(200).rotate(90, new paper.Point(0, 0));
+      const hits = path.getIntersections(new scope.Path.Line({ from: mid.subtract(square), to: mid.add(square), insert: false })).map((h) => h.point);
+      const [one, other] = [1, -1].map((side) => hits.filter((h) => h.subtract(mid).dot(square) * side > 0).sort((p, q) => p.getDistance(mid) - q.getDistance(mid))[0]);
+      return one.getDistance(other);
+    };
+    /** Within a pixel: the dart slants a little, so square across it isn't quite where the curve's measured. */
+    const expectNear = (is: number, want: number) => expect(Math.abs(is - want)).toBeLessThan(1);
+    const start = () => AlterEngine.startAlteration("dart", "change");
+    /** Applies the step, and starts Change a dart on what it made. */
+    const again = (preset = "change", mode = "dart") => {
+      AlterEngine.commitAlteration();
+      const piece = scope.project.layers.filter((l) => l.name.endsWith("(Altered)")).at(-1)!;
+      piece.activate();
+      Engine.settings.activeLayerName = piece.name;
+      AlterEngine.startAlteration(mode as "dart", preset);
+      return piece;
+    };
+    const notes = () => (scope.project.getItems({ match: (i: paper.Item) => i.className === "PointText" }) as paper.PointText[]).map((n) => n.content).join(" ");
+    const smooth = (path: paper.Path) => path.curves.every((c) => [0.2, 0.4, 0.6, 0.8].every((k) => Math.abs(c.getTangentAtTime(k).getDirectedAngle(c.getTangentAtTime(k - 0.1))) < 10));
+
+    it.each(["closed", "one open line", "separate lines"] as const)("curves both legs the same, as much wider or narrower halfway down as it's set to, with their ends where they were (%s)", (how) => {
+      draw(how, false);
+      start();
+      for (const by of [0.25, -0.125]) {
+        AlterEngine.setDartContour(by);
+        expect(AlterEngine.isAlterationReady()).toBe(true);
+        const [dart, ...others] = legs();
+        expect(others).toHaveLength(0);
+        expectNear(width(dart), 40 + by * 96);
+        expect(dart.segments[1].point.getDistance(tip)).toBeLessThan(0.01);
+        expect([dart.firstSegment.point.y, dart.lastSegment.point.y].map(Math.round).sort()).toEqual([450, 530]);
+        expect(smooth(dart)).toBe(true);
+        for (const end of [dart.firstSegment, dart.lastSegment]) expect(line().getNearestPoint(end.point).getDistance(end.point)).toBeLessThan(0.01);
+      }
+      AlterEngine.setDartContour(0);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+    });
+
+    it("keeps legs of the same length the same length", () => {
+      draw("closed", false);
+      start();
+      // Made straight across the seam's square: both 120 along the middle.
+      def().moveHandle!("tip", new paper.Point(330, 490));
+      def().dropHandle!();
+      AlterEngine.setDartContour(0.25);
+      const [first, second] = legs()[0].curves;
+      expect(first.length).toBeCloseTo(second.length, 3);
+    });
+
+    it("stops before the legs touch, and says so", () => {
+      draw("closed", false);
+      start();
+      AlterEngine.setDartContour(-0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expectNear(width(legs()[0]), 40 - 0.2 * 80);
+      expect(legs()[0].curves[0].getIntersections(legs()[0].curves[1]).filter((h) => h.point.getDistance(legs()[0].segments[1].point) > 0.5)).toHaveLength(0);
+      expect(notes()).toContain("as much as this dart can curve");
+      AlterEngine.setDartContour(3);
+      expect(notes()).toContain("as much as this dart can curve");
+      expect(line().getCrossings(null as unknown as paper.PathItem)).toHaveLength(0);
+    });
+
+    it("curves the cutting line where the dart's a V in it", () => {
+      draw("closed", true);
+      start();
+      AlterEngine.setDartContour(0.25);
+      expect(legs()).toHaveLength(0);
+      const ends = SIDE_LEGS.map((p) => new paper.Point(p));
+      expectNear(width(line(), ends), 40 + 24);
+      alter.spreadAmount = 0.25;
+      AlterEngine.refreshAlteration();
+      expectNear(width(line(), [new paper.Point(450, 438), new paper.Point(450, 542)]), 52 + 24);
+    });
+
+    it("is the new dart's once some of it moves, and the other keeps its share of the curve it had", () => {
+      draw("closed", false);
+      start();
+      AlterEngine.setDartContour(0.25);
+      again();
+      def().moveHandle!("apex", new paper.Point(280, 480));
+      AlterEngine.setMovePart(0.5);
+      const found = () => ["side", "waist"].map((which) => legs().find((l) => l.firstSegment.point.y > 700 === (which === "waist"))!);
+      const bow = (path: paper.Path) => width(path, undefined, path.segments[1].point) - path.firstSegment.point.getDistance(path.lastSegment.point) / 2;
+      expect(bow(found()[0])).toBeCloseTo(12, 0);
+      expect(bow(found()[1])).toBeCloseTo(12, 0);
+      AlterEngine.setDartContour(-0.0625);
+      expect(bow(found()[0])).toBeCloseTo(12, 0);
+      expect(bow(found()[1])).toBeCloseTo(-6, 0);
+    });
+
+    it("is still a dart to the next step however much it curves: it says its shape, keeps it when it's deeper, and can be straight again", () => {
+      draw("closed", false);
+      start();
+      AlterEngine.setDartContour(0.3);
+      again();
+      expect(def().handles!().map((h) => h.key)).toContain("apex");
+      expect(AlterEngine.dartContour()).toBeCloseTo(0.3, 1);
+      expect(AlterEngine.contourIsSet()).toBe(false);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      alter.spreadAmount = 0.125;
+      AlterEngine.refreshAlteration();
+      expect(legs()).toHaveLength(1);
+      expectNear(width(legs()[0]), 46 + 28.8);
+      alter.spreadAmount = 0;
+      AlterEngine.setDartContour(0);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(legs()).toHaveLength(1);
+      expect(legs()[0].hasHandles()).toBe(false);
+    });
+
+    it("keeps the way a curved dart's pressed", () => {
+      draw("closed", false);
+      start();
+      AlterEngine.setDartContour(0.25);
+      AlterEngine.pressDartOtherWay();
+      expect(AlterEngine.dartPress()).toBe(1);
+      again();
+      expect(AlterEngine.dartPress()).toBe(1);
+      AlterEngine.pressDartOtherWay();
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+    });
+
+    it("folds flat: the cap's edge lies along the seam past the leg it's pressed toward", () => {
+      draw("closed", false);
+      start();
+      def().moveHandle!("tip", new paper.Point(330, 490));
+      def().dropHandle!();
+      for (const by of [0.25, -0.125]) {
+        AlterEngine.setDartContour(by);
+        const dart = legs()[0];
+        const upper = dart.curves.find((c) => [c.point1, c.point2].some((p) => Math.abs(p.y - 450) < 1))!;
+        const leg = [upper.point1, upper.point2].find((p) => Math.abs(p.y - 450) < 1)!;
+        const way = upper.getTangentAtTime(leg === upper.point1 ? 0 : 1);
+        const cap = line().segments.map((s) => s.point).find((p) => p.y > 455 && p.y < 525)!;
+        // Turned over the leg, the cap's on the side seam, which runs straight up from there.
+        const off = cap.subtract(leg);
+        expect(way.multiply(2 * off.dot(way)).subtract(off).x).toBeCloseTo(0, 1);
+      }
+    });
+
+    it("keeps the curve of legs the pattern came with, but not in steps from before there was contour", () => {
+      const curved = () => {
+        draw("closed", false);
+        for (const leg of scope.project.getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed }) as paper.Path[]) {
+          const out = leg.firstSegment.point.y < 490 ? -3.6 : 3.6;
+          leg.firstSegment.handleOut = new paper.Point(-40, (leg.lastSegment.point.y - leg.firstSegment.point.y) / 3 + out);
+          leg.lastSegment.handleIn = new paper.Point(40, (leg.firstSegment.point.y - leg.lastSegment.point.y) / 3 + out);
+        }
+      };
+      curved();
+      start();
+      expect(AlterEngine.dartContour()).toBeGreaterThan(0.05);
+      alter.spreadAmount = 0.25;
+      AlterEngine.refreshAlteration();
+      expect(legs()[0].hasHandles()).toBe(true);
+      AlterEngine.cancelAlteration();
+      scope.project.clear();
+      curved();
+      open(add());
+      expect(legs()[0].hasHandles()).toBe(false);
+    });
+
+    it("opens again as it was saved, and replays the same after a step before it", () => {
+      draw("closed", false);
+      start();
+      AlterEngine.setDartContour(0.25);
+      alter.spreadAmount = 0.125;
+      AlterEngine.refreshAlteration();
+      const was = result();
+      AlterEngine.commitAlteration();
+      const piece = scope.project.layers.find((l) => l.name.endsWith("(Altered)"))!;
+      AlterEngine.changeStep(piece, 0);
+      expect(AlterEngine.dartContour()).toBe(0.25);
+      expect(result()).toEqual(was);
+    });
+
+    it("moves with its curve, leaving none of its old legs", () => {
+      draw("closed", false);
+      start();
+      AlterEngine.setDartContour(0.4);
+      again();
+      def().moveHandle!("apex", new paper.Point(280, 480));
+      AlterEngine.setMovePart(1);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(legs()).toHaveLength(1);
+      expect(legs()[0].firstSegment.point.y).toBeGreaterThan(700);
+      expect(legs()[0].hasHandles()).toBe(true);
+    });
+  });
+
   describe("the New point mark", () => {
     const at = (key: string) => def().handles!().find((h) => h.key === key)?.point;
     const tip = new paper.Point(SIDE_TIP);

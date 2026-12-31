@@ -86,6 +86,30 @@ describe("Change a dart's toolbar", () => {
     expect(isLit()).toBe(false);
   });
 
+  it("has the contour once it's asked for from More, and puts the legs back when it's put away", () => {
+    start(390);
+    const shape = (name: string) => [...bar.querySelectorAll<HTMLElement>(".edit-dart-contour button")].find((b) => b.textContent === name)!;
+    expect(bar.querySelector(".edit-dart-contour")).toBeNull();
+    choose("edit-dart-contour-item");
+    expect(AlterEngine.isAlterationReady()).toBe(false);
+    expect(field("How much wider")).toBeNull();
+    shape("Fitted").click();
+    expect(AlterEngine.dartContour()).toBe(0.25);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    shape("Looser").click();
+    expect(AlterEngine.dartContour()).toBe(-0.25);
+    type(field("How much wider"), "1/8");
+    expect(AlterEngine.dartContour()).toBe(-0.125);
+    expect(name()).toBe("Dart contour");
+    expect(AlterEngine.openDefinition()!.summary!(AlterEngine.openDefinition()!.current())).toBe("Looser, 1/8 in");
+    // The amount typed is kept when the shape's changed.
+    shape("Fitted").click();
+    expect(AlterEngine.dartContour()).toBe(0.125);
+    choose("edit-dart-contour-item");
+    expect(bar.querySelector(".edit-dart-contour")).toBeNull();
+    expect(AlterEngine.isAlterationReady()).toBe(false);
+  });
+
   it("names the step for what was done to the dart", () => {
     start(1100);
     expect(name()).toBe("Change a dart");

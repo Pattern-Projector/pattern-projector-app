@@ -101,6 +101,12 @@ export function dartPress(): 0 | 1 {
 /** Whether it's been pressed the other way from how it starts. */
 export const dartIsPressedOver = (): boolean => (kind === "change" ? change.isPressedOver() : dartPress() === 1);
 
+/** The curve of the legs of the dart being changed, in inches: how much wider it is halfway down (fitted), or with a minus, narrower (looser). */
+export const dartContour = change.contour;
+/** Sets that, or with null puts it back to how it's drawn. */
+export const setDartContour = change.setContour;
+export const contourIsSet = change.contourIsSet;
+
 /** Whether the seam the dart's on keeps its length. */
 export function dartKeepsSeamLength(): boolean {
   return kind === "change" ? change.keepsLength() : keepLength;

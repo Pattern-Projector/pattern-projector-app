@@ -3,7 +3,8 @@
  * and the seam lengthened to match. It works on the dart it's given; the tools that say which are dart.ts and dart-change.ts.
  */
 import * as Engine from "@/views/edit/engine";
-import { capPoint, freshCopy, isCorner, joinOutline, keepCuttingLine, linesOf, moveCorner, onLeg, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, type FoundDart } from "./dart-geometry";
+import { freshCopy, isCorner, joinOutline, keepCuttingLine, linesOf, moveCorner, onLeg, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, type FoundDart } from "./dart-geometry";
+import { contouredCap, drawLegs, fitBow, legSegments } from "./dart-contour";
 import { legLines } from "./dart-marks";
 import { alterState } from "./state";
 import type { SpreadDirection, SpreadUnit } from "./types";
@@ -29,6 +30,8 @@ export interface DartPlan {
   was: FoundDart | null;
   /** How much deeper the dart gets: less than nought for shallower, and never more than it had. */
   depth: number;
+  /** How curved its legs are (dart-contour.ts). */
+  bow: number;
   /** All of the dart's taken out: the cutting line goes straight across. */
   closes?: boolean;
 }
@@ -42,12 +45,12 @@ interface NewDart {
 /**
  * The dart on `outline` (the piece as it was) once it's `depth` deeper, or null if it can't be made.
  * `from` is the dart drawn there, or where a new one goes. It's pressed toward the leg `press`, in the
- * order the cutting line runs.
+ * order the cutting line runs, and its legs have as much of the `bow` as there's room for.
  */
-export function planDart(outline: paper.Path, from: FoundDart | NewDart, depth: number, press: 0 | 1): DartPlan | null {
+export function planDart(outline: paper.Path, from: FoundDart | NewDart, depth: number, press: 0 | 1, bow = 0): DartPlan | null {
   /** All of a dart taken out, when that's as much as it has or more. */
   const closed = (legs: DartPlan["legs"], through: paper.Point, width: number): DartPlan | null =>
-    was && { legs, tip: toPoint(was.point), through, cap: null, was, depth: -width, closes: true };
+    was && { legs, tip: toPoint(was.point), through, cap: null, was, depth: -width, bow: 0, closes: true };
   const [was, isNew] = "legs" in from ? [from, null] : [null, from];
   const tip = was ? toPoint(was.point) : isNew!.tip;
   if ((was?.drawn !== "outline" && !outline.contains(tip))) return null;
@@ -67,7 +70,7 @@ export function planDart(outline: paper.Path, from: FoundDart | NewDart, depth: 
     if (width + depth < 1) return closed([leg0, leg1], tip, width);
     const legs: [paper.Point, paper.Point] =
       depth >= 0 ? [at(o0 - depth / 2), at(o1 + depth / 2)] : [leg0.add(leg1.subtract(leg0).normalize(-depth / 2)), leg1.add(leg0.subtract(leg1).normalize(-depth / 2))];
-    return { legs, tip, through: tip, cap: null, was, depth };
+    return { legs, tip, through: tip, cap: null, was, depth, bow: fitBow(legs, tip, bow) };
   }
   // On a seam: from the dart drawn there (its legs as they meet the seam), or from nothing.
   let o0 = offsetOf(was ? toPoint(was.legs[0]) : isNew!.seamAt);
@@ -77,25 +80,18 @@ export function planDart(outline: paper.Path, from: FoundDart | NewDart, depth: 
   if (width + depth < 1) return closed([at(o0), at(o1)], at(o0 + width / 2), at(o0).getDistance(at(o1)));
   const legs: [paper.Point, paper.Point] = [at(o0 - depth / 2), at(o0 + width + depth / 2)];
   const away = press === 0 ? at(o0 - depth / 2 - 10).subtract(legs[0]) : at(o0 + width + depth / 2 + 10).subtract(legs[1]);
-  return { legs, tip, through: at(o0 + width / 2), cap: capPoint(tip, legs, press, away), was, depth };
+  const fits = fitBow(legs, tip, bow);
+  return { legs, tip, through: at(o0 + width / 2), cap: contouredCap(tip, legs, press, away, fits), was, depth, bow: fits };
 }
 
 /** The dart made on the working copy: the cutting line changed, and its legs drawn. */
 function makeDart(altered: paper.Layer, outline: paper.Path, plan: DartPlan) {
   const scope = Engine.paperScope!;
-  const across = new scope.Path({ segments: plan.closes ? plan.legs : plan.cap ? [plan.legs[0], plan.cap, plan.legs[1]] : [plan.legs[0], plan.tip, plan.legs[1]], insert: false });
+  const across = new scope.Path({ segments: plan.closes ? plan.legs : plan.cap ? [plan.legs[0], plan.cap, plan.legs[1]] : legSegments(plan.legs, plan.tip, plan.bow), insert: false });
   if (!replaceSeam(altered, outline, plan.legs[0], plan.through, plan.legs[1], across)) return false;
   // The legs drawn before go; the dart's legs are drawn again where they are now.
   if (plan.was) legLines(altered, outline, plan.was).forEach((line) => line.remove());
-  if (!plan.cap) return true;
-  new scope.Path({
-    segments: [plan.legs[0], plan.tip, plan.legs[1]],
-    strokeColor: outline.strokeColor,
-    strokeWidth: outline.strokeWidth,
-    strokeScaling: outline.strokeScaling,
-    parent: altered,
-    data: { isDartLegs: true },
-  });
+  if (plan.cap) drawLegs(altered, outline, plan.legs, plan.tip, plan.bow);
   return true;
 }
 

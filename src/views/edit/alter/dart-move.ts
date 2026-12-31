@@ -21,8 +21,9 @@ import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, piecesOf, renderOriginalGhost } from "./utils";
 import { pointAt, replaceStretch, trueSeam } from "./true-up";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
-import { capPoint, dartsOn, freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { dartsOn, freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { dartNear, legLines, mouthOf } from "./dart-marks";
+import { contouredCap, drawLegs, fitBow, legSegments } from "./dart-contour";
 import { DartMarker } from "./dart-marker";
 
 /** Closer than this, the two ends of the closed source are one point. */
@@ -64,7 +65,7 @@ interface MovePlan {
   /** The part that turned (before it did), and how far. Null when none of the dart moved. */
   turn: { part: paper.Path; angle: number } | null;
   /** The new dart. Null when none of the dart moved. */
-  opened: { legs: [paper.Point, paper.Point]; tip: paper.Point } | null;
+  opened: { legs: [paper.Point, paper.Point]; tip: paper.Point; bow: number } | null;
   /** The dart left at the source: smaller when part of it moved, or with its point somewhere else. */
   left: LeftDart | null;
 }
@@ -74,6 +75,14 @@ interface LeftDart {
   legs: [paper.Point, paper.Point];
   tip: paper.Point;
   cap: paper.Point | null;
+  bow: number;
+}
+
+/** How curved legs are (dart-contour.ts): the dart's as it's drawn, what's left of it, and the new dart's. */
+interface Bows {
+  drawn: number;
+  own: number;
+  opened: number;
 }
 
 /** The wedge's depth at the seam, in pattern units, when the source isn't a dart. */
@@ -132,22 +141,22 @@ function seamsAway(outline: paper.Path, legs: [paper.Point, paper.Point]): [pape
 }
 
 /** Which leg a dart's drawn pressed toward: the one its cap was drawn for. `legs` are in the order the cutting line runs. */
-function pressDrawn(outline: paper.Path, tip: paper.Point, legs: [paper.Point, paper.Point]): 0 | 1 {
+function pressDrawn(outline: paper.Path, tip: paper.Point, legs: [paper.Point, paper.Point], bow: number): 0 | 1 {
   const away = seamsAway(outline, legs);
   const off = ([0, 1] as const).map((way) => {
-    const cap = capPoint(tip, legs, way, away[way]);
+    const cap = contouredCap(tip, legs, way, away[way], bow);
     return outline.getNearestPoint(cap).getDistance(cap);
   });
   return off[1] < off[0] - 0.01 ? 1 : 0;
 }
 
 /** Which leg a dart that's drawn on `outline` is pressed toward, in the order the cutting line runs. */
-export function drawnPress(outline: paper.Path, dart: FoundDart): 0 | 1 {
+export function drawnPress(outline: paper.Path, dart: FoundDart, bow: number): 0 | 1 {
   if (dart.drawn === "outline") return 0;
   const [a, b] = [toPoint(dart.legs[0]), toPoint(dart.legs[1])];
   const len = outline.length;
   const ahead = (outline.getNearestLocation(b).offset - outline.getNearestLocation(a).offset + len) % len;
-  return pressDrawn(outline, toPoint(dart.point), ahead <= len / 2 ? [a, b] : [b, a]);
+  return pressDrawn(outline, toPoint(dart.point), ahead <= len / 2 ? [a, b] : [b, a], bow);
 }
 
 /**
@@ -156,28 +165,29 @@ export function drawnPress(outline: paper.Path, dart: FoundDart): 0 | 1 {
  * turns half as far, so it stays in the middle (and stays put when it's the apex), unless how far
  * it is from the apex has been set. It's pressed as it was drawn, or toward the leg `toward`.
  */
-function leftDart(outline: paper.Path, dart: FoundDart, legs: [paper.Point, paper.Point], turns: 0 | 1, angle: number, toward: 0 | 1 | null): LeftDart {
+function leftDart(outline: paper.Path, dart: FoundDart, legs: [paper.Point, paper.Point], turns: 0 | 1, angle: number, toward: 0 | 1 | null, bows: Bows): LeftDart {
   const origin = new Engine.paperScope!.Point(0, 0);
   const was = toPoint(dart.point);
   const now: [paper.Point, paper.Point] = [legs[0], legs[1]];
   now[turns] = legs[turns].rotate(angle, apex!);
   const tip = setsOwnPoint ? setBackPoint(now[0].add(now[1]).divide(2)) : was.rotate(angle / 2, apex!);
-  if (dart.drawn === "outline") return { legs: now, tip, cap: null };
+  const bow = fitBow(now, tip, bows.own);
+  if (dart.drawn === "outline") return { legs: now, tip, cap: null, bow };
   const away = seamsAway(outline, legs);
-  const way = toward ?? pressDrawn(outline, was, legs);
-  return { legs: now, tip, cap: capPoint(tip, now, way, way === turns ? away[way].rotate(angle, origin) : away[way]) };
+  const way = toward ?? pressDrawn(outline, was, legs, bows.drawn);
+  return { legs: now, tip, cap: contouredCap(tip, now, way, way === turns ? away[way].rotate(angle, origin) : away[way], bow), bow };
 }
 
 /**
- * The dart on the pattern made longer or shorter, where it is, or pressed `toward` the other leg: its legs stay on the
+ * The dart on the pattern made longer or shorter, where it is, its legs curved, or pressed `toward` the other leg: its legs stay on the
  * seam and its point goes as far from the apex as was set. Null if that's how it is. `through` is on the
  * cutting line between its legs.
  */
-function moveOwnPoint(outline: paper.Path, dart: FoundDart, legs: [paper.Point, paper.Point], through: paper.Point, toward: 0 | 1 | null): MovePlan | null {
-  const left = leftDart(outline, dart, legs, 0, 0, toward);
-  const isPressed = toward === null || dart.drawn === "outline" || toward === pressDrawn(outline, toPoint(dart.point), legs);
-  if (isPressed && left.tip.getDistance(toPoint(dart.point)) < 0.5) return null;
-  const across = new Engine.paperScope!.Path({ segments: [legs[0], left.cap ?? left.tip, legs[1]], insert: false });
+function moveOwnPoint(outline: paper.Path, dart: FoundDart, legs: [paper.Point, paper.Point], through: paper.Point, toward: 0 | 1 | null, bows: Bows): MovePlan | null {
+  const left = leftDart(outline, dart, legs, 0, 0, toward, bows);
+  const isPressed = toward === null || dart.drawn === "outline" || toward === pressDrawn(outline, toPoint(dart.point), legs, bows.drawn);
+  if (isPressed && Math.abs(left.bow - bows.drawn) < 0.5 && left.tip.getDistance(toPoint(dart.point)) < 0.5) return null;
+  const across = new Engine.paperScope!.Path({ segments: left.cap ? [legs[0], left.cap, legs[1]] : legSegments(legs, left.tip, left.bow), insert: false });
   return replaceStretch(outline, legs[0], through, legs[1], across) ? { turn: null, opened: null, left } : null;
 }
 
@@ -186,7 +196,7 @@ function moveOwnPoint(outline: paper.Path, dart: FoundDart, legs: [paper.Point, 
  * and a new dart opens at the target. What's left of the source is pressed `toward` that leg, or as it was drawn. Null, with
  * `problem` set, if it can't be.
  */
-function moveDart(outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | null): MovePlan | null {
+function moveDart(outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | null, bows: Bows): MovePlan | null {
   if (!source || !apex || (onPattern && !dart)) return null;
   if (!outline.contains(apex)) return (problem = "apexOutside"), null;
   const len = outline.length;
@@ -220,7 +230,7 @@ function moveDart(outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | n
     legs = [legs[1], legs[0]];
     [o0, o1] = [o1, o0];
   }
-  if (dart && !opensNew()) return moveOwnPoint(outline, dart, legs, through, toward);
+  if (dart && !opensNew()) return moveOwnPoint(outline, dart, legs, through, toward, bows);
   if (!target) return null;
   const ot = offsetOf(target);
   const rest = ahead(o1, o0);
@@ -230,7 +240,7 @@ function moveDart(outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | n
   const turnsP = ahead(o1, ot) < rest - ahead(o1, ot) !== swapped;
   const whole = turnsP ? legs[1].subtract(apex).getDirectedAngle(legs[0].subtract(apex)) : legs[0].subtract(apex).getDirectedAngle(legs[1].subtract(apex));
   const angle = dart ? whole * part : whole;
-  const left = dart && part < 1 ? leftDart(outline, dart, legs, turnsP ? 1 : 0, angle, toward) : null;
+  const left = dart && part < 1 ? leftDart(outline, dart, legs, turnsP ? 1 : 0, angle, toward, bows) : null;
   // The part that turns, as it was: the apex and its stretch of the cutting line.
   const from = turnsP ? o1 : ot;
   const span = turnsP ? ahead(o1, ot) : ahead(ot, o0);
@@ -270,7 +280,8 @@ function moveDart(outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | n
   const tip = setBackPoint(mid);
   const awayP = tP.handleIn.length > 1e-6 ? tP.handleIn : P[P.length - 2].point.subtract(tP.point);
   const awayQ = tQ.handleOut.length > 1e-6 ? tQ.handleOut : Q[1].point.subtract(tQ.point);
-  const cap = capPoint(tip, [tP.point, tQ.point], press, press === 0 ? awayP : awayQ);
+  const bow = fitBow([tP.point, tQ.point], tip, bows.opened);
+  const cap = contouredCap(tip, [tP.point, tQ.point], press, press === 0 ? awayP : awayQ, bow);
   tP.handleOut = origin.clone();
   tQ.handleIn = origin.clone();
 
@@ -281,9 +292,10 @@ function moveDart(outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | n
   const merged = !left && first.point.getDistance(lastQ.point) < MERGE;
   if (left) {
     // Not closed: the smaller dart's cap goes between them, or its point where it's a V.
-    first.handleIn = origin.clone();
-    lastQ.handleOut = origin.clone();
-    segments.push(new Engine.paperScope!.Segment(left.cap ?? left.tip));
+    const [out, turn, back] = left.cap ? [left.legs[0], left.cap, left.legs[1]].map((p) => new Engine.paperScope!.Segment(p)) : legSegments(left.legs, left.tip, left.bow);
+    lastQ.handleOut = out.handleOut;
+    first.handleIn = back.handleIn;
+    segments.push(turn);
   } else if (merged) {
     first.point = first.point.add(lastQ.point).divide(2);
     first.handleIn = lastQ.handleIn.clone();
@@ -299,20 +311,20 @@ function moveDart(outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | n
   const kept = [added[P.length - 1], added[P.length + 1]];
   // Where the source closed, short of the new dart's legs.
   if (!left) trueSeam(merged ? added[0] : added[added.length - 1], added[0], angle, kept);
-  return { turn: { part: turned, angle }, opened: { legs: newLegs, tip }, left };
+  return { turn: { part: turned, angle }, opened: { legs: newLegs, tip, bow }, left };
 }
 
 /**
  * Makes the move on the working copy, whose cutting line is `outline`, one closed line: of `dart`, or of the wedge. What's
- * left of the dart is pressed `toward` that leg, or as it was drawn. What it did, or null if nothing (moveProblem says why, if there's a reason).
+ * left of the dart is pressed `toward` that leg, or as it was drawn, and the legs are curved by `bows`. What it did, or null if nothing (moveProblem says why, if there's a reason).
  */
-export function applyMove(altered: paper.Layer, outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | null = null): MovePlan | null {
+export function applyMove(altered: paper.Layer, outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | null = null, bows: Bows = { drawn: 0, own: 0, opened: 0 }): MovePlan | null {
   problem = null;
   // What's on the part that turns, before the cutting line changes.
   const others: paper.Item[] = [];
   for (const child of altered.children) piecesOf(child, others);
   const oldLegs = dart ? legLines(altered, outline, dart) : [];
-  const plan = moveDart(outline, dart, toward);
+  const plan = moveDart(outline, dart, toward, bows);
   if (!plan || !apex) return null;
   for (const item of others) {
     if (item === outline) continue;
@@ -322,15 +334,7 @@ export function applyMove(altered: paper.Layer, outline: paper.Path, dart: Found
   }
   // The new dart's legs, and those of what's left of the source (a V's are in the cutting line).
   for (const made of [plan.opened, plan.left?.cap ? plan.left : null]) {
-    if (!made) continue;
-    new Engine.paperScope!.Path({
-      segments: [made.legs[0], made.tip, made.legs[1]],
-      strokeColor: outline.strokeColor,
-      strokeWidth: outline.strokeWidth,
-      strokeScaling: outline.strokeScaling,
-      parent: altered,
-      data: { isDartLegs: true },
-    });
+    if (made) drawLegs(altered, outline, made.legs, made.tip, made.bow);
   }
   return plan;
 }
@@ -387,7 +391,8 @@ export function drawMoveGuides(isMade = made, why: string | null = problem) {
   if (!onPattern || canPickOther()) addMark(group, source, "source", t(onPattern ? "Dart.source" : "Dart.wedge"), GUIDE_BLUE, out(source).add(new scope.Point(0, 3)));
   if (to) addMark(group, to, "target", t("Dart.target"), GUIDE_BLUE, out(to).add(new scope.Point(0, 3)));
   addMark(group, apex, "apex", t("Dart.apex"), why === "apexOutside" ? GUIDE_WARN : GUIDE_BLUE, new scope.Point(0, 18));
-  if (why) addHaloText(group, apex.add(new scope.Point(0, 36 / zoom)), t(`Dart.${why}`), 10, GUIDE_WARN);
+  // Under the New point mark's name, which a dart has beside its apex.
+  if (why) addHaloText(group, apex.add(new scope.Point(0, (onPattern ? 58 : 36) / zoom)), t(`Dart.${why}`), 10, GUIDE_WARN);
   group.bringToFront();
 }
 

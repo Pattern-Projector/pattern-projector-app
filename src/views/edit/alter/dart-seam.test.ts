@@ -69,6 +69,22 @@ describe("Darts into a seam", () => {
     expect(seamLength(one)).toBeCloseTo(seamLength(two), 1);
   });
 
+  it("follows the legs of a dart that was contoured", () => {
+    draw(bottomDart);
+    // Each leg 12 wider in the middle: two thirds of that much more by its length.
+    const [a, tip, b] = topDart.map(([x, y]) => P(x, y));
+    const third = (leg: paper.Point, by: number) => tip.subtract(leg).divide(3).add(P(by, 0));
+    const curved = new scope.Path({ strokeColor: "black", parent: piece, data: { isDartLegs: true } });
+    curved.addSegments([
+      new scope.Segment(a, undefined, third(a, -16)),
+      new scope.Segment(tip, third(a, 0).multiply(-1).add(P(-16, 0)), third(b, 0).multiply(-1).add(P(16, 0))),
+      new scope.Segment(b, third(b, 16)),
+    ]);
+    start();
+    AlterEngine.commitAlteration();
+    for (const part of parts()) expect(areaOf(part)).toBeCloseTo((800 * 1600 - TAKEN) / 2 - (2 / 3) * 12 * 400, -2);
+  });
+
   it("adds seam allowance along each leg, and matching notches", () => {
     draw(topDart);
     draw(bottomDart);

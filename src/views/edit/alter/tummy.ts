@@ -19,7 +19,8 @@ import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { findCentreFrontSide, formatFractionOrDecimal, isGrainPart, renderOriginalGhost, templateBox, useSeamAllowance } from "./utils";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, guideTint, sayNoCuttingLine } from "./draw";
-import { capPoint, dartsOn, freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, seamEnd, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { contouredCap, drawLegs, drawnBow, fitBow, legSegments } from "./dart-contour";
+import { dartsOn, freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, seamEnd, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { leftUntouched } from "./held-piece";
 import { dartFromMarks, dragMark, drawReplacedLegs, legLines, marksOf, moveMarks, snapMarks, snapTip, type DartMarks } from "./dart-marks";
 import { moveParts, turnedApart } from "./parts";
@@ -182,12 +183,13 @@ function openedDarts(p: TummyPlan, outline: paper.Path): OpenedDart[] {
   });
 }
 
-/** Draws a dart where it is now: its cap on the waist and its legs. A V in the cutting line stays a V. */
-function drawDart(layer: paper.Layer, outline: paper.Path, dart: OpenedDart) {
+/** Draws a dart where it is now: its cap on the waist and its legs. A V in the cutting line stays a V, and legs that curved still do. */
+function drawDart(layer: paper.Layer, outline: paper.Path, dart: OpenedDart, wasBow: number) {
   const scope = Engine.paperScope!;
   const { legs, tip, was } = dart;
   const middle = legs[0].add(legs[1]).divide(2);
-  let turn = tip;
+  const bow = fitBow(legs, tip, wasBow);
+  let turn: paper.Point | null = null;
   let through = tip;
   if (was?.drawn !== "outline") {
     // Pressed towards the centre, as waist darts are.
@@ -195,19 +197,11 @@ function drawDart(layer: paper.Layer, outline: paper.Path, dart: OpenedDart) {
     const at = outline.getNearestLocation(legs[1]).offset;
     const either = [10, -10].map((by) => outline.getPointAt((at + by + len) % len));
     const beyond = either[0].getDistance(legs[0]) > either[1].getDistance(legs[0]) ? either[0] : either[1];
-    turn = capPoint(tip, legs, 1, beyond.subtract(legs[1]));
+    turn = contouredCap(tip, legs, 1, beyond.subtract(legs[1]), bow);
     through = middle;
   }
-  replaceStretch(outline, legs[0], through, legs[1], new scope.Path({ segments: [legs[0], turn, legs[1]], insert: false }));
-  if (was?.drawn === "outline") return;
-  new scope.Path({
-    segments: [legs[0], tip, legs[1]],
-    strokeColor: outline.strokeColor,
-    strokeWidth: outline.strokeWidth,
-    strokeScaling: outline.strokeScaling,
-    parent: layer,
-    data: { isDartLegs: true },
-  });
+  replaceStretch(outline, legs[0], through, legs[1], new scope.Path({ segments: turn ? [legs[0], turn, legs[1]] : legSegments(legs, tip, bow), insert: false }));
+  if (was?.drawn !== "outline") drawLegs(layer, outline, legs, tip, bow);
 }
 
 /** Takes a dart out of the cutting line: it goes straight across where the cap or V was. */
@@ -255,6 +249,7 @@ function refresh() {
     const line = joinOutline(alteredLayer)!;
     // The side seam below the cut stays as it is: it bends at the mark, not from its last point.
     pointAt(line, marks!.side);
+    const bows = opened.map((d) => (d.was ? drawnBow(alteredLayer, line, d.was, true) : 0));
     // The legs drawn before go, and are drawn again where they are now.
     for (const d of opened) {
       if (d.was) legLines(alteredLayer, line, d.was).forEach((leg) => leg.remove());
@@ -262,7 +257,7 @@ function refresh() {
     }
     const closedCuts = plan.cuts.filter((_, i) => i > 0 && isClosed(opened[i - 1]));
     moveParts(alteredLayer, { ...plan, stays: isGrainPart, trues: (cut) => closedCuts.includes(cut) });
-    for (const dart of opened) if (!isClosed(dart)) drawDart(alteredLayer, line, dart);
+    opened.forEach((dart, i) => !isClosed(dart) && drawDart(alteredLayer, line, dart, bows[i]));
     trueSideSeam(line, plan);
     made = true;
   }

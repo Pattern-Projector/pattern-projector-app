@@ -1,6 +1,6 @@
 /**
  * The dart tools. Adding one: how deep, keeping the seam's length, and which way it's pressed. Changing one that's on the
- * pattern: how much deeper or shallower, how far its point is from the apex, and how much of it moves. Moving a wedge: its
+ * pattern: how much deeper or shallower, how far its point is from the apex, how much of it moves, and the shape of its legs. Moving a wedge: its
  * depth, and how far the new dart's point is from the apex. A fish-eye: how wide, the piece across the seam to carry it onto,
  * and which way it's pressed there.
  */
@@ -9,6 +9,7 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import type { ChangeDartSettings, DartSettings, MoveDartSettings } from "@/views/edit/alter-engine";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { renderDropdown } from "@/components/dropdown";
+import { renderSegmentedControl } from "@/components/segmented-control";
 import { renderStepper } from "@/components/stepper";
 import { openMenuPopover } from "@/views/edit/menu-popover";
 import { textButton } from "@/views/edit/toolbar-buttons";
@@ -38,7 +39,11 @@ let showsDepth = false;
 /** Whether the depth's in the toolbar when changing a dart: where there's room, once it's asked for, or while there's one set. */
 const hasDepth = () => window.innerWidth >= NARROW || showsDepth || AlterEngine.alterState.spreadAmount > 0;
 
-/** What's changed less often: which way a dart's pressed, and, when adding or changing one, keeping the seam's length and, on a narrow screen, its depth. */
+/** The contour's been asked for. */
+let showsContour = false;
+const hasContour = () => showsContour || AlterEngine.contourIsSet();
+
+/** What's changed less often: which way a dart's pressed, and, when adding or changing one, keeping the seam's length, the shape of its legs and, on a narrow screen, its depth. */
 function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
   const kind = AlterEngine.dartKind();
   const keeps = kind !== "move" && AlterEngine.dartKeepsSeamLength();
@@ -61,6 +66,22 @@ function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
                 // Put away, it's back to as deep as it was.
                 if (!showsDepth) AlterEngine.alterState.spreadAmount = 0;
                 AlterEngine.refreshAlteration();
+                redraw();
+              },
+            },
+          ]
+        : []),
+      ...(kind === "change"
+        ? [
+            {
+              label: t("Dart.contour"),
+              title: t("Dart.contourTitle"),
+              className: "edit-dart-contour-item",
+              checked: hasContour(),
+              run: () => {
+                showsContour = !hasContour();
+                // Put away, the legs are back to how they were.
+                if (!showsContour) AlterEngine.setDartContour(null);
                 redraw();
               },
             },
@@ -95,6 +116,50 @@ function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
   button.setAttribute("aria-haspopup", "menu");
   button.setAttribute("aria-expanded", "false");
   return button;
+}
+
+/** How much wider or narrower a dart starts when its contour's chosen, in inches and in cm. A dart has less room to be narrower. */
+const CONTOUR_START = { fitted: { in: 1 / 4, cm: 0.5 }, looser: { in: 1 / 8, cm: 0.3 } };
+
+/** The shape of the dart's legs, and unless they're straight, how much they curve. In the unit that's in the toolbar already. */
+function contourControls(actions: EditActions, redraw: () => void): HTMLElement[] {
+  const unit = AlterEngine.alterState.spreadUnit === "cm" ? "cm" : "in";
+  const perInch = unit === "cm" ? 2.54 : 1;
+  const inches = AlterEngine.dartContour();
+  const shape = AlterEngine.contourShape(inches);
+  const sign = shape === "looser" ? -1 : 1;
+  const choice = renderSegmentedControl<ReturnType<typeof AlterEngine.contourShape>>({
+    options: [
+      { value: "straight", text: t("Dart.straight"), label: t("Dart.straightTitle") },
+      { value: "fitted", text: t("Dart.fitted"), label: t("Dart.fittedTitle") },
+      { value: "looser", text: t("Dart.looser"), label: t("Dart.looserTitle") },
+    ],
+    value: shape,
+    onChange: (to) => {
+      const amount = to === "straight" ? 0 : Math.abs(AlterEngine.dartContour()) || CONTOUR_START[to][unit] / perInch;
+      AlterEngine.setDartContour(to === "looser" ? -amount : amount);
+      redraw();
+    },
+    ariaLabel: t("Dart.contour"),
+    className: "edit-dart-contour",
+  });
+  if (shape === "straight") return [choice];
+  const stepper = renderStepper(
+    Number((Math.abs(inches) * perInch).toFixed(3)),
+    0,
+    3 * perInch,
+    (val) => {
+      AlterEngine.setDartContour((sign * val) / perInch);
+      showIfReady();
+      actions.refreshCanvas();
+    },
+    unit === "cm" ? 0.25 : 0.125,
+    false,
+    (v) => AlterEngine.formatFractionOrDecimal(v, unit, 16),
+    { title: t("Dart.contourAmount") },
+  );
+  stepper.querySelector("input")?.setAttribute("aria-label", t("Dart.contourAmount"));
+  return [choice, stepper];
 }
 
 /** How much of the dart moves, in percent: none leaves it where it is, and less than all of it splits it in two. */
@@ -177,8 +242,9 @@ function otherPieceChoice(redraw: () => void): HTMLElement[] {
 /** A step's name when none of the dart moved: for the one thing that was changed, or that it was changed. */
 function changeName(s: ChangeDartSettings | MoveDartSettings): string {
   const [deeper, keepsOrPressed] = s.kind === "change" ? [s.depth > 0, s.ownPress !== undefined] : [false, false];
-  if (deeper && s.setsOwnPoint) return t("Dart.changed");
-  return t(deeper ? "Dart.depthChanged" : s.setsOwnPoint ? "Dart.lengthChanged" : keepsOrPressed ? "Dart.changed" : "Dart.change");
+  const shaped = s.kind === "change" && s.contour !== undefined;
+  if ([deeper, s.setsOwnPoint, shaped].filter(Boolean).length > 1) return t("Dart.changed");
+  return t(shaped ? "Dart.contourChanged" : deeper ? "Dart.depthChanged" : s.setsOwnPoint ? "Dart.lengthChanged" : keepsOrPressed ? "Dart.changed" : "Dart.change");
 }
 
 export const dartUi: AlterationUi = {
@@ -222,6 +288,7 @@ export const dartUi: AlterationUi = {
           : []),
         setBack.stepper,
         partStepper(actions, setBack.show),
+        ...(hasContour() ? contourControls(actions, redraw) : []),
         more,
         ...sizesNote(),
       ];
