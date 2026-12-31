@@ -635,7 +635,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
 
   it("takes the width and length in inches, yards, centimetres or metres, and says how much fabric in yards or metres", () => {
     const fab = Engine.activeFabric();
-    Object.assign(fab, { width: 45, length: 108, unit: "in" });
+    Object.assign(fab, { width: 45, length: 108, gap: 0.5, unit: "in" });
     expect(Engine.getFabricUnits()).toEqual({ width: "in", length: "yd" });
     expect(Engine.toFabricUnit(fab.length, "yd")).toBe(3);
     expect(Engine.formatFabricSize(Engine.toFabricUnit(81, "yd"), "yd")).toBe("2 1/4");
@@ -643,18 +643,21 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(Engine.formatFabricLength(40, "up")).toBe("1 1/8 yd");
     expect(Engine.formatFabricLength(40, "down")).toBe("1 yd");
 
-    // Metres for the length: the fabric goes metric, the width with it
+    // Metres for the length: the fabric goes metric, the width with it, and the numbers stay
     Engine.setFabricUnit("length", "m");
     expect(fab.unit).toBe("cm");
     expect(Engine.getFabricUnits()).toEqual({ width: "cm", length: "m" });
-    expect(fab.width).toBeCloseTo(114.3, 3);
-    expect(Engine.toFabricUnit(fab.length, "m")).toBeCloseTo(2.7432, 3);
+    expect(fab).toMatchObject({ width: 45, length: 300, gap: 0.5 });
     expect(Engine.formatFabricLength(123, "up")).toBe("1.3 m");
 
     // Back to inches for the width: yards for the length
     Engine.setFabricUnit("width", "in");
     expect(Engine.getFabricUnits()).toEqual({ width: "in", length: "yd" });
-    expect(fab.width).toBeCloseTo(45, 3);
+    expect(fab).toMatchObject({ width: 45, length: 108, gap: 0.5 });
+
+    // Inches for the length: 3 yards is now 3 inches, and the width's left alone
+    Engine.setFabricUnit("length", "in");
+    expect(fab).toMatchObject({ width: 45, length: 3, unit: "in" });
   });
 
   it("picks the piece pressed while laying out, not a touching neighbour or one whose box overlaps", () => {

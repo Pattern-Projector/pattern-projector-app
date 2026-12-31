@@ -505,24 +505,22 @@ export function fromFabricUnit(value: number, unit: FabricUnit): number {
 }
 
 /**
- * Makes the width or length typed in `unit`. In the other system, the fabric changes to it: its
- * sizes and gap are converted, and the other field takes the same unit in that system.
+ * Makes the width or length typed in `unit`. In the other system, the fabric changes to it, and the
+ * other field takes the same unit in that system. The numbers typed (the gap's too) stay as they are.
  */
 export function setFabricUnit(field: "width" | "length", unit: FabricUnit) {
   const fab = activeFabric();
   const units = getFabricUnits();
+  const typed = { width: toFabricUnit(fab.width, units.width), length: toFabricUnit(fab.length, units.length) };
   const system = isMetric(unit) ? "cm" : "in";
   if (system !== fab.unit) {
-    const factor = system === "cm" ? 2.54 : 1 / 2.54;
-    const round = (v: number) => Math.round(v * factor * 10000) / 10000;
-    fab.width = round(fab.width);
-    fab.length = round(fab.length);
-    if (fab.gap) fab.gap = round(fab.gap);
     fab.unit = system;
     units.width = OTHER_SYSTEM[units.width];
     units.length = OTHER_SYSTEM[units.length];
   }
   units[field] = unit;
+  fab.width = fromFabricUnit(typed.width, units.width);
+  fab.length = fromFabricUnit(typed.length, units.length);
   fab.widthUnit = units.width;
   fab.lengthUnit = units.length;
 }

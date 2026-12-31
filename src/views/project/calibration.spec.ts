@@ -56,15 +56,16 @@ test.describe("Project Calibration", () => {
     await heightInput.press("Enter");
     await expect(heightInput).toHaveValue("8");
 
-    // The unit has one dropdown on the rail, and changing it converts the size.
+    // The unit has one dropdown on the rail, and changing it keeps the numbers typed.
     await expect(page.locator(".width-stepper .stepper-unit.is-clickable")).toHaveCount(0);
     const unit = page.locator(".calibrate-unit .dropdown-trigger");
     await expect(unit).toHaveText("in");
     await unit.click();
     await page.locator(".dropdown-menu .dropdown-item", { hasText: "cm" }).click();
     await expect(unit).toHaveText("cm");
-    await expect(widthInput).toHaveValue("35.56");
-    await expect(heightInput).toHaveValue("20.32");
+    await expect(page.locator(".width-stepper .calibrate-size-label")).toHaveText("14cm");
+    await expect(widthInput).toHaveValue("14");
+    await expect(heightInput).toHaveValue("8");
   });
 
   test("should allow dragging calibration handle", async ({ page }) => {
@@ -142,10 +143,12 @@ test.describe("Project Calibration", () => {
 
     // Click Save and project
     await page.locator(".btn-save-project-calibrate").click();
+    // The saved corners don't say which window they were set in, so it asks to check them first.
+    await page.getByRole("button", { name: "Save anyway" }).click();
 
-    // In projection mode, pattern layer is visible and calibrate Save and project button is hidden
-    await page.waitForSelector(".pattern-layer svg", { state: "attached" });
-    await expect(page.locator(".pattern-layer").first()).toBeVisible();
+    // Projecting: the pattern's drawn (by WebGL, on a canvas), and the Save and project button is hidden
+    await expect(page.locator(".project-workspace")).toHaveClass(/webgl-ready/);
+    await expect(page.locator(".project-workspace > canvas").first()).toBeVisible();
     await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
 
     // Recalibrate, at the end of the rail

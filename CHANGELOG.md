@@ -27,6 +27,7 @@ when that matters.
 
 ### Fixed
 
+- Switching between inches and centimetres while calibrating, or for your fabric, keeps the numbers you typed.
 - The app can be used from the keyboard throughout: Tab no longer gets stuck or loses its place, menus and lists use the arrow keys, and Escape closes menus and dialogs.
 - Split finds more of the pieces, each with all its sizes, on patterns with a layer for each size.
 - Splitting with some sizes hidden keeps every size with its piece, instead of leaving lines in Leftovers.

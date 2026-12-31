@@ -9,7 +9,6 @@ import { createMagnifierCallout } from "@/lib/magnifier";
 import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
-import { setCalibrationUnit } from "@/components/calibrate-grid/unit";
 import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project/toolbar";
 import { createValueToolbars } from "./value-toolbars";
@@ -457,7 +456,8 @@ export function renderProjectView(): ViewResult {
     },
     resetSession: () => { Engine.resetSession(); cornerTracker.forget(); ctx.refreshView(); }, 
     setCalibrationUnit: (unit: "in" | "cm") => {
-      setCalibrationUnit(Engine.settings, unit);
+      // Says what the width and height typed are in, so the numbers stay as they are.
+      Engine.settings.unit = unit;
       Engine.saveSettings();
       ctx.refreshView();
       calibrateGridNode.updateUI();

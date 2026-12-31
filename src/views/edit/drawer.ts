@@ -457,8 +457,8 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           (e.currentTarget as HTMLElement).click();
-          e.preventDefault();
         } else if (e.key === "F2") {
+          e.preventDefault();
           rename();
         }
       },
@@ -866,8 +866,8 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
       },
       onkeydown: (e: KeyboardEvent) => {
         if ((e.target as HTMLElement).closest("input")) return;
-          if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
+          if (e.target !== e.currentTarget) return;
           e.preventDefault();
           (e.currentTarget as HTMLElement).click();
         } else if (e.key === "F2") {
