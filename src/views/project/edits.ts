@@ -1,6 +1,9 @@
 import { extractElementStyles, injectStyleIds } from "@/worker/svg-processor";
 import * as PrepEngine from "@/views/import/engine";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
+import { allPagesBox } from "@/lib/svg-pages";
+import { applyMatrix, multiplyMatrix, parseSvgTransformAttr } from "@/lib/pattern-geometry/svg-path";
+import type { Matrix2D } from "@/lib/pattern-geometry/types";
 import {
   DRAFTING_TEXT_FONT,
   DRAFTING_TEXT_LINE_HEIGHT,
@@ -176,6 +179,10 @@ function svgDimensions(svgEl: SVGSVGElement, totalW?: number, totalH?: number) {
   const pxH = totalH && totalH > 0 ? totalH : parseSvgLengthToPixels(svgEl.getAttribute("height"), vbH);
   const scaleX = pxW > 0 ? vbW / pxW : 1;
   const scaleY = pxH > 0 ? vbH / pxH : 1;
+  // Project shows a pattern with every page (see withAllPages), and what's drawn on it is measured
+  // from the corner of them all. The file's own viewBox is only the pattern's page.
+  const pages = allPagesBox(svgEl);
+  if (pages) ({ x: vbMinX, y: vbMinY, width: vbW, height: vbH } = pages);
   return { vbMinX, vbMinY, vbW, vbH, scaleX, scaleY };
 }
 
@@ -292,7 +299,6 @@ export function writeMarkingsToSvgEl(
   return { minX, minY, maxX, maxY };
 }
 
-/** Updates the `<g id="Markings" data-piece="Markings">` piece inside an SVG string. */
 /**
  * Whether a pattern's SVG can hold markings (rectangles, drafting) at all: a quick look at the
  * text, so a big pattern without any isn't read in full to find none.
@@ -301,6 +307,7 @@ export function mayHaveMarkings(svgText: string): boolean {
   return svgText.includes("Markings") || svgText.includes("drafting-annotations");
 }
 
+/** Updates the `<g id="Markings" data-piece="Markings">` piece inside an SVG string. */
 export function syncMarkingsInSvg(svgText: string, data: MarkingsData): string {
   if (!svgText || typeof DOMParser === "undefined") return svgText;
   const nothingToWrite = data.rectangles.length === 0 && data.draftingLines.length === 0 && data.draftingTexts.length === 0;
@@ -316,49 +323,84 @@ export function syncMarkingsInSvg(svgText: string, data: MarkingsData): string {
   }
 }
 
-function parseMarkingsPath(d: string, fromSvg: (x: number, y: number) => { x: number; y: number }, unit: "in" | "cm", lineWeight: number): DraftingLine | null {
-  const tokens = d.match(/[MLCZmlcz]|-?\d*\.?\d+(?:[eE][+-]?\d+)?/g);
-  if (!tokens || tokens.length === 0) return null;
-  const nodes: DraftingLine["nodes"] = [];
-  let closed = false;
-  let i = 0;
+/** From an element's own coordinates to the pattern's: its transform and those of the groups it's in. */
+function matrixInSvg(el: Element, svgEl: Element): Matrix2D {
+  let m = parseSvgTransformAttr(el.getAttribute("transform"));
+  for (let g = el.parentElement; g && g !== svgEl; g = g.parentElement) m = multiplyMatrix(parseSvgTransformAttr(g.getAttribute("transform")), m);
+  return m;
+}
+
+/**
+ * The lines in a path, one for each part of it. Project writes M, L, C and Z; a pattern saved in
+ * the edit view has paper.js's shorter way of writing the same (l, h, v, c), measured from the last point.
+ */
+function parseMarkingsPath(d: string, toPattern: (x: number, y: number) => { x: number; y: number }, unit: "in" | "cm", lineWeight: number): DraftingLine[] {
+  const tokens = d.match(/[a-z]|-?\d*\.?\d+(?:e[+-]?\d+)?/gi) ?? [];
+  const lines: DraftingLine[] = [];
+  let nodes: DraftingLine["nodes"] = [];
   let cmd = "";
-  const num = () => Number(tokens[i++]);
-  while (i < tokens.length) {
-    if (/^[MLCZmlcz]$/.test(tokens[i])) {
-      cmd = tokens[i++];
-      if (cmd === "Z" || cmd === "z") {
-        closed = true;
-        continue;
+  // Where the pen is, and where the part being read began, as the path has them.
+  let at = { x: 0, y: 0 };
+  let start = at;
+  let i = 0;
+
+  const finish = (closed: boolean) => {
+    if (closed && nodes.length >= 2) {
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (Math.hypot(first.x - last.x, first.y - last.y) < 1e-3) {
+        if (last.in) first.in = last.in;
+        nodes.pop();
       }
     }
-    if (cmd === "M" && i + 1 < tokens.length) {
-      const p = fromSvg(num(), num());
-      nodes.push({ x: p.x, y: p.y });
-      cmd = "L";
-    } else if (cmd === "L" && i + 1 < tokens.length) {
-      const p = fromSvg(num(), num());
-      nodes.push({ x: p.x, y: p.y });
-    } else if (cmd === "C" && i + 5 < tokens.length) {
-      const c1 = fromSvg(num(), num());
-      const c2 = fromSvg(num(), num());
-      const p = fromSvg(num(), num());
-      const prev = nodes[nodes.length - 1];
-      if (prev) prev.out = c1;
-      nodes.push({ x: p.x, y: p.y, in: c2, smooth: true });
-    } else {
+    if (nodes.length >= 2) lines.push({ nodes, ...(closed ? { closed: true } : {}), unit, lineWeight });
+    nodes = [];
+  };
+  const addNode = (p: { x: number; y: number }) => {
+    // More after a Z starts from where the closed part did.
+    if (nodes.length === 0 && p !== start) nodes.push(toPattern(start.x, start.y));
+    nodes.push(toPattern(p.x, p.y));
+    at = p;
+  };
+
+  while (i < tokens.length) {
+    if (/^[a-z]$/i.test(tokens[i])) {
+      cmd = tokens[i++];
+      if (/z/i.test(cmd)) {
+        finish(true);
+        at = start;
+      }
+      continue;
+    }
+    const kind = cmd.toUpperCase();
+    const from = cmd === kind ? { x: 0, y: 0 } : at;
+    const count = { M: 2, L: 2, H: 1, V: 1, C: 6 }[kind];
+    if (!count || i + count > tokens.length) {
       i++;
+      continue;
+    }
+    const n = tokens.slice(i, i + count).map(Number);
+    i += count;
+    if (kind === "M") {
+      finish(false);
+      start = { x: from.x + n[0], y: from.y + n[1] };
+      addNode(start);
+      // Any more points after it are lines.
+      cmd = cmd === "m" ? "l" : "L";
+    } else if (kind === "H") {
+      addNode({ x: from.x + n[0], y: at.y });
+    } else if (kind === "V") {
+      addNode({ x: at.x, y: from.y + n[0] });
+    } else if (kind === "L") {
+      addNode({ x: from.x + n[0], y: from.y + n[1] });
+    } else {
+      addNode({ x: from.x + n[4], y: from.y + n[5] });
+      nodes[nodes.length - 2].out = toPattern(from.x + n[0], from.y + n[1]);
+      Object.assign(nodes[nodes.length - 1], { in: toPattern(from.x + n[2], from.y + n[3]), smooth: true });
     }
   }
-  if (closed && nodes.length >= 2) {
-    const first = nodes[0];
-    const last = nodes[nodes.length - 1];
-    if (Math.hypot(first.x - last.x, first.y - last.y) < 1e-3) {
-      if (last.in) first.in = last.in;
-      nodes.pop();
-    }
-  }
-  return nodes.length >= 2 ? { nodes, ...(closed ? { closed: true } : {}), unit, lineWeight } : null;
+  finish(false);
+  return lines;
 }
 
 /** Reads `<g data-piece="Markings">` (or legacy `.drafting-annotations`) from an SVG element. */
@@ -374,31 +416,44 @@ export function readMarkingsFromSvgEl(
       x: (sx - vbMinX) / (scaleX || 1),
       y: (sy - vbMinY) / (scaleY || 1),
     });
+    const placedBy = (el: Element) => {
+      const m = matrixInSvg(el, svgEl);
+      const toPattern = (x: number, y: number) => {
+        const p = applyMatrix(m, x, y);
+        return fromSvg(p.x, p.y);
+      };
+      return { m, toPattern };
+    };
     const rectangles: ProjectRectAnnotation[] = [];
     const draftingLines: DraftingLine[] = [];
     const draftingTexts: DraftingText[] = [];
 
     markingsGroup.querySelectorAll("rect").forEach((r) => {
-      const p = fromSvg(Number(r.getAttribute("x")) || 0, Number(r.getAttribute("y")) || 0);
-      const w = (Number(r.getAttribute("width")) || 0) / (scaleX || 1);
-      const h = (Number(r.getAttribute("height")) || 0) / (scaleY || 1);
-      if (w > 0 && h > 0) rectangles.push({ x: p.x, y: p.y, w, h, unit });
+      const [x, y, w, h] = ["x", "y", "width", "height"].map((name) => Number(r.getAttribute(name)) || 0);
+      if (!(w > 0 && h > 0)) return;
+      const { m, toPattern } = placedBy(r);
+      const corners = [toPattern(x, y), toPattern(x + w, y), toPattern(x + w, y + h), toPattern(x, y + h)];
+      if (Math.abs(m[1]) > 1e-6 || Math.abs(m[2]) > 1e-6) {
+        // Turned in the edit view: Project's rectangles are always square to the pattern, so it's a closed line.
+        draftingLines.push({ nodes: corners, closed: true, unit, lineWeight: Number(r.getAttribute("stroke-width")) || 2 });
+        return;
+      }
+      const [a, , c] = corners;
+      rectangles.push({ x: Math.min(a.x, c.x), y: Math.min(a.y, c.y), w: Math.abs(c.x - a.x), h: Math.abs(c.y - a.y), unit });
     });
 
     markingsGroup.querySelectorAll("path").forEach((pEl) => {
-      const d = pEl.getAttribute("d") || "";
       const lw = Number(pEl.getAttribute("stroke-width")) || 2;
-      const line = parseMarkingsPath(d, fromSvg, unit, lw);
-      if (line) draftingLines.push(line);
+      draftingLines.push(...parseMarkingsPath(pEl.getAttribute("d") || "", placedBy(pEl).toPattern, unit, lw));
     });
 
     markingsGroup.querySelectorAll("text").forEach((tEl, idx) => {
-      const p = fromSvg(Number(tEl.getAttribute("x")) || 0, Number(tEl.getAttribute("y")) || 0);
-      const fs = (Number(tEl.getAttribute("font-size")) || 24) / (scaleY || 1);
+      const { m, toPattern } = placedBy(tEl);
+      const p = toPattern(Number(tEl.getAttribute("x")) || 0, Number(tEl.getAttribute("y")) || 0);
+      const fs = +(((Number(tEl.getAttribute("font-size")) || 24) * Math.hypot(m[2], m[3])) / (scaleY || 1)).toFixed(4);
       const tspans = Array.from(tEl.querySelectorAll("tspan")).map((ts) => ts.textContent || "");
       const text = tspans.length > 0 ? tspans.join("\n") : (tEl.textContent || "");
-      const rotMatch = (tEl.getAttribute("transform") || "").match(/rotate\((-?\d*\.?\d+)/);
-      const rotation = rotMatch ? Number(rotMatch[1]) : 0;
+      const rotation = +((Math.atan2(m[1], m[0]) * 180) / Math.PI).toFixed(4);
       if (text.trim()) {
         draftingTexts.push({ id: `m-${idx}`, x: p.x, y: p.y, text, fontSize: fs, rotation, unit });
       }

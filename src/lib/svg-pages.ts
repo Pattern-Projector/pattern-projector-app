@@ -84,14 +84,11 @@ export function readPages(svg: Element): SvgPage[] {
   });
 }
 
-/**
- * Shows every page at once: the viewBox grows to take in all of them, and the width and height
- * with it, at the same scale. For the projector, until it can show one page at a time.
- */
-export function showAllPages(svg: Element) {
+/** The box round every page (the viewBox is one of them), or null for an SVG with no pages. */
+export function allPagesBox(svg: Element): { x: number; y: number; width: number; height: number } | null {
   const pages = readPages(svg);
   const vb = viewBoxOf(svg);
-  if (!pages.length || !vb) return;
+  if (!pages.length || !vb) return null;
   let { x, y } = vb;
   let right = vb.x + vb.width;
   let bottom = vb.y + vb.height;
@@ -101,7 +98,16 @@ export function showAllPages(svg: Element) {
     right = Math.max(right, p.x + p.width);
     bottom = Math.max(bottom, p.y + p.height);
   }
-  setViewBox(svg, { id: "", title: "", x, y, width: right - x, height: bottom - y });
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/**
+ * Shows every page at once: the viewBox grows to take in all of them, and the width and height
+ * with it, at the same scale. For the projector, until it can show one page at a time.
+ */
+export function showAllPages(svg: Element) {
+  const box = allPagesBox(svg);
+  if (box) setViewBox(svg, { id: "", title: "", ...box });
 }
 
 function viewBoxOf(svg: Element): SvgPage | null {

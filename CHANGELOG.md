@@ -32,6 +32,7 @@ when that matters.
 
 ### Fixed
 
+- Lines, rectangles and text you draw in Project stay where you drew them when you go to Edit, and are still there when you come back.
 - With a 2nd window, a small Zoomed button takes you back to where you were, instead of a warning across the pattern.
 - With a 2nd window, Reset puts the calibration corners back to where they started.
 - The projector window's Enter full screen button goes away however you go full screen.
