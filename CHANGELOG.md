@@ -24,6 +24,8 @@ when that matters.
 - Check for changes, in the menu while projecting, gets a change to the pattern's file without closing the pattern.
 - When Auto isn't sure how a PDF's pages go together, it now shows its best guess and asks you to check it, instead of giving up.
 - Grade between sizes: press Match corners to show which corner is which on each size, for pieces whose sizes couldn't be matched. New size uses them too.
+- Break a line at the points you select, with Break in the Points and Pen toolbars.
+- Join two lines by dragging the end of one onto the end of the other.
 
 ### Fixed
 

@@ -83,6 +83,7 @@ const ICONS = {
   layers: "stack",
   light_mode: "sun",
   link: "link-simple:regular",
+  break_line: "link-simple-break:regular",
   line: "line-segment:regular",
   mail: "envelope",
   menu: "list:regular",

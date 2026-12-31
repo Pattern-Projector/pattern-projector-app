@@ -5,7 +5,7 @@
  */
 import { renderUnitDropdown } from "@/components/dropdown/unit";
 import { state } from "@/state";
-import { el } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
@@ -531,6 +531,28 @@ function pairUnit(unit: "in" | "cm", toggle: () => void): HTMLElement {
   return dropdown;
 }
 
+/** Breaks the line at the points picked (Points, and Pen between lines). */
+function renderBreakButton(actions: EditActions, content: HTMLElement[]): void {
+  const state = Engine.breakState();
+  if (state === "hidden") return;
+  content.push(
+    textButton({
+      icon: "break_line",
+      text: t("Edit.breakLine"),
+      title: t("Edit.breakLineTitle"),
+      className: "btn-node-break",
+      disabled: state === "disabled",
+      onclick: () => {
+        if (!Engine.breakAtSelectedNodes()) return;
+        Engine.saveSettings();
+        actions.refresh();
+        actions.refreshCanvas();
+        showToast(t("Edit.brokeLine"));
+      },
+    }),
+  );
+}
+
 function renderNodePositionControls(actions: EditActions, content: HTMLElement[]): void {
   const selectedNodes = Engine.selectedNodePositions();
   if (selectedNodes.length === 0) return;
@@ -682,6 +704,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
         actions.refreshCanvas();
       }));
     }
+    renderBreakButton(actions, content);
     const openPath = Engine.getActiveNodeOpenPath();
     if (openPath) {
       renderOpenPathControls(openPath, actions, content);
@@ -692,6 +715,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   } else if (s.activeTool === "trace") {
     content.push(snapAngleButton(actions));
     if (!Engine.activeTracePath) {
+      renderBreakButton(actions, content);
       const openPath = Engine.getActiveNodeOpenPath();
       if (openPath) {
         renderOpenPathControls(openPath, actions, content);

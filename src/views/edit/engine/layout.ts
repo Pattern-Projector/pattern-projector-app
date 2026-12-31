@@ -350,6 +350,15 @@ function isShown(item: paper.Item): boolean {
   for (let cur: paper.Item | null = item; cur; cur = cur.parent) if (cur.visible === false) return false;
   return true;
 }
+/**
+ * Whether an item in a piece is showing: not on a layer that's turned off, nor hidden on its own. The
+ * piece itself doesn't count, as one that's being altered is hidden behind its copy.
+ */
+export function isShownIn(item: paper.Item, piece: paper.Item): boolean {
+  for (let cur: paper.Item | null = item; cur && cur !== piece; cur = cur.parent) if (cur.visible === false) return false;
+  return true;
+}
+
 
 /**
  * Where a piece's cut shapes are (its outline, without the labels and fold arrows drawn outside

@@ -83,6 +83,14 @@ function pointDrag(ctx: ToolContext, hit: ShownPoint, pressed: paper.Point): Dra
         segment.point = other.point.clone();
         heldWaypoints.refit();
         Engine.closeLine(path, false);
+      } else if (!wasTap && other) {
+        // Let go on another line's end: they're one line.
+        const end = Engine.endToJoin(segment, lineTolerance(e));
+        if (end) {
+          segment.point = path.globalToLocal(end.path.localToGlobal(end.point));
+          heldWaypoints.refit();
+          Engine.joinToEnd(segment, end);
+        }
       }
       ctx.magnifier.hideMagnifier();
       Engine.saveSettings();
