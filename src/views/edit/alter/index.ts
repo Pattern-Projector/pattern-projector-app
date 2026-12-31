@@ -12,11 +12,11 @@ export { canRemoveCorner, cornerAt, cornersLeft, hasWrongCorner, isMatchingCorne
 export { allowWholePiece, cutsMade, deleteFromCutLine, drawCutLine, foundCutLines, hasCutLinePicked, hasLabelledCutLine, isKeptWhole, isMatchTied, isShapingCutLine, pickCutLine, sizesNotCut, swapCutSide } from "./cut-lines";
 export { addLoopPoint, bendLoop, canRemoveLoopPoint, cuttingLineOpen, cuttingLineWay, goBackAfterCuttingLine, loopHitAt, moveLoopPoint, pickCuttingLine, removeLoopPoint, selectedLoopPoint, selectLoopPoint, setCuttingLineWay, takeGoBack } from "./cutting-line";
 export { lacksCuttingLine, moveDrawnMark } from "./draw";
-export { dartIsOnPattern, dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartKeepsSeamLength, setDartOnPattern } from "./dart";
+export { dartIsPressedOver, dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartKeepsSeamLength } from "./dart";
 export { fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";
 export { holdPiece, isPieceHeld, letGoOfPiece } from "./held-piece";
 export { layerNamed } from "./dart-geometry";
-export { CUP_SET_BACK, movePart, moveSetBack, moveSourceIsDart, setMoveOnPattern, setMovePart, setMoveSetBack } from "./dart-move";
+export { CUP_SET_BACK, movePart, moveSetBack, setMovePart, setMoveSetBack } from "./dart-move";
 export * from "./centre-front";
 export * from "./bust";
 export * from "./seam-allowance";

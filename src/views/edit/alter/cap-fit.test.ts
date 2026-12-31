@@ -57,7 +57,6 @@ describe("Fit the sleeve cap", () => {
   function moveWedge() {
     pick("Front");
     AlterEngine.startAlteration("dart", "move");
-    AlterEngine.setMovePart(1);
     const on = outlineOf(layer("Front"))!;
     // The apex square to the armhole from the wedge, so it closes without a step.
     const at = on.getNearestLocation(P(2330, 500));
@@ -308,7 +307,7 @@ describe("Fit the sleeve cap", () => {
     const piece = bodice();
     new scope.Path({ segments: [P(2450, 870), P(2200, 900), P(2450, 930)], strokeColor: "black", parent: piece });
     pick("Front");
-    AlterEngine.startAlteration("dart", "move");
+    AlterEngine.startAlteration("dart", "change");
     AlterEngine.setMovePart(1);
     const armhole = outlineOf(layer("Front"))!.getNearestLocation(P(2330, 500)).point;
     def().moveHandle!("apex", P(2180, 850));
@@ -357,8 +356,6 @@ describe("Fit the sleeve cap", () => {
     expect(Math.abs(before)).toBeLessThan(5);
     pick(altered().name);
     AlterEngine.startAlteration("dart");
-    // Not the waist dart that's there.
-    AlterEngine.setDartOnPattern(false);
     def().moveHandle!("seam", outlineOf(altered())!.getNearestPoint(at(7.45, 5.2)));
     alter.spreadAmount = 0.5;
     AlterEngine.refreshAlteration();

@@ -30,6 +30,21 @@ export function dartTemplate(): DartMarks {
   return { tip: box.bottomCenter, legs: [box.topLeft, box.topRight] };
 }
 
+/** How near a place a dart that was found has to be to be the one meant there. An earlier step can have moved it a little. */
+const PICK_REACH = 1.5 * PX_PER_IN;
+
+/** The middle of a dart on the seam, between its legs. */
+export const mouthOf = (dart: FoundDart): paper.Point => toPoint(dart.legs[0]).add(toPoint(dart.legs[1])).divide(2);
+
+/** Whether a dart that was found is the one meant at a place on the seam. */
+export const isAt = (dart: FoundDart, at: paper.Point) => mouthOf(dart).getDistance(at) < PICK_REACH;
+
+/** The dart nearest a place on the seam, if there's one near it. */
+export function dartNear(darts: FoundDart[], at: paper.Point): FoundDart | null {
+  const near = darts.filter((d) => isAt(d, at));
+  return near.sort((a, b) => mouthOf(a).getDistance(at) - mouthOf(b).getDistance(at))[0] ?? null;
+}
+
 export const marksOf = (dart: FoundDart): DartMarks => ({ tip: toPoint(dart.point), legs: [toPoint(dart.legs[0]), toPoint(dart.legs[1])] });
 
 export const moveMarks = (m: DartMarks, to: (p: paper.Point) => paper.Point): DartMarks => ({ tip: to(m.tip), legs: [to(m.legs[0]), to(m.legs[1])] });

@@ -122,12 +122,11 @@ const TRIES: Try[] = [
   { name: "lengthen", mode: "slash_spread", preset: "lengthen", set: () => amount(1) },
   { name: "shorten", mode: "slash_spread", preset: "lengthen", set: () => { amount(1); alter.spreadDirection = "remove"; } },
   { name: "slash and spread", mode: "slash_spread", set: () => amount(1) },
-  { name: "deepen a dart", mode: "dart", needsDart: true, set: () => amount(0.5) },
-  { name: "move a dart", mode: "dart", preset: "move", needsDart: true, set: () => AlterEngine.setMovePart(1) },
+  { name: "deepen a dart", mode: "dart", preset: "change", needsDart: true, set: () => amount(0.5) },
+  { name: "move a dart", mode: "dart", preset: "change", needsDart: true, set: () => AlterEngine.setMovePart(1) },
   {
     name: "new dart", mode: "dart", moves: 0.7,
     set: (outline) => {
-      if (AlterEngine.dartIsOnPattern()) AlterEngine.setDartOnPattern(false);
       const [seam, point] = fromTop(outline, 0.4, 3 * IN);
       drag({ seam, point });
       amount(0.75);

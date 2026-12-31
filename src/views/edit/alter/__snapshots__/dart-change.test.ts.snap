@@ -1,0 +1,1154 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'closed, asked for more than it has, a…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 450.0,530.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'closed, asked for more than it has, a…' 2`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 355.3,465.8 356.7,474.0 364.1,487.1 450.0,530.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 355.3,465.8 330.0,470.0 364.1,487.1",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'closed, asked for more than it has, a…' 3`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 355.3,465.8 330.0,470.0 364.1,487.1 450.0,530.0 450.0,800.0",
+    "legs 355.3,465.8 330.0,470.0 364.1,487.1",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'closed, asked for more than it has, t…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 450.0,530.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'closed, asked for more than it has, t…' 2`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 450.0,530.0 450.0,800.0 100.0,800.0 100.0,100.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'closed, asked for more than it has, t…' 3`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 450.0,530.0 450.0,800.0",
+    "450.0,800.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, a V, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 330.0,470.0 450.0,542.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, a V, one open line' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, a V, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, from before darts could be ma…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, from before darts could be ma…' 2`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 330.0,470.0 450.0,542.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, from before darts could be ma…' 3`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, from before darts could be ma…' 4`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, from before darts could be ma…' 5`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0",
+    "450.0,800.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, from before darts could be ma…' 6`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, in cm, a V, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,431.1 330.0,470.0 450.0,548.9 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, in cm, a V, one open line' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,431.1 494.2,492.2 450.0,548.9 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,431.1 330.0,470.0 450.0,548.9",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, in cm, a V, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,431.1 494.2,492.2 450.0,548.9 450.0,800.0",
+    "legs 450.0,431.1 330.0,470.0 450.0,548.9",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, in cm, two lines, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,431.1 494.2,492.2 450.0,548.9 450.0,800.0 100.0,800.0",
+    "legs 450.0,431.1 330.0,470.0 450.0,548.9",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, in cm, two lines, one open li…' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,431.1 494.2,492.2 450.0,548.9 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,431.1 330.0,470.0 450.0,548.9",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, in cm, two lines, separate li…' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,431.1 494.2,492.2 450.0,548.9 450.0,800.0",
+    "450.0,800.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+    "legs 450.0,431.1 330.0,470.0 450.0,548.9",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, keeping the seam\\'s length, a…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 330.0,470.0 450.0,542.0 450.0,824.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, keeping the seam\\'s length, a…' 2`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, keeping the seam\\'s length, a…' 3`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, keeping the seam\\'s length, t…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0 100.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, keeping the seam\\'s length, t…' 2`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, keeping the seam\\'s length, t…' 3`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0",
+    "450.0,824.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the bottom, a V…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 330.0,470.0 450.0,542.0 450.0,824.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the bottom, a V…' 2`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the bottom, a V…' 3`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the bottom, two…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0 100.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the bottom, two…' 2`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the bottom, two…' 3`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,824.0",
+    "450.0,824.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the top, a V, c…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,276.0 450.0,438.0 330.0,470.0 450.0,542.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the top, a V, o…' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,276.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the top, a V, s…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,276.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the top, two li…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,276.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the top, two li…' 2`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,276.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, lengthened at the top, two li…' 3`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,276.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0",
+    "450.0,800.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, marked by hand, a V, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 330.0,470.0 450.0,542.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, marked by hand, a V, one open…' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 330.0,470.0 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, marked by hand, a V, separate…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 330.0,470.0 450.0,542.0 450.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, marked by hand, two lines, cl…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, marked by hand, two lines, on…' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, marked by hand, two lines, se…' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0",
+    "450.0,800.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, pressed the other way, a V, c…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 330.0,470.0 450.0,542.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, pressed the other way, a V, o…' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 531.7,498.4 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, pressed the other way, a V, s…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 531.7,498.4 450.0,542.0 450.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, pressed the other way, two li…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 531.7,498.4 450.0,542.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, pressed the other way, two li…' 2`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 531.7,498.4 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, pressed the other way, two li…' 3`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 531.7,498.4 450.0,542.0 450.0,800.0",
+    "450.0,800.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, two lines, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, two lines, one open line' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'deeper, two lines, separate lines' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,438.0 480.5,491.2 450.0,542.0 450.0,800.0",
+    "450.0,800.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+    "legs 450.0,438.0 330.0,470.0 450.0,542.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, a V, closed' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 330.8,464.3",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, a V, one open line' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.7,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 330.8,464.3 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, a V, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.7,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 330.8,464.3 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, both points set, a V, clo…' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 327.9,462.8",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, both points set, a V, one…' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.0,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 327.9,462.8 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, both points set, a V, sep…' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.0,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 327.9,462.8 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, both points set, two line…' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.0,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 327.9,462.8 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, both points set, two line…' 2`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.0,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 327.9,462.8 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, both points set, two line…' 3`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.0,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 327.9,462.8 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, two lines, closed' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.7,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 330.8,464.3 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, two lines, one open line' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.7,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 330.8,464.3 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'half moved, two lines, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 461.3,490.4 521.5,753.6 355.8,791.5 318.5,801.4 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 454.7,469.1",
+    "legs 355.8,791.5 285.4,507.7 280.0,800.0",
+    "legs 450.0,450.0 330.8,464.3 461.3,490.4",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made longer, a V, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 303.6,464.2 450.0,530.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made longer, a V, one open line' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 457.7,489.5 450.0,530.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,450.0 303.6,464.2 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made longer, a V, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 457.7,489.5 450.0,530.0 450.0,800.0",
+    "legs 450.0,450.0 303.6,464.2 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made longer, two lines, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 457.7,489.5 450.0,530.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,450.0 303.6,464.2 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made longer, two lines, one open line' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 457.7,489.5 450.0,530.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,450.0 303.6,464.2 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made longer, two lines, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 457.7,489.5 450.0,530.0 450.0,800.0",
+    "legs 450.0,450.0 303.6,464.2 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made shorter, a V, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 374.5,476.7 450.0,530.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made shorter, a V, one open line' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 483.8,491.8 450.0,530.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,450.0 374.5,476.7 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made shorter, a V, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 483.8,491.8 450.0,530.0 450.0,800.0",
+    "legs 450.0,450.0 374.5,476.7 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made shorter, two lines, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 483.8,491.8 450.0,530.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,450.0 374.5,476.7 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made shorter, two lines, one open line' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 483.8,491.8 450.0,530.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,450.0 374.5,476.7 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'made shorter, two lines, separate lin…' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 483.8,491.8 450.0,530.0 450.0,800.0",
+    "legs 450.0,450.0 374.5,476.7 450.0,530.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, a V, closed' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, a V, one open line' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, a V, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, from before darts could be mar…' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, from before darts could be mar…' 2`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, from before darts could be mar…' 3`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, from before darts could be mar…' 4`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, from before darts could be mar…' 5`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, from before darts could be mar…' 6`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, marked by hand, a V, closed' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, marked by hand, a V, one open …' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, marked by hand, a V, separate …' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, marked by hand, two lines, clo…' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, marked by hand, two lines, one…' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, marked by hand, two lines, sep…' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, pressed the other way, a V, cl…' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, pressed the other way, a V, on…' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, pressed the other way, a V, se…' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, pressed the other way, two lin…' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, pressed the other way, two lin…' 2`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, pressed the other way, two lin…' 3`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, the other part turned, a V, cl…' 1`] = `
+{
+  "lines": [
+    "closed 502.4,390.2||-39.1,91.5 448.1,717.9|-2.9,-127.0 450.0,800.0 280.0,800.0 201.0,805.8 132.3,766.2 -29.8,688.1 274.3,57.5 437.0,180.5 502.6,389.7",
+    "legs 280.0,800.0 269.3,506.8 132.3,766.2",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, the other part turned, a V, on…' 1`] = `
+{
+  "lines": [
+    "closed 502.4,390.2||-39.1,91.5 448.1,717.9|-2.9,-127.0 450.0,800.0 280.0,800.0 201.0,805.8 132.3,766.2 -29.8,688.1 274.3,57.5 437.0,180.5 502.6,389.7",
+    "legs 280.0,800.0 269.3,506.8 132.3,766.2",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, the other part turned, a V, se…' 1`] = `
+{
+  "lines": [
+    "closed 502.4,390.2||-39.1,91.5 448.1,717.9|-2.9,-127.0 450.0,800.0 280.0,800.0 201.0,805.8 132.3,766.2 -29.8,688.1 274.3,57.5 437.0,180.5 502.6,389.7",
+    "legs 280.0,800.0 269.3,506.8 132.3,766.2",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, the other part turned, two lin…' 1`] = `
+{
+  "lines": [
+    "closed 502.4,390.2||-39.1,91.5 448.1,717.9|-2.9,-127.0 450.0,800.0 280.0,800.0 201.0,805.8 132.3,766.2 -29.8,688.1 274.3,57.5 437.0,180.5 502.6,389.7",
+    "legs 280.0,800.0 269.3,506.8 132.3,766.2",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, the other part turned, two lin…' 2`] = `
+{
+  "lines": [
+    "closed 502.4,390.2||-39.1,91.5 448.1,717.9|-2.9,-127.0 450.0,800.0 280.0,800.0 201.0,805.8 132.3,766.2 -29.8,688.1 274.3,57.5 437.0,180.5 502.6,389.7",
+    "legs 280.0,800.0 269.3,506.8 132.3,766.2",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, the other part turned, two lin…' 3`] = `
+{
+  "lines": [
+    "closed 502.4,390.2||-39.1,91.5 448.1,717.9|-2.9,-127.0 450.0,800.0 280.0,800.0 201.0,805.8 132.3,766.2 -29.8,688.1 274.3,57.5 437.0,180.5 502.6,389.7",
+    "legs 280.0,800.0 269.3,506.8 132.3,766.2",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, two lines, closed' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, two lines, one open line' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'moved, two lines, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 450.0,300.5||4.5,99.4 543.4,619.2|-57.8,-113.1 580.8,692.4 427.7,766.2 359.0,805.8 280.0,800.0 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0",
+    "legs 427.7,766.2 290.7,506.8 280.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'shallower, a V, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 448.1,450.3 330.0,470.0 445.2,527.6 450.0,530.0 450.0,800.0 100.0,800.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'shallower, a V, one open line' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 438.2,452.0 444.0,487.1 439.3,524.6 450.0,530.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 438.2,452.0 330.0,470.0 439.3,524.6",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'shallower, a V, separate lines' 1`] = `
+{
+  "lines": [
+    "closed 100.0,800.0 100.0,100.0 300.0,140.0 450.0,300.0 450.0,450.0 438.2,452.0 330.0,470.0 439.3,524.6 450.0,530.0 450.0,800.0",
+    "legs 438.2,452.0 330.0,470.0 439.3,524.6",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'shallower, two lines, closed' 1`] = `
+{
+  "lines": [
+    "closed 100.0,100.0 300.0,140.0 450.0,300.0 450.0,462.0 453.7,489.6 450.0,518.0 450.0,800.0 100.0,800.0",
+    "legs 450.0,462.0 330.0,470.0 450.0,518.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'shallower, two lines, one open line' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,462.0 453.7,489.6 450.0,518.0 450.0,800.0 100.0,800.0 100.0,100.0",
+    "legs 450.0,462.0 330.0,470.0 450.0,518.0",
+  ],
+  "ready": true,
+}
+`;
+
+exports[`Changing a dart on the pattern > a step saved by the old tools comes out as it did: 'shallower, two lines, separate lines' 1`] = `
+{
+  "lines": [
+    "100.0,100.0 300.0,140.0 450.0,300.0 450.0,462.0 453.7,489.6 450.0,518.0 450.0,800.0",
+    "450.0,800.0 100.0,800.0",
+    "100.0,800.0 100.0,100.0",
+    "legs 450.0,462.0 330.0,470.0 450.0,518.0",
+  ],
+  "ready": true,
+}
+`;

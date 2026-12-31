@@ -113,8 +113,7 @@ describe("Moving a dart", () => {
     const piece = bodice();
     new scope.Path({ segments: [[450, 450], [330, 470]], strokeColor: "black", parent: piece });
     new scope.Path({ segments: [[450, 530], [330, 470]], strokeColor: "black", parent: piece });
-    AlterEngine.startAlteration("dart", "move");
-    expect(AlterEngine.moveSourceIsDart()).toBe(true);
+    AlterEngine.startAlteration("dart", "change");
     def().moveHandle!("apex", P(330, 470));
     def().moveHandle!("target", P(330, 810));
     AlterEngine.setMovePart(1);
@@ -137,7 +136,7 @@ describe("Moving a dart", () => {
     new scope.Path({ segments: [[450, 450], [330, 470]], strokeColor: "black", parent: piece });
     new scope.Path({ segments: [[450, 530], [330, 470]], strokeColor: "black", parent: piece });
     new scope.Group({ children: piece.removeChildren(), parent: piece });
-    AlterEngine.startAlteration("dart", "move");
+    AlterEngine.startAlteration("dart", "change");
     def().moveHandle!("apex", P(330, 470));
     def().moveHandle!("target", P(330, 810));
     AlterEngine.setMovePart(1);
@@ -165,8 +164,7 @@ describe("Moving a dart", () => {
     new scope.Path({ segments: [[450, 450], tip], strokeColor: "black", parent: piece });
     new scope.Path({ segments: [[450, 597], tip], strokeColor: "black", parent: piece });
     expect(P(450, 597).getDistance(tip) - P(450, 450).getDistance(tip)).toBeCloseTo(36, 0);
-    AlterEngine.startAlteration("dart", "move");
-    expect(AlterEngine.moveSourceIsDart()).toBe(true);
+    AlterEngine.startAlteration("dart", "change");
     def().moveHandle!("apex", tip);
     def().moveHandle!("target", P(250, 810));
     AlterEngine.setMovePart(1);
@@ -202,7 +200,7 @@ describe("Moving a dart", () => {
       const piece = bodice();
       new scope.Path({ segments: [[450, 450], tip], strokeColor: "black", parent: piece });
       new scope.Path({ segments: [[450, 530], tip], strokeColor: "black", parent: piece });
-      AlterEngine.startAlteration("dart", "move");
+      AlterEngine.startAlteration("dart", "change");
       def().moveHandle!("apex", tip);
       def().moveHandle!("target", P(330, 810));
       AlterEngine.setMovePart(part);
@@ -240,7 +238,7 @@ describe("Moving a dart", () => {
 
     it("leaves a smaller V where the dart was a V in the cutting line", () => {
       bodice([[100, 100], [300, 140], [450, 300], [450, 450], [330, 470], [450, 530], [450, 800], [100, 800]]);
-      AlterEngine.startAlteration("dart", "move");
+      AlterEngine.startAlteration("dart", "change");
       def().moveHandle!("apex", tip.add(P(-1, 0)));
       def().moveHandle!("target", P(330, 810));
       AlterEngine.setMovePart(0.5);
@@ -263,31 +261,31 @@ describe("Moving a dart", () => {
       expect(opening(left)).toBeLessThan(was);
     });
 
-    it("is saved with how much moved, and opens again with it; a whole move doesn't say", () => {
+    it("is saved with how much moved, and opens again with it", () => {
       sideDart(0.5);
       const before = both();
       AlterEngine.commitAlteration();
       const piece = scope.project.layers.find((l) => l.name === "Front bodice (Altered)")!;
       const step = AlterEngine.alterationSteps(piece)[0];
-      expect(AlterEngine.settingsOf(step)).toMatchObject({ kind: "move", part: 0.5 });
+      expect(AlterEngine.settingsOf(step)).toMatchObject({ kind: "change", part: 0.5 });
       AlterEngine.changeStep(piece, 0);
       expect(AlterEngine.movePart()).toBe(0.5);
       expect(both().left[0].getDistance(before.left[0])).toBeLessThan(0.01);
       AlterEngine.setMovePart(1);
       expect(legs()).toHaveLength(1);
-      expect(def().current()).not.toHaveProperty("part");
+      expect(def().current()).toMatchObject({ part: 1 });
     });
   });
 
   describe("with none of the dart moved, as it starts", () => {
     const tip = P(330, 470);
     const box = () => outline().bounds;
-    /** A side dart drawn as two lines, open in Move a dart. */
+    /** A side dart drawn as two lines, open in Change a dart. */
     function sideDart() {
       const piece = bodice();
       new scope.Path({ segments: [[450, 450], tip], strokeColor: "black", parent: piece });
       new scope.Path({ segments: [[450, 530], tip], strokeColor: "black", parent: piece });
-      AlterEngine.startAlteration("dart", "move");
+      AlterEngine.startAlteration("dart", "change");
     }
 
     it("leaves the piece as it is, with no new dart", () => {
@@ -335,7 +333,7 @@ describe("Moving a dart", () => {
 
     it("changes the length of a V in the cutting line", () => {
       bodice([[100, 100], [300, 140], [450, 300], [450, 450], [330, 470], [450, 530], [450, 800], [100, 800]]);
-      AlterEngine.startAlteration("dart", "move");
+      AlterEngine.startAlteration("dart", "change");
       const area = Math.abs(outline().area);
       AlterEngine.setMoveSetBack(0.5);
       expect(AlterEngine.isAlterationReady()).toBe(true);
@@ -352,7 +350,7 @@ describe("Moving a dart", () => {
       const before = legs()[0];
       AlterEngine.commitAlteration();
       const piece = scope.project.layers.find((l) => l.name === "Front bodice (Altered)")!;
-      expect(AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0])).toMatchObject({ kind: "move", part: 0, setBack: 0.5, setsOwnPoint: true });
+      expect(AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0])).toMatchObject({ kind: "change", part: 0, setBack: 0.5, setsOwnPoint: true });
       AlterEngine.changeStep(piece, 0);
       expect(AlterEngine.movePart()).toBe(0);
       expect(legs()).toHaveLength(1);
@@ -384,7 +382,7 @@ describe("Moving a dart", () => {
 
     it("moves the same as one that was found, with its old legs gone", () => {
       found(bodice());
-      AlterEngine.startAlteration("dart", "move");
+      AlterEngine.startAlteration("dart", "change");
       def().moveHandle!("target", P(330, 810));
       AlterEngine.setMovePart(1);
       const want = shape();
@@ -392,9 +390,7 @@ describe("Moving a dart", () => {
       scope.project.clear();
 
       missed(bodice());
-      AlterEngine.startAlteration("dart", "move");
-      expect(AlterEngine.moveSourceIsDart()).toBe(false);
-      AlterEngine.setMoveOnPattern(true);
+      AlterEngine.startAlteration("dart", "change");
       // Just the dart to mark, until it's marked.
       expect(keys()).toEqual(["leg0", "leg1", "tip"]);
       expect(def().template!.area()).not.toBeNull();
@@ -412,18 +408,18 @@ describe("Moving a dart", () => {
 
       AlterEngine.commitAlteration();
       const piece = scope.project.layers.find((l) => l.name === "Front bodice (Altered)")!;
-      expect(AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0])).toMatchObject({ kind: "move", marked: { found: false } });
+      expect(AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0])).toMatchObject({ kind: "change", marked: { found: false } });
       AlterEngine.changeStep(piece, 0);
-      expect(AlterEngine.moveSourceIsDart()).toBe(true);
+      expect(AlterEngine.dartKind()).toBe("change");
       expect(shape()).toEqual(want);
     });
 
     it("can be dragged off one that was found, and the tip shows once the apex is apart from it", () => {
       found(bodice());
-      AlterEngine.startAlteration("dart", "move");
-      expect(keys()).toEqual(["apex", "leg0", "leg1"]);
+      AlterEngine.startAlteration("dart", "change");
+      expect(keys()).toEqual(["apex", "leg0", "leg1", "newPoint"]);
       AlterEngine.setMovePart(0.5);
-      expect(keys()).toEqual(["apex", "target", "leg0", "leg1"]);
+      expect(keys()).toEqual(["apex", "target", "leg0", "leg1", "newPoint"]);
       drop("apex", P(250, 480));
       expect(keys()).toContain("tip");
       drop("leg0", P(450, 400));
@@ -435,13 +431,12 @@ describe("Moving a dart", () => {
       const piece = bodice();
       found(piece);
       found(piece, 640);
-      AlterEngine.startAlteration("dart", "move");
+      AlterEngine.startAlteration("dart", "change");
       const other = at("source").y < 600 ? 680 : 490;
       drop("source", P(445, other));
       expect(at("source").y).toBeCloseTo(other, 3);
       expect(at("apex").y).toBeCloseTo(other - 20, 3);
-      AlterEngine.setMoveOnPattern(false);
-      expect(AlterEngine.moveSourceIsDart()).toBe(false);
+      AlterEngine.startAlteration("dart", "move");
       drop("source", P(450, 492));
       expect(at("source").y).toBeCloseTo(492, 3);
       expect(AlterEngine.isAlterationReady()).toBe(false);
@@ -449,13 +444,13 @@ describe("Moving a dart", () => {
 
     it("opens one saved before darts could be marked as it did", () => {
       found(bodice());
-      AlterEngine.startAlteration("dart", "move");
+      AlterEngine.startAlteration("dart", "change");
       const old = { kind: "move", source: { x: 450, y: 488 }, apex: { x: 330, y: 470 }, target: { x: 330, y: 800 }, wedge: 0, unit: "in", setBack: 1, press: 0 };
       def().start(old);
-      expect(AlterEngine.moveSourceIsDart()).toBe(true);
+      expect(AlterEngine.dartKind()).toBe("change");
       expect(AlterEngine.isAlterationReady()).toBe(true);
       def().start({ ...old, source: { x: 375, y: 220 }, wedge: 0.5 });
-      expect(AlterEngine.moveSourceIsDart()).toBe(false);
+      expect(AlterEngine.dartKind()).toBe("move");
       expect(AlterEngine.isAlterationReady()).toBe(true);
     });
   });

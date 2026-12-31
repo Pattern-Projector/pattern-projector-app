@@ -145,6 +145,28 @@ export function addMark(group: paper.Group, at: paper.Point, name: string, label
   addHaloText(group, at.add(offset.divide(zoom)), label, 10, color === GUIDE_BLUE ? LABEL_INK : color);
 }
 
+/** An arrow from the middle of a dart toward the leg it's pressed toward, halfway down it. */
+export function addPressArrow(group: paper.Group, dart: { legs: [paper.Point, paper.Point]; tip: paper.Point }, press: 0 | 1) {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
+  const { legs, tip: point } = dart;
+  const mid = legs[0].add(legs[1]).divide(2);
+  const from = point.add(mid.subtract(point).multiply(0.5));
+  const to = point.add(legs[press].subtract(point).multiply(0.5));
+  const along = to.subtract(from);
+  if (along.length <= 1e-6) return;
+  const tip = from.add(along.normalize(Math.max(along.length, 14 / zoom)));
+  const back = along.normalize(7 / zoom);
+  const arrow = new scope.Path({
+    segments: [from, tip, tip.subtract(back.rotate(30, new scope.Point(0, 0))), tip, tip.subtract(back.rotate(-30, new scope.Point(0, 0)))],
+    strokeColor: GUIDE_BLUE,
+    strokeWidth: 1.5,
+    strokeScaling: false,
+  });
+  arrow.data = { isHelper: true };
+  group.addChild(arrow);
+}
+
 /**
  * Moves a mark that's drawn (the first whose data `is` it) to a place, with its name, and nothing
  * else: it can keep up with a finger where working the piece out again can't. False if it isn't drawn.

@@ -13,9 +13,9 @@ when that matters.
 ### Added
 
 - The tummy or seat adjustment now starts as a template you drag to match your piece, so it works on pieces that are sideways or have darts the app misses.
-- When a dart isn't found on your pattern, you can now drag marks onto it to make it deeper or shallower.
-- Move a dart and Darts into a seam also work on a dart you mark yourself.
-- Move a dart can make a dart longer or shorter without moving it. It starts at 0%, and the new dart shows once you choose how much to move.
+- Change a dart makes a dart deeper, shallower, longer or shorter, or moves some of it, all in one place. Drag New point to change its length.
+- Change a dart and Darts into a seam also work on a dart you mark yourself, when it isn't found on your pattern.
+- Move a wedge, for folding out gaping where there's no dart, is now an alteration of its own.
 - Fit the sleeve cap has marks you drag to match your sleeve, so it works on sleeves with rounded underarms.
 - Draw a line to cut on in Choose cut lines, when it isn't found on your pattern.
 - Set cutting line: choose or draw the line a piece is cut on, when the app can't find it or picks the wrong one.
@@ -77,7 +77,7 @@ when that matters.
 - If a pattern's file was changed on another device, the iOS and Android apps ask before saving over it.
 - Picking a pattern's file again asks before replacing changes you haven't saved to it.
 - Shortening or overlapping a piece leaves one smooth seam where the parts meet.
-- Seams are smoothed the same way after shortening, bicep, tummy or seat, and Move a dart changes, and corners stay sharp.
+- Seams are smoothed the same way after shortening, bicep, tummy or seat, and dart changes, and corners stay sharp.
 - L-shaped cuts can be applied on more patterns, and relief cuts and several cuts start in the right place on them.
 - Labels and notches move with their part of the piece when you slash and spread it.
 - A bust adjustment changes every size, and moves labels and notches with their part of the piece (except for princess seams).

@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import paper from "paper";
+import * as Engine from "../engine";
+import * as AlterEngine from "../alter-engine";
+import { alterationUi } from "../alterations";
+import type { EditActions } from "../toolbar";
+
+describe("Change a dart's toolbar", () => {
+  let scope: paper.PaperScope;
+  let bar: HTMLElement;
+  const alter = AlterEngine.alterState;
+  const wide = window.innerWidth;
+  const setWidth = (px: number) => Object.defineProperty(window, "innerWidth", { value: px, configurable: true, writable: true });
+  const draw = () => bar.replaceChildren(...alterationUi("dart").controls(actions));
+  const actions = { refresh: () => draw(), refreshCanvas: () => {} } as unknown as EditActions;
+  const field = (named: string) => bar.querySelector<HTMLInputElement>(`input[aria-label^="${named}"]`)!;
+  const type = (input: HTMLInputElement, value: string) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new Event("change"));
+  };
+  const choose = (item: string) => {
+    bar.querySelector<HTMLElement>(".edit-alter-more")!.click();
+    document.querySelector<HTMLElement>(`.edit-piece-menu .${item}`)!.click();
+  };
+  const hasDepth = () => !!bar.querySelector(".edit-alter-direction");
+  const name = () => alterationUi("dart").stepName!(AlterEngine.openDefinition()!.current());
+
+  beforeEach(() => {
+    Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const layer = new scope.Layer({ name: "Front" });
+    layer.activate();
+    Engine.settings.activeLayerName = "Front";
+    new scope.Path({ segments: [[100, 100], [300, 140], [450, 300], [450, 800], [100, 800]], closed: true, strokeColor: "black", parent: layer });
+    for (const y of [450, 530]) new scope.Path({ segments: [[450, y], [330, 470]], strokeColor: "black", parent: layer });
+    bar = document.createElement("div");
+    document.body.append(bar);
+  });
+  afterEach(() => {
+    AlterEngine.cancelAlteration();
+    scope.project.clear();
+    document.body.replaceChildren();
+    setWidth(wide);
+  });
+  const start = (px: number) => {
+    setWidth(px);
+    AlterEngine.startAlteration("dart", "change");
+    draw();
+  };
+
+  it("has the depth where there's room, and on a phone once it's asked for from More, which puts it back to none when it's put away", () => {
+    start(1100);
+    expect(hasDepth()).toBe(true);
+    AlterEngine.cancelAlteration();
+    start(390);
+    expect(hasDepth()).toBe(false);
+    choose("edit-dart-depth");
+    expect(hasDepth()).toBe(true);
+    type(field("How much"), "1/4");
+    expect(alter.spreadAmount).toBe(0.25);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    choose("edit-dart-depth");
+    expect(hasDepth()).toBe(false);
+    expect(AlterEngine.isAlterationReady()).toBe(false);
+  });
+
+  it("shows how far the point is from the apex as some of the dart moves, without drawing the toolbar again", () => {
+    start(1100);
+    const [apart, part] = [field("How far"), field("How much of")];
+    expect(apart.value).toBe("0");
+    type(part, "50");
+    expect(field("How far")).toBe(apart);
+    expect(apart.value).toBe("1");
+  });
+
+  it("lights More while the dart's pressed the other way", () => {
+    start(1100);
+    const isLit = () => bar.querySelector(".edit-alter-more")!.className.includes("active") || bar.querySelector(".edit-alter-more")!.getAttribute("aria-pressed") === "true";
+    expect(isLit()).toBe(false);
+    choose("edit-dart-press");
+    expect(isLit()).toBe(true);
+    choose("edit-dart-press");
+    expect(isLit()).toBe(false);
+  });
+
+  it("names the step for what was done to the dart", () => {
+    start(1100);
+    expect(name()).toBe("Change a dart");
+    AlterEngine.setMoveSetBack(0.5);
+    expect(name()).toBe("Dart length");
+    alter.spreadAmount = 0.25;
+    AlterEngine.refreshAlteration();
+    expect(name()).toBe("Dart changed");
+    AlterEngine.setMovePart(0.5);
+    expect(name()).toBe("Dart moved");
+    AlterEngine.cancelAlteration();
+    start(1100);
+    alter.spreadAmount = 0.25;
+    AlterEngine.refreshAlteration();
+    expect(name()).toBe("Dart depth");
+  });
+});

@@ -7,7 +7,7 @@ import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import type { AlterationDef } from "./registry";
 import { toPoint, toXY, type FoundDart } from "./dart-geometry";
-import { dartFromMarks, dartTemplate, dragMark, drawReplacedLegs, marksOf, moveMarks, snapMarks, snapTip, type DartMarks } from "./dart-marks";
+import { dartFromMarks, dartTemplate, dragMark, drawReplacedLegs, isAt, marksOf, mouthOf, moveMarks, snapMarks, snapTip, type DartMarks } from "./dart-marks";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, guideTint } from "./draw";
 import { drawTemplateButtons } from "./template-buttons";
 import { flippedAbout } from "./template-marks";
@@ -56,6 +56,11 @@ export class DartMarker {
   /** The dart the marks are on, or null until they're all on the piece. */
   dart(outline: paper.Path): FoundDart | null {
     return this.marks && (this.found ?? dartFromMarks(outline, this.marks, this.settled));
+  }
+
+  /** The `darts` found on the piece besides `dart`, the one the marks are on: put there by hand, it can still be one of them, a little off. */
+  others(darts: FoundDart[], dart: FoundDart): FoundDart[] {
+    return darts.filter((d) => d !== dart && !(dart !== this.found && isAt(d, mouthOf(dart))));
   }
 
   middle(): paper.Point | null {

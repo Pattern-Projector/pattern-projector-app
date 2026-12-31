@@ -50,7 +50,7 @@ export interface SavedAlteration {
 }
 
 /** A dart added or moved, as saved. */
-export type DartSettings = AddDartSettings | MoveDartSettings | FishEyeDartSettings;
+export type DartSettings = AddDartSettings | MoveDartSettings | ChangeDartSettings | FishEyeDartSettings;
 
 /** A dart added, or made deeper or shallower, as saved. */
 export interface AddDartSettings {
@@ -101,6 +101,34 @@ export interface MoveDartSettings {
   setsOwnPoint?: boolean;
   /** The bigger part turns, not the smaller. */
   swapSide?: boolean;
+}
+
+/** A dart on the pattern changed, as saved: made deeper or shallower, then longer or shorter, or moved. */
+export interface ChangeDartSettings {
+  kind: "change";
+  /** The dart, and whether it's one the app found, to find again after an earlier step has changed. */
+  marked: { tip: { x: number; y: number }; legs: [{ x: number; y: number }, { x: number; y: number }]; found: boolean };
+  /** How much deeper (or, with direction "remove", shallower). */
+  depth: number;
+  direction: SpreadDirection;
+  /** The leg the dart's pressed toward, in the order the cutting line runs. Unset, it's as it's drawn. */
+  ownPress?: 0 | 1;
+  /** Keep seam length, as when a dart's added. */
+  keepLength?: boolean;
+  lengthenEnd?: 0 | 1;
+  apex: { x: number; y: number };
+  /** Where the new dart opens, on the cutting line, once some of the dart moves. */
+  target?: { x: number; y: number };
+  /** How much of the dart moves, from 0 to 1. */
+  part: number;
+  /** How far the new dart's point is from the apex, in inches, and with setsOwnPoint, the dart on the pattern's too. */
+  setBack: number;
+  setsOwnPoint?: boolean;
+  /** The leg the new dart's pressed toward. */
+  press: 0 | 1;
+  /** The bigger part turns, not the smaller. */
+  swapSide?: boolean;
+  unit: SpreadUnit;
 }
 
 /** A fish-eye dart, as saved. */
