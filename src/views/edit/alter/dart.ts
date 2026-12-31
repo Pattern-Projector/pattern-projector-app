@@ -11,7 +11,7 @@
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
-import type { AddDartSettings, DartSettings } from "./types";
+import type { AddDartSettings, DartSettings, MoveDartSettings } from "./types";
 import { fishEye } from "./dart-fisheye";
 import { dropMoveHandle, drawMoveGuides, moveHandles, moveMade, moveMoveHandle, movePress, moveSettings, moveTemplate, pressMoveOtherWay, refreshMove, resetMove, startMove } from "./dart-move";
 import type { AlterationDef } from "./registry";
@@ -536,6 +536,13 @@ const ops = (): KindOps =>
 
 const template = () => (kind === "move" ? moveTemplate : addDart.template!);
 
+/** How much of the dart moved, when it wasn't all of it; or, with none, how far its point is from the apex, once that's been set. */
+function moveSummary({ part, setBack, setsOwnPoint, unit }: MoveDartSettings): string {
+  if (part === 0 && !setsOwnPoint) return "";
+  if (part === 0) return `${formatFractionOrDecimal(unit === "cm" ? setBack * 2.54 : setBack, unit, 16)} ${unit}`;
+  return part ? `${Math.round(part * 100)}%` : "";
+}
+
 /** Adding or deepening a dart; or, offered as "move" or "fishEye" (or saved that way), moving one or a fish-eye. */
 export const dart: AlterationDef<DartSettings> = {
   version: 1,
@@ -584,5 +591,5 @@ export const dart: AlterationDef<DartSettings> = {
     if (kind === "add") addDart.dropHandle!();
     else if (kind === "move") dropMoveHandle();
   },
-  summary: (s) => (s.kind === "move" ? (s.part ? `${Math.round(s.part * 100)}%` : "") : s.kind === "fishEye" ? `${formatFractionOrDecimal(s.width, s.unit, 16)} ${s.unit}` : addDart.summary!(s)),
+  summary: (s) => (s.kind === "move" ? moveSummary(s) : s.kind === "fishEye" ? `${formatFractionOrDecimal(s.width, s.unit, 16)} ${s.unit}` : addDart.summary!(s)),
 };

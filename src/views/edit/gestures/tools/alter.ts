@@ -24,7 +24,7 @@ function pressOn(ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap
     if (onButton !== undefined) return onButton && holding(onButton);
     const own = alterationUi(AlterEngine.alterState.mode).press;
     const handled = own?.(ctx, e, pt, isSecondTap);
-    if (handled !== undefined) return handled;
+    if (handled !== undefined) return handled && !handled.isPan ? holding(handled) : handled;
     // The handle nearest the press, if it's close enough.
     const near = (AlterEngine.openDefinition()?.handles?.() ?? [])
       .map((h) => ({ key: h.key, d: h.point.getDistance(pt) }))
@@ -60,22 +60,14 @@ function holding(drag: Drag): Drag {
 
 /** One of an alteration's handles. */
 function handleDrag(ctx: ToolContext, key: string): Drag {
-  const drag = frameDrag(ctx, (pt) => {
-    key = AlterEngine.openDefinition()?.moveHandle?.(key, pt) || key;
-  });
-  const drop = () => {
-    AlterEngine.openDefinition()?.dropHandle?.();
-    ctx.redraw();
-  };
-  return {
-    ...drag,
-    end: (...args) => {
-      drag.end(...args);
-      drop();
+  return frameDrag(
+    ctx,
+    (pt) => {
+      key = AlterEngine.openDefinition()?.moveHandle?.(key, pt) || key;
     },
-    cancel: () => {
-      drag.cancel();
-      drop();
+    {
+      drop: () => AlterEngine.openDefinition()?.dropHandle?.(),
+      moveMark: (pt) => AlterEngine.moveDrawnMark((data) => data.isBustHandle === key, pt),
     },
-  };
+  );
 }

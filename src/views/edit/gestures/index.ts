@@ -7,7 +7,7 @@ import { handleTolerance, lineTolerance } from "./hit-test";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
 import { pacePenMoves } from "@/lib/pen-moves";
 import { finishTextEditing } from "../text-editor";
-import { handleCuttingLinePickTap, isPickingLine } from "../cutting";
+import { handleCuttingLinePickTap, isOverCuttingLine, isPickingLine, pointAtCuttingLine } from "../cutting";
 import { createBendHover } from "./bend-hover";
 import { viewToProject, type EditGestureDeps } from "./context";
 import { createGestureCursor } from "./cursor";
@@ -55,6 +55,20 @@ export function setupEditGestures(
     if (button) applyHandleCursor(button);
     else if (isOverButton) restoreCursor();
     isOverButton = !!button;
+  };
+
+  /** Choosing a grainline or fold: the line under the pointer stands out, with a pointing hand. Null when it's off the canvas. */
+  const pointAtLine = (pt: paper.Point | null) => {
+    if (pointAtCuttingLine(pt, Engine.settings.zoom)) deps.renderDrawings();
+    const over = isOverCuttingLine();
+    if (over === (wrapper.dataset.cursor === "pick")) return;
+    if (!over) {
+      restoreCursor();
+      return;
+    }
+    wrapper.dataset.cursor = "pick";
+    wrapper.style.cursor = "pointer";
+    if (deps.canvas) deps.canvas.style.cursor = "pointer";
   };
 
   /** Two fingers zooming and panning, or turning the piece picked: one or the other. */
@@ -306,6 +320,10 @@ export function setupEditGestures(
       const pt = toPattern(e.clientX, e.clientY);
       const s = Engine.settings;
 
+      pointAtLine(isPickingLine() && !keyboard.isSpacePressed() ? pt : null);
+      // Its presses only choose a line, so nothing else under the pointer shows it can be used.
+      if (isPickingLine()) return;
+
       bendHover.update(pt, e, keyboard.isSpacePressed());
 
       if (s.activeTool === "trace") {
@@ -437,6 +455,7 @@ export function setupEditGestures(
     if (e.pointerType === "mouse" || pointers.has(e.pointerId)) {
       penMoves.flush();
       stopDragging();
+      pointAtLine(null);
     }
   };
 
@@ -492,7 +511,7 @@ export function setupEditGestures(
       return true;
     },
     dropBustHandle: () => {
-      if (drag?.isBustMark) takeDrag();
+      if (drag?.isBustMark) takeDrag()?.cancel();
     },
   });
   const { onKeyDown, onKeyUp } = keyboard;

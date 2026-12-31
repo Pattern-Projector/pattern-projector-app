@@ -19,7 +19,7 @@ function seamDrag(ctx: ToolContext, follow: (pt: paper.Point, e: PointerEvent) =
       follow(pt, e);
       ctx.deps.renderDrawings();
       ctx.magnifier.updateMagnifier(e);
-      ctx.deps.refreshUI?.();
+      ctx.deps.refreshToolbar?.();
     },
     end: (_e, _pt, wasTap) => {
       AlterEngine.dropSeamPoint();

@@ -7,6 +7,7 @@ import type { AlterationId, AlterMode, SavedAlteration } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { alterationDef, isRegistered, openDefinition, savedAlteration, savedRecord, settingsOf, type AlterationDef } from "./registry";
 import { layerNamed } from "./dart-geometry";
+import { letGoOfPiece } from "./held-piece";
 import { placeOf } from "./printed-lines";
 import { setAsOn } from "./repeat";
 import { alteredName } from "./utils";
@@ -231,6 +232,7 @@ export function commitAlteration() {
 
 /** Forgets the alteration being made, once it's finished or cancelled. */
 function forgetOpenAlteration() {
+  letGoOfPiece();
   alterState.mode = "none";
   clearStepState();
   alterState.reopenedPieces = [];

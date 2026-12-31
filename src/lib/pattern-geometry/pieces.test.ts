@@ -506,6 +506,23 @@ describe("naming and grainline detection", () => {
     expect(gl!.arrowStrokeIds.sort()).toEqual(["arrBot", "arrTop"]);
   });
 
+  it("takes a line drawn once over a longer one drawn for each size, such as the lengths to cut at", () => {
+    const piece = pieces[0]; // 300x400
+    const arrowed = (id: string, a: Point2D, b: Point2D): Stroke[] => {
+      const along = Math.hypot(b.x - a.x, b.y - a.y);
+      const [ux, uy] = [(b.x - a.x) / along, (b.y - a.y) / along];
+      const head = (tip: Point2D, way: number) => [P(tip.x + way * 10 * ux - 6 * uy, tip.y + way * 10 * uy + 6 * ux), tip, P(tip.x + way * 10 * ux + 6 * uy, tip.y + way * 10 * uy - 6 * ux)];
+      return [open(id, "mark", [a, b]), open(`${id}-a`, "mark", head(a, 1)), open(`${id}-b`, "mark", head(b, -1))];
+    };
+    const grain = arrowed("grain", P(60, 80), P(60, 240));
+    const lengths = [270, 250, 230].flatMap((x, i) => arrowed(`size${i}`, P(30, 300), P(x, 300)));
+    expect(detectGrainlineForPiece(piece, [...lengths, ...grain])!.strokeId).toBe("grain");
+    // With nothing else to choose, it's still the best there is.
+    expect(detectGrainlineForPiece(piece, lengths)!.strokeId).toBe("size0");
+    // The same line drawn twice is one line, not two sizes.
+    expect(detectGrainlineForPiece(piece, [...arrowed("across", P(30, 300), P(270, 300)), ...arrowed("again", P(30, 300), P(270, 300)), ...grain])!.strokeId).toBe("across");
+  });
+
   it("finds a sole interior line as the grainline even without arrowheads", () => {
     const piece = pieces[1];
     const strokes: Stroke[] = [open("solo", "mark", [P(650, 80), P(650, 320)])];

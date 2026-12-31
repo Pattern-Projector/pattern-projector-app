@@ -1,6 +1,7 @@
 import * as Engine from "@/views/edit/engine";
 import { PATH_COLOR } from "@/views/edit/engine/ink";
 import { ownStyleKeyOf } from "@/views/edit/engine/size-outlines";
+import { heldGhosts } from "./held-piece";
 import { alterState, getHelperGroup } from "./state";
 
 export function parseLengthToPx(str: string, defaultUnit: "in" | "cm" = "in"): number {
@@ -274,7 +275,7 @@ export function renderOriginalGhost() {
   const ghostGroup = new scope.Group();
   ghostGroup.data = { isHelper: true, isOriginalGhost: true };
   for (const layer of origLayers) {
-    for (const outline of outlinesOf(layer, true)) {
+    for (const outline of heldGhosts(layer, () => outlinesOf(layer, true))) {
       const ghost = outline.clone({ insert: false });
       ghost.data = { isHelper: true, isOriginalGhost: true };
       Engine.keepLayer(outline, ghost);

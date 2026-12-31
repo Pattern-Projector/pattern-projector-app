@@ -301,6 +301,8 @@ export function installFocusKeeper(): () => void {
   let goneAt: number | null = null;
   /** Enter or Escape was pressed in a text box: it's done with, so it doesn't get the focus back by itself. */
   let letGo = false;
+  /** Pressed somewhere that doesn't take the focus (the pattern): the keys are for that now, so what had it doesn't get it back by itself. */
+  let pressedAway = false;
   const isLoose = () => !document.activeElement || document.activeElement === document.body;
   const stopWaiting = () => {
     goneAt = null;
@@ -324,16 +326,18 @@ export function installFocusKeeper(): () => void {
   };
   const onPointerDown = () => {
     usingKeys = false;
+    pressedAway = true;
     stopWaiting();
   };
   const onFocusIn = (e: FocusEvent) => {
     focusedByKeys = usingKeys;
     letGo = false;
+    pressedAway = false;
     stopWaiting();
     if (e.target instanceof HTMLElement && e.target !== document.body) noteSpot(e.target);
   };
   const observer = new MutationObserver(() => {
-    if (!usingKeys || !isLoose()) return;
+    if (!usingKeys || pressedAway || !isLoose()) return;
     const last = spots[spots.length - 1];
     if (!last || last.node.isConnected) return;
     const isFirst = goneAt === null;

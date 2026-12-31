@@ -5,6 +5,7 @@ import * as AlterEngine from "./alter-engine";
 import { readPatternBlock } from "@/lib/pattern-block";
 import { listedPieces } from "./drawer-alterations";
 import { renderEditDrawer } from "./drawer";
+import { setCuttingOpener, setOpenCuttingPiece } from "./cutting";
 
 describe("The order of the Pieces list", () => {
   let scope: paper.PaperScope;
@@ -26,6 +27,8 @@ describe("The order of the Pieces list", () => {
     Engine.settings.activeLayerName = "Front";
   });
   afterEach(() => {
+    setCuttingOpener(null);
+    setOpenCuttingPiece(null);
     AlterEngine.cancelAlteration();
     scope.project.clear();
     document.body.replaceChildren();
@@ -84,6 +87,48 @@ describe("The order of the Pieces list", () => {
       expect(document.activeElement).toBe(grip("Front"));
       grip("Front").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
       expect(list()).toEqual(["Front", "Back", "Sleeve"]);
+    });
+
+    const row = (name: string) => document.querySelector<HTMLElement>(`.edit-piece[data-list-piece="${name}"]`)!;
+    const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const isOpen = (name: string) => row(name).getAttribute("aria-expanded") === "true";
+
+    it("goes from row to row with Up and Down, selecting and opening each", () => {
+      Engine.settings.activeTool = "select";
+      Engine.setPiecePicked(false);
+      setCuttingOpener((name) => {
+        setOpenCuttingPiece(name);
+        show();
+      });
+      show();
+      row("Front").click();
+      expect(document.activeElement).toBe(row("Front"));
+      expect(isOpen("Front")).toBe(true);
+      press("ArrowDown");
+      expect(document.activeElement).toBe(row("Back"));
+      expect([isOpen("Front"), isOpen("Back")]).toEqual([false, true]);
+      expect(Engine.getActiveLayer()!.name).toBe("Back");
+      expect(Engine.isPiecePicked()).toBe(true);
+      // Going past a piece doesn't review it. Its dot does.
+      expect(Engine.getCutting(layer("Back")).confirmed).toBe(false);
+      row("Back").querySelector<HTMLElement>(".edit-piece-guessed")!.click();
+      expect(Engine.getCutting(layer("Back")).confirmed).toBe(true);
+      expect(isOpen("Back")).toBe(true);
+      row("Back").focus();
+      press("ArrowUp");
+      press("ArrowUp");
+      expect(document.activeElement).toBe(row("Front"));
+    });
+
+    it("lets go of a piece that's hidden, with nothing left drawn round it", () => {
+      Engine.settings.activeTool = "select";
+      layer("Front").activate();
+      Engine.setPiecePicked(true);
+      Engine.updateLayoutSelectionBoxes();
+      expect(scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isPieceHighlight }).length).toBeGreaterThan(0);
+      Engine.setLayerVisible(layer("Front"), false);
+      expect(Engine.isPiecePicked()).toBe(false);
+      expect(scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isPieceHighlight })).toHaveLength(0);
     });
 
     it("moves a row that's dragged, and undoes it", () => {

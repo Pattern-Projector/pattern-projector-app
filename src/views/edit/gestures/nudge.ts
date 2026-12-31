@@ -20,9 +20,10 @@ export function topPickedItems(): paper.Item[] {
 
 /**
  * The arrow keys: what's picked moves a step that way, the same in any tool. A point (the one
- * the loupe's on, or the points picked on a line), the piece picked, or the lines and texts
- * picked. A step is a pixel on screen, as with the loupe's arrows, and 10 with Shift, so it's
- * finer the further in it's zoomed. Holding a key down is one step in the history.
+ * the loupe's on, or the points picked on a line), the copies picked on the fabrics, the piece
+ * picked, or the lines and texts picked. A step is a pixel on screen, as with the loupe's arrows,
+ * and 10 with Shift, so it's finer the further in it's zoomed. Holding a key down is one step in
+ * the history.
  */
 export function nudgeSelection(id: "nudgeSelection" | "nudgeSelectionLarge", key: string, held: boolean): boolean {
   const scope = Engine.paperScope;
@@ -52,6 +53,14 @@ export function nudgeSelection(id: "nudgeSelection" | "nudgeSelectionLarge", key
     const shift = (p: paper.Point) => path.globalToLocal(path.localToGlobal(p).add(d));
     for (const seg of points) seg.point = shift(seg.point);
     kept.refit(shift);
+    return done();
+  }
+  // Copies picked on the fabrics: the pieces they're of stay where they are.
+  const copies = Engine.settings.activeTool === "select" ? Engine.getSelectedCopies() : [];
+  if (copies.length > 0) {
+    if (!held) Engine.pushHistory();
+    copies.forEach((copy) => Engine.translateLayerItems(copy, d));
+    Engine.recordLayoutCopyPlacements();
     return done();
   }
   // The piece picked, whole.

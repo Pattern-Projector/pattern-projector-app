@@ -367,6 +367,27 @@ export function pickGrainline(
   ) ?? null;
 }
 
+/** How far apart two lines' ends are, in pattern units, before they're different lines and not one drawn twice. */
+const DIFFERENT_ENDS = 4;
+
+/**
+ * Whether `b` lies over `a` along the same line but ends somewhere else, as a line does that's drawn once for each
+ * size (a length to cut at, or a hem). A grainline is drawn once for the piece.
+ */
+function isAnotherSizeOf(a: ShaftCandidate, b: ShaftCandidate): boolean {
+  if (a.strokeId === b.strokeId) return false;
+  if (Math.min(a.length, b.length) < Math.max(a.length, b.length) / 2) return false;
+  const ux = (a.end.x - a.start.x) / a.length;
+  const uy = (a.end.y - a.start.y) / a.length;
+  const place = (p: Point2D) => ({ along: (p.x - a.start.x) * ux + (p.y - a.start.y) * uy, off: Math.abs((p.y - a.start.y) * ux - (p.x - a.start.x) * uy) });
+  const [p, q] = [place(b.start), place(b.end)];
+  if (p.off > DIFFERENT_ENDS || q.off > DIFFERENT_ENDS) return false;
+  const from = Math.min(p.along, q.along);
+  const to = Math.max(p.along, q.along);
+  const shared = Math.min(to, a.length) - Math.max(from, 0);
+  return shared > Math.min(a.length, b.length) / 2 && (Math.abs(from) > DIFFERENT_ENDS || Math.abs(to - a.length) > DIFFERENT_ENDS);
+}
+
 /** Below this score a straight line is only a grainline if the person chooses it. */
 const MIN_GRAINLINE_SCORE = 0.45;
 
@@ -529,6 +550,10 @@ export function findGrainlineCandidates(
   );
 
   const scored: DetectedGrainline[] = [];
+  /** Which of them are drawn once for each size, or joined from halves that are. */
+  const forEachSize = new Set<number>();
+  const whole = interiorCandidates.slice(0, baseCount);
+  const perSize = new Set(whole.filter((c) => whole.some((other) => isAnotherSizeOf(c, other))).map((c) => c.strokeId));
 
   for (const c of interiorCandidates) {
     let hasStartArrow = c.builtInStartArrow;
@@ -617,6 +642,7 @@ export function findGrainlineCandidates(
     }
 
     const score = lenScore + arrowScore + axisScore + textScore + soleBonus - parallelTwinPenalty;
+    if (grainlineStrokeIds(c).some((id) => perSize.has(id))) forEachSize.add(scored.length);
     scored.push({
       strokeId: c.strokeId,
       ...(c.extraStrokeIds?.length ? { extraStrokeIds: c.extraStrokeIds } : {}),
@@ -628,7 +654,10 @@ export function findGrainlineCandidates(
     });
   }
 
-  // Best first; on a tie, the longer line.
+  // Best first; on a tie, a line drawn once for the piece before one drawn for each size, then the longer line.
   const length = (g: DetectedGrainline) => Math.hypot(g.end.x - g.start.x, g.end.y - g.start.y);
-  return scored.sort((a, b) => b.score - a.score || length(b) - length(a));
+  return scored
+    .map((line, i) => ({ line, once: forEachSize.has(i) ? 0 : 1 }))
+    .sort((a, b) => b.line.score - a.line.score || b.once - a.once || length(b.line) - length(a.line))
+    .map(({ line }) => line);
 }

@@ -144,3 +144,18 @@ export function addMark(group: paper.Group, at: paper.Point, name: string, label
   const offset = labelAt ?? new scope.Point(0, -14);
   addHaloText(group, at.add(offset.divide(zoom)), label, 10, color === GUIDE_BLUE ? LABEL_INK : color);
 }
+
+/**
+ * Moves a mark that's drawn (the first whose data `is` it) to a place, with its name, and nothing
+ * else: it can keep up with a finger where working the piece out again can't. False if it isn't drawn.
+ */
+export function moveDrawnMark(is: (data: Record<string, unknown>) => boolean, to: paper.Point): boolean {
+  const children = alterState.helperGroup?.children ?? [];
+  const at = children.findIndex((c) => c.data && is(c.data));
+  if (at < 0) return false;
+  const by = to.subtract(children[at].bounds.center);
+  children[at].translate(by);
+  // Its name is drawn right after it (the halo, then the text).
+  for (let i = at + 1; i < children.length && children[i].className === "PointText"; i++) children[i].translate(by);
+  return true;
+}

@@ -21,6 +21,7 @@ import "@/components/stepper/index.css";
 import * as Engine from "./engine";
 import { INK_YELLOW } from "@/lib/ink-colours";
 import { isEditingText } from "./text-editor";
+import { looksForLeftovers } from "./alter/held-piece";
 import { alterState } from "./alter/state";
 import { spreadGrain } from "./alter/slash-spread";
 import { grainDirectionText, renderLineChip } from "./line-chip";
@@ -46,6 +47,10 @@ let openName: string | null = null;
 let pickingLine: "grain" | "fold" | null = null;
 /** Which line row is currently hovered/focused in the drawer. */
 let hoveredLine: "grain" | "fold" | null = null;
+/** While choosing a line on the canvas, the one under the pointer: the one a tap would choose. */
+let lineUnderPointer: { a: paper.Point; b: paper.Point } | null = null;
+/** The lines highlighted to choose from, as last drawn, so following the pointer doesn't work them out again. */
+let shownLines: ReturnType<typeof Engine.getStraightLines> | null = null;
 
 export function getOpenCuttingPiece(): paper.Layer | null {
   if (!openName) return null;
@@ -61,6 +66,7 @@ export function setOpenCuttingPiece(name: string | null) {
   if (name !== openName) {
     pickingLine = null;
     hoveredLine = null;
+    lineUnderPointer = null;
   }
   openName = name;
 }
@@ -83,6 +89,7 @@ export function getPickingLine(): "grain" | "fold" | null {
 }
 
 export function setPickingLine(kind: "grain" | "fold" | null): void {
+  lineUnderPointer = null;
   const piece = getOpenCuttingPiece();
   if (!piece || (kind === "fold" && Engine.getCutting(piece).rows.length === 0)) {
     pickingLine = null;
@@ -98,6 +105,7 @@ export function isPickingLine(): boolean {
 export function cancelPickingLine(): boolean {
   if (pickingLine === null) return false;
   pickingLine = null;
+  lineUnderPointer = null;
   return true;
 }
 
@@ -298,10 +306,10 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
     hoveredLine = next;
     a.refreshCanvas();
   };
-  const lines = Engine.getStraightLines(piece);
+  // Only looked for while choosing one: it takes seconds on a big pattern, and the drawer is drawn after every drag.
+  const linesToPick = () => Engine.getStraightLines(piece);
   const grain = Engine.getGrainline(piece);
   const pickingGrain = pickingLine === "grain";
-  const hasInteriorLines = lines.some((l) => !l.outline);
   const fold = onFold ? Engine.getFoldEdge(piece) : null;
   const foldMissing = onFold && (needsFold || !fold);
   const pickingFold = pickingLine === "fold";
@@ -355,10 +363,10 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
           : []),
       ]),
       ...(pickingGrain
-        ? [note("edit-cutting-pick-grain", hasInteriorLines ? t("Edit.tapGrainline") : t("Edit.noInteriorLines"))]
+        ? [note("edit-cutting-pick-grain", linesToPick().some((l) => !l.outline) ? t("Edit.tapGrainline") : t("Edit.noInteriorLines"))]
         : []),
       ...(rows.length > 0 && pickingFold
-        ? [note("edit-cutting-pick-fold", lines.length > 0 ? t("Edit.tapFoldSide") : t("Edit.noFoldSides"))]
+        ? [note("edit-cutting-pick-fold", linesToPick().length > 0 ? t("Edit.tapFoldSide") : t("Edit.noFoldSides"))]
         : []),
     ]),
     ...rows.map((row) => rowElement(piece, row, rows, onFold, a)),
@@ -384,6 +392,9 @@ function isGuess(piece: paper.Layer): boolean {
 
 // ---- On the canvas ----
 
+/** What renderCuttingChoices last drew. */
+let choicesHost: paper.Group | null = null;
+
 /**
  * For the piece that's open: the lines a fold can be and the lines a grainline can be (faint), and
  * the grainline and the fold in their own colours (dashed while guessed). On top of the piece, in
@@ -392,7 +403,10 @@ function isGuess(piece: paper.Layer): boolean {
 export function renderCuttingChoices() {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
-  scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoices }).forEach((i) => i.remove());
+  if (looksForLeftovers("cuttingChoices")) scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoices }).forEach((i) => i.remove());
+  else choicesHost?.remove();
+  choicesHost = null;
+  shownLines = null;
   const altering = alteredPiece();
   if (!altering) alterGrainHovered = false;
   const piece = altering ?? getOpenCuttingPiece();
@@ -405,6 +419,7 @@ export function renderCuttingChoices() {
   const host = new scope.Group({ insert: false });
   host.data = { isHelper: true, isCuttingChoices: true };
   piece.addChild(host);
+  choicesHost = host;
   const line = (
     a: paper.Point,
     b: paper.Point,
@@ -431,28 +446,33 @@ export function renderCuttingChoices() {
   const picked = altering ? alterState.grainLine : null;
   const grain = picked
     ? { a: new scope.Point(picked.a.x, picked.a.y), b: new scope.Point(picked.b.x, picked.b.y), guessed: false }
-    : Engine.getGrainline(piece);
+    : Engine.isGrainlineShown(piece) ? Engine.getGrainline(piece) : null;
   const fold = onFold ? Engine.getFoldEdge(piece) : null;
   const zoom = Engine.settings.zoom || scope.view?.zoom || 1;
   const same = (p: { a: paper.Point; b: paper.Point }, q: { a: paper.Point; b: paper.Point } | null) =>
     !!q && ((p.a.getDistance(q.a) < 2 && p.b.getDistance(q.b) < 2) || (p.a.getDistance(q.b) < 2 && p.b.getDistance(q.a) < 2));
 
+  // The line under the pointer stands out and the rest fade, so it's clear a tap chooses only that one.
+  const pointed = pickingNow !== null && !altering ? lineUnderPointer : null;
   if (pickingNow !== null) {
-    for (const choice of Engine.getStraightLines(piece)) {
-      if (pickingNow === "fold" && !same(choice, fold)) {
-        // Any straight line can be the fold. The ones inside are a little fainter, as it's most likely an edge.
-        line(choice.a, choice.b, FOLD, choice.outline ? 0.18 : 0.14, 14, false, "round");
-        line(choice.a, choice.b, FOLD, choice.outline ? 0.7 : 0.55, 3.5, true, "round");
-      } else if (pickingNow === "grain" && !choice.outline && !same(choice, grain)) {
-        line(choice.a, choice.b, GRAIN, 0.18, 14, false, "round");
-        line(choice.a, choice.b, GRAIN, 0.7, 3.5, true, "round");
-      }
+    const color = pickingNow === "fold" ? FOLD : GRAIN;
+    const current = pickingNow === "fold" ? fold : grain;
+    const fade = pointed ? 0.4 : 1;
+    const choices = Engine.getStraightLines(piece);
+    if (!altering) shownLines = choices;
+    for (const choice of choices) {
+      if ((pickingNow === "grain" && choice.outline) || same(choice, current) || same(choice, pointed)) continue;
+      // Any straight line can be the fold. The ones inside are a little fainter, as it's most likely an edge.
+      const faint = pickingNow === "fold" && !choice.outline;
+      line(choice.a, choice.b, color, (faint ? 0.14 : 0.18) * fade, 14, false, "round");
+      line(choice.a, choice.b, color, (faint ? 0.55 : 0.7) * fade, 3.5, true, "round");
     }
   }
 
   if (grain) {
-    const emphasize = hoveredNow === "grain" || pickingNow === "grain";
-    const dim = hoveredNow === "fold" || pickingNow === "fold";
+    const passedOver = pickingNow === "grain" && !!pointed && !same(pointed, grain);
+    const emphasize = !passedOver && (hoveredNow === "grain" || pickingNow === "grain");
+    const dim = passedOver || hoveredNow === "fold" || pickingNow === "fold";
     line(grain.a, grain.b, GRAIN, emphasize ? 0.34 : dim ? 0.1 : 0.22, emphasize ? 18 : 14, false, "round");
     line(grain.a, grain.b, GRAIN, dim ? 0.45 : 0.95, emphasize ? 6 : 4.5, grain.guessed, "round");
 
@@ -483,8 +503,9 @@ export function renderCuttingChoices() {
 
   if (fold) {
     const picked = Engine.isFoldPicked(piece);
-    const emphasize = hoveredNow === "fold" || pickingNow === "fold";
-    const dim = hoveredNow === "grain" || pickingNow === "grain";
+    const passedOver = pickingNow === "fold" && !!pointed && !same(pointed, fold);
+    const emphasize = !passedOver && (hoveredNow === "fold" || pickingNow === "fold");
+    const dim = passedOver || hoveredNow === "grain" || pickingNow === "grain";
     line(fold.a, fold.b, FOLD, emphasize ? 0.36 : dim ? 0.12 : 0.28, emphasize ? 20 : 16, false, "round");
     line(fold.a, fold.b, FOLD, dim ? 0.45 : 1, emphasize ? 7 : 6, !picked, "round");
 
@@ -493,16 +514,19 @@ export function renderCuttingChoices() {
     if (len > 1e-4) {
       const dir = delta.divide(len);
       const mid = fold.a.add(fold.b).divide(2);
-      let out = new scope.Point(-dir.y, dir.x);
-      if (piece.bounds.center.subtract(mid).dot(out) > 0) out = out.multiply(-1);
+      // The bracket goes inside the piece, as patterns draw it: over the pattern's own when it has one.
+      const printed = Engine.getFoldBracket(piece, fold);
+      const inside = printed ? printed.a.add(printed.b).divide(2) : (Engine.getPieceOutline(piece) ?? piece).bounds.center;
+      let into = new scope.Point(-dir.y, dir.x);
+      if (inside.subtract(mid).dot(into) < 0) into = into.multiply(-1);
 
-      const offset = 14 / zoom;
       if (len > 24 / zoom) {
         const inset = Math.min(len * 0.15, 18 / zoom);
-        const start = fold.a.add(dir.multiply(inset));
-        const end = fold.b.subtract(dir.multiply(inset));
-        const startOut = start.add(out.multiply(offset));
-        const endOut = end.add(out.multiply(offset));
+        const offset = printed ? inside.subtract(mid).dot(into) : 14 / zoom;
+        const ends = printed ? [printed.a, printed.b].map((pt) => pt.subtract(fold.a).dot(dir)).sort((p, q) => p - q) : [inset, len - inset];
+        const [start, end] = ends.map((t) => fold.a.add(dir.multiply(t)));
+        const startIn = start.add(into.multiply(offset));
+        const endIn = end.add(into.multiply(offset));
         const styleBracket = (p: paper.Path, dashed: boolean) => {
           p.data = { isHelper: true, isCuttingChoice: true };
           p.strokeColor = new scope.Color(FOLD);
@@ -514,17 +538,56 @@ export function renderCuttingChoices() {
           if (dashed) p.dashArray = [6, 4];
           host.addChild(p);
         };
-        styleBracket(new scope.Path.Line(startOut, endOut), !picked);
-        styleBracket(new scope.Path.Line(startOut, start), false);
-        styleBracket(new scope.Path.Line(endOut, end), false);
+        styleBracket(new scope.Path.Line(startIn, endIn), !picked);
+        styleBracket(new scope.Path.Line(startIn, start), false);
+        styleBracket(new scope.Path.Line(endIn, end), false);
         const head = 5 / zoom;
         for (const tip of [start, end]) {
-          const base = tip.add(out.multiply(head));
+          const base = tip.add(into.multiply(head));
           styleBracket(new scope.Path([base.subtract(dir.multiply(head * 0.7)), tip, base.add(dir.multiply(head * 0.7))]), false);
         }
       }
     }
   }
+
+  if (pointed && !same(pointed, pickingNow === "fold" ? fold : grain)) {
+    const color = pickingNow === "fold" ? FOLD : GRAIN;
+    line(pointed.a, pointed.b, color, 0.36, 20, false, "round");
+    line(pointed.a, pointed.b, color, 1, 7, false, "round");
+  }
+}
+
+/**
+ * The line of the open piece at a place on the canvas, and that place on the piece: it can be on a copy of the
+ * piece on a fabric, or its other half.
+ */
+function cuttingLineAt(piece: paper.Layer, pt: paper.Point, zoom: number, kind?: "grain" | "fold", lines = Engine.getStraightLines(piece)) {
+  const tolerance = 12 / Math.max(0.05, zoom);
+  const hit = Engine.findLineAt(piece, pt, tolerance, kind, lines);
+  if (hit) return { hit, at: pt, tolerance };
+  for (const place of Engine.layoutPlaces(piece)) {
+    const inverse = place.inverted();
+    if (!inverse) continue;
+    const at = inverse.transform(pt);
+    const there = Engine.findLineAt(piece, at, tolerance, kind, lines);
+    if (there) return { hit: there, at, tolerance };
+  }
+  return null;
+}
+
+/** The pointer moved to `pt` (null: off the canvas) while choosing a line. Returns whether another line is under it now. */
+export function pointAtCuttingLine(pt: paper.Point | null, zoom: number): boolean {
+  const piece = getOpenCuttingPiece();
+  const found = pt && piece?.visible && pickingLine ? cuttingLineAt(piece, pt, zoom, pickingLine, shownLines ?? undefined)?.hit ?? null : null;
+  const before = lineUnderPointer;
+  if (found && before ? found.a.equals(before.a) && found.b.equals(before.b) : !found && !before) return false;
+  lineUnderPointer = found && { a: found.a, b: found.b };
+  return true;
+}
+
+/** Whether the pointer is on a line a tap would choose. */
+export function isOverCuttingLine(): boolean {
+  return lineUnderPointer !== null;
 }
 
 /**
@@ -539,25 +602,11 @@ export function handleCuttingTap(
 ): boolean {
   const piece = getOpenCuttingPiece();
   if (!piece || !piece.visible) return false;
-  const tolerance = 12 / Math.max(0.05, zoom);
-  // The tap can be on a copy of the piece on a fabric, or its other half: read on the piece.
-  const places = Engine.layoutPlaces(piece);
-  let at = pt;
-  let hit = Engine.findLineAt(piece, pt, tolerance, kind);
-  for (const place of places) {
-    if (hit) break;
-    const inverse = place.inverted();
-    if (!inverse) continue;
-    at = inverse.transform(pt);
-    hit = Engine.findLineAt(piece, at, tolerance, kind);
-  }
-  if (!hit) return false;
+  const found = cuttingLineAt(piece, pt, zoom, kind);
+  if (!found) return false;
+  const { hit, at, tolerance } = found;
   Engine.pushHistory();
-  // A line printed in two halves is offered as one: a tap in the gap between them takes the half at its start.
-  const nearStart = hit.a.add(hit.b.subtract(hit.a).normalize(16));
-  const done = hit.kind === "fold"
-    ? Engine.setFoldEdgeAt(piece, at, tolerance) || Engine.setFoldEdgeAt(piece, nearStart, 16)
-    : Engine.setGrainlineAt(piece, hit.a, hit.b);
+  const done = hit.kind === "fold" ? Engine.setFoldEdgeAt(piece, at, tolerance, hit) : Engine.setGrainlineAt(piece, hit.a, hit.b);
   if (!done) return false;
   if (hit.kind === "fold") {
     const cutting = Engine.getCutting(piece);
@@ -570,6 +619,7 @@ export function handleCuttingTap(
     }
   }
   pickingLine = null;
+  lineUnderPointer = null;
   Engine.syncLayoutCopies();
   Engine.saveSettings();
   onChange();
@@ -674,5 +724,6 @@ export function handleCuttingLinePickTap(pt: paper.Point, zoom: number, onChange
   if (!isPickingLine()) return;
   if (handleCuttingTap(pt, zoom, onChange, pickingLine!)) return;
   pickingLine = null;
+  lineUnderPointer = null;
   onChange();
 }

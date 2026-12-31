@@ -5,7 +5,6 @@
 import * as Engine from "@/views/edit/engine";
 import type { Drag, ToolContext } from "../drag";
 import { topPickedItems } from "../nudge";
-import { letGoOfPicked } from "./let-go";
 import { panDrag, screenSteps } from "./pan";
 import { textSizeOf } from "./text";
 import { handleTolerance } from "../hit-test";
@@ -82,13 +81,12 @@ export function pressItem(
 }
 
 /**
- * Drags the piece picked, or the copy on a fabric. With `deselectIfStill`, letting go without
- * having moved it lets go of it.
+ * Drags the piece picked, or the copies picked on the fabrics. `onStill` is for letting go without having moved it.
  */
 export function piecesDrag(
   ctx: ToolContext,
   from: PointerEvent,
-  { copy, deselectIfStill = false }: { copy?: paper.Group | null; deselectIfStill?: boolean } = {},
+  { copies = false, onStill }: { copies?: boolean; onStill?: () => void } = {},
 ): Drag {
   const step = screenSteps(from);
   const history = historyStep();
@@ -97,7 +95,7 @@ export function piecesDrag(
     anyTool: true,
     move: (e) => {
       const { x, y } = step(e);
-      const layers = copy?.isInserted() ? [copy] : Engine.getSelectedLayers();
+      const layers = copies ? Engine.getSelectedCopies() : Engine.getSelectedLayers();
       if (layers.length === 0) return;
       history.push();
       const delta = new Engine.paperScope!.Point(x / Engine.settings.zoom, y / Engine.settings.zoom);
@@ -109,10 +107,13 @@ export function piecesDrag(
     end: () => {
       if (history.wasPushed()) {
         Engine.saveSettings();
-        // A copy moved on a fabric: what the fabric's tab says follows it.
-        if (copy) ctx.deps.refreshUI?.();
-      } else if (deselectIfStill) {
-        letGoOfPicked(ctx);
+        // Copies moved on a fabric: its length and what its tab says follow them.
+        if (copies) {
+          Engine.recordLayoutCopyPlacements();
+          ctx.redraw();
+        }
+      } else {
+        onStill?.();
       }
     },
     cancel: () => {
@@ -254,8 +255,8 @@ export function pressSelectionHandle(ctx: ToolContext, e: PointerEvent, pt: pape
   if (move) {
     ctx.cursor.applyHandleCursor("move");
     if (move.moveItems) return itemsDrag(ctx, e);
-    // A copy on a fabric: the button moves it, as dragging it does.
-    return piecesDrag(ctx, e, { copy: move.layer?.data?.isLayoutCopy ? move.layer : null });
+    // Copies on the fabrics: the button moves them, as dragging one does.
+    return piecesDrag(ctx, e, { copies: !!move.moveCopies });
   }
   const rotate = buttonAt("isRotateHandle");
   if (rotate) {

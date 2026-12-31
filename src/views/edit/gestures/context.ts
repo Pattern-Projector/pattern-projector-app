@@ -23,6 +23,8 @@ export interface EditGestureDeps {
   /** Starts Clean up, for a line it has to be done for first. */
   cleanUp?: () => void;
   onFabricPicked?: () => void;
+  /** A whole piece was picked on the canvas. */
+  onPiecePicked?: (piece: paper.Layer) => void;
   updateCursor?: () => void;
 }
 

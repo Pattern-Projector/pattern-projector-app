@@ -114,6 +114,18 @@ describe("installFocusKeeper", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("doesn't give it back to a row that was left by pressing on the pattern", async () => {
+    document.body.innerHTML = toolbar();
+    press("Tab");
+    el("#m").focus();
+    window.dispatchEvent(new Event("pointerdown"));
+    el("#m").blur();
+    press("ArrowDown");
+    el(".bar").outerHTML = toolbar();
+    await settle();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("goes back to what had it before when it's gone for good", async () => {
     document.body.innerHTML = `<button id="before" class="x"></button><div class="panel"><input id="gone"></div>`;
     press("Tab");

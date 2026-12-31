@@ -15,6 +15,7 @@ when that matters.
 - The tummy or seat adjustment now starts as a template you drag to match your piece, so it works on pieces that are sideways or have darts the app misses.
 - When a dart isn't found on your pattern, you can now drag marks onto it to make it deeper or shallower.
 - Move a dart and Darts into a seam also work on a dart you mark yourself.
+- Move a dart can make a dart longer or shorter without moving it. It starts at 0%, and the new dart shows once you choose how much to move.
 - Fit the sleeve cap has marks you drag to match your sleeve, so it works on sleeves with rounded underarms.
 - Draw a line to cut on in Choose cut lines, when it isn't found on your pattern.
 - Set cutting line: choose or draw the line a piece is cut on, when the app can't find it or picks the wrong one.
@@ -26,6 +27,11 @@ when that matters.
 - Grade between sizes: press Match corners to show which corner is which on each size, for pieces whose sizes couldn't be matched. New size uses them too.
 - Break a line at the points you select, with Break in the Points and Pen toolbars.
 - Join two lines by dragging the end of one onto the end of the other.
+- Shift-click pieces on the fabric to select several, then move, rotate or flip them together.
+- Move the pieces you've selected on the fabric with the arrow keys.
+- Use the up and down arrow keys to go through the lists of pieces and fabrics in Edit, opening each one as you go.
+- Selecting a piece on the pattern opens it in the list of pieces.
+- The fabric's length follows your layout when you fit or move pieces, unless you've typed a length.
 - With the rectangle or lasso, Shift-click a line or text to take it out of the selection, or add it.
 - Dragging a rectangle or lasso to the edge of the screen moves the pattern along, so you can keep selecting.
 - Add piece puts the lines and text you've selected into the new piece.
@@ -47,16 +53,26 @@ when that matters.
 - Double-clicking a button or a number box no longer brings up the nudge pad.
 - Switching between inches and centimetres while calibrating, or for your fabric, keeps the numbers you typed.
 - The app can be used from the keyboard throughout: Tab no longer gets stuck or loses its place, menus and lists use the arrow keys, and Escape closes menus and dialogs.
-- Dragging a template's marks onto a piece keeps up with your finger better on phones.
+- Dragging a template or a mark in an alteration keeps up with your finger on phones, and the app no longer freezes when you let go.
 - Dragging a mark in an alteration no longer stops when your finger crosses a panel.
 - Split finds more of the pieces, each with all its sizes, on patterns with a layer for each size.
 - Split keeps all of a piece's sizes together when they're told apart only by their dashes, instead of making each size a piece.
 - Splitting with some sizes hidden keeps every size with its piece, instead of leaving lines in Leftovers.
 - A size is no longer cut short, or left out, on pieces with several necklines drawn close together.
 - The fold line can be found and selected on more pieces, and you can select any straight line as the fold, with all of them highlighted to choose from.
+- While choosing a grainline or fold line, the line under your pointer stands out, so you can see which one you'll get.
+- Split no longer takes a hem or a line to cut at as the grainline on some patterns with several sizes.
+- The fold line's bracket is drawn inside the piece, in the same place as the pattern's own.
 - Choose cut lines finds dashed lines that turn a corner, like a cropped hem, on more sizes.
 - Darts, the tummy or seat, bicep and sleeve cap adjustments, and seams work on pieces whose lines are all drawn as one shape.
 - Laying out and fold lines follow the cutting line you set.
+- The flip buttons above a piece on the fabric flip that piece, not the pattern.
+- Fit on fabric keeps pieces on grain, right on the fold and off each other on more patterns.
+- Fit on fabric no longer leaves off a piece that's nearly as wide as the fabric.
+- With a nap, Fit on fabric keeps every piece the same way up.
+- Hiding a piece or its layers hides its grainline too.
+- The pieces that need review on a fabric no longer include hidden ones.
+- Folding or unfolding the fabric, or changing how many to cut, keeps pairs as one left and one right.
 - If a pattern's file was changed on another device, the iOS and Android apps ask before saving over it.
 - Picking a pattern's file again asks before replacing changes you haven't saved to it.
 - Shortening or overlapping a piece leaves one smooth seam where the parts meet.

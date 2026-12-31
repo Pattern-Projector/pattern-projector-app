@@ -169,6 +169,8 @@ export function setLayersVisible(layers: paper.Layer[], visible: boolean) {
   } else if (!visible) {
     clearPathHandles();
   }
+  // The piece picked is let go when it's hidden.
+  if (!isLayerVisible(paperScope?.project?.activeLayer as paper.Layer | undefined)) setPiecePicked(false);
   if (activeTracePath) updateTraceNodeMarkers();
   // A hidden piece isn't laid out: nor are its copies.
   syncLayoutCopies();

@@ -1,6 +1,6 @@
 /**
  * A dart. Adding or deepening: a new one, or one on the pattern made deeper or shallower, how much, keeping the seam's length, and which
- * way it's pressed. Moving: a dart that's on the pattern or a wedge, how much of the dart (or the wedge's depth, where there's none), how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
+ * way it's pressed. Moving: a dart that's on the pattern or a wedge, how much of the dart (or the wedge's depth, where there's none), how far the dart's point is from the apex, and which way it's pressed. A fish-eye:
  * how wide, the piece across the seam to carry it onto, and which way it's pressed there.
  */
 import { t } from "@/lib/i18n";
@@ -14,7 +14,7 @@ import { openMenuPopover } from "@/views/edit/menu-popover";
 import { textButton } from "@/views/edit/toolbar-buttons";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { AlterationUi } from "./index";
-import { alterAmount, sizesNote, toggleAmountUnit } from "./controls";
+import { alterAmount, showIfReady, sizesNote, toggleAmountUnit } from "./controls";
 
 function pressButton(actions: EditActions) {
   return textButton({
@@ -90,14 +90,17 @@ function moveChoice(redraw: () => void): HTMLElement {
   return choice;
 }
 
-/** How much of the dart moves, in percent: less than all of it splits it in two. */
-function partStepper(actions: EditActions) {
+/** How much of the dart moves, in percent: none leaves it where it is, and less than all of it splits it in two. */
+function partStepper(actions: EditActions, showSetBack: () => void) {
   const stepper = renderStepper(
     Math.round(AlterEngine.movePart() * 100),
-    5,
+    0,
     100,
     (val) => {
       AlterEngine.setMovePart(val / 100);
+      // How far the point is from the apex is the new dart's once there is one.
+      showSetBack();
+      showIfReady();
       actions.refreshCanvas();
     },
     5,
@@ -109,7 +112,7 @@ function partStepper(actions: EditActions) {
   return stepper;
 }
 
-/** How far the new dart's point is from the apex, with the book's set-back for each cup size in its title. */
+/** How far the dart's point is from the apex (the new dart's, once there is one), with the book's set-back for each cup size in its title. */
 function setBackStepper(actions: EditActions, apply: () => void, redraw: () => void, sharedUnit: boolean) {
   // In the amount's unit, so one dropdown covers both. The set-back itself is kept in inches.
   const unit = AlterEngine.alterState.spreadUnit === "cm" ? "cm" : "in";
@@ -119,12 +122,14 @@ function setBackStepper(actions: EditActions, apply: () => void, redraw: () => v
     .map(([cup, inches]) => `${cup} ${format(Number((inches * perInch).toFixed(1 + (unit === "in" ? 2 : 0))))}`)
     .join(", ");
   const title = t("Dart.setBackTitle").replace("{cups}", cups);
+  const distance = () => Number((AlterEngine.moveSetBack() * perInch).toFixed(2));
   const stepper = renderStepper(
-    Number((AlterEngine.moveSetBack() * perInch).toFixed(2)),
+    distance(),
     0,
     6 * perInch,
     (val) => {
       AlterEngine.setMoveSetBack(val / perInch);
+      showIfReady();
       actions.refreshCanvas();
     },
     unit === "cm" ? 0.5 : 0.25,
@@ -134,8 +139,13 @@ function setBackStepper(actions: EditActions, apply: () => void, redraw: () => v
   );
   stepper.querySelector("input")?.setAttribute("aria-label", title);
   stepper.querySelector(".stepper-prefix")?.setAttribute("title", title);
-  stepper.querySelector("input")?.setAttribute("title", title);
-  return stepper;
+  const input = stepper.querySelector("input");
+  input?.setAttribute("title", title);
+  /** Brings the field up to date where it stands: drawing the toolbar again would lose a press on Apply right after typing. */
+  const show = () => {
+    if (input) input.value = format(distance());
+  };
+  return { stepper, show };
 }
 
 /** The piece across the seam from a fish-eye, to carry it onto. Not there when there's no piece it could be. */
@@ -165,8 +175,8 @@ export const dartUi: AlterationUi = {
     { group: "darts", icon: "fish_eye_dart", label: t("Dart.fishEye"), className: "edit-start-fish-eye", preset: "fishEye" },
   ],
   stepName: (settings) => {
-    const kind = (settings as DartSettings).kind;
-    return kind === "move" ? t("Dart.moved") : kind === "fishEye" ? t("Dart.fishEye") : t("Edit.dart");
+    const { kind, ...rest } = settings as DartSettings;
+    return kind === "move" ? t("part" in rest && rest.part === 0 ? "Dart.lengthChanged" : "Dart.moved") : kind === "fishEye" ? t("Dart.fishEye") : t("Edit.dart");
   },
   controls: (actions) => {
     const redraw = () => {
@@ -181,11 +191,12 @@ export const dartUi: AlterationUi = {
     if (AlterEngine.dartKind() === "move") {
       // The wedge and the set-back are in the one unit, which is on the wedge's amount when there is one.
       const wedge = !AlterEngine.moveSourceIsDart();
+      const setBack = setBackStepper(actions, apply, redraw, wedge);
       return [
         moveChoice(redraw),
         // How much of the dart to move, or how deep a wedge to fold out.
-        wedge ? alterAmount(apply, redraw) : partStepper(actions),
-        setBackStepper(actions, apply, redraw, wedge),
+        wedge ? alterAmount(apply, redraw) : partStepper(actions, setBack.show),
+        setBack.stepper,
         moreButton(actions, redraw),
         ...sizesNote(),
       ];

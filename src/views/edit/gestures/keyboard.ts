@@ -100,8 +100,8 @@ export function createGestureKeyboard(
       if (!stopPicking()) closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
       return true;
     }
-    // A copy or a fabric picked: let go.
-    if (Engine.getSelectedCopy() || Engine.getSelectedFabric()) {
+    // Copies or a fabric picked: let go.
+    if (Engine.getSelectedCopies().length > 0 || Engine.getSelectedFabric()) {
       Engine.setSelectedCopy(null);
       Engine.setSelectedFabric(null);
       Engine.updateLayoutSelectionBoxes();

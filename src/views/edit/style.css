@@ -1442,6 +1442,13 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
   border-radius: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--border-main) 55%, transparent);
 }
+/* The row at the top of an open panel stays put when it's hovered: lifted, it would leave a gap at the panel's edge. */
+@media (hover: hover) {
+  .view-edit :is(.edit-piece-open, .edit-fabric-open) > .menu-item:hover {
+    transform: none;
+    border-color: transparent transparent color-mix(in srgb, var(--border-main) 55%, transparent);
+  }
+}
 .view-edit .edit-cutting { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem 0.5rem 0; }
 .view-edit .edit-cutting-row { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.15rem 0; }
 .view-edit .edit-cutting-row + .edit-cutting-row {

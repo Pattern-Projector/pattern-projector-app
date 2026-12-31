@@ -220,7 +220,7 @@ function slashDrag(ctx: ToolContext, handle: SlashHandle, cornerIndex = 0): Drag
       corners[cornerIndex] = AlterEngine.snapCorner(points[cornerIndex], points[cornerIndex + 2], pt);
       AlterEngine.performSlash(slashStart, slashEnd, corners);
     }
-  });
+  }, { moveMark: (pt) => AlterEngine.moveDrawnMark((data) => data.isSlashHandle === handle && (handle !== "corner" || data.cornerIndex === cornerIndex), pt) });
 }
 
 

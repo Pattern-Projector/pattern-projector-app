@@ -34,3 +34,17 @@ export async function switchMode(page: Page, mode: "edit" | "project") {
   await page.locator(`.app-rail .mode-tab[data-mode="${mode}"]`).click();
   await page.waitForSelector(`.view-${mode}`);
 }
+
+/**
+ * Saves the calibration and waits for the pattern to be projected, for tests that start with saved
+ * corners: those don't say which window they were set in, so the app asks to check them first.
+ */
+export async function saveUncheckedAndProject(page: Page) {
+  await page.locator(".btn-save-project-calibrate").click();
+  await page.getByRole("button", { name: "Save anyway" }).click();
+  await page.waitForSelector(".pattern-layer svg", { state: "attached" });
+  // Projecting (it starts a moment after), and the loader that covers the workspace while the
+  // pattern gets ready gone.
+  await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
+  await expect(page.locator(".view-project .full-page-loader")).toBeHidden();
+}

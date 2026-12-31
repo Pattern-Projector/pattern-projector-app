@@ -1,5 +1,6 @@
 import * as Engine from "@/views/edit/engine";
 import { AlterState } from "./types";
+import { looksForLeftovers } from "./held-piece";
 
 export const alterState: AlterState = {
   mode: "none",
@@ -87,7 +88,7 @@ export function clearHelpers() {
     alterState.helperGroup = null;
   }
   const project = Engine.paperScope?.project;
-  if (project) {
+  if (project && looksForLeftovers("ghosts")) {
     for (const item of project.getItems({ match: (i: paper.Item) => Boolean(i.data?.isOriginalGhost) })) {
       item.remove();
     }

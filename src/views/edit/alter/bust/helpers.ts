@@ -3,6 +3,7 @@ import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
 import { renderOriginalGhost } from "../utils";
 import { layerNamed, outlineOf } from "../dart-geometry";
+import { heldOutline } from "../held-piece";
 import { isOnOutline } from "./in-parts";
 import { bustFrame, getBustVariant, hasBustCut, isPrincess, trueDart, trueWaistDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
@@ -14,7 +15,10 @@ import { drawTemplateButtons } from "../template-buttons";
 function bodiceOutline(): paper.Path | null {
   if (isPrincess(alterState.bustPatternType)) return null;
   const layer = layerNamed(alterState.alteredLayerName);
-  const outline = layer && (outlineOf(layer)?.clone({ insert: false }) as paper.Path | undefined);
+  // With no amount yet the piece is as it was, however its marks are dragged.
+  const isAsItWas = Math.abs(alterState.spreadAmount) < 1e-4;
+  const line = layer && (isAsItWas ? heldOutline(layer, outlineOf) : outlineOf(layer));
+  const outline = line?.clone({ insert: false }) as paper.Path | undefined;
   const centre = alterState.bustTemplate?.waistCenter;
   if (outline?.closed && centre) outline.splitAt(outline.getNearestLocation(centre));
   return outline ?? null;

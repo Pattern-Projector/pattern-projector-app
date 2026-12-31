@@ -115,9 +115,9 @@ function getPiecesOnFabric(fabricId: string): paper.Layer[] {
   return getLayoutPieces().filter((l) => !!getCutRow(l, fabricId));
 }
 
-/** The pieces on a fabric whose cutting is still a guess. */
+/** The pieces shown on a fabric whose cutting is still a guess. */
 export function getGuessedPieceNames(fabricId: string): string[] {
-  return getPiecesOnFabric(fabricId).filter((l) => !getCutting(l).confirmed).map((l) => l.name);
+  return getPiecesOnFabric(fabricId).filter((l) => l.visible !== false && !getCutting(l).confirmed).map((l) => l.name);
 }
 
 /** Adds the fabrics rows are on that the pattern doesn't have yet. */

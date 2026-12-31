@@ -5,6 +5,7 @@ import { createPenNudge } from "./pen-nudge";
 import { finishTextEditing } from "./text-editor";
 import * as Engine from "./engine";
 import * as AlterEngine from "./alter";
+import { setOpenCuttingPiece, setPickingLine } from "./cutting";
 import { deleteForTool } from "./delete";
 import { renderEditToolbar } from "./toolbar";
 import { state } from "@/state";
@@ -55,6 +56,22 @@ describe("edit view gestures", () => {
     expect(path?.segments.length).toBe(1);
     expect(path?.firstSegment.point.x).toBeCloseTo(140);
     expect(path?.firstSegment.point.y).toBeCloseTo(150);
+  });
+
+  it("choosing a fold: a pointing hand over a line that can be chosen, and not off it", () => {
+    const front = new scope.Layer({ name: "Front", data: { cutting: { rows: [{ fabric: "main", count: 1, onFold: true }], confirmed: true } } });
+    new scope.Path.Rectangle({ from: [100, 100], to: [300, 500], strokeColor: "#000", parent: front });
+    Engine.settings.activeTool = "select";
+    setOpenCuttingPiece("Front");
+    setPickingLine("fold");
+    wrapper.dispatchEvent(pointer("pointermove", 101, 300));
+    expect(wrapper.style.cursor).toBe("pointer");
+    wrapper.dispatchEvent(pointer("pointermove", 200, 300));
+    expect(wrapper.style.cursor).toBe("");
+    wrapper.dispatchEvent(pointer("pointermove", 101, 300));
+    wrapper.dispatchEvent(pointer("pointerleave", 101, 300));
+    expect(wrapper.style.cursor).toBe("");
+    setOpenCuttingPiece(null);
   });
 
   it("notch: placed where the pointer's let go, so it can be moved along the line first", () => {
@@ -627,7 +644,7 @@ describe("edit view gestures", () => {
 
     // A tap on the copy: it's picked, with its fabric.
     tap(at.x, at.y);
-    expect(Engine.getSelectedCopy()).toBe(copy());
+    expect(Engine.getSelectedCopies()).toEqual([copy()]);
     expect(Engine.getSelectedFabric()?.id).toBe(fabric);
     expect(Engine.layoutSelectionGroup?.children.some((c) => c.data?.isMoveHandle)).toBe(true);
 
@@ -645,7 +662,7 @@ describe("edit view gestures", () => {
     cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {}, onFabricPicked });
     const page = Engine.fabricPages()[0].rect;
     tap(page.left + 10, page.bottom - 10);
-    expect(Engine.getSelectedCopy()).toBeNull();
+    expect(Engine.getSelectedCopies()).toEqual([]);
     expect(Engine.getSelectedFabric()?.id).toBe(fabric);
     expect(onFabricPicked).toHaveBeenCalledTimes(1);
 
@@ -653,6 +670,62 @@ describe("edit view gestures", () => {
     tap(page.left - 100, page.bottom - 10);
     expect(Engine.getSelectedFabric()).toBeNull();
     Object.assign(Engine.activeFabric(), { width: 0, length: 0, laidOut: false, placements: {} });
+  });
+
+  it("select: Shift adds copies on the fabrics to the one picked, and they move and turn over together", () => {
+    const copies = Engine.layoutCopiesGroup(true)!;
+    const copy = (name: string, x: number) => {
+      const group = new scope.Group({ name: `${name} (1)`, data: { isLayoutCopy: true, layoutCopyOf: name, layoutCopyIndex: 0, layoutFabric: "main" } });
+      group.addChild(new scope.Path.Rectangle({ point: [x, 300], size: [100, 100], strokeColor: "black" }));
+      copies.addChild(group);
+      return group;
+    };
+    const pattern = new scope.Layer({ name: "Pattern" });
+    new scope.Path.Rectangle({ point: [20, 500], size: [50, 50], strokeColor: "black" });
+    pattern.activate();
+    const [a, b, c] = [copy("A", 100), copy("B", 300), copy("C", 500)];
+    Engine.settings.activeTool = "select";
+    const press = (type: string, x: number, y: number, shiftKey = false) =>
+      wrapper.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType: "mouse", bubbles: true, shiftKey }));
+    const tap = (x: number, y: number, shiftKey = false) => {
+      press("pointerdown", x, y, shiftKey);
+      press("pointerup", x, y, shiftKey);
+    };
+    tap(150, 350);
+    tap(350, 350, true);
+    tap(550, 350, true);
+    expect(Engine.getSelectedCopies()).toEqual([a, b, c]);
+    // Again with Shift: taken out.
+    tap(550, 350, true);
+    expect(Engine.getSelectedCopies()).toEqual([a, b]);
+    // The arrow keys move both, and only them.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }));
+    expect([a, b, c].map((g) => Math.round(g.bounds.left))).toEqual([110, 310, 500]);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true }));
+    expect(pattern.bounds.left).toBeCloseTo(20, 0);
+
+    // One box round both.
+    expect(Engine.layoutSelectionGroup!.children.filter((i) => i.data?.isMoveHandle)).toHaveLength(1);
+
+    // A drag on one moves both, and the other stays.
+    press("pointerdown", 150, 350);
+    press("pointermove", 160, 350);
+    press("pointermove", 170, 350);
+    press("pointerup", 170, 350);
+    expect([a, b, c].map((g) => Math.round(g.bounds.left))).toEqual([120, 320, 500]);
+
+    // The round Turn button turns both, and the pattern stays.
+    const turn = Engine.layoutSelectionGroup!.children.find((i) => i.data?.isRotateHandle)!.bounds.center;
+    press("pointerdown", turn.x, turn.y);
+    press("pointermove", 270 + 200, 350);
+    press("pointerup", 270 + 200, 350);
+    expect(a.bounds.center.getDistance(new scope.Point(170, 350))).toBeGreaterThan(50);
+    expect(b.bounds.center.getDistance(new scope.Point(370, 350))).toBeGreaterThan(50);
+    expect(pattern.bounds.left).toBeCloseTo(20, 0);
+
+    // A tap on one of them, without Shift: only it.
+    tap(a.bounds.center.x, a.bounds.center.y);
+    expect(Engine.getSelectedCopies()).toEqual([a]);
   });
 
   it("layout: a drag on a piece itself pans, and leaves it where the pattern has it", () => {

@@ -307,6 +307,7 @@ describe("A dart", () => {
     it("moves the dart, joining the lines into one outline", () => {
       openSkirt();
       AlterEngine.startAlteration("dart", "move");
+      AlterEngine.setMovePart(1);
       expect(AlterEngine.isAlterationReady()).toBe(true);
       expect(outline().bounds.height).toBeGreaterThan(1900);
     });

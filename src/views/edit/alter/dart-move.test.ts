@@ -117,6 +117,7 @@ describe("Moving a dart", () => {
     expect(AlterEngine.moveSourceIsDart()).toBe(true);
     def().moveHandle!("apex", P(330, 470));
     def().moveHandle!("target", P(330, 810));
+    AlterEngine.setMovePart(1);
     expect(AlterEngine.isAlterationReady()).toBe(true);
     // The old legs are gone; the new dart opens at the waist.
     const all = legs();
@@ -139,6 +140,7 @@ describe("Moving a dart", () => {
     AlterEngine.startAlteration("dart", "move");
     def().moveHandle!("apex", P(330, 470));
     def().moveHandle!("target", P(330, 810));
+    AlterEngine.setMovePart(1);
     expect(AlterEngine.isAlterationReady()).toBe(true);
     expect(working().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isDartLegs && !i.data?.isHelper })).toHaveLength(0);
   });
@@ -167,6 +169,7 @@ describe("Moving a dart", () => {
     expect(AlterEngine.moveSourceIsDart()).toBe(true);
     def().moveHandle!("apex", tip);
     def().moveHandle!("target", P(250, 810));
+    AlterEngine.setMovePart(1);
     expect(AlterEngine.isAlterationReady()).toBe(true);
 
     // The sharpest turn from one short step to the next, within 1 1/4" of where it closed (the underarm corner is 1 1/2" up).
@@ -276,6 +279,92 @@ describe("Moving a dart", () => {
     });
   });
 
+  describe("with none of the dart moved, as it starts", () => {
+    const tip = P(330, 470);
+    const box = () => outline().bounds;
+    /** A side dart drawn as two lines, open in Move a dart. */
+    function sideDart() {
+      const piece = bodice();
+      new scope.Path({ segments: [[450, 450], tip], strokeColor: "black", parent: piece });
+      new scope.Path({ segments: [[450, 530], tip], strokeColor: "black", parent: piece });
+      AlterEngine.startAlteration("dart", "move");
+    }
+
+    it("leaves the piece as it is, with no new dart", () => {
+      sideDart();
+      expect(AlterEngine.movePart()).toBe(0);
+      expect(AlterEngine.moveSetBack()).toBe(0);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      expect(legs()).toHaveLength(0);
+      expect(def().handles!().map((h) => h.key)).not.toContain("target");
+    });
+
+    it("says how far the point is from the apex only once that's set", () => {
+      sideDart();
+      const summary = () => def().summary!(def().current());
+      expect(summary()).toBe("");
+      AlterEngine.setMoveSetBack(0.5);
+      expect(summary()).toBe("1/2 in");
+      AlterEngine.setMovePart(0.5);
+      expect(summary()).toBe("50%");
+    });
+
+    it("makes the dart shorter by how far its point is from the apex, with its legs where they were on the seam", () => {
+      sideDart();
+      AlterEngine.setMoveSetBack(0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const [dart, ...others] = legs();
+      expect(others).toHaveLength(0);
+      expect(dart[1].getDistance(tip)).toBeCloseTo(48, 6);
+      expect(dart[1].x).toBeGreaterThan(tip.x);
+      expect([dart[0].y, dart[2].y].sort()).toEqual([450, 530]);
+      // The rest of the piece hasn't moved, and the lines it was drawn with are gone.
+      for (const [x, y] of [[100, 100], [300, 140], [450, 300], [450, 800], [100, 800]]) expect(has(x, y)).toBe(true);
+      expect(working().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isDartLegs && !i.data?.isHelper })).toHaveLength(0);
+    });
+
+    it("makes it longer, up to an apex that's put past its point", () => {
+      sideDart();
+      def().moveHandle!("apex", P(234, 470));
+      expect(AlterEngine.moveSetBack()).toBeCloseTo(1, 6);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      AlterEngine.setMoveSetBack(0.25);
+      const [dart] = legs();
+      expect(dart[1].getDistance(P(234, 470))).toBeCloseTo(24, 6);
+    });
+
+    it("changes the length of a V in the cutting line", () => {
+      bodice([[100, 100], [300, 140], [450, 300], [450, 450], [330, 470], [450, 530], [450, 800], [100, 800]]);
+      AlterEngine.startAlteration("dart", "move");
+      const area = Math.abs(outline().area);
+      AlterEngine.setMoveSetBack(0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(has(330, 470)).toBe(false);
+      expect(has(450, 450) && has(450, 530)).toBe(true);
+      // Less is cut away, and it's as big as it was.
+      expect(Math.abs(outline().area)).toBeGreaterThan(area + 500);
+      expect([box().width, box().height]).toEqual([350, 700]);
+    });
+
+    it("is saved, and opens again the same, with a new dart once some of it moves", () => {
+      sideDart();
+      AlterEngine.setMoveSetBack(0.5);
+      const before = legs()[0];
+      AlterEngine.commitAlteration();
+      const piece = scope.project.layers.find((l) => l.name === "Front bodice (Altered)")!;
+      expect(AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0])).toMatchObject({ kind: "move", part: 0, setBack: 0.5, setsOwnPoint: true });
+      AlterEngine.changeStep(piece, 0);
+      expect(AlterEngine.movePart()).toBe(0);
+      expect(legs()).toHaveLength(1);
+      legs()[0].forEach((p, i) => expect(p.getDistance(before[i])).toBeLessThan(0.01));
+      AlterEngine.setMovePart(0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(legs()).toHaveLength(2);
+      // Both points are as far from the apex.
+      for (const dart of legs()) expect(dart[1].getDistance(tip)).toBeCloseTo(48, 1);
+    });
+  });
+
   describe("a dart marked by hand", () => {
     const openLines = () => working().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isDartLegs && !i.data?.isHelper });
     const keys = () => def().handles!().map((h) => h.key);
@@ -297,6 +386,7 @@ describe("Moving a dart", () => {
       found(bodice());
       AlterEngine.startAlteration("dart", "move");
       def().moveHandle!("target", P(330, 810));
+      AlterEngine.setMovePart(1);
       const want = shape();
       AlterEngine.cancelAlteration();
       scope.project.clear();
@@ -315,6 +405,7 @@ describe("Moving a dart", () => {
       expect(def().template!.area()).toBeNull();
       expect(at("apex").getDistance(P(330, 470))).toBeLessThan(1);
       def().moveHandle!("target", P(330, 810));
+      AlterEngine.setMovePart(1);
       expect(AlterEngine.isAlterationReady()).toBe(true);
       expect(shape()).toEqual(want);
       expect(openLines()).toHaveLength(0);
@@ -330,6 +421,8 @@ describe("Moving a dart", () => {
     it("can be dragged off one that was found, and the tip shows once the apex is apart from it", () => {
       found(bodice());
       AlterEngine.startAlteration("dart", "move");
+      expect(keys()).toEqual(["apex", "leg0", "leg1"]);
+      AlterEngine.setMovePart(0.5);
       expect(keys()).toEqual(["apex", "target", "leg0", "leg1"]);
       drop("apex", P(250, 480));
       expect(keys()).toContain("tip");

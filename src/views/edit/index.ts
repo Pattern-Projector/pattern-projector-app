@@ -15,7 +15,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderEditRail, renderEditToolbar, renderDrawerToggle, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
-import { renderEditDrawer, selectDrawerTab, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
+import { renderEditDrawer, openPieceRow, selectDrawerTab, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { canRedo, canUndo } from "@/views/edit/undo-redo";
 import { waitForCleanUp } from "@/views/edit/clean-up-wait";
@@ -107,6 +107,11 @@ export async function renderEditView(): Promise<ViewResult> {
       }
       selectDrawerTab("fabrics");
       requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
+    },
+    // Its row opens in the list, in view if the list is showing.
+    onPiecePicked: (piece) => {
+      openPieceRow(piece);
+      requestAnimationFrame(() => drawerSlot.querySelector(".edit-piece-open, .edit-piece.active")?.scrollIntoView({ block: "nearest" }));
     },
   });
 
@@ -322,19 +327,21 @@ export async function renderEditView(): Promise<ViewResult> {
       if (Engine.redo()) afterChange();
     },
     flipH: () => {
-      // A copy picked on a fabric: it's turned over.
-      const copy = Engine.getSelectedCopy();
-      if (copy) Engine.turnCopy(copy, "over");
+      // Copies picked on the fabrics: they're turned over, and the pattern's left as it is.
+      const copies = Engine.getSelectedCopies();
+      if (copies.length > 0) Engine.turnCopies(copies, "over");
       else Engine.flipHorizontal();
       afterChange();
     },
     flipV: () => {
-      Engine.flipVertical();
+      const copies = Engine.getSelectedCopies();
+      if (copies.length > 0) Engine.turnCopies(copies, "upsideDown");
+      else Engine.flipVertical();
       afterChange();
     },
     rotate: () => {
-      const copy = Engine.getSelectedCopy();
-      if (copy) Engine.turnCopy(copy, "quarter");
+      const copies = Engine.getSelectedCopies();
+      if (copies.length > 0) Engine.turnCopies(copies, "quarter");
       else Engine.rotate90();
       afterChange();
     },
@@ -428,7 +435,7 @@ export async function renderEditView(): Promise<ViewResult> {
               afterChange();
             },
             pickFabric: (id) => {
-              if (Engine.getSelectedFabric()?.id === id && !Engine.getSelectedCopy()) {
+              if (Engine.getSelectedFabric()?.id === id && Engine.getSelectedCopies().length === 0) {
                 Engine.setSelectedFabric(null);
                 refreshUI();
                 canvas.renderDrawings();

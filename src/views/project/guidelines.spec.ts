@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openPattern } from "../../e2e/helpers";
+import { openPattern, saveUncheckedAndProject } from "../../e2e/helpers";
 
 test.describe("Project Guidelines & Navigation", () => {
   test.beforeEach(async ({ page }) => {
@@ -25,12 +25,7 @@ test.describe("Project Guidelines & Navigation", () => {
   test("should create guideline and show toolbar", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
-    await page.locator(".btn-save-project-calibrate").click();
-    await page.waitForSelector(".pattern-layer svg", { state: "attached" });
-    // Projecting (it starts a moment after), and the loader that covers the workspace while the
-    // pattern gets ready gone.
-    await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
-    await expect(page.locator(".view-project .full-page-loader")).toBeHidden();
+    await saveUncheckedAndProject(page);
 
     // Turn on guideline tool
     const guidelineBtn = page.locator('button:has(.icon[data-icon="guideline"])');
@@ -63,12 +58,7 @@ test.describe("Project Guidelines & Navigation", () => {
   test("should update guideline measurement when editing measure input", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
-    await page.locator(".btn-save-project-calibrate").click();
-    await page.waitForSelector(".pattern-layer svg", { state: "attached" });
-    // Projecting (it starts a moment after), and the loader that covers the workspace while the
-    // pattern gets ready gone.
-    await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
-    await expect(page.locator(".view-project .full-page-loader")).toBeHidden();
+    await saveUncheckedAndProject(page);
 
     // Turn on guideline tool and draw a guideline
     const guidelineBtn = page.locator('button:has(.icon[data-icon="guideline"])');
@@ -99,12 +89,7 @@ test.describe("Project Guidelines & Navigation", () => {
   test("should pan pattern using arrow keys", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
-    await page.locator(".btn-save-project-calibrate").click();
-    await page.waitForSelector(".pattern-layer svg", { state: "attached" });
-    // Projecting (it starts a moment after), and the loader that covers the workspace while the
-    // pattern gets ready gone.
-    await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
-    await expect(page.locator(".view-project .full-page-loader")).toBeHidden();
+    await saveUncheckedAndProject(page);
     await page.waitForFunction(() => !!document.querySelector<HTMLElement>(".pattern-layer")?.style.transform);
 
     const patternLayer = page.locator(".pattern-layer").first();

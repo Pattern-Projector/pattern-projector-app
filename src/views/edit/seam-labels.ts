@@ -1,5 +1,6 @@
 /** The letters on a piece's sides while its seam allowance is being set, to match the one in the toolbar. */
 import * as Engine from "./engine";
+import { looksForLeftovers } from "./alter/held-piece";
 import { addHaloText, LABEL_INK } from "./alter/draw";
 
 const NAME = "seamSideLabels";
@@ -8,6 +9,8 @@ const INSET = 14;
 const SIZE = 13;
 
 function clear() {
+  // (Only the seam allowance tool has them: there are none to look for as an alteration's mark is dragged.)
+  if (!looksForLeftovers(NAME)) return;
   Engine.paperScope?.project.getItems({ match: (i: paper.Item) => i.name === NAME }).forEach((i) => i.remove());
 }
 

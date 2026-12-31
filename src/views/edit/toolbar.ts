@@ -587,8 +587,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   } else if (isPickingSizes()) {
     // Picking a line of each size, for New size: Cancel, and Use with how many are picked.
     content.push(renderPickSizesToolbar(actions));
-  } else if (s.activeTool === "select" && Engine.getSelectedCopy()) {
-    renderCopyControls(Engine.getSelectedCopy()!, actions, content);
+  } else if (s.activeTool === "select" && Engine.getSelectedCopies().length > 0) {
+    renderCopyControls(Engine.getSelectedCopies(), actions, content);
   } else if (s.activeTool === "select") {
     const picked = selectedItems();
     const hasSelection = picked.length > 0;
@@ -928,12 +928,26 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
   content.push(...(setLine.length > 0 ? setLine : alterationUi(mode).controls(actions)));
 }
 
-/** A copy picked on a fabric: which it is, and turning it over, turning it, or going to its piece. */
-function renderCopyControls(copy: paper.Group, actions: EditActions, content: HTMLElement[]) {
+/** The copies picked on the fabrics: which one it is or how many, turning them over, turning them, or going to the one's piece. */
+function renderCopyControls(copies: paper.Group[], actions: EditActions, content: HTMLElement[]) {
+  const [copy] = copies;
   content.push(
-    el("span", { class: "edit-copy-name" }, [`${copy.name} · ${Engine.fabricName(copy.data.layoutFabric)}`]),
+    copies.length > 1
+      ? renderSelectionChip(copies.length, () => {
+          Engine.setSelectedCopy(null);
+          Engine.setSelectMore(false);
+          Engine.updateLayoutSelectionBoxes();
+          actions.refresh();
+          actions.refreshCanvas();
+        })
+      : el("span", { class: "edit-copy-name" }, [`${copy.name} · ${Engine.fabricName(copy.data.layoutFabric)}`]),
+    selectMoreButton(actions),
     iconButton({ icon: "flip", title: withShortcut(t("Common.flipHorizontal"), "flipH"), label: t("Common.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
+    iconButton({ icon: "flip", title: withShortcut(t("Common.flipVertical"), "editFlipV"), label: t("Common.flipV"), className: "btn-edit-flip-v", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
     iconButton({ icon: "rotate_right", title: withShortcut(t("Common.rotateRight"), "rotateCW"), label: t("Common.rotate"), className: "btn-edit-rotate", onclick: actions.rotate }),
+  );
+  if (copies.length > 1) return;
+  content.push(
     iconButton({
       icon: "near_me",
       title: t("Edit.goToPiece"),

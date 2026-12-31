@@ -336,18 +336,25 @@ export function layoutCopies(): paper.Group[] {
   return (layoutCopiesGroup()?.children.filter(isLayoutCopy) ?? []) as paper.Group[];
 }
 
-/** The copy picked on a fabric, as which fabric, piece and copy it is (the copies are made afresh often). */
-let selectedCopyKey: string | null = null;
+/** The copies picked on the fabrics, as which fabric, piece and copy each is (the copies are made afresh often). */
+let selectedCopyKeys: string[] = [];
 const copyKey = (copy: paper.Item) => `${copy.data.layoutFabric}\n${copy.data.layoutCopyOf}\n${copy.data.layoutCopyIndex}`;
 
+/** Picks one copy and no others, or none. */
 export function setSelectedCopy(copy: paper.Item | null) {
-  selectedCopyKey = copy ? copyKey(copy) : null;
+  selectedCopyKeys = copy ? [copyKey(copy)] : [];
 }
 
-/** The copy picked on a fabric, if it's still there. */
-export function getSelectedCopy(): paper.Group | null {
-  if (!selectedCopyKey) return null;
-  return layoutCopies().find((c) => copyKey(c) === selectedCopyKey) ?? null;
+/** Adds a copy to the ones picked, or takes it out if it's one of them. */
+export function toggleSelectedCopy(copy: paper.Item) {
+  const key = copyKey(copy);
+  selectedCopyKeys = selectedCopyKeys.includes(key) ? selectedCopyKeys.filter((k) => k !== key) : [...selectedCopyKeys, key];
+}
+
+/** The copies picked on the fabrics that are still there. */
+export function getSelectedCopies(): paper.Group[] {
+  if (selectedCopyKeys.length === 0) return [];
+  return layoutCopies().filter((c) => selectedCopyKeys.includes(copyKey(c)));
 }
 
 /** The fabric picked on the canvas (its page or its tab): its settings are in the top bar. */

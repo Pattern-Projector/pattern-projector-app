@@ -7,14 +7,18 @@
 interface Held {
   /** The cutting line found on the piece as it was. */
   outline: { of: paper.Layer; line: paper.Path | null } | null;
+  /** The lines drawn dashed for each piece as it was. */
+  ghosts: Map<paper.Layer, paper.PathItem[]>;
   /** The copy, while it's still just as the piece was. */
   untouched: { copy: paper.Layer; of: paper.Layer } | null;
+  /** The kinds of helpers the whole pattern's been looked through for, so none are left over. */
+  cleared: Set<string>;
 }
 let held: Held | null = null;
 
 /** A mark's being dragged, from its first move. */
 export function holdPiece() {
-  held ??= { outline: null, untouched: null };
+  held ??= { outline: null, ghosts: new Map(), untouched: null, cleared: new Set() };
 }
 
 /** Let go: everything's worked out afresh from here on. */
@@ -22,11 +26,31 @@ export function letGoOfPiece() {
   held = null;
 }
 
+/** Whether a mark's being dragged. What can't change while it is waits until it's let go. */
+export const isPieceHeld = () => !!held;
+
+/**
+ * Whether the whole pattern has to be looked through for a kind of helper left on it: only on the
+ * first move of a drag, as that's slow on a big pattern. After it, there are only the ones drawn since.
+ */
+export function looksForLeftovers(kind: string): boolean {
+  if (held?.cleared.has(kind)) return false;
+  held?.cleared.add(kind);
+  return true;
+}
+
 /** The cutting line of the piece as it was (`find` looks for it), found once a drag. It isn't to be changed. */
 export function heldOutline(of: paper.Layer, find: (layer: paper.Layer) => paper.Path | null): paper.Path | null {
   if (!held) return find(of);
   if (held.outline?.of !== of) held.outline = { of, line: find(of) };
   return held.outline.line;
+}
+
+/** The lines drawn dashed for a piece as it was (`find` looks for them), found once a drag. They aren't to be changed. */
+export function heldGhosts(of: paper.Layer, find: () => paper.PathItem[]): paper.PathItem[] {
+  const lines = held?.ghosts.get(of) ?? find();
+  held?.ghosts.set(of, lines);
+  return lines;
 }
 
 /** Says the copy freshCopy gave wasn't changed, so the next move of this drag can use it as it is. */

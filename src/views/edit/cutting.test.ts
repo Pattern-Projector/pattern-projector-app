@@ -9,8 +9,10 @@ import {
   getPickingLine,
   handleCuttingLinePickTap,
   handleCuttingTap,
+  isOverCuttingLine,
   isPickingLine,
   openCuttingAt,
+  pointAtCuttingLine,
   renderCuttingChoices,
   renderCuttingEditor,
   setCuttingFromTyped,
@@ -276,6 +278,82 @@ describe("Edit View: a piece's cutting", () => {
     expect(Engine.getFoldEdge(front)!.a.x).toBe(150);
   });
 
+  describe("with the pointer on a line while choosing the fold", () => {
+    const drawn = (x: number) => (scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }) as paper.Path[])
+      .filter((p) => p.segments.length === 2 && p.segments.every((s) => Math.abs(s.point.x - x) < 0.5));
+    const strength = (x: number) => Math.max(...drawn(x).map((p) => p.strokeColor!.alpha));
+
+    function choosing() {
+      const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
+      new scope.Path.Line({ from: [150, 150], to: [150, 450], strokeColor: "#000", parent: front });
+      Engine.setFoldEdgeAt(front, new scope.Point(100, 300), 5);
+      setOpenCuttingPiece("Front");
+      setPickingLine("fold");
+      renderCuttingChoices();
+      return front;
+    }
+
+    it("makes that line stand out and fades the rest, the current fold too", () => {
+      choosing();
+      const [inside, right, fold] = [strength(150), strength(300), strength(100)];
+      expect(pointAtCuttingLine(new scope.Point(152, 300), 1)).toBe(true);
+      renderCuttingChoices();
+      expect(strength(150)).toBe(1);
+      expect(strength(150)).toBeGreaterThan(inside);
+      expect(strength(300)).toBeLessThan(right);
+      expect(strength(100)).toBeLessThan(fold);
+      // Still on it: nothing to draw again.
+      expect(pointAtCuttingLine(new scope.Point(151, 310), 1)).toBe(false);
+      expect(pointAtCuttingLine(new scope.Point(220, 300), 1)).toBe(true);
+      renderCuttingChoices();
+      expect(strength(150)).toBe(inside);
+    });
+
+    it("chooses the line that stands out, though another is nearer", () => {
+      const front = choosing();
+      // An edge comes first, so it's the one shown and the one chosen.
+      new scope.Path.Line({ from: [292, 150], to: [292, 450], strokeColor: "#000", parent: front });
+      const at = new scope.Point(294, 300);
+      pointAtCuttingLine(at, 1);
+      renderCuttingChoices();
+      expect(strength(300)).toBe(1);
+      handleCuttingLinePickTap(at, 1, () => {});
+      expect(Engine.getFoldEdge(front)!.a.x).toBe(300);
+      expect(isOverCuttingLine()).toBe(false);
+    });
+  });
+
+  describe("the fold's bracket", () => {
+    /** The bracket's long side, drawn beside a fold down the piece's left (x = 100). */
+    function bracket() {
+      setOpenCuttingPiece("Front");
+      renderCuttingChoices();
+      const long = (scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice && (i as paper.Path).strokeWidth === 2 }) as paper.Path[]).sort((a, b) => b.length - a.length)[0];
+      return [long.bounds.left, long.bounds.top, long.bounds.bottom].map(Math.round);
+    }
+
+    it("is drawn inside the piece", () => {
+      const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
+      Engine.setFoldEdgeAt(front, new scope.Point(100, 300), 5);
+      expect(bracket()[0]).toBeGreaterThan(100);
+    });
+
+    it("goes over the one the pattern has", () => {
+      const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
+      new scope.Path({ segments: [[106, 180], [140, 180], [140, 420], [106, 420]], strokeColor: "#000", parent: front });
+      Engine.setFoldEdgeAt(front, new scope.Point(100, 300), 5);
+      expect(bracket()).toEqual([140, 180, 420]);
+    });
+
+    it("goes over the pattern's own when Split took it as the grainline", () => {
+      const front = new scope.Layer({ name: "Front", data: { cutInfo: { count: 1, onFold: true, raw: "" } } });
+      new scope.Path.Rectangle({ from: [100, 100], to: [300, 500], strokeColor: "#000", parent: front });
+      const grain = new scope.Group({ parent: front, data: { isGrainline: true, madeBySplit: true, startPt: new scope.Point(140, 180), endPt: new scope.Point(140, 420) } });
+      new scope.Path({ segments: [[106, 180], [140, 180], [140, 420], [106, 420]], strokeColor: "#000", parent: grain });
+      expect(bracket()).toEqual([140, 180, 420]);
+    });
+  });
+
   it("takes the outline's sides as the fold only while something is cut on the fold", () => {
     const sleeve = addPiece("Sleeve", 100, { count: 2, raw: "" });
     expect(Engine.findLineAt(sleeve, new scope.Point(300, 300), 10)).toBeNull();
@@ -396,6 +474,21 @@ describe("Edit View: a piece's cutting", () => {
     renderCuttingChoices();
     const foldPickingChoices = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).length;
     expect(foldPickingChoices).toBeGreaterThan(offFoldChoices);
+  });
+
+  it("hides a grainline with the layer of the line it was chosen from", () => {
+    const piece = new scope.Layer({ name: "Sleeve" });
+    new scope.Path.Rectangle({ from: [100, 100], to: [300, 500], strokeColor: "#000" });
+    new scope.Path.Line({ from: [200, 120], to: [200, 480], strokeColor: "#000", data: { layer: "size-8" } });
+    Engine.settings.patternLayers = [{ id: "size-8", name: "Size 8", visible: true }];
+    Engine.setGrainlineAt(piece, new scope.Point(200, 120), new scope.Point(200, 480));
+    expect(Engine.isGrainlineShown(piece)).toBe(true);
+    Engine.setPatternLayersVisible(["size-8"], false);
+    expect(Engine.isGrainlineShown(piece)).toBe(false);
+    Engine.setPatternLayersVisible(["size-8"], true);
+    expect(Engine.isGrainlineShown(piece)).toBe(true);
+    Engine.setLayerVisible(piece, false);
+    expect(Engine.isGrainlineShown(piece)).toBe(false);
   });
 
   it("does not stamp a PointText label inside the grainline when picking with setGrainlineAt", () => {

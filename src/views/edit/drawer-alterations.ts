@@ -50,13 +50,15 @@ function currentStep(): SavedAlteration | null {
 }
 
 /**
- * Shows the open step's amount in the drawer as it's typed in the toolbar, without drawing the
- * drawer again under the field being typed in.
+ * Shows the open step's name and amount in the drawer as it's typed in the toolbar, without
+ * drawing the drawer again under the field being typed in.
  */
 export function showOpenStepAmount() {
-  const amount = document.querySelector(".edit-alter-step.is-editing .edit-alter-step-amount");
+  const row = document.querySelector(".edit-alter-step.is-editing");
   const step = currentStep();
-  if (amount && step) amount.textContent = stepAmount(step);
+  if (!row || !step) return;
+  row.querySelector(".edit-alter-step-name")?.replaceChildren(stepName(step));
+  row.querySelector(".edit-alter-step-amount")?.replaceChildren(stepAmount(step));
 }
 
 /** One line of the list: a name and an amount, to select; a button to repeat it on another piece, and an × to delete it, if it can be. */
