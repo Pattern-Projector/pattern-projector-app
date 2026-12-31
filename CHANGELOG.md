@@ -41,6 +41,7 @@ when that matters.
 
 ### Fixed
 
+- Auto lays out more patterns' pages correctly, such as ones with several small patterns in one PDF, and asks you to check when pages might not line up, instead of saying nothing.
 - Lines, rectangles and text you draw in Project stay where you drew them when you go to Edit, and are still there when you come back.
 - With a 2nd window, a small Zoomed button takes you back to where you were, instead of a warning across the pattern.
 - With a 2nd window, Reset puts the calibration corners back to where they started.
@@ -49,7 +50,7 @@ when that matters.
 - Alterations do as much as they can and tell you what's different, instead of refusing: slash and spread, darts, fish-eye darts, the tummy or seat adjustment and Fit the sleeve cap.
 - Altering a piece with several sizes on it no longer mixes up the sizes' lines.
 - Choosing a grainline or fold line only offers the lines you can see, not ones on sizes or layers that are hidden.
-- On phones, the toolbar no longer covers the height box while calibrating.
+- While calibrating, the width and height boxes always stay on screen, even when the grid's edges don't.
 - Move the whole calibration grid from anywhere on the screen: click to select it, then drag.
 - While calibrating, Tab goes round the corners, or between the width and height. Press Enter or Escape to move on.
 - Double-clicking a button or a number box no longer brings up the nudge pad.
@@ -97,6 +98,7 @@ when that matters.
 - Splitting into pieces no longer shows red dots on the pattern. Red marks only show in Clean up.
 - Select all of a style in Edit tells dashed lines apart by their dashes, and picks the line closest to where you click.
 - A piece's grainline is highlighted in yellow, so it stands out from what's selected.
+- Turning on Text or Stamps in Edit no longer highlights the piece you're on.
 - Rename is at the top of a piece's menu.
 - The Magnify button and your cursor show when the magnifier is over the button, so you can always turn it off.
 

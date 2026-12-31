@@ -125,6 +125,30 @@ describe("detectStitching", () => {
     expect(detectStitching(pages)).toMatchObject({ pageRange: "1-3,0,4-11", lineCount: 4 });
   });
 
+  it("adds blanks where several rows are short", () => {
+    const pages = tiles({ cols: 5, rows: 3, seed: 3 }).filter((_, i) => ![3, 4, 9].includes(i));
+    expect(detectStitching(pages)).toMatchObject({ pageRange: "1-3,0,0,4-7,0,8-12", lineCount: 5 });
+  });
+
+  it("moves two pages that are in each other's place in the file", () => {
+    const pages = tiles({ cols: 4, rows: 3, seed: 3 });
+    [pages[7], pages[11]] = [pages[11], pages[7]];
+    expect(detectStitching(pages)).toMatchObject({ pageRange: "1-7,12,9-11,8", lineCount: 4 });
+  });
+
+  it("puts pages crossed by the same straight lines in the order they come", () => {
+    // A long band along the last row fits any of its pages beside any other.
+    const band = [1500, 1580, 1700, 1850].map((y) => ({ x0: 20, y0: y, x1: 1980, y1: y }));
+    const next = random(3);
+    const lines = Array.from({ length: 80 }, () => {
+      const x = next() * 2000, y = next() * 700, angle = next() * Math.PI, length = 300 + next() * 400;
+      return { x0: x, y0: y, x1: x + Math.cos(angle) * length, y1: y + Math.sin(angle) * length };
+    });
+    const pages = tiles({ cols: 4, rows: 3, lines: [...lines, ...band] });
+    [pages[1], pages[6]] = [pages[6], pages[1]];
+    expect(detectStitching(pages)).toMatchObject({ pageRange: "1,7,3-6,2,8-12", lineCount: 4 });
+  });
+
   it("fits together pages that are out of order", () => {
     const pages = tiles({ cols: 4, rows: 3, seed: 3 });
     const order = [0, 5, 6, 7, 8, 9, 10, 11, 1, 2, 3, 4];
@@ -256,6 +280,38 @@ describe("bestStitching", () => {
     const pages = tiles({ cols: 3, rows: 2 });
     expect(bestStitching(pages)).toEqual(detectStitching(pages));
     expect(bestStitching(pages)).not.toHaveProperty("doubtful");
+  });
+
+  /** Three small patterns in one file, each a page above the second of two side by side. `insets` is where each one's top page stops drawing. */
+  const small = (insets: number[]) => insets.flatMap((inset, i) => {
+    const at = (side: EdgeCut["side"], places: number[], angle: number, from = 30): EdgeCut[] => places.map((pos) => ({ side, pos: pos + i * 23, inset: from, angle }));
+    const across = [60, 95, 140, 170, 210, 330, 390, 420, 480, 530, 560, 600], down = [70, 160, 310, 420];
+    return [
+      { ...blank(), cuts: [...at("bottom", down.slice(0, 2), 2, inset), ...at("bottom", down.slice(2), Math.PI / 2, inset)] },
+      { ...blank(), cuts: at("right", across, 0.2) },
+      { ...blank(), cuts: [...at("left", across, 0.2), ...at("top", down.slice(0, 2), 2), ...at("top", down.slice(2), Math.PI / 2)] },
+    ];
+  });
+
+  it("keeps small patterns in one file apart, though most lines join up with them in one grid", () => {
+    const guess = bestStitching(small([30, 30, 30]));
+    expect(guess).toMatchObject({ pageRange: "0,1-3,0,4-6,0,7-9", lineCount: 2, horizontalMargin: 60, verticalMargin: 60 });
+    expect(guess).not.toHaveProperty("doubtful");
+  });
+
+  it("is doubtful when one overlap leaves a gap between some of the pages", () => {
+    expect(bestStitching(small([100, 30, 30]))).toMatchObject({ pageRange: "0,1-3,0,4-6,0,7-9", lineCount: 2, verticalMargin: 60, doubtful: true });
+  });
+
+  it("stays sure when lines between two pages side by side are just too far off to count", () => {
+    // Steep lines, which land far off when the overlap is a few points more than where the pages stop drawing.
+    const pages = tiles({ cols: 3, rows: 5, overlap: 75, inset: 36 });
+    const steep = (side: EdgeCut["side"], low: number): EdgeCut[] => [100, 440, 600].map((pos) => ({ side, pos: pos + low, inset: 36, angle: 1.33 }));
+    pages[4].cuts = [...pages[4].cuts.filter((c) => c.side !== "right"), ...steep("right", 0)];
+    pages[5].cuts = [...pages[5].cuts.filter((c) => c.side !== "left"), ...steep("left", 1.6)];
+    const guess = bestStitching(pages);
+    expect(guess).toMatchObject({ pageRange: "1-15", lineCount: 3, horizontalMargin: 75 });
+    expect(guess).not.toHaveProperty("doubtful");
   });
 
   it("leaves out the instructions in a doubtful guess", () => {

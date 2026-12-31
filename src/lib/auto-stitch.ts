@@ -272,6 +272,10 @@ class Matcher {
   private cache = new Map<number, { matched: number; loose: number }>();
   constructor(private tiles: Edges[], private overlapX: number, private overlapY: number) {}
 
+  overlap(axis: "x" | "y") {
+    return axis === "x" ? this.overlapX : this.overlapY;
+  }
+
   /** Lines carrying on from page `a` to page `b`, where b is right of a ("x") or below it ("y"). */
   between(a: number, b: number, axis: "x" | "y") {
     const key = (a * this.tiles.length + b) * 2 + (axis === "x" ? 0 : 1);
@@ -326,32 +330,36 @@ function layOut(
     return { score, matched, loose };
   };
 
-  // The fit of a page in a cell, counting how the page after it then fits beside it: a page with
-  // nothing above or before it to go by is placed by the page that follows.
+  // The best place from `next` on, leaving a blank only where that joins up enough more lines to be worth it.
+  const bestFrom = <T extends { score: number; matched: number }>(next: number, fitIn: (cell: number) => T) => {
+    let best = fitIn(next), gap = 0;
+    for (let g = 1; g < lineCount; g++) {
+      const f = fitIn(next + g);
+      if (f.score >= best.score + BLANK_GAIN + (g - gap) * BLANK_COST && f.matched > best.matched) { best = f; gap = g; }
+    }
+    return { best, gap };
+  };
+
+  // The fit of a page in a cell, counting how the page after it then fits, which may need a blank before it too:
+  // a page with nothing above or before it to go by is placed by the page that follows.
   const fitWithNext = (i: number, cell: number) => {
     const here = fit(order[i], cell);
     if (i + 1 >= order.length) return { here, score: here.score, matched: here.matched };
     at.set(cell, order[i]);
-    const after = fit(order[i + 1], cell + 1);
+    const { best: after, gap } = bestFrom(cell + 1, (c) => fit(order[i + 1], c));
     at.delete(cell);
-    return { here, score: here.score + after.score, matched: here.matched + after.matched };
+    return { here, score: here.score + after.score - gap * BLANK_COST, matched: here.matched + after.matched };
   };
 
   let next = 0, score = 0, matched = 0, loose = 0, blanks = 0;
   for (let i = 0; i < order.length; i++) {
     const page = order[i];
-    let best = fitWithNext(i, next), bestGap = 0;
-    if (next > 0) {
-      for (let gap = 1; gap < lineCount; gap++) {
-        const f = fitWithNext(i, next + gap);
-        if (f.score >= best.score + BLANK_GAIN + (gap - bestGap) * BLANK_COST && f.matched > best.matched) { best = f; bestGap = gap; }
-      }
-    }
-    const cell = next + bestGap;
+    const { best, gap } = next > 0 ? bestFrom(next, (c) => fitWithNext(i, c)) : { best: fitWithNext(i, next), gap: 0 };
+    const cell = next + gap;
     at.set(cell, page);
     cells.push(cell);
     next = cell + 1;
-    blanks += bestGap;
+    blanks += gap;
     score += best.here.score;
     matched += best.here.matched;
     loose += best.here.loose;
@@ -420,6 +428,8 @@ const MIN_LIFT_MATCHED = 50;
  * them do, and where most don't, anyone can see that it's wrong.
  */
 const MIN_JOINED = 0.5;
+/** A gap this wide between pages, a quarter of an inch, is worth checking. Narrower ones are pages trimmed a little differently. */
+const WIDE_GAP = 18;
 /** What could happen by luck more often than this (the usual 1 time in 20) says nothing. */
 const LUCK = 0.05;
 /** Page labels must be on this share of the pages to be trusted. */
@@ -561,7 +571,7 @@ function inOrder(tiles: Edges[], outlines: PageOutline[], isText: boolean[], gro
   // Instructions before and after the pattern that ended up in the grid.
   const { cells } = layout;
   const matcher = new Matcher(tiles, candidate.x?.overlap ?? 0, candidate.y?.overlap ?? 0);
-  const { from, to } = patternPages(order, layout, matcher, isText, withoutOwnLines(outlines));
+  const { from, to } = patternPages(order, layout, matcher, isText, ownLines(outlines).map((lines) => lines.length === 0));
 
   const flat: string[] = [];
   const firstCell = from === 0 ? 0 : cells[cells.length - 1] < layout.lineCount ? cells[from] : cells[from] - (cells[from] % layout.lineCount);
@@ -600,7 +610,7 @@ interface Shared { matched: number; lines: number }
 type Neighbours = Record<"x" | "y", Map<number, number>>;
 
 /** Which pages a layout puts side by side. */
-function neighboursIn(order: number[], layout: Layout): Neighbours {
+function neighboursIn(order: number[], layout: Pick<Layout, "cells" | "lineCount" | "lineDirection" | "verticalAlignment">): Neighbours {
   const { cells, lineCount } = layout;
   const across = layout.lineDirection === "column", flipped = layout.verticalAlignment === "bottom";
   const at = new Map(cells.map((cell, i) => [cell, order[i]]));
@@ -657,13 +667,62 @@ function fitsByLuck({ near, far }: { near: Shared; far: Shared }): boolean {
 const joinsBadly = (shared: { near: Shared; far: Shared }): boolean =>
   shared.near.matched < shared.near.lines * MIN_JOINED || fitsByLuck(shared);
 
-/** Which pages have no lines running off them, but for ones at the same place on several pages: borders and marks. */
-function withoutOwnLines(outlines: PageOutline[]): boolean[] {
+/**
+ * Whether a layout puts pages in the wrong places, or leaves them out: the lines on one side of a page carry on nowhere
+ * in it, but they do on another page whose lines carry on nowhere either. A layout can still join up most of its lines
+ * then, as when a file has a few small patterns and they're put in one grid. `own` is `tiles` without borders and marks,
+ * which fit on any page.
+ */
+function missesJoins(found: Found, tiles: Edges[], own: Edges[], group: number[]): boolean {
+  const { beside, matcher } = placed(found, tiles, group);
+  // The overlap can be wrong too, so lines that simply meet count as well.
+  const ownMatchers = [new Matcher(own, matcher.overlap("x"), matcher.overlap("y")), new Matcher(own, 0, 0)];
+  return (["x", "y"] as const).some((axis) => {
+    const [far, near]: Side[] = axis === "x" ? ["right", "left"] : ["bottom", "top"];
+    const open = { far: new Set(tiles.keys()), near: new Set(tiles.keys()) };
+    for (const [a, b] of beside[axis]) {
+      if (matcher.between(a, b, axis).matched === 0) continue;
+      open.far.delete(a);
+      open.near.delete(b);
+    }
+    return [...open.far].some((a) => [...open.near].some((b) => {
+      const matched = Math.max(...ownMatchers.map((m) => m.between(a, b, axis).matched));
+      return a !== b && beside[axis].get(a) !== b && matched >= MIN_MATCHED && matched >= Math.max(own[a][far].length, own[b][near].length) * SURE;
+    }));
+  });
+}
+
+/**
+ * Whether a layout leaves a gap between two pages whose lines carry on from one to the other: some files need a
+ * different overlap for some of their pages, and there's only one each way.
+ */
+function leavesGaps(found: Found, tiles: Edges[], group: number[]): boolean {
+  const { beside, matcher } = placed(found, tiles, group);
+  return (["x", "y"] as const).some((axis) => {
+    const [far, near]: Side[] = axis === "x" ? ["right", "left"] : ["bottom", "top"];
+    const least = (cuts: Cut[]) => Math.min(...cuts.map((c) => c.inset));
+    return found[axis === "x" ? "overlapX" : "overlapY"] !== null && [...beside[axis]].some(([a, b]) => matcher.between(a, b, axis).matched >= MIN_MATCHED
+      && least(tiles[a][far]) + least(tiles[b][near]) - matcher.overlap(axis) >= WIDE_GAP);
+  });
+}
+
+/** Which pages (by their place in `tiles`) a found layout puts side by side, and how their lines join up at its overlaps. */
+function placed(found: Found, tiles: Edges[], group: number[]) {
+  const cells = found.flat.flatMap((page, cell) => (page === "0" ? [] : [cell]));
+  const order = cells.map((cell) => group.indexOf(Number(found.flat[cell]) - 1));
+  return {
+    beside: neighboursIn(order, { ...found, cells }),
+    matcher: new Matcher(tiles, found.overlapX ?? 0, found.overlapY ?? 0),
+  };
+}
+
+/** The lines running off each page, but for ones at the same place on several pages: borders and marks. */
+function ownLines(outlines: PageOutline[]): EdgeCut[][] {
   const opposite: Record<Side, Side> = { left: "right", right: "left", top: "bottom", bottom: "top" };
   // A mark is often drawn at the opposite side too, the other way round.
   const alike = (a: EdgeCut, b: EdgeCut) => Math.abs(a.pos - b.pos) <= JITTER && Math.abs(a.inset - b.inset) <= JITTER
     && (a.side === b.side ? angleGap(a.angle, b.angle) : a.side === opposite[b.side] ? angleGap(a.angle, Math.PI - b.angle) : Infinity) <= ANGLE_TOLERANCE;
-  return outlines.map((page) => page.cuts.every((c) => outlines.filter((p) => p.cuts.some((d) => alike(c, d))).length >= SHARED_MARK));
+  return outlines.map((page) => page.cuts.filter((c) => outlines.filter((p) => p.cuts.some((d) => alike(c, d))).length < SHARED_MARK));
 }
 
 /**
@@ -734,14 +793,18 @@ function anyOrder(tiles: Edges[], group: number[], maxX: number, maxY: number): 
       const most = Math.max(tiles[a][far].length, tiles[b][near].length);
       return l.matched >= 1 && l.matched >= most * SURE ? l.matched - l.loose * LOOSE_END_COST : -Infinity;
     };
+    /** How many pages on from `a` page `b` is, going back to the first after the last. */
+    const pagesOn = (a: number, b: number) => (b - a + n) % n;
     const bestAfter = new Array<number>(n).fill(-1), bestBefore = new Array<number>(n).fill(-1);
     for (let a = 0; a < n; a++) {
       for (let b = 0; b < n; b++) {
         if (a === b) continue;
         const v = value(a, b);
         if (v === -Infinity) continue;
-        if (bestAfter[a] < 0 || v > value(a, bestAfter[a])) bestAfter[a] = b;
-        if (bestBefore[b] < 0 || v > value(bestBefore[b], b)) bestBefore[b] = a;
+        // Of pages that fit as well (straight lines across several pages fit them all), the ones that follow each other in the file.
+        const beats = (a2: number, b2: number) => v > value(a2, b2) || (v === value(a2, b2) && pagesOn(a, b) < pagesOn(a2, b2));
+        if (bestAfter[a] < 0 || beats(a, bestAfter[a])) bestAfter[a] = b;
+        if (bestBefore[b] < 0 || beats(bestBefore[b], b)) bestBefore[b] = a;
       }
     }
     return bestAfter.map((b, a) => (b >= 0 && bestBefore[b] === a ? b : -1));
@@ -1001,9 +1064,13 @@ function stitch(pages: PageOutline[], group: number[]): StitchGuess | null {
       if (withoutText && !withoutText.doubtful) return withoutText;
     }
   }
-  if (!found || found.confidence < SURE) {
+  const own = ownLines(outlines).map((cuts, i) => edgesOf({ ...outlines[i], cuts }, furniture));
+  const misses = found !== null && missesJoins(found, tiles, own, group);
+  if (!found || found.confidence < SURE || misses) {
     const fitted = anyOrder(tiles, group, maxX, maxY);
-    if (fitted && fitted.confidence >= (found?.confidence ?? 0) + ANY_ORDER_LEAD) found = fitted;
+    // A layout known to be wrong somewhere gives way to one that isn't, and joins up as many of the lines.
+    const lead = misses && fitted && !missesJoins(fitted, tiles, own, group) ? 0 : ANY_ORDER_LEAD;
+    if (fitted && fitted.confidence >= (found?.confidence ?? 0) + lead) found = fitted;
   }
   // When the lines leave doubt, pages that all say where they go settle it.
   if (!found || found.confidence < SURE_WITH_LABELS) {
@@ -1019,7 +1086,8 @@ function stitch(pages: PageOutline[], group: number[]): StitchGuess | null {
         : { ...labelled, overlapX: x.support >= MIN_MATCHED ? x.overlap : null, overlapY: y.support >= MIN_MATCHED ? y.overlap : null };
     }
   }
-  const sure = found !== null && (found.confidence >= MIN_CONFIDENCE || found.standsOut === true);
+  const sure = found !== null && (found.confidence >= MIN_CONFIDENCE || found.standsOut === true)
+    && !missesJoins(found, tiles, own, group) && !leavesGaps(found, tiles, group);
   // Of two doubtful guesses, the one with the instructions gone.
   if (!sure && withoutText) return withoutText;
   if (!found || (!sure && found.joinsBadly)) return null;

@@ -753,8 +753,8 @@ export function updateLayoutSelectionBoxes() {
     return;
   }
 
-  // Otherwise the piece that's picked: a box round all of it. (In Select, only once it's picked.)
-  if (settings.activeTool === "select" && !piecePicked) return;
+  // Otherwise the piece that's picked: a box round all of it. Turning on a tool doesn't pick it.
+  if (!piecePicked) return;
   const activeLayer = paperScope.project.activeLayer;
   if (!activeLayer || activeLayer.name === 'Background' || activeLayer.visible === false) return;
 

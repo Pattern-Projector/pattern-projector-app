@@ -3853,6 +3853,19 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(scope.project.selectedItems).toHaveLength(0);
     });
 
+    it.each(["text", "stamp"] as const)("doesn't highlight the open piece when the %s tool is turned on", (tool) => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+      new scope.Layer({ name: "Front" }).activate();
+      new scope.Path.Rectangle({ point: [50, 50], size: [200, 200], strokeColor: "#000" });
+      Engine.settings.activeTool = tool;
+      Engine.setPiecePicked(false);
+      Engine.updateLayoutSelectionBoxes();
+      expect(Engine.layoutSelectionGroup?.children ?? []).toHaveLength(0);
+    });
+
     it("renders Points toolbar controls, fabric rename button, and Fit on fabric progress indicator", async () => {
       const paper = require("paper");
       const scope = new paper.PaperScope();

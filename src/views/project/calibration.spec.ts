@@ -87,6 +87,34 @@ test.describe("Project Calibration", () => {
     }
   });
 
+  for (const [name, points] of [
+    ["the left edge off screen", [{ x: -150, y: 100 }, { x: 1100, y: 100 }, { x: 1100, y: 600 }, { x: -150, y: 600 }]],
+    ["every edge off screen", [{ x: -300, y: -200 }, { x: 1600, y: -200 }, { x: 1600, y: 1000 }, { x: -300, y: 1000 }]],
+    ["a short left edge", [{ x: 40, y: 450 }, { x: 1100, y: 100 }, { x: 1100, y: 600 }, { x: 40, y: 600 }]],
+    ["a short left edge beside the rail", [{ x: 100, y: 200 }, { x: 1100, y: 100 }, { x: 1100, y: 600 }, { x: 100, y: 380 }]],
+  ] as const) {
+    test(`the width and height boxes stay on screen, the height on the left, with ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.addInitScript((points) => {
+        window.localStorage.setItem("project-settings", JSON.stringify({ calibrationMode: "custom_grid", width: 12, height: 6, unit: "in", points }));
+      }, points);
+      await page.goto("/");
+      await openPattern(page, "tests/fixtures/layered-pattern.svg");
+      await page.waitForSelector(".calibrate-grid-svg");
+      const rail = (await page.locator(".app-rail").boundingBox())!;
+      for (const box of [".width-stepper", ".height-stepper"]) {
+        await expect(page.locator(box)).toBeVisible();
+        const b = (await page.locator(box).boundingBox())!;
+        expect(b.x).toBeGreaterThanOrEqual(0);
+        expect(b.y).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.width).toBeLessThanOrEqual(1280);
+        expect(b.y + b.height).toBeLessThanOrEqual(720);
+        expect(b.x < rail.x + rail.width && b.x + b.width > rail.x && b.y < rail.y + rail.height && b.y + b.height > rail.y).toBe(false);
+        if (box === ".height-stepper") expect(b.x + b.width).toBeLessThan(640);
+      }
+    });
+  }
+
   test("should allow dragging calibration handle", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");
