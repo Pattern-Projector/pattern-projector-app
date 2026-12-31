@@ -13,7 +13,7 @@ export { allowWholePiece, cutsMade, deleteFromCutLine, drawCutLine, foundCutLine
 export { addLoopPoint, bendLoop, canRemoveLoopPoint, cuttingLineOpen, cuttingLineWay, goBackAfterCuttingLine, loopHitAt, moveLoopPoint, pickCuttingLine, removeLoopPoint, selectedLoopPoint, selectLoopPoint, setCuttingLineWay, takeGoBack } from "./cutting-line";
 export { lacksCuttingLine, moveDrawnMark } from "./draw";
 export { contourShape } from "./dart-change";
-export { contourIsSet, dartContour, dartIsPressedOver, dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartContour, setDartKeepsSeamLength } from "./dart";
+export { dartContour, dartIsPressedOver, dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartContour, setDartKeepsSeamLength, showDartContour, showsDartContour } from "./dart";
 export { fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";
 export { holdPiece, isPieceHeld, letGoOfPiece } from "./held-piece";
 export { layerNamed } from "./dart-geometry";

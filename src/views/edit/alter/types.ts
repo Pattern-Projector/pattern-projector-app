@@ -116,8 +116,10 @@ export interface ChangeDartSettings {
   /** Keep seam length, as when a dart's added. */
   keepLength?: boolean;
   lengthenEnd?: 0 | 1;
-  /** How curved the legs are, in inches: how much wider the dart is halfway down (fitted), or with a minus, narrower (looser). Unset, as they're drawn. */
+  /** How curved the legs are, in inches: how much wider the dart is where it's fullest (fitted), or with a minus, narrower (looser). Unset, as they're drawn. */
   contour?: number;
+  /** How far from the point to the seam the legs are fullest, from 0 to 1. Unset, halfway. */
+  contourAt?: number;
   /** Curved legs the pattern came with stay curved. Unset on steps from before there was contour, which drew them straight. */
   keepsShape?: boolean;
   apex: { x: number; y: number };

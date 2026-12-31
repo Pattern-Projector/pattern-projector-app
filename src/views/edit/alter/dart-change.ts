@@ -12,7 +12,7 @@ import { t } from "@/lib/i18n";
 import type { AddDartSettings, ChangeDartSettings, MoveDartSettings, SpreadUnit } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { applyDart, depthPx, depthSummary, keepSeamLength, nearerEnd, planDart, type DartPlan } from "./dart-depth";
-import { drawnBow, fitBow } from "./dart-contour";
+import { curveThrough, drawnCurve, fitCurve, fullestOn, HALFWAY, sameCurve, shareOf, STRAIGHT_LEGS, type LegCurve } from "./dart-contour";
 import { freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { mouthOf } from "./dart-marks";
 import { applyMove, CUP_SET_BACK, drawMoveGuides, drawnPress, dropMoveHandle, followMarks, marksAtPoint, moveApex, moveHandles, moveMoveHandle, movePart, movePress, moveProblem, movesDart, moveSettings, moveSourceIsDart, moveSummary, opensNew, otherDarts, pressMoveOtherWay, setMoveSetBack, startMove } from "./dart-move";
@@ -37,19 +37,25 @@ let lengthenedTo: paper.Point | null = null;
 /** The dart on the pattern is a V in the cutting line. */
 let isV = false;
 /**
- * How much wider the dart is halfway down for the curve of its legs, in inches: more than nought is fitted, less is looser.
+ * How much wider the dart is where it's fullest for the curve of its legs, in inches: more than nought is fitted, less is looser.
  * Null until it's chosen: they're as they're drawn.
  */
 let contour: number | null = null;
+/** How far from the point to the seam the legs are fullest, from 0 to 1. Null until it's chosen. */
+let contourAt: number | null = null;
+/** Contour's in the toolbar, and its mark on the dart. */
+let showsContour = false;
+/** While the Curve mark's dragged: how far it's drawn from where the leg's fullest. */
+let curveGrip: paper.Point | null = null;
 /** Legs the pattern came with keep their curve. Not in steps from before there was contour, which drew them straight. */
 let keepsShape = true;
-/** How curved the legs of the dart on the pattern are, in pattern units. */
-let drawn = 0;
+/** How the legs of the dart on the pattern curve. */
+let drawn = STRAIGHT_LEGS;
 let made = false;
 /** The dart as it was last made deeper or shallower. */
 let deepened: DartPlan | null = null;
-/** The dart as it is now: the new one once there is one, else the one on the pattern. What the New point mark is on. Null when it's closed. */
-let shown: { legs: [paper.Point, paper.Point]; tip: paper.Point } | null = null;
+/** The dart as it is now: the new one once there is one, else the one on the pattern. What the New point and Curve marks are on. Null when it's closed. */
+let shown: { legs: [paper.Point, paper.Point]; tip: paper.Point; curve: LegCurve } | null = null;
 /** While New point's dragged: how far the mark is from the point, where the apex was, and whether the apex has been taken along. */
 let grip: { by: paper.Point; apex: paper.Point; pushed: boolean } | null = null;
 /** Why it couldn't all be done, when it couldn't. */
@@ -60,7 +66,7 @@ function refresh() {
   clearHelpers();
   made = false;
   deepened = lengthenedTo = shown = problem = null;
-  drawn = 0;
+  drawn = STRAIGHT_LEGS;
   const depth = depthPx();
   if (alteredLayer) {
     // Making it deeper changes only the line it's on. The rest needs the cutting line in one.
@@ -68,24 +74,27 @@ function refresh() {
     const outline = changes && (depth === 0 || movesDart()) ? joinOutline(alteredLayer) : outlineOf(alteredLayer);
     const dart = outline && followMarks(outline);
     isV = dart?.drawn === "outline";
-    if (dart) drawn = drawnBow(alteredLayer, outline, dart, !keepsShape);
-    if (dart) shown = { legs: [toPoint(dart.legs[0]), toPoint(dart.legs[1])], tip: toPoint(dart.point) };
+    if (dart) drawn = drawnCurve(alteredLayer, outline, dart, !keepsShape);
+    if (dart) shown = { legs: [toPoint(dart.legs[0]), toPoint(dart.legs[1])], tip: toPoint(dart.point), curve: drawn };
     if (!changes || !dart) leftUntouched(alteredLayer, origLayer);
     else if (depth === 0) moveIt(alteredLayer, outline, dart);
     else deepen(alteredLayer, outline, dart, depth);
   }
-  if (made && !problem && shown && contour !== null && Math.abs(contour) * PX_PER_IN - Math.abs(fitBow(shown.legs, shown.tip, contour * PX_PER_IN)) > 1) problem = "contourMost";
+  if (made && !problem && shown && contour !== null && Math.abs(contour) * PX_PER_IN - Math.abs(shown.curve.bow) > 1) problem = "contourMost";
   drawGuides();
 }
 
-/** How curved the dart on the pattern's legs are to be, in pattern units: as was chosen, unless that's for the new dart. */
-const ownBow = () => (contour === null || opensNew() ? drawn : contour * PX_PER_IN);
+/** The curve that's been chosen, or if none has, `asDrawn`. */
+const chosenCurve = (asDrawn: LegCurve): LegCurve => (contour === null ? asDrawn : { bow: contour * PX_PER_IN, at: contourAt ?? (drawn.bow ? drawn.at : HALFWAY) });
+
+/** How the dart on the pattern's legs are to curve: as was chosen, unless that's for the new dart. */
+const ownCurve = () => (opensNew() ? drawn : chosenCurve(drawn));
 
 /** Moves the dart, whose legs are now as curved as `was`. One that's split shares its curve out with the new dart. */
 function moveIt(altered: paper.Layer, outline: paper.Path, dart: FoundDart, was = drawn) {
   const part = opensNew() ? movePart() : 0;
-  const bows = { drawn: was, own: ownBow() * (1 - part), opened: contour === null ? drawn * part : contour * PX_PER_IN };
-  const plan = applyMove(altered, outline, dart, ownPress, bows);
+  const curves = { drawn: was, own: shareOf(ownCurve(), 1 - part), opened: chosenCurve(shareOf(drawn, part)) };
+  const plan = applyMove(altered, outline, dart, ownPress, curves);
   problem = moveProblem();
   if (!plan) return;
   made = true;
@@ -97,14 +106,14 @@ function moveIt(altered: paper.Layer, outline: paper.Path, dart: FoundDart, was 
 
 /** Makes the dart deeper or shallower, then moves the dart that makes. */
 function deepen(altered: paper.Layer, outline: paper.Path, dart: FoundDart, depth: number) {
-  const plan = planDart(outline, dart, depth, ownPress ?? drawnPress(outline, dart, drawn), ownBow());
+  const plan = planDart(outline, dart, depth, ownPress ?? drawnPress(outline, dart, drawn), ownCurve());
   made = !!plan && applyDart(altered, outline, plan);
   if (!plan || !made) return void (problem = "offSeam");
   deepened = plan;
   shown = plan.closes ? null : plan;
   if (keepLength) lengthenedTo = keepSeamLength(altered, plan, end, otherDarts(dart));
   if (plan.closes) problem = movesDart() ? "noneLeft" : plan.depth - depth > 1 ? "tooShallow" : null;
-  else if (movesDart()) moveIt(altered, outlineOf(altered)!, { ...dart, legs: plan.legs, point: plan.tip }, plan.bow);
+  else if (movesDart()) moveIt(altered, outlineOf(altered)!, { ...dart, legs: plan.legs, point: plan.tip }, plan.curve);
 }
 
 function drawGuides() {
@@ -116,6 +125,11 @@ function drawGuides() {
   if (made && (opensNew() || !isV)) addPressArrow(getHelperGroup(), shown, change.press());
   const along = middleOf(shown.legs).subtract(shown.tip);
   addMark(getHelperGroup(), at, "newPoint", t("Dart.newPoint"), GUIDE_BLUE, along.rotate(90, toPoint({ x: 0, y: 0 })).normalize(NAME_AWAY));
+  const curve = curveMark();
+  if (!curve) return;
+  const line = new Engine.paperScope!.Path.Line({ from: curve.on, to: curve.at, strokeColor: GUIDE_BLUE, strokeWidth: 1, strokeScaling: false, data: { isHelper: true } });
+  getHelperGroup().addChild(line);
+  addMark(getHelperGroup(), curve.at, "curve", t("Dart.curve"), GUIDE_BLUE, curve.out.multiply(NAME_AWAY / 2).add(toPoint({ x: 0, y: 3 })));
 }
 
 const middleOf = (legs: [paper.Point, paper.Point]) => legs[0].add(legs[1]).divide(2);
@@ -134,6 +148,43 @@ function pointMark(): paper.Point | null {
   const most = Math.min((2 * CLEAR_OF_MARKS) / zoom, reach.length / 2);
   for (let by = 0; by < most; by += 2 / zoom) if (isClear(at(by))) return at(by);
   return at(most);
+}
+
+/** The leg the Curve mark's on: the one across the dart from New point's name. */
+const curveLeg = (dart: NonNullable<typeof shown>): 0 | 1 => {
+  const side = (leg: paper.Point) => middleOf(dart.legs).subtract(dart.tip).cross(leg.subtract(dart.tip));
+  return side(dart.legs[0]) < side(dart.legs[1]) ? 0 : 1;
+};
+
+/** Where the Curve mark is, while contour's on: where the leg's fullest, or as far out from there as keeps it clear of the other marks. */
+function curveMark(): { on: paper.Point; at: paper.Point; out: paper.Point } | null {
+  if (!shown || !hasContour()) return null;
+  const which = curveLeg(shown);
+  const at = shown.curve.bow ? shown.curve.at : (contourAt ?? HALFWAY);
+  const on = fullestOn(shown.legs, shown.tip, which, { bow: shown.curve.bow, at });
+  const out = fullestOn(shown.legs, shown.tip, which, { bow: 2, at }).subtract(fullestOn(shown.legs, shown.tip, which, { bow: 0, at }));
+  if (curveGrip) return { on, at: on.add(curveGrip), out };
+  const zoom = Engine.settings?.zoom || 1;
+  const others = [...moveHandles().map((h) => h.point), pointMark(), lengthenedTo].filter((p): p is paper.Point => !!p);
+  const isClear = (p: paper.Point) => others.every((m) => m.getDistance(p) >= CLEAR_OF_MARKS / zoom);
+  let by = 0;
+  while (by < 2 * CLEAR_OF_MARKS && !isClear(on.add(out.multiply(by / zoom)))) by += 2;
+  return { on, at: on.add(out.multiply(by / zoom)), out };
+}
+
+/** Drags the leg where it's fullest: out or in for how much, and along it for where. */
+function dragCurve(pt: paper.Point) {
+  const mark = curveMark();
+  if (!shown || !mark) return;
+  curveGrip ??= mark.at.subtract(mark.on);
+  const { bow, at } = curveThrough(shown.legs, shown.tip, curveLeg(shown), pt.subtract(curveGrip));
+  // Halfway is easy to put it back to.
+  contourAt = Math.abs(at - HALFWAY) < 0.03 ? HALFWAY : Math.round(at * 100) / 100;
+  // To the 16th or millimetre the toolbar shows, and no more than there's room for.
+  const per = alterState.spreadUnit === "cm" ? 25.4 : 16;
+  const inches = Math.round((bow / PX_PER_IN) * per) / per;
+  const fits = fitCurve(shown.legs, shown.tip, { bow: inches * PX_PER_IN, at: contourAt }).bow / PX_PER_IN;
+  change.setContour(Math.abs(fits) < Math.abs(inches) ? Math.trunc(fits * per) / per : inches);
 }
 
 /**
@@ -183,6 +234,7 @@ export function startChange(saved?: AddDartSettings | MoveDartSettings | ChangeD
     keepLength = !!deepens?.keepLength;
     end = deepens?.lengthenEnd ?? null;
     contour = (saved.kind === "change" ? saved.contour : null) ?? null;
+    contourAt = (saved.kind === "change" ? saved.contourAt : null) ?? null;
     keepsShape = saved.kind === "change" && !!saved.keepsShape;
     alterState.spreadDirection = deepens?.direction ?? "add";
   }
@@ -201,7 +253,7 @@ function settings(): ChangeDartSettings | null {
     direction: alterState.spreadDirection,
     ...(ownPress !== null ? { ownPress } : {}),
     ...(keepLength ? { keepLength, ...(end !== null ? { lengthenEnd: end } : {}) } : {}),
-    ...(contour !== null ? { contour } : {}),
+    ...(contour !== null ? { contour, ...(contourAt !== null ? { contourAt } : {}) } : {}),
     ...(keepsShape ? { keepsShape } : {}),
     apex,
     ...(part > 0 ? { target } : {}),
@@ -214,10 +266,13 @@ function settings(): ChangeDartSettings | null {
   };
 }
 
+const hasContour = () => showsContour || contour !== null;
+
 function reset() {
-  ownPress = end = contour = null;
+  ownPress = end = contour = contourAt = curveGrip = null;
   keepsShape = true;
-  drawn = 0;
+  showsContour = false;
+  drawn = STRAIGHT_LEGS;
   keepLength = made = false;
   deepened = lengthenedTo = shown = grip = problem = null;
 }
@@ -245,18 +300,20 @@ export const change = {
   guides: drawGuides,
   handles() {
     const at = pointMark();
-    return [...moveHandles(), ...(lengthenedTo ? [{ key: "end", point: lengthenedTo }] : []), ...(at ? [{ key: "newPoint", point: at }] : [])];
+    const curve = curveMark();
+    return [...(curve ? [{ key: "curve", point: curve.at }] : []), ...moveHandles(), ...(lengthenedTo ? [{ key: "end", point: lengthenedTo }] : []), ...(at ? [{ key: "newPoint", point: at }] : [])];
   },
   moveHandle(key: string, pt: paper.Point) {
     if (key === "newPoint") return dragPoint(pt);
+    if (key === "curve") return dragCurve(pt);
     if (key !== "end") return moveMoveHandle(key, pt);
     // Dragged toward the seam's other end: lengthened there instead.
     end = (deepened && nearerEnd(layerNamed(alterState.alteredLayerName), deepened, pt)) ?? end;
     refresh();
   },
   dropHandle() {
-    if (grip) {
-      grip = null;
+    if (grip || curveGrip) {
+      grip = curveGrip = null;
       drawGuides();
     }
     dropMoveHandle();
@@ -278,12 +335,17 @@ export const change = {
     refresh();
   },
   /** How curved the legs are, in inches: the new dart's, once there is one. */
-  contour: () => contour ?? (drawn * (opensNew() ? movePart() : 1)) / PX_PER_IN,
-  contourIsSet: () => contour !== null,
-  /** Null puts it back to how it's drawn. */
-  setContour(inches: number | null) {
-    const isAsDrawn = !opensNew() && inches !== null && Math.abs(inches * PX_PER_IN - drawn) < 0.5;
-    contour = isAsDrawn ? null : inches;
+  contour: () => contour ?? (drawn.bow * (opensNew() ? movePart() : 1)) / PX_PER_IN,
+  setContour(inches: number) {
+    contour = inches;
+    if (!opensNew() && sameCurve(chosenCurve(drawn), drawn)) contour = null;
+    refresh();
+  },
+  hasContour,
+  /** Shows contour in the toolbar, with its mark. Put away, the legs are back to how they're drawn. */
+  showContour(on: boolean) {
+    showsContour = on;
+    if (!on) contour = contourAt = null;
     refresh();
   },
   /** How much moved, or else how much deeper how curved or how far from the apex it is, when it's only one of those. */

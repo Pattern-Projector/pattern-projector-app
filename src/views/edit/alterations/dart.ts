@@ -39,10 +39,6 @@ let showsDepth = false;
 /** Whether the depth's in the toolbar when changing a dart: where there's room, once it's asked for, or while there's one set. */
 const hasDepth = () => window.innerWidth >= NARROW || showsDepth || AlterEngine.alterState.spreadAmount > 0;
 
-/** The contour's been asked for. */
-let showsContour = false;
-const hasContour = () => showsContour || AlterEngine.contourIsSet();
-
 /** What's changed less often: which way a dart's pressed, and, when adding or changing one, keeping the seam's length, the shape of its legs and, on a narrow screen, its depth. */
 function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
   const kind = AlterEngine.dartKind();
@@ -77,11 +73,9 @@ function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
               label: t("Dart.contour"),
               title: t("Dart.contourTitle"),
               className: "edit-dart-contour-item",
-              checked: hasContour(),
+              checked: AlterEngine.showsDartContour(),
               run: () => {
-                showsContour = !hasContour();
-                // Put away, the legs are back to how they were.
-                if (!showsContour) AlterEngine.setDartContour(null);
+                AlterEngine.showDartContour(!AlterEngine.showsDartContour());
                 redraw();
               },
             },
@@ -288,7 +282,7 @@ export const dartUi: AlterationUi = {
           : []),
         setBack.stepper,
         partStepper(actions, setBack.show),
-        ...(hasContour() ? contourControls(actions, redraw) : []),
+        ...(AlterEngine.showsDartContour() ? contourControls(actions, redraw) : []),
         more,
         ...sizesNote(),
       ];

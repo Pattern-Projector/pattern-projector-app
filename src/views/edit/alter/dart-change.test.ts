@@ -368,7 +368,7 @@ describe("Changing a dart on the pattern", () => {
       again();
       expect(def().handles!().map((h) => h.key)).toContain("apex");
       expect(AlterEngine.dartContour()).toBeCloseTo(0.3, 1);
-      expect(AlterEngine.contourIsSet()).toBe(false);
+      expect(AlterEngine.showsDartContour()).toBe(false);
       expect(AlterEngine.isAlterationReady()).toBe(false);
       alter.spreadAmount = 0.125;
       AlterEngine.refreshAlteration();
@@ -458,6 +458,121 @@ describe("Changing a dart on the pattern", () => {
       expect(legs()).toHaveLength(1);
       expect(legs()[0].firstSegment.point.y).toBeGreaterThan(700);
       expect(legs()[0].hasHandles()).toBe(true);
+    });
+
+    describe("the Curve mark", () => {
+      const at = (key: string) => def().handles!().find((h) => h.key === key)?.point;
+      const mark = () => at("curve")!;
+      /** Drags it this far down its leg toward the seam, and this far out from the dart. */
+      const drag = (down: number, out: number, drop = true) => {
+        const [tipAt, leg] = [new paper.Point(SIDE_TIP), new paper.Point(SIDE_LEGS.map((l) => new paper.Point(l)).sort((a, b) => a.getDistance(mark()) - b.getDistance(mark()))[0])];
+        const along = leg.subtract(tipAt).normalize();
+        const middle = new paper.Point(450, 490).subtract(tipAt);
+        const square = middle.rotate(90, new paper.Point(0, 0)).normalize();
+        const way = square.multiply(Math.sign(square.dot(leg.subtract(tipAt)) || 1));
+        const from = mark();
+        def().moveHandle!("curve", from);
+        def().moveHandle!("curve", from.add(along.multiply(down)).add(way.multiply(out)));
+        if (drop) def().dropHandle!();
+      };
+      /** How far each leg is off straight, at 20 places from the seam to the point. */
+      const offs = (dart: paper.Path) =>
+        dart.curves.map((c) => {
+          const straight = new scope.Path.Line({ from: c.point1, to: c.point2, insert: false });
+          return Array.from({ length: 19 }, (_, k) => c.getPointAtTime((k + 1) / 20)).map((p) => straight.getNearestPoint(p).getDistance(p));
+        });
+
+      beforeEach(() => {
+        draw("closed", false);
+        start();
+      });
+
+      it("is there while contour's on, clear of the other marks, and changes nothing when it's only taken hold of", () => {
+        expect(at("curve")).toBeUndefined();
+        AlterEngine.showDartContour(true);
+        for (const { key, point } of def().handles!()) if (key !== "curve") expect(point.getDistance(mark())).toBeGreaterThanOrEqual(31.9);
+        drag(0, 0);
+        expect(AlterEngine.isAlterationReady()).toBe(false);
+        AlterEngine.showDartContour(false);
+        expect(at("curve")).toBeUndefined();
+      });
+
+      it("makes it fitted dragged out and looser dragged in, on both legs, and the amount follows", () => {
+        AlterEngine.showDartContour(true);
+        drag(0, 12);
+        expect(AlterEngine.dartContour()).toBeCloseTo(0.25, 2);
+        expectNear(width(legs()[0]), 40 + 24);
+        drag(0, -15);
+        expect(AlterEngine.dartContour()).toBeCloseTo(-0.0625, 2);
+        const [one, other] = offs(legs()[0]);
+        expect(Math.max(...one)).toBeCloseTo(Math.max(...other), 0);
+      });
+
+      it("moves where the dart's fullest along the leg, nearer the seam or the point, with the other leg the same", () => {
+        AlterEngine.showDartContour(true);
+        drag(0, 12);
+        const fullest = () => offs(legs()[0]).map((off, which) => {
+          const k = (off.indexOf(Math.max(...off)) + 1) / 20;
+          return which === 0 ? 1 - k : k;
+        });
+        // The second leg runs from the point; the first runs to it.
+        const [a, b] = [fullest()[0], fullest()[1]];
+        expect([a, b].every((s) => Math.abs(s - 0.5) < 0.051)).toBe(true);
+        for (const [down, want] of [[60, 0.65], [-120, 0.35]]) {
+          drag(down, 0);
+          for (const s of fullest()) expect(Math.abs(s - want)).toBeLessThan(0.051);
+          expect(smooth(legs()[0])).toBe(true);
+          expect(line().getCrossings(null as unknown as paper.PathItem)).toHaveLength(0);
+        }
+      });
+
+      it("stops where the dart has no more room, without the legs crossing", () => {
+        AlterEngine.showDartContour(true);
+        for (const down of [0, 60, -120]) {
+          drag(down, -200);
+          const [one, other] = legs()[0].curves;
+          expect(one.getIntersections(other).filter((h) => h.point.getDistance(tip) > 0.5)).toHaveLength(0);
+          expect(notes()).not.toContain("as much as this dart can curve");
+          drag(0, 400);
+          expect(line().getCrossings(null as unknown as paper.PathItem)).toHaveLength(0);
+        }
+      });
+
+      it("is saved, and found again as it is by the next step", () => {
+        AlterEngine.showDartContour(true);
+        drag(60, 12);
+        const was = result();
+        const saved = def().current() as ChangeDartSettings;
+        expect(saved.contourAt).toBeCloseTo(0.67, 2);
+        AlterEngine.commitAlteration();
+        const piece = scope.project.layers.find((l) => l.name.endsWith("(Altered)"))!;
+        AlterEngine.changeStep(piece, 0);
+        expect(at("curve")).toBeDefined();
+        expect(result()).toEqual(was);
+        again();
+        // Deeper by the next step, it's fullest in the same place.
+        alter.spreadAmount = 0.125;
+        AlterEngine.refreshAlteration();
+        const [off] = offs(legs()[0]);
+        const k = (off.indexOf(Math.max(...off)) + 1) / 20;
+        expect(Math.abs(1 - k - 0.67)).toBeLessThan(0.06);
+      });
+
+      it("is on the new dart once some of it moves", () => {
+        def().moveHandle!("apex", new paper.Point(280, 480));
+        AlterEngine.setMovePart(1);
+        AlterEngine.showDartContour(true);
+        const [opened] = legs();
+        expect(opened.getNearestPoint(mark()).getDistance(mark())).toBeLessThan(70);
+        expect(mark().y).toBeGreaterThan(500);
+        const from = mark();
+        const out = from.subtract(opened.segments[0].point.add(opened.segments[2].point).add(opened.segments[1].point.multiply(2)).divide(4)).normalize(12);
+        def().moveHandle!("curve", from);
+        def().moveHandle!("curve", from.add(out));
+        def().dropHandle!();
+        expect(AlterEngine.dartContour()).toBeGreaterThan(0.1);
+        expect(legs()[0].hasHandles()).toBe(true);
+      });
     });
   });
 

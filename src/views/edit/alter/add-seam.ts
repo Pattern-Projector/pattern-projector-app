@@ -20,7 +20,7 @@ import { cuttingLine, formatFractionOrDecimal, isClosedShape, isHiddenSize, join
 import { openDefinition, type AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { CUT_REACH, defaultSlashLine } from "./slash-spread";
-import { drawnBow, legSegments } from "./dart-contour";
+import { drawnCurve, legSegments, STRAIGHT_LEGS, type LegCurve } from "./dart-contour";
 import { dartsOn, freshCopy, keepCuttingLine, layerNamed, linesOf, originalOutline, outlineOf, PX_PER_IN, rayHit, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { dartFromMarks, legLines } from "./dart-marks";
 import { DartMarker } from "./dart-marker";
@@ -127,11 +127,11 @@ function dartsTaken(): (FoundDart | null)[] {
 }
 
 /** How curved a dart's legs are (dart-contour.ts), worked out once for each. */
-const contours = new WeakMap<FoundDart, number>();
-function contourOf(dart: FoundDart): number {
+const contours = new WeakMap<FoundDart, LegCurve>();
+function contourOf(dart: FoundDart): LegCurve {
   const [piece, outline] = [layerNamed(alterState.originalLayerName), originalOutline()];
-  if (!contours.has(dart) && piece && outline) contours.set(dart, drawnBow(piece, outline, dart, true));
-  return contours.get(dart) ?? 0;
+  if (!contours.has(dart) && piece && outline) contours.set(dart, drawnCurve(piece, outline, dart, true));
+  return contours.get(dart) ?? STRAIGHT_LEGS;
 }
 
 /**
