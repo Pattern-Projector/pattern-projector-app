@@ -20,6 +20,7 @@ import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, isGrainPart, piecesOf, renderOriginalGhost } from "./utils";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, PIECE_TINTS, sayNoCuttingLine } from "./draw";
 import { freshCopy, layerNamed, originalOutline, outlineOf, PX_PER_IN, seamEnd, toPoint, toXY } from "./dart-geometry";
+import { leftUntouched } from "./held-piece";
 import { lengthAlong, pointAt } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
 import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
@@ -41,9 +42,9 @@ interface CapFitSettings {
   direction: SpreadDirection;
 }
 
-/** The narrowest and widest the half can be made, of its width. */
-const NARROWEST = 0.5;
-const WIDEST = 1.5;
+/** The narrowest and widest the half is ever made, of its width: past these there's no sleeve left, or no end to it. */
+const NARROWEST = 0.1;
+const WIDEST = 10;
 /** A change less than this (a 32nd of an inch) is none. */
 const UNCHANGED = PX_PER_IN / 32;
 
@@ -57,6 +58,8 @@ let made = false;
 /** How much wider the sleeve is at the underarm. */
 let wider = 0;
 let problem: "marksDontFit" | "tooMuch" | null = null;
+/** How much the half's seam changed, when it couldn't change by all that was asked. */
+let onlyBy: number | null = null;
 /** The altered piece the amount was measured from, and where its armhole's mark was dragged to. */
 let sewnTo: string | null = null;
 let armholeAt: paper.Point | null = null;
@@ -126,8 +129,8 @@ function warpPath(path: paper.Path, f: Frame, top: paper.Point, warp: Warp) {
   });
 }
 
-/** How much wider to make the half for its seam to be `px` longer. Null if it can't be. */
-function scaleFor(outline: paper.Path, m: BicepMarks, f: Frame, px: number): number | null {
+/** How much wider to make the half for its seam to be `px` longer, or as near as it gets, and how much longer that is. Null if the seam can't be measured. */
+function scaleFor(outline: paper.Path, m: BicepMarks, f: Frame, px: number): { scale: number; longer: number } | null {
   const longer = (scale: number) => {
     const copy = outline.clone({ insert: false }) as paper.Path;
     const warp = warpFor(f, m.cap, scale);
@@ -136,13 +139,16 @@ function scaleFor(outline: paper.Path, m: BicepMarks, f: Frame, px: number): num
     return (lengthAlong(copy, warp(m.left), m.cap, warp(m.right)) ?? NaN) - (lengthAlong(outline, m.left, m.cap, m.right) ?? NaN);
   };
   let [low, high] = [NARROWEST, WIDEST];
-  if (!(longer(low) <= px && longer(high) >= px)) return null;
+  const [least, most] = [longer(low), longer(high)];
+  if (Number.isNaN(least) || Number.isNaN(most)) return null;
+  if (px <= least) return { scale: low, longer: least };
+  if (px >= most) return { scale: high, longer: most };
   for (let i = 0; i < 24; i++) {
     const middle = (low + high) / 2;
     if (longer(middle) < px) low = middle;
     else high = middle;
   }
-  return (low + high) / 2;
+  return { scale: (low + high) / 2, longer: px };
 }
 
 /** Moves everything on that half of the sleeve: lines are reshaped, notches and stamps moved whole. The grainline and writing stay. */
@@ -163,21 +169,24 @@ function refresh() {
   if (!Engine.paperScope?.project || alterState.mode !== "cap_fit") return;
   const { origLayer, alteredLayer } = freshCopy();
   made = false;
-  problem = null;
+  problem = onlyBy = null;
   wider = 0;
-  const outline = origLayer ? outlineOf(origLayer) : null;
+  const outline = originalOutline();
   onPiece = !!marks && !!outline && (asSaved || allOnLine(outline, MARK_ORDER.map((key) => marks![key])));
   const frame = marks && onPiece ? frameOf(marks) : null;
   if (!frame) problem = onPiece ? "marksDontFit" : null;
   else if (amountPx() !== 0) {
-    const scale = scaleFor(outline!, marks!, frame, amountPx());
-    if (scale === null) problem = "tooMuch";
+    const fit = scaleFor(outline!, marks!, frame, amountPx());
+    if (!fit) problem = "tooMuch";
     else {
+      const { scale, longer } = fit;
+      if (longer !== amountPx()) onlyBy = longer;
       warpPiece(alteredLayer!, frame, marks!.cap, warpFor(frame, marks!.cap, scale));
       wider = frame.width * (scale - 1);
       made = true;
     }
   }
+  if (!made) leftUntouched(alteredLayer, origLayer);
   drawGuides();
 }
 
@@ -214,6 +223,7 @@ function drawGuides() {
   const noteAt = outline!.bounds.center.add(below(-1));
   if (problem) addHaloText(group, noteAt, t(`CapFit.${problem}`), 10, GUIDE_WARN);
   else if (made) addHaloText(group, noteAt, t(wider > 0 ? "CapFit.wider" : "CapFit.narrower").replace("{amount}", lengthText(wider)), 10);
+  if (onlyBy !== null) addHaloText(group, noteAt.add(below(1)), t(onlyBy > 0 ? "CapFit.onlyLonger" : "CapFit.onlyShorter").replace("{amount}", lengthText(onlyBy)), 10, GUIDE_WARN);
 
   const piece = layerNamed(sewnTo);
   if (!piece) return;

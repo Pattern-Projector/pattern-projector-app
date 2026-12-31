@@ -56,13 +56,13 @@ const CHAIN_TURN = Math.SQRT1_2;
  * made of. A seam is often drawn in pieces (a cap in two halves, broken at its notch, or cut at
  * the page edges), and it's smoothed and measured as one. A piece carries on when its end is
  * near, it's in the same colour and shows, and it heads the same way: a notch or a line across
- * the seam doesn't.
+ * the seam doesn't, nor does a line on another pattern layer, which could be another size's.
  */
 function chainOf(line: paper.Path, lines: paper.Path[]): { path: paper.Path; used: paper.Path[] } {
   const path = line.clone({ insert: false }) as paper.Path;
   const used = [line];
   const colour = (p: paper.Path) => p.strokeColor?.toCSS(true) ?? "";
-  const rest = lines.filter((l) => l !== line && !l.closed && l.length >= 10 && l.parent === line.parent && colour(l) === colour(line) && shownOnPiece(l));
+  const rest = lines.filter((l) => l !== line && !l.closed && l.length >= 10 && l.parent === line.parent && l.data?.layer === line.data?.layer && colour(l) === colour(line) && shownOnPiece(l));
   const next = (): { other: paper.Path; atEnd: boolean } | null => {
     let best: { other: paper.Path; atEnd: boolean; d: number } | null = null;
     for (const atEnd of [false, true]) {

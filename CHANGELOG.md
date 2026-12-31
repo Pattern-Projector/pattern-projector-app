@@ -29,9 +29,14 @@ when that matters.
 
 ### Fixed
 
+- The tummy or seat adjustment works when two darts are put on the same dart: they count as one.
+- Alterations do as much as they can and tell you what's different, instead of refusing: slash and spread, darts, fish-eye darts, the tummy or seat adjustment and Fit the sleeve cap.
+- Altering a piece with several sizes on it no longer mixes up the sizes' lines.
 - Choosing a grainline or fold line only offers the lines you can see, not ones on sizes or layers that are hidden.
 - Switching between inches and centimetres while calibrating, or for your fabric, keeps the numbers you typed.
 - The app can be used from the keyboard throughout: Tab no longer gets stuck or loses its place, menus and lists use the arrow keys, and Escape closes menus and dialogs.
+- Dragging a template's marks onto a piece keeps up with your finger better on phones.
+- Dragging a mark in an alteration no longer stops when your finger crosses a panel.
 - Split finds more of the pieces, each with all its sizes, on patterns with a layer for each size.
 - Split keeps all of a piece's sizes together when they're told apart only by their dashes, instead of making each size a piece.
 - Splitting with some sizes hidden keeps every size with its piece, instead of leaving lines in Leftovers.

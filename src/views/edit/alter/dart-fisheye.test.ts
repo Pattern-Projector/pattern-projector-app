@@ -188,15 +188,25 @@ describe("A fish-eye dart", () => {
       expect(outline.contains(tip)).toBe(true);
     });
 
-    it("isn't made when it doesn't cross the seam, or doesn't fit on the other piece", () => {
+    it("is made on this piece only when it doesn't cross the seam, or doesn't fit on the other piece", () => {
       const { skirt } = pieces();
+      const said = () => alter.helperGroup!.children.some((c) => c.className === "PointText" && (c as paper.PointText).content.includes("only on this piece"));
       AlterEngine.setFishEyeOtherPiece(skirt);
       def().moveHandle!("other", P(2010, 300));
-      expect(AlterEngine.isAlterationReady()).toBe(false);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(legsOn(working())).toHaveLength(3);
+      expect(said()).toBe(true);
       def().moveHandle!("other", P(2400, 300));
       expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(said()).toBe(false);
       def().moveHandle!("end1", P(340, 900));
-      expect(AlterEngine.isAlterationReady()).toBe(false);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(said()).toBe(true);
+      // The piece it isn't on is left as it was.
+      AlterEngine.commitAlteration();
+      expect(named("Bodice (Altered)")).toBeTruthy();
+      expect(scope.project.layers.some((l) => l.name === "Skirt (Altered)")).toBe(false);
+      expect(named("Skirt").visible).toBe(true);
     });
 
     it("is changed from either piece, undone on both, and cancelled on both", () => {

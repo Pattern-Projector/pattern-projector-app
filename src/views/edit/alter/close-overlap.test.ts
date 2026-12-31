@@ -4,6 +4,7 @@ import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
 import { outlineOf } from "./dart-geometry";
 import { joinedOutline } from "./utils";
+import { seamNear } from "./true-up";
 
 const P = (x: number, y: number) => new paper.Point(x, y);
 
@@ -193,5 +194,36 @@ describe("An outline drawn as separate lines", () => {
     const line = () => new paper.Path({ segments: [P(0, 0), P(0, 1000)], insert: false });
     expect(joinedOutline([line(), line()])).toBeNull();
     expect(joinedOutline([line(), line(), line(), line()])).toBeNull();
+  });
+
+  // Two sizes, one inside the other, each with a small gap at its top right corner, where the other size's line is nearer.
+  const sizes = (looks: ((line: paper.Path) => void)[]) =>
+    looks.flatMap((look, i) => {
+      const [right, bottom] = [600 - i * 20, 1000 - i * 20];
+      const top = new paper.Path({ segments: [P(0, 0), P(590 - i * 5, 0)], insert: false });
+      const rest = new paper.Path({ segments: [P(right, i * 4), P(right, bottom), P(0, bottom), P(0, 2)], insert: false });
+      [top, rest].forEach(look);
+      return [top, rest];
+    });
+  const areaOf = (lines: paper.Path[]) => Math.abs(joinedOutline(lines)!.outline.area);
+
+  it("keeps to one size's lines, by their pattern layer or by what they're drawn like", () => {
+    const layers = ["a", "b"].map((layer) => (line: paper.Path) => void (line.data = { layer }));
+    expect(areaOf(sizes(layers))).toBeCloseTo(600 * 1000, -4);
+    const colours = ["#d00000", "#0000d0"].map((colour) => (line: paper.Path) => void (line.strokeColor = new paper.Color(colour)));
+    expect(areaOf(sizes(colours))).toBeCloseTo(600 * 1000, -4);
+  });
+
+  it("goes round by another layer's line where the size has none of its own", () => {
+    const [top, rest] = sizes([() => {}]);
+    top.data = { layer: "shared" };
+    rest.data = { layer: "a" };
+    expect(areaOf([top, rest])).toBeCloseTo(600 * 1000, -4);
+  });
+
+  it("doesn't carry a seam on into another size's line", () => {
+    const half = (from: number, to: number, layer: string) => new paper.Path({ segments: [P(from, 0), P(to, 0)], data: { layer } });
+    const lines = [half(0, 300, "a"), half(302, 600, "b"), half(310, 500, "a")];
+    expect(seamNear(lines, P(100, 0))!.bounds.right).toBeCloseTo(500);
   });
 });

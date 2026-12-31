@@ -19,6 +19,7 @@ import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, renderOriginalGhost } from "./utils";
 import { capPoint, dartsOn, freshCopy, isCorner, joinOutline, keepCuttingLine, layerNamed, linesOf, moveCorner, onLeg, originalOutline, outlineOf, replaceSeam, seamEnd, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { leftUntouched } from "./held-piece";
 import { legLines } from "./dart-marks";
 import { DartMarker } from "./dart-marker";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
@@ -88,10 +89,17 @@ interface DartPlan {
   cap: paper.Point | null;
   /** The dart drawn there, if it was. */
   was: FoundDart | null;
+  /** How much deeper the dart gets: less than nought for shallower, and never more than it had. */
+  depth: number;
+  /** All of the dart's taken out: the cutting line goes straight across. */
+  closes?: boolean;
 }
 
 /** The dart on `outline` (the piece as it was), or null if it can't be made. */
 function planDart(outline: paper.Path, depth: number): DartPlan | null {
+  /** All of a dart taken out, when that's as much as it has or more. */
+  const closed = (legs: DartPlan["legs"], through: paper.Point, width: number): DartPlan | null =>
+    was && { legs, tip: toPoint(was.point), through, cap: null, was, depth: -width, closes: true };
   const was = markedDart(outline);
   const tip = was ? toPoint(was.point) : point;
   if (onPattern ? !was : !seamAt) return null;
@@ -109,30 +117,30 @@ function planDart(outline: paper.Path, depth: number): DartPlan | null {
     const leg0 = at(o0);
     const leg1 = at(o1);
     const width = leg0.getDistance(leg1);
-    if (width + depth < 1) return null;
+    if (width + depth < 1) return closed([leg0, leg1], tip, width);
     const legs: [paper.Point, paper.Point] =
       depth >= 0 ? [at(o0 - depth / 2), at(o1 + depth / 2)] : [leg0.add(leg1.subtract(leg0).normalize(-depth / 2)), leg1.add(leg0.subtract(leg1).normalize(-depth / 2))];
-    return { legs, tip, through: tip, cap: null, was };
+    return { legs, tip, through: tip, cap: null, was, depth };
   }
   // On a seam: from the dart drawn there (its legs as they meet the seam), or from nothing.
   let o0 = offsetOf(was ? toPoint(was.legs[0]) : seamAt!);
   let o1 = offsetOf(was ? toPoint(was.legs[1]) : seamAt!);
   if (ahead(o0, o1) > len / 2) [o0, o1] = [o1, o0];
   const width = ahead(o0, o1);
-  if (width + depth < 1) return null;
+  if (width + depth < 1) return closed([at(o0), at(o1)], at(o0 + width / 2), at(o0).getDistance(at(o1)));
   const legs: [paper.Point, paper.Point] = [at(o0 - depth / 2), at(o0 + width + depth / 2)];
   const away = press === 0 ? at(o0 - depth / 2 - 10).subtract(legs[0]) : at(o0 + width + depth / 2 + 10).subtract(legs[1]);
-  return { legs, tip, through: at(o0 + width / 2), cap: capPoint(tip, legs, press, away), was };
+  return { legs, tip, through: at(o0 + width / 2), cap: capPoint(tip, legs, press, away), was, depth };
 }
 
 /** The dart made on the working copy: the cutting line changed, and its legs drawn. */
 function makeDart(altered: paper.Layer, outline: paper.Path, plan: DartPlan) {
   const scope = Engine.paperScope!;
-  const across = new scope.Path({ segments: plan.cap ? [plan.legs[0], plan.cap, plan.legs[1]] : [plan.legs[0], plan.tip, plan.legs[1]], insert: false });
+  const across = new scope.Path({ segments: plan.closes ? plan.legs : plan.cap ? [plan.legs[0], plan.cap, plan.legs[1]] : [plan.legs[0], plan.tip, plan.legs[1]], insert: false });
   if (!replaceSeam(altered, outline, plan.legs[0], plan.through, plan.legs[1], across)) return false;
-  if (!plan.cap) return true;
   // The legs drawn before go; the dart's legs are drawn again where they are now.
   if (plan.was) legLines(altered, outline, plan.was).forEach((line) => line.remove());
+  if (!plan.cap) return true;
   new scope.Path({
     segments: [plan.legs[0], plan.tip, plan.legs[1]],
     strokeColor: outline.strokeColor,
@@ -236,7 +244,7 @@ function endToLengthen(outline: paper.Path, plan: DartPlan): 0 | 1 {
 
 function refresh() {
   if (!Engine.paperScope?.project || alterState.mode !== "dart") return;
-  const { alteredLayer } = freshCopy();
+  const { origLayer, alteredLayer } = freshCopy();
   clearHelpers();
   made = false;
   lastPlan = null;
@@ -247,32 +255,40 @@ function refresh() {
   if (alteredLayer && outline && depth !== 0) {
     lastPlan = planDart(outline, depth);
     made = !!lastPlan && makeDart(alteredLayer, outline, lastPlan);
-    // Separate lines may not be found to go round the piece once one has a dart in it: then they're made one line first.
-    if (made && lastPlan && !outline.parent && (outlineOf(alteredLayer)?.bounds.area ?? 0) < outline.bounds.area * 0.9) {
+    // Separate lines may not be found to go round the piece once one has a dart in it, and a dart can run past the
+    // end of one onto the next: then they're made one line first.
+    if (lastPlan && !outline.parent && (!made || (outlineOf(alteredLayer)?.bounds.area ?? 0) < outline.bounds.area * 0.9)) {
       freshCopy();
       outline = joinOutline(alteredLayer)!;
+      const area = Math.abs(outline.area);
       made = makeDart(alteredLayer, outline, lastPlan);
+      // Most of the piece gone: the dart isn't on the line taken for the cutting line.
+      if (made && Math.abs(outline.area) < area / 2) {
+        freshCopy();
+        made = false;
+      }
     }
     if (made && outline.parent) keepCuttingLine(alteredLayer, outline);
     if (made && keepLength && lastPlan) {
       // Joined again from open lines, now they have the dart.
       const now = outlineOf(alteredLayer);
       const which = now && endToLengthen(now, lastPlan);
-      const moved = now && lengthenSeam(now, lastPlan.legs, which!, depth);
+      const moved = now && lengthenSeam(now, lastPlan.legs, which!, lastPlan.depth);
       if (moved) {
         if (!now.parent) moveCorner(alteredLayer, moved.from, moved.to);
         carryDarts(alteredLayer, now, which!, moved, otherDarts(lastPlan.was));
         lengthenedTo = moved.to;
       }
     }
-    if (!made) problem = lastPlan ? "offSeam" : onPattern ? (markedDart(outline) ? "tooShallow" : null) : point && !outline.contains(point) ? "pointOutside" : "noDart";
-  }
+    if (!made) problem = lastPlan ? "offSeam" : onPattern ? null : point && !outline.contains(point) ? "pointOutside" : "noDart";
+    else if (lastPlan?.closes && lastPlan.depth - depth > 1) problem = "tooShallow";
+  } else leftUntouched(alteredLayer, origLayer);
   drawHelpers();
 }
 
 /** An arrow from the middle of the dart toward the leg it's pressed toward, halfway down it. */
 function drawPressArrow(group: paper.Group) {
-  if (!lastPlan) return;
+  if (!lastPlan || lastPlan.closes) return;
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const { legs, tip: point } = lastPlan;
@@ -538,6 +554,7 @@ export const dart: AlterationDef<DartSettings> = {
   finish() {
     if (kind === "add") return addDart.finish();
     ops().refresh();
+    if (kind === "fishEye") fishEye.leaveOther();
     const pieces = [alterState.alteredLayerName, kind === "fishEye" ? alterState.cfAlteredLayerName : null].map(layerNamed).filter((l) => l !== null);
     const saved = ops().settings();
     return pieces.length > 0 && saved && ops().ready() ? { pieces, settings: saved } : null;

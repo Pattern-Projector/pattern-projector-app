@@ -136,13 +136,16 @@ describe("An L-shaped slash and spread", () => {
     expect(alter.spreadAmount).toBe(0.5);
   });
 
-  it("can't be applied with its corner off the piece", () => {
+  it("points out a corner off the piece, but can still be applied", () => {
     AlterEngine.startAlteration("slash_spread");
     AlterEngine.performSlash(start, end, [P(50, 50)]);
     AlterEngine.applySpread(0.5);
     expect(AlterEngine.cornersInside()).toBe(false);
-    expect(AlterEngine.openDefinition()!.isReady()).toBe(false);
+    const said = () => alter.helperGroup!.children.some((c) => c.className === "PointText" && (c as paper.PointText).content.includes("outside the piece"));
+    expect(said()).toBe(true);
+    expect(AlterEngine.openDefinition()!.isReady()).toBe(true);
     AlterEngine.performSlash(start, end, [corner]);
+    expect(said()).toBe(false);
     expect(AlterEngine.openDefinition()!.isReady()).toBe(true);
   });
 
@@ -156,13 +159,13 @@ describe("An L-shaped slash and spread", () => {
       return piece;
     }
 
-    it("can be applied, but not with its corner off the piece", () => {
+    it("can be applied, with its corner off the piece too", () => {
       openPiece(4);
       cutL();
       AlterEngine.applySpread(0.5);
       expect(AlterEngine.isAlterationReady()).toBe(true);
       AlterEngine.performSlash(start, end, [P(50, 50)]);
-      expect(AlterEngine.isAlterationReady()).toBe(false);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
     });
 
     it("can be applied where its lines don't join up, even with a logo drawn closed", () => {
@@ -172,7 +175,7 @@ describe("An L-shaped slash and spread", () => {
       AlterEngine.applySpread(0.5);
       expect(AlterEngine.isAlterationReady()).toBe(true);
       AlterEngine.performSlash(start, end, [P(50, 50)]);
-      expect(AlterEngine.isAlterationReady()).toBe(false);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
     });
   });
 

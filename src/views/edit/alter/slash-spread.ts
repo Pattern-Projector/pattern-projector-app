@@ -18,7 +18,7 @@ import { cutEdges as edgesOfCut, extendedCut, hingeFor, partOfPiece, sideOf } fr
 const OUTLINE_SHARE = 0.25;
 
 /**
- * Whether every corner of the cut is inside the piece as it was: a cut can only bend on the piece.
+ * Whether every corner of the cut is inside the piece as it was. One outside is pointed out, but doesn't stop the cut.
  * Where no outline is found, anywhere among the piece's lines counts, so the cut can still be made.
  */
 export function cornersInside(): boolean {
@@ -51,7 +51,7 @@ function cornerAngle(before: paper.Point, at: paper.Point, after: paper.Point): 
  * The cut: a dashed line through its points with a handle at each to drag. A
  * pivot's ends are named (the pivot, and the end that spreads or overlaps), and the line shows its
  * length and angle; a bent one shows each leg's length and the angle at each corner. A corner
- * outside the piece draws the line in the warning colour: the cut can't bend there.
+ * outside the piece draws the line in the warning colour, and says so.
  */
 function drawSlashHelpers(points: paper.Point[]) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
@@ -61,7 +61,8 @@ function drawSlashHelpers(points: paper.Point[]) {
   clearHelpers();
   const hGroup = getHelperGroup();
   renderOriginalGhost();
-  const colour = new scope.Color(cornersInside() ? GUIDE_BLUE : GUIDE_WARN);
+  const inside = cornersInside();
+  const colour = new scope.Color(inside ? GUIDE_BLUE : GUIDE_WARN);
 
   const line = new scope.Path(points);
   line.strokeColor = colour;
@@ -95,6 +96,8 @@ function drawSlashHelpers(points: paper.Point[]) {
       labelBeyond(hGroup, at, points[i === 0 ? 1 : last - 1], i === 0 ? t("Edit.pivotShort") : openLabel, handleRadius);
     }
   });
+
+  if (!inside) addHaloText(hGroup, points[1].add(new scope.Point(0, 34 / zoom)), t("Edit.cornerOutside"), 10, GUIDE_WARN);
 
   // On a bent cut, the first leg's length goes across from the hinge's SA mark (it's short, so
   // they'd meet), and the others outside the corners, clear of the gap the spread opens.
@@ -973,7 +976,7 @@ function startSlash(saved?: SlashSettings, preset?: string) {
   }
 }
 
-const slashReady = () => alterState.slashStart !== null && alterState.slashEnd !== null && alterState.spreadAmount > 0 && cornersInside();
+const slashReady = () => alterState.slashStart !== null && alterState.slashEnd !== null && alterState.spreadAmount > 0;
 
 export const slashSpread: AlterationDef<SlashSettings> = {
   version: 1,

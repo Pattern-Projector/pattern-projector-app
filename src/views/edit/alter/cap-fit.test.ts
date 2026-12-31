@@ -228,10 +228,25 @@ describe("Fit the sleeve cap", () => {
     });
   });
 
-  it("can't be done when the cap can't change that much", () => {
-    sleeve();
-    fit(20);
-    expect(AlterEngine.isAlterationReady()).toBe(false);
+  it("changes the cap by a lot when asked, and by as much as it can when that's less", () => {
+    const layer = sleeve();
+    const was = capLength(layer, P(1200, 500));
+    fit(20, "add");
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    const said = () => alter.helperGroup!.children.filter((c) => c.className === "PointText").map((c) => (c as paper.PointText).content);
+    expect(said().some((s) => s.includes("this half gets"))).toBe(false);
+    // Well past half as wide again, which used to be the most.
+    const wide = outlineOf(shown())!;
+    const underarm = wide.segments.map((s) => s.point).sort((a, b) => a.x - b.x || a.y - b.y);
+    expect(Math.max(underarm[underarm.length - 1].x - 1200, -underarm[0].x)).toBeGreaterThan(600);
+    expect(wide.getCrossings(wide)).toHaveLength(0);
+    alter.spreadDirection = "remove";
+    AlterEngine.refreshAlteration();
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(said().some((s) => s.includes("as short as this half gets"))).toBe(true);
+    expect(outlineOf(shown())!.getCrossings(outlineOf(shown())!)).toHaveLength(0);
+    // Shorter than it was, with the other half as it was.
+    expect(Math.min(capLength(shown(), corner(P(1200, 500)), corner(P(0, 500))), was)).toBeLessThan(was);
   });
 
   it("takes the amount from an armhole a wedge has been folded out of", () => {

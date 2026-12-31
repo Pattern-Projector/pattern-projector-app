@@ -93,6 +93,9 @@ export async function renderEditView(): Promise<ViewResult> {
 
   const canvas = createEditCanvas({
     onUIUpdate: () => refreshUI(),
+    onToolbarUpdate: () => {
+      if (!destroyed) showEditToolbar();
+    },
     onSave: () => void saver.save(),
     onShortcut: (id) => handleShortcut(id),
     cleanUp: () => actions.cleanUp?.(),

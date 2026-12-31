@@ -343,4 +343,17 @@ describe("edit view gestures: tools, cancelling, keys and the wheel", () => {
       cleanup = () => {};
     });
   });
+
+  it("keeps hearing from the pointer while an alteration's mark is dragged, but not while panning", () => {
+    outline();
+    AlterEngine.startAlteration("bicep_adjustment");
+    const capture = vi.fn();
+    wrapper.setPointerCapture = capture;
+    const cap = AlterEngine.openDefinition()!.handles!()[0].point;
+    drag([cap.x, cap.y], [cap.x + 30, cap.y + 30], { pointerType: "touch" });
+    expect(capture).toHaveBeenCalledTimes(1);
+    drag([790, 590], [760, 560], { pointerType: "touch" });
+    expect(capture).toHaveBeenCalledTimes(1);
+    AlterEngine.cancelAlteration();
+  });
 });

@@ -15,6 +15,8 @@ export interface EditGestureDeps {
   updateTransform: () => void;
   renderDrawings: () => void;
   refreshUI?: () => void;
+  /** Brings just the toolbar up to date: quick enough to do as something's dragged. */
+  refreshToolbar?: () => void;
   onSave?: () => void;
   /** A shortcut from the registry (src/lib/shortcuts.ts) for the view to handle: true if it did. */
   onShortcut?: (id: ShortcutId) => boolean;

@@ -33,7 +33,7 @@ interface EditCanvasContext {
 /** The edit canvases still showing, oldest first. Two can be open for a moment when the view is redrawn. */
 const liveScopes: paper.PaperScope[] = [];
 
-export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () => void; onShortcut?: (id: ShortcutId) => boolean; onFabricPicked?: () => void; cleanUp?: () => void }): EditCanvasContext {
+export function createEditCanvas(opts?: { onUIUpdate?: () => void; onToolbarUpdate?: () => void; onSave?: () => void; onShortcut?: (id: ShortcutId) => boolean; onFabricPicked?: () => void; cleanUp?: () => void }): EditCanvasContext {
   const workspace = el("div", {
     class: "edit-workspace",
     style: "flex: 1; position: relative; overflow: hidden; background: transparent; cursor: default; touch-action: none; min-height: 0; min-width: 0;",
@@ -328,6 +328,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     renderDrawings,
     updateCursor,
     refreshUI: opts?.onUIUpdate,
+    refreshToolbar: opts?.onToolbarUpdate,
     onSave: opts?.onSave,
     onShortcut: opts?.onShortcut,
     onFabricPicked: opts?.onFabricPicked,

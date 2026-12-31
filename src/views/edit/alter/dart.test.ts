@@ -167,14 +167,42 @@ describe("A dart", () => {
     expect(has(legs[0].segments.map((s) => s.point), 580, 484)).toBe(true);
   });
 
-  it("makes a dart drawn on the piece shallower, and can't take out more than it has", () => {
+  it("makes a dart drawn on the piece shallower, and closes it when asked for more than it has", () => {
     drawnDart(skirt());
     AlterEngine.startAlteration("dart");
     deepen(0.5, "remove");
     expect(has(corners(), 554, 100)).toBe(true);
     expect(has(corners(), 606, 100)).toBe(true);
     deepen(1.5, "remove");
-    expect(AlterEngine.isAlterationReady()).toBe(false);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(openLines()).toHaveLength(0);
+    expect(outline().length).toBeCloseTo(2 * (960 + 1920));
+    expect(alter.helperGroup!.children.some((c) => c.className === "PointText" && (c as paper.PointText).content.includes("closed completely"))).toBe(true);
+  });
+
+  it("closes a V cut into the waist, and shortens the seam by no more than the dart when it keeps its length", () => {
+    skirt([[100, 100], [530, 100], [580, 484], [630, 100], [1060, 100], [1060, 2020], [100, 2020]]);
+    AlterEngine.startAlteration("dart");
+    deepen(1.5, "remove");
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(outline().length).toBeCloseTo(2 * (960 + 1920));
+    AlterEngine.openDefinition()!.start({ ...(AlterEngine.openDefinition()!.current() as DartSettings), keepLength: true });
+    expect(outline().bounds.width).toBeCloseTo(960);
+    expect(corners().filter((p) => Math.abs(p.y - 100) < 1).reduce((w, p) => Math.max(w, p.x), 0) - Math.min(...corners().filter((p) => Math.abs(p.y - 100) < 1).map((p) => p.x))).toBeCloseTo(860, 0);
+  });
+
+  it("goes past the end of a line onto the next, on a piece drawn as open lines", () => {
+    const piece = skirt();
+    piece.removeChildren();
+    const at = [[100, 100], [600, 100], [1060, 100], [1060, 2020], [100, 2020]];
+    at.forEach((from, i) => new scope.Path({ segments: [from, at[(i + 1) % at.length]], strokeColor: "black", parent: piece }));
+    AlterEngine.startAlteration("dart");
+    AlterEngine.openDefinition()!.moveHandle!("seam", P(1040, 100));
+    AlterEngine.openDefinition()!.moveHandle!("point", P(900, 400));
+    deepen(1);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(has(corners(), 992, 100)).toBe(true);
+    expect(has(corners(), 1060, 128)).toBe(true);
   });
 
   it("can't make a dart shallower where there isn't one", () => {

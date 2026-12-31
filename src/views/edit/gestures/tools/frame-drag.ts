@@ -15,7 +15,8 @@ export function frameDrag(ctx: ToolContext, follow: (pt: paper.Point) => void): 
     follow(pt);
     ctx.deps.renderDrawings();
     ctx.magnifier.updateMagnifier(e);
-    ctx.deps.refreshUI?.();
+    // Its amounts, and whether it can be applied. The drawer takes longer, so it waits for the end.
+    ctx.deps.refreshToolbar?.();
   };
   return {
     move: (e, pt) => {
@@ -32,7 +33,7 @@ export function frameDrag(ctx: ToolContext, follow: (pt: paper.Point) => void): 
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
       latest = null;
-      ctx.deps.renderDrawings();
+      ctx.redraw();
     },
   };
 }

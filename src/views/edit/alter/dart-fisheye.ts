@@ -23,6 +23,8 @@ let ends: [paper.Point, paper.Point] | null = null;
 let press: 0 | 1 = 0;
 let made = false;
 let problem: "bothOutside" | "runsOff" | "notAcross" | "otherDoesntFit" | null = null;
+/** The other piece got its part of the dart. Without it, the dart's only on this piece. */
+let onOther = false;
 /** Where the dart is on the other piece's cutting line, once it's been put there; null to keep it as far along its seam as on this piece. */
 let otherPlaced: paper.Point | null = null;
 /** Where it is on the other piece, the last time it was worked out: its handle. */
@@ -157,7 +159,7 @@ function dartOnOther(outline: paper.Path, nearOutline: paper.Path, near: SeamDar
   return { point, dart: reach.dot(out) > 1 && outline.contains(tip) ? { tip, legs } : null, swapped };
 }
 
-/** The diamond's dart where it crosses the seam, on this piece and, when one's chosen, on the other. Returns whether it was made. */
+/** The diamond's dart where it crosses the seam, on this piece and, when one's chosen and it fits there, on the other. Returns whether it was made. */
 function makeAcross(layer: paper.Layer, outline: paper.Path, shape: paper.Point[], inside: 0 | 1): boolean {
   const near = dartAcross(outline, shape, inside);
   if (!near) return false;
@@ -167,10 +169,8 @@ function makeAcross(layer: paper.Layer, outline: paper.Path, shape: paper.Point[
     const across = otherOutline && dartOnOther(otherOutline, outline, near, inside === 0 ? shape[2] : shape[0], otherPlaced);
     otherAt = across ? across.point : null;
     const toward = across?.swapped ? (press === 0 ? 1 : 0) : press;
-    if (!other || !otherOutline || !across?.dart || !drawDart(other, otherOutline, across.dart, toward)) {
-      problem = "otherDoesntFit";
-      return false;
-    }
+    onOther = !!other && !!otherOutline && !!across?.dart && drawDart(other, otherOutline, across.dart, toward);
+    if (!onOther) problem = "otherDoesntFit";
   }
   return drawDart(layer, outline, near, press);
 }
@@ -178,7 +178,7 @@ function makeAcross(layer: paper.Layer, outline: paper.Path, shape: paper.Point[
 function refresh() {
   const { alteredLayer } = freshCopy();
   if (alterState.cfAlteredLayerName) freshCopy(alterState.cfOriginalLayerName, alterState.cfAlteredLayerName);
-  made = false;
+  made = onOther = false;
   problem = null;
   otherAt = null;
   const outline = alteredLayer ? outlineOf(alteredLayer) : null;
@@ -186,20 +186,20 @@ function refresh() {
   if (alteredLayer && outline && shape && ends && widthPx() > 0) {
     const inside = ends.map((e) => outline.contains(e));
     if (!inside[0] && !inside[1]) problem = "bothOutside";
-    else if (inside[0] && inside[1] && alterState.cfAlteredLayerName) problem = "notAcross";
     else if (inside[0] && inside[1]) {
       // Both ends inside: a diamond, if it's all on the piece.
       if (outline.getIntersections(new Engine.paperScope!.Path({ segments: shape, closed: true, insert: false })).length) problem = "runsOff";
       else {
         new Engine.paperScope!.Path({ segments: shape, closed: true, strokeColor: outline.strokeColor, strokeWidth: outline.strokeWidth, strokeScaling: outline.strokeScaling, parent: alteredLayer, data: { isDartLegs: true } });
         made = true;
+        if (alterState.cfAlteredLayerName) problem = "notAcross";
       }
     } else made = makeAcross(alteredLayer, outline, shape, inside[0] ? 0 : 1);
   }
   guides();
 }
 
-/** The guides: the piece as it was once it's made, the diamond dashed, its handles, and why it can't be made. */
+/** The guides: the piece as it was once it's made, the diamond dashed, its handles, and why it can't be made, or isn't on the other piece. */
 function guides() {
   clearHelpers();
   if (sayNoCuttingLine(originalOutline()) || !ends) return;
@@ -262,6 +262,12 @@ export const fishEye = {
           ...(alterState.cfOriginalLayerName && otherAt ? { other: { originalLayerName: alterState.cfOriginalLayerName, at: toXY(otherAt) } } : {}),
         }
       : null,
+  /** Before it's finished: a piece across the seam that has none of the dart is left as it was. */
+  leaveOther() {
+    if (!made || onOther) return;
+    clearOtherPiece();
+    otherAt = null;
+  },
   /** Both pieces made: the other goes with this one, and each keeps how it's cut. */
   finished(piece: paper.Layer) {
     const other = layerNamed(alterState.cfAlteredLayerName);
@@ -274,7 +280,7 @@ export const fishEye = {
   reset() {
     ends = null;
     press = 0;
-    made = false;
+    made = onOther = false;
     problem = null;
     otherPlaced = null;
     otherAt = null;

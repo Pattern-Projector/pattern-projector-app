@@ -1,5 +1,6 @@
 import * as Engine from "@/views/edit/engine";
 import { PATH_COLOR } from "@/views/edit/engine/ink";
+import { ownStyleKeyOf } from "@/views/edit/engine/size-outlines";
 import { alterState, getHelperGroup } from "./state";
 
 export function parseLengthToPx(str: string, defaultUnit: "in" | "cm" = "in"): number {
@@ -414,24 +415,39 @@ function goRoundPiece(lines: paper.Path[]): boolean {
   return length > CORNER_REACH * 8 && Math.abs(round.area) > MIN_WIDTH * (length / 2);
 }
 
+/**
+ * How much further away than it is a line of another size counts as, for what comes next after a
+ * line on the way round a piece. A line on the same pattern layer comes before any other, as a lot of
+ * patterns have a layer for each size. What a line is drawn like is only a hint, as one size's
+ * lines can be drawn two ways.
+ */
+function otherSize(of: paper.Path): (line: paper.Path) => number {
+  const layer = of.data?.layer;
+  const style = ownStyleKeyOf(of);
+  return (line) => (line.data?.layer === layer ? 0 : CORNER_REACH) + (ownStyleKeyOf(line) === style ? 0 : MIN_WIDTH);
+}
+
 /** The lines that go round a piece, end to end (each turned to run the same way round), from the longest or `from`; null if they don't close up. */
 function ringOfLines(lines: paper.Path[], from?: paper.Path): { source: paper.Path; line: paper.Path }[] | null {
   const first = from ?? [...lines].sort((a, b) => b.length - a.length)[0];
   if (!first) return null;
   const ring = [{ source: first, line: first.clone({ insert: false }) as paper.Path }];
   const used = new Set([first]);
+  const away = otherSize(first);
   for (;;) {
     const tail = ring[ring.length - 1].line.lastSegment.point;
     if (tail.getDistance(ring[0].line.firstSegment.point) <= CORNER_REACH) return goRoundPiece(ring.map((r) => r.line)) ? ring : null;
+    // The nearest end. A line of the first line's own size wins over another that's about as near: at a corner, the sizes' ends are close together.
     let best: { source: paper.Path; flip: boolean } | null = null;
-    let bestDist = CORNER_REACH;
+    let bestDist = Infinity;
     for (const source of lines) {
       if (used.has(source)) continue;
+      const further = away(source);
       for (const flip of [false, true]) {
         const d = (flip ? source.lastSegment : source.firstSegment).point.getDistance(tail);
-        if (d <= bestDist) {
+        if (d <= CORNER_REACH && d + further <= bestDist) {
           best = { source, flip };
-          bestDist = d;
+          bestDist = d + further;
         }
       }
     }

@@ -20,6 +20,7 @@ import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { findCentreFrontSide, formatFractionOrDecimal, isGrainPart, renderOriginalGhost, templateBox, useSeamAllowance } from "./utils";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, guideTint, sayNoCuttingLine } from "./draw";
 import { capPoint, dartsOn, freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, rayHit, seamEnd, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { leftUntouched } from "./held-piece";
 import { dartFromMarks, dragMark, drawReplacedLegs, legLines, marksOf, moveMarks, snapMarks, snapTip, type DartMarks } from "./dart-marks";
 import { moveParts, turnedApart } from "./parts";
 import { drawTemplateButtons } from "./template-buttons";
@@ -94,7 +95,11 @@ let onPiece = false;
 let dragged: string | null = null;
 let plan: TummyPlan | null = null;
 let made = false;
-let problem: "marksDontFit" | "needsDart" | "tooMuch" | null = null;
+let problem: "marksDontFit" | "tooMuch" | null = null;
+/** The darts the plan's cuts go through, in its order: all of them, or those that fit. */
+let used: TummyDart[] = [];
+/** How much shorter the waist gets, where the darts had less to give than the centre lost. */
+let waistShorter = 0;
 
 const middleOf = (d: FoundDart) => toPoint(d.legs[0]).add(toPoint(d.legs[1])).divide(2);
 
@@ -131,6 +136,17 @@ function planFor(outline: paper.Path, px: number, tried = darts): TummyPlan | nu
   return tummyPlan(marks.centre, marks.side, cuts, up, px, alterState.seamAllowancePx);
 }
 
+/** The plan with every dart, or if they don't fit together, with the first that does by itself. */
+function planThatFits(outline: paper.Path, px: number): TummyPlan | null {
+  for (const tried of [darts, ...(darts.length > 1 ? darts.map((d) => [d]) : [])]) {
+    const fits = planFor(outline, px, tried);
+    if (!fits) continue;
+    used = tried;
+    return fits;
+  }
+  return null;
+}
+
 /** A dart as it is once the cuts have opened: its legs (by the side, by the centre) and its point. */
 interface OpenedDart {
   legs: [paper.Point, paper.Point];
@@ -143,8 +159,8 @@ interface OpenedDart {
 function openedDarts(p: TummyPlan, outline: paper.Path): OpenedDart[] {
   const along = marks!.centre.subtract(marks!.side).normalize();
   return p.uprights.map(({ index, foot, bySide, byCentre }) => {
-    const was = dartOf(darts[index], outline);
-    const at = darts[index].at;
+    const was = dartOf(used[index], outline);
+    const at = used[index].at;
     const both = (pt: paper.Point) => bySide.transform(pt).add(byCentre.transform(pt)).divide(2);
     let legs: [paper.Point, paper.Point] = [at, at];
     if (was) {
@@ -194,6 +210,17 @@ function drawDart(layer: paper.Layer, outline: paper.Path, dart: OpenedDart) {
   });
 }
 
+/** Takes a dart out of the cutting line: it goes straight across where the cap or V was. */
+function takeOff(line: paper.Path, was: FoundDart) {
+  const [a, b] = marksOf(was).legs;
+  const len = line.length;
+  const [from, to] = [a, b].map((leg) => line.getNearestLocation(leg).offset);
+  const ahead = (to - from + len) % len;
+  // Between its legs the short way round, or by its point.
+  const through = was.drawn === "outline" ? toPoint(was.point) : line.getPointAt(ahead <= len / 2 ? (from + ahead / 2) % len : (to + (len - ahead) / 2) % len);
+  replaceStretch(line, a, through, b, new Engine.paperScope!.Path.Line({ from: a, to: b, insert: false }));
+}
+
 /** Trues the side seam where it bends at its mark, short of the waist. */
 function trueSideSeam(line: paper.Path, p: TummyPlan) {
   const { side, sideTop } = marks!;
@@ -204,35 +231,42 @@ function trueSideSeam(line: paper.Path, p: TummyPlan) {
 
 function refresh() {
   if (!Engine.paperScope?.project || alterState.mode !== "tummy_adjustment") return;
-  const { alteredLayer } = freshCopy();
+  const { origLayer, alteredLayer } = freshCopy();
   made = false;
   problem = null;
   plan = null;
+  used = [];
+  waistShorter = 0;
   const outline = alteredLayer ? outlineOf(alteredLayer) : null;
   onPiece = !!marks && !!outline && (asSaved || allOnLine(outline, MARK_ORDER.map((key) => marks![key])));
   if (!dartsSet && outline) placeDarts(outline);
+  if (onPiece && outline && !dragged) mergeSameDart(outline);
   // The piece isn't changed until the template's marks are all on it.
   if (onPiece && outline) {
-    plan = planFor(outline, amountPx());
+    plan = planThatFits(outline, amountPx());
     // With a dart still to be put on the pattern's, it says so there.
-    if (!plan && darts.every((d) => !d.marks || dartOf(d, outline))) problem = planFor(outline, 0) ? "tooMuch" : "marksDontFit";
+    if (!plan && darts.every((d) => !d.marks || dartOf(d, outline))) problem = planThatFits(outline, 0) ? "tooMuch" : "marksDontFit";
   }
   if (plan && outline && alteredLayer && amountPx() !== 0) {
     const opened = openedDarts(plan, outline);
-    const narrow = opened.find((d) => d.depth < NARROWEST);
-    if (narrow) problem = narrow.was ? "tooMuch" : "needsDart";
-    else {
-      const line = joinOutline(alteredLayer)!;
-      // The side seam below the cut stays as it is: it bends at the mark, not from its last point.
-      pointAt(line, marks!.side);
-      // The legs drawn before go, and are drawn again where they are now.
-      for (const { was } of opened) if (was) legLines(alteredLayer, line, was).forEach((leg) => leg.remove());
-      moveParts(alteredLayer, { ...plan, stays: isGrainPart });
-      for (const dart of opened) drawDart(alteredLayer, line, dart);
-      trueSideSeam(line, plan);
-      made = true;
+    // One with nothing left of it is taken off, and the waist's joined there: it's shorter by what the dart didn't have to give.
+    const isClosed = (d: OpenedDart) => d.depth < NARROWEST;
+    waistShorter = opened.reduce((sum, d) => sum + Math.max(0, -d.depth), 0);
+    const line = joinOutline(alteredLayer)!;
+    // The side seam below the cut stays as it is: it bends at the mark, not from its last point.
+    pointAt(line, marks!.side);
+    // The legs drawn before go, and are drawn again where they are now.
+    for (const d of opened) {
+      if (d.was) legLines(alteredLayer, line, d.was).forEach((leg) => leg.remove());
+      if (d.was && isClosed(d)) takeOff(line, d.was);
     }
+    const closedCuts = plan.cuts.filter((_, i) => i > 0 && isClosed(opened[i - 1]));
+    moveParts(alteredLayer, { ...plan, stays: isGrainPart, trues: (cut) => closedCuts.includes(cut) });
+    for (const dart of opened) if (!isClosed(dart)) drawDart(alteredLayer, line, dart);
+    trueSideSeam(line, plan);
+    made = true;
   }
+  if (!made) leftUntouched(alteredLayer, origLayer);
   drawGuides();
 }
 
@@ -298,8 +332,8 @@ function drawGuides() {
   dashed(side, centre);
   if (onPiece) {
     for (const { index, foot } of plan?.uprights ?? []) {
-      const was = dartOf(darts[index], outline);
-      dashed(was ? middleOf(was) : darts[index].at, foot);
+      const was = dartOf(used[index], outline);
+      dashed(was ? middleOf(was) : used[index].at, foot);
     }
     if (plan) addHingeMarker(group, plan.hinge, side, centre);
   }
@@ -321,6 +355,12 @@ function drawGuides() {
   const below = (made ? middle : middle.subtract(up.multiply(TEMPLATE_BELOW))).subtract(above.multiply(1.6).divide(zoom)).add(text.divide(zoom));
   if (problem) addHaloText(group, below, t(`Tummy.${problem}`), 10, GUIDE_WARN);
   else if (!onPiece || !plan) addHaloText(group, below, t(onPiece ? "Dart.putOnDart" : "Tummy.putOnPiece"), 11);
+  // What's different from what was asked for, without stopping it.
+  const notes = [
+    ...(plan && used.length < darts.length ? [t("Tummy.dartLeftOut")] : []),
+    ...(made && waistShorter > 1 ? [t("Tummy.waistShorter").replace("{amount}", `${formatFractionOrDecimal(waistShorter / (alterState.spreadUnit === "cm" ? PX_PER_IN / 2.54 : PX_PER_IN), alterState.spreadUnit, 16)} ${alterState.spreadUnit}`)] : []),
+  ];
+  notes.forEach((note, i) => addHaloText(group, below.subtract(above.multiply(i).divide(zoom)), note, 10, GUIDE_WARN));
   group.bringToFront();
 }
 
@@ -407,6 +447,15 @@ function addSecondDart(outline: paper.Path) {
   const between = from.add(across.multiply(at > 0.5 ? at / 2 : (1 + at) / 2));
   const hit = onPiece ? rayHit(outline, between, squareUp()) : between;
   if (hit) darts = [first, newDart(hit)];
+}
+
+/** Two darts put on the same one are that one: there's nothing between them to turn. */
+function mergeSameDart(outline: paper.Path) {
+  if (darts.length < 2 || darts.some((d) => d.marks && !dartOf(d, outline))) return;
+  const mouth = Math.max(...darts.map((d) => (d.marks ? d.marks.legs[0].getDistance(d.marks.legs[1]) : 0)));
+  if (placeOf(darts[0]).getDistance(placeOf(darts[1])) >= mouth / 2) return;
+  // The one that was found, or marked, over a new one.
+  darts = [darts.find((d) => d.from) ?? darts.find((d) => d.marks) ?? darts[0]];
 }
 
 /** The darts, from the side to the centre: which each is, and whether it's one that's on the pattern. */
@@ -559,7 +608,9 @@ export const tummyAdjustment: AlterationDef<TummySettings> = {
     forgetSizes();
     marks = savedUp = wanted = plan = problem = dragged = null;
     darts = [];
+    used = [];
     found = [];
+    waistShorter = 0;
     dartsSet = asSaved = onPiece = made = false;
   },
   template: {
@@ -615,13 +666,13 @@ export const tummyAdjustment: AlterationDef<TummySettings> = {
     const dart = darts[Number(i)];
     const original = layerNamed(alterState.originalLayerName);
     const outline = originalOutline();
-    if (!dart?.marks || !original || !outline) return;
+    // Worked out again now it's let go, in case it's been put on the other dart.
+    if (!dart?.marks || !original || !outline) return refresh();
     if (mark === "tip") {
       // Dropped on the tip of a dart that was found: that one, legs and all, unless they've been put on it by hand.
       const byHand = (d: FoundDart) => !!dartOf(dart, outline) && placeOf(dart).getDistance(middleOf(d)) < PICK_REACH;
       const other = found.find((d) => toPoint(d.point).getDistance(dart.marks!.tip) < 1 && !byHand(d) && !darts.some((o) => o.from === d));
-      if (!other) return;
-      darts[Number(i)] = onFound(other);
+      if (other) darts[Number(i)] = onFound(other);
     } else {
       // With both legs on theirs, the tip can go to where they meet.
       darts[Number(i)] = { ...dart, marks: { ...dart.marks, tip: snapTip(original, outline, dart.marks) } };

@@ -160,19 +160,51 @@ describe("Tummy or seat adjustment", () => {
     expect(dartsOn(shown())).toHaveLength(1);
   });
 
-  it("flat: brings the centre down and makes the dart narrower, but only where there's a dart", () => {
-    start(0.5, "remove");
-    expect(AlterEngine.isAlterationReady()).toBe(false);
-    AlterEngine.cancelAlteration();
+  it("flat: brings the centre down and makes the dart narrower", () => {
     drawDart(480, 120, 300);
     start(0.5, "remove");
     expect(AlterEngine.isAlterationReady()).toBe(true);
     expect(depthAt(480)).toBeLessThan(120 - 30);
     expect(outline().segments.some((s) => s.point.getDistance(P(0, 48)) < 0.01)).toBe(true);
-    // More than the dart has to give.
-    alter.spreadAmount = 3;
-    AlterEngine.refreshAlteration();
-    expect(AlterEngine.isAlterationReady()).toBe(false);
+  });
+
+  it.each(["no dart", "a dart that's too narrow", "a narrow V in the cutting line"])("flat, with %s: brings the centre down and makes the waist shorter", (kind) => {
+    const width = kind === "no dart" ? 0 : 40;
+    if (kind.includes("V")) {
+      piece.removeChildren();
+      new scope.Path({ segments: [[0, 0], [460, 0], [480, 300], [500, 0], [960, 0], [960, 1920], [0, 1920]], closed: true, strokeColor: "black", parent: piece });
+    } else if (width) drawDart(480, width, 300);
+    start(1, "remove");
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(dartsOn(shown())).toHaveLength(0);
+    // The centre's still straight, and an inch shorter.
+    const top = outline().segments.map((s) => s.point).filter((p) => p.x < 1).sort((a, b) => a.y - b.y)[0];
+    expect(top.getDistance(P(0, 96))).toBeLessThan(0.1);
+    // The waist lost what the turn overlaps there (about 384 / 480 of an inch) less what the dart gave.
+    const corner = P(960, 0).rotate((-Math.asin(96 / 480) * 180) / Math.PI, P(960, 384));
+    const line = outline();
+    const [from, to] = [top, corner].map((p) => line.getNearestLocation(p).offset);
+    const waist = Math.min(Math.abs(to - from), line.length - Math.abs(to - from));
+    expect(line.getNearestPoint(corner).getDistance(corner)).toBeLessThan(1);
+    expect(waist).toBeGreaterThan(960 - 96);
+    expect(waist).toBeLessThan(960 - 60);
+    expect(line.getCrossings(line).length).toBe(0);
+    const shorter = said().find((text) => text.includes("waist gets"));
+    expect(shorter).toBeTruthy();
+  });
+
+  it("goes ahead with the dart that fits when the other doesn't", () => {
+    start(1);
+    AlterEngine.setTummyDarts(2);
+    // On the centre seam, where it can't open.
+    drop("dart1", 0, 100);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(AlterEngine.tummyDarts()).toHaveLength(2);
+    expect(dartsOn(shown())).toHaveLength(1);
+    expect(said().some((text) => text.includes("left as it was"))).toBe(true);
+    AlterEngine.commitAlteration();
+    AlterEngine.changeStep(shown(), 0);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
   });
 
   it("keeps a V in the cutting line a V", () => {
@@ -274,8 +306,10 @@ describe("Tummy or seat adjustment", () => {
     it("makes it narrower, and keeps its marks when it's saved and opened again", () => {
       missed();
       start(0.5, "remove");
-      expect(AlterEngine.isAlterationReady()).toBe(false);
+      // With no dart to narrow yet, it's the waist that gets shorter.
+      expect(said().some((text) => text.includes("waist gets"))).toBe(true);
       mark();
+      expect(said().some((text) => text.includes("waist gets"))).toBe(false);
       expect(AlterEngine.isAlterationReady()).toBe(true);
       const made = outline().segments.map((s) => s.point.clone());
       AlterEngine.commitAlteration();
@@ -308,6 +342,28 @@ describe("Tummy or seat adjustment", () => {
     AlterEngine.setTummyDartOnPattern(bySide.index, false);
     expect(handle(`dart${bySide.index}`).x).toBeGreaterThan(600);
     expect(AlterEngine.tummyDarts().map((d) => d.onPattern)).toEqual([false, true]);
+  });
+
+  it.each(["marks", "a new dart"])("takes a second dart put on the first, with %s, as the same dart", (kind) => {
+    drawDart(480, 72, 300);
+    start(1);
+    AlterEngine.setTummyDarts(2);
+    expect(AlterEngine.tummyDarts()).toHaveLength(2);
+    if (kind === "marks") {
+      AlterEngine.setTummyDartOnPattern(1, true);
+      drop("dart1-leg0", 444, 0);
+      drop("dart1-leg1", 516, 0);
+      drop("dart1-tip", 480, 300);
+    } else {
+      // Not until it's let go.
+      drag("dart1", 485, 0);
+      expect(AlterEngine.tummyDarts()).toHaveLength(2);
+      drop("dart1", 485, 0);
+    }
+    expect(AlterEngine.tummyDarts()).toEqual([{ index: 0, onPattern: true }]);
+    expect(said().some((text) => text.includes("waist marks"))).toBe(false);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(dartsOn(shown())).toHaveLength(1);
   });
 
   it.each([["a found dart", true], ["a new dart", false]])("opens one saved before it was a template as it was made, with %s", (_name, dart) => {

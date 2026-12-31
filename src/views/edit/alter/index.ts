@@ -14,6 +14,7 @@ export { addLoopPoint, bendLoop, canRemoveLoopPoint, cuttingLineOpen, cuttingLin
 export { lacksCuttingLine } from "./draw";
 export { dartIsOnPattern, dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartKeepsSeamLength, setDartOnPattern } from "./dart";
 export { fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";
+export { holdPiece, letGoOfPiece } from "./held-piece";
 export { layerNamed } from "./dart-geometry";
 export { CUP_SET_BACK, movePart, moveSetBack, moveSourceIsDart, setMoveOnPattern, setMovePart, setMoveSetBack } from "./dart-move";
 export * from "./centre-front";

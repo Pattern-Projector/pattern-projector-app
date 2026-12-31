@@ -13,7 +13,8 @@ import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, isGrainPart, renderOriginalGhost, useSeamAllowance } from "./utils";
-import { freshCopy, layerNamed, originalOutline, outlineOf } from "./dart-geometry";
+import { freshCopy, layerNamed, originalOutline } from "./dart-geometry";
+import { leftUntouched } from "./held-piece";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, sayNoCuttingLine } from "./draw";
 import { moveParts } from "./parts";
 import { halvesAlong, lengthAlong, replaceStretch, seamNear } from "./true-up";
@@ -106,7 +107,7 @@ function drawHelpers(original: paper.Layer | null, altered: paper.Layer | null) 
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   clearHelpers();
-  if (sayNoCuttingLine(original && outlineOf(original)) || !marks) return;
+  if (sayNoCuttingLine(original && originalOutline()) || !marks) return;
   const group = getHelperGroup();
   const spread = amountPx() !== 0 && !!plan;
   const shape = sleeveShape(marks);
@@ -181,7 +182,7 @@ function refresh() {
     for (const at of [marks!.cap, marks!.hem]) seamNear(linesOf(alteredLayer), at, true);
     moveParts(alteredLayer, { ...plan, stays: (item) => isGrainPart(item), trues: true });
     if (keepCapHeight && origLayer) keepCap(alteredLayer, origLayer, plan);
-  }
+  } else leftUntouched(alteredLayer, origLayer);
   drawHelpers(origLayer, alteredLayer);
 }
 

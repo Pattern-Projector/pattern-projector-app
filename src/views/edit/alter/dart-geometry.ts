@@ -3,6 +3,7 @@ import * as Engine from "@/views/edit/engine";
 import { findDarts } from "@/lib/pattern-geometry/darts";
 import { chosenLine, CORNER_REACH, cuttingLine, isGrainPart, isHiddenSize, joinedOutline, resetAlteredLayer } from "./utils";
 import { alterState } from "./state";
+import { heldOutline, takeUntouched } from "./held-piece";
 import { CORNER_TURN, replaceStretch, seamNear } from "./true-up";
 
 export const PX_PER_IN = 96;
@@ -65,6 +66,10 @@ function biggestPart(shape: paper.PathItem | null): paper.Path | null {
  * and its colour copied. A filled shape is left whole: its parts are holes in it.
  */
 export function freshCopy(...names: Parameters<typeof resetAlteredLayer>): ReturnType<typeof resetAlteredLayer> {
+  if (names.length === 0) {
+    const [origLayer, alteredLayer] = [layerNamed(alterState.originalLayerName), layerNamed(alterState.alteredLayerName)];
+    if (takeUntouched(alteredLayer, origLayer)) return { origLayer, alteredLayer };
+  }
   const copy = resetAlteredLayer(...names);
   const shape = copy.alteredLayer && outlineOf(copy.alteredLayer)?.parent;
   if (shape?.className === "CompoundPath" && !shape.fillColor) {
@@ -82,7 +87,7 @@ export function freshCopy(...names: Parameters<typeof resetAlteredLayer>): Retur
 /** The cutting line of the piece being altered, as it was. */
 export function originalOutline(): paper.Path | null {
   const original = layerNamed(alterState.originalLayerName);
-  return original && outlineOf(original);
+  return original && heldOutline(original, outlineOf);
 }
 
 /** The cutting line as one line on the piece, put in place of its open lines if it's drawn as those. */

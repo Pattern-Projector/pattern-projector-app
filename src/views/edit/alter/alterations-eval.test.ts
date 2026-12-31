@@ -151,9 +151,65 @@ const TRIES: Try[] = [
 const drawnOn = (l: paper.Layer) =>
   l.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper }).map((i) => (i as paper.Path).pathData).join("|");
 
-/** How often an outline crosses itself. Not by the pivot of a spread, where the clipped seam allowance laps over. */
-const crossings = (outline: paper.Path, pivot?: paper.Point | null) =>
-  outline.getIntersections(outline, (c: paper.CurveLocation) => c.isCrossing() && !(pivot && c.point.getDistance(pivot) < IN)).length;
+/** Lines this close together lie on each other, in pattern units, and how far along from where they meet they're followed to see whether they part. */
+const ON_LINE = 0.3;
+const FOLLOWED = 32;
+
+/** A quick way to the point at any distance along a closed outline: asking paper for each is slow on one with a lot of points. */
+function alongOutline(outline: paper.Path): (offset: number) => paper.Point {
+  const at: number[] = [];
+  const points: paper.Point[] = [];
+  let from = 0;
+  for (const curve of outline.curves) {
+    const { length } = curve;
+    const steps = curve.hasHandles() ? Math.max(1, Math.ceil(length / 2)) : 1;
+    for (let i = 0; i < steps; i++) {
+      at.push(from + (length * i) / steps);
+      points.push(i === 0 ? curve.point1 : curve.getPointAt((length * i) / steps));
+    }
+    from += length;
+  }
+  at.push(from);
+  points.push(outline.curves[outline.curves.length - 1].point2);
+  return (offset) => {
+    const o = ((offset % from) + from) % from;
+    let [low, high] = [0, at.length - 1];
+    while (high - low > 1) {
+      const mid = (low + high) >> 1;
+      if (at[mid] <= o) low = mid;
+      else high = mid;
+    }
+    const [a, b] = [points[low], points[high]];
+    return a.add(b.subtract(a).multiply((o - at[low]) / (at[high] - at[low] || 1)));
+  };
+}
+
+/** Whether an outline goes through itself where it meets itself. Where it goes out along a notch and back the same way, it lies on itself and never parts. */
+function goesThrough(at: (offset: number) => paper.Point, c: paper.CurveLocation): boolean {
+  const ways = [c.offset, c.intersection.offset];
+  for (let d = 1; d <= FOLLOWED; d *= 2) {
+    const near = ways.map((o) => Array.from({ length: 65 }, (_, i) => at(o + ((i - 32) / 32) * d * 1.5)));
+    const isOff = (p: paper.Point, line: paper.Point[]) =>
+      line.slice(1).every((b, i) => {
+        const a = line[i];
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y) > ON_LINE;
+      });
+    if (ways.every((o, i) => [o - d, o + d].every((end) => isOff(at(end), near[1 - i])))) return true;
+  }
+  return false;
+}
+
+/** Where an outline crosses itself. */
+function crossingsOf(outline: paper.Path): paper.CurveLocation[] {
+  const met = outline.getIntersections(outline, (c: paper.CurveLocation) => c.isCrossing());
+  const at = met.length > 0 ? alongOutline(outline) : null;
+  return at ? met.filter((c) => goesThrough(at, c)) : [];
+}
+
+/** How often it does. Not by the pivot of a spread, where the clipped seam allowance laps over. */
+const crossings = (outline: paper.Path, pivot?: paper.Point | null) => crossingsOf(outline).filter((c) => !(pivot && c.point.getDistance(pivot) < IN)).length;
 
 /** A piece's other lines that go along its cutting line (the same line drawn again) or round the piece like it does (another size). */
 function linesLikeIt(l: paper.Layer, outline: paper.Path): paper.Path[] {
@@ -196,7 +252,7 @@ function picture(file: string, before: paper.Path, after: paper.Path[]) {
   if (!folder || after.length === 0) return;
   const box = after.reduce((b, p) => b.unite(p.bounds), before.bounds).expand(IN);
   const line = (p: paper.Path, colour: string) => `<path d="${p.pathData}" fill="none" stroke="${colour}" stroke-width="4"/>`;
-  const spots = after.flatMap((p) => p.getIntersections(p, (c: paper.CurveLocation) => c.isCrossing())).map((c) => `<circle cx="${c.point.x}" cy="${c.point.y}" r="25" fill="none" stroke="red" stroke-width="6"/>`);
+  const spots = after.flatMap(crossingsOf).map((c) => `<circle cx="${c.point.x}" cy="${c.point.y}" r="25" fill="none" stroke="red" stroke-width="6"/>`);
   fs.writeFileSync(`${folder}/${file.replace(/[^\w-]+/g, "_")}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.x} ${box.y} ${box.width} ${box.height}"><rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" fill="white"/>${line(before, "#aaa")}${after.map((p) => line(p, "#06c")).join("")}${spots.join("")}</svg>`);
 }
 

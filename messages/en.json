@@ -470,6 +470,7 @@
     "fba": "Full bust (FBA)",
     "sba": "Small bust (SBA)",
     "pivotShort": "Pivot",
+    "cornerOutside": "This corner is outside the piece",
     "parallelShort": "Parallel",
     "cutStraight": "Straight cut",
     "cutL": "L-shaped cut",
@@ -941,8 +942,8 @@
     "runsOff": "It runs off the piece: drag an end across the seam to make it a dart there, or make it narrower",
     "onePiece": "This piece only",
     "otherPieceTitle": "The piece across the seam: the rest of the fish-eye goes on it, with the dart's legs meeting at the seam",
-    "notAcross": "Drag an end across the seam to carry the dart onto the other piece",
-    "otherDoesntFit": "It doesn't fit on the other piece: drag its mark along the seam, or make the dart smaller",
+    "notAcross": "The dart is only on this piece. Drag an end across the seam to carry it onto the other",
+    "otherDoesntFit": "The dart is only on this piece, as it doesn't fit on the other. Drag its mark along the seam, or make it smaller",
     "largestSize": "This goes on the largest size shown. For another size, apply it, then use Grade between sizes.",
     "moved": "Dart moved",
     "moveWhich": "Move a dart that's on the pattern, or a wedge folded out of the seam where there's no dart",
@@ -960,7 +961,7 @@
     "pressOtherWayTitle": "Press the dart toward its other leg: the seam across it is shaped to match",
     "pointOutside": "Put the dart's point inside the piece",
     "noDart": "There's no dart here to make shallower",
-    "tooShallow": "The dart isn't that deep",
+    "tooShallow": "The dart wasn't that deep, so it's closed completely",
     "offSeam": "The dart runs past the end of this line: move it along, or make it shallower"
   },
   "Bicep": {
@@ -1035,7 +1036,8 @@
     "fullAmount": "{amount} full",
     "flatAmount": "{amount} flat",
     "marksDontFit": "Put the waist marks above the centre and side marks, with the darts on the waist between them",
-    "needsDart": "Choose Darts, then mark one on the pattern to narrow",
+    "dartLeftOut": "One dart is left as it was, as it doesn't fit between the marks",
+    "waistShorter": "There isn't enough dart to narrow, so the waist gets {amount} shorter",
     "tooMuch": "Can't change this piece that much. Try a smaller amount."
   },
   "CapFit": {
@@ -1060,7 +1062,9 @@
     "armholeSame": "Armhole hasn't changed",
     "cantCompare": "Can't compare this piece with how it was. Type the amount instead",
     "marksDontFit": "Put the cap mark on the top of the cap, a mark on each underarm, and the hem mark below them",
-    "tooMuch": "Can't change this cap that much. Try a smaller amount."
+    "tooMuch": "Can't change this cap that much. Try a smaller amount.",
+    "onlyLonger": "That's as long as this half gets: {amount} longer",
+    "onlyShorter": "That's as short as this half gets: {amount} shorter"
   },
   "SvgScale": {
     "title": "Pattern size",
