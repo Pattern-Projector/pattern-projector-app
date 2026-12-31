@@ -293,6 +293,12 @@ html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinn
   cursor: none !important;
 }
 
+/* The magnifier is over the Magnify button: the cursor shows, to aim for the button with. */
+.view-project .project-workspace.magnifying.over-magnify-button,
+.view-project .project-workspace.magnifying.over-magnify-button * {
+  cursor: default !important;
+}
+
 .view-project .project-workspace.guideline-active,
 .view-project .project-workspace.drafting-active {
   cursor: crosshair;

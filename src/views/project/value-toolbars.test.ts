@@ -74,6 +74,31 @@ describe("rotation, scale and line width toolbars", () => {
     expect(actions.setRotation).toHaveBeenCalledWith(33.5);
   });
 
+  it("turns 10° at a time with Shift, and 0.1° with Option", () => {
+    Engine.settings.rotation = 45;
+    actions.setRotation.mockImplementation((deg: number) => { Engine.settings.rotation = deg; });
+    const bars = make(actions);
+    const input = bars.rotate.querySelector(".stepper-input") as HTMLInputElement;
+    const arrow = (key: string, held: KeyboardEventInit = {}) =>
+      input.dispatchEvent(new KeyboardEvent("keydown", { key, ...held, cancelable: true }));
+    arrow("ArrowUp", { shiftKey: true });
+    expect(Engine.settings.rotation).toBe(55);
+    arrow("ArrowDown", { altKey: true });
+    expect(Engine.settings.rotation).toBe(54.9);
+    arrow("ArrowUp");
+    expect(Engine.settings.rotation).toBe(55.9);
+
+    const [minus, plus] = bars.rotate.querySelectorAll(".stepper-btn");
+    const pressHolding = (btn: Element, held: PointerEventInit) => {
+      btn.dispatchEvent(new PointerEvent("pointerdown", { button: 0, isPrimary: true, ...held }));
+      window.dispatchEvent(new PointerEvent("pointerup", { button: 0 }));
+    };
+    pressHolding(minus, { shiftKey: true });
+    expect(Engine.settings.rotation).toBe(45.9);
+    pressHolding(plus, { altKey: true });
+    expect(Engine.settings.rotation).toBe(46);
+  });
+
   it("resets the turn and position", () => {
     const bars = make(actions);
     (bars.rotate.querySelector(".value-toolbar-reset") as HTMLButtonElement).click();

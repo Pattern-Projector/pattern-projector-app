@@ -151,7 +151,12 @@ interface StepperUnitOptions {
   prefix?: string | Node;
   /** A number typed with a leading + or − is added to the value, not taken as the new one ("+11" moves it on by 11). */
   relativeEntry?: boolean;
+  /** Shift steps ten times as far, and Option (Alt) a tenth, with the arrow keys and the − and + buttons. */
+  modifierSteps?: boolean;
 }
+
+/** How many steps to take at once, for the keys held: as in Chrome's dev tools. */
+const stepsForKeys = (e: Pick<MouseEvent, "shiftKey" | "altKey">) => (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
 
 /**
  * Reusable Stepper component for numerical inputs.
@@ -225,14 +230,19 @@ export function renderStepper(
   };
   input.onchange = () => evaluateInput();
   input.onblur = () => evaluateInput();
+  const modifierSteps = !!unitOptions?.modifierSteps;
+  /** `delta`, or further or less far with Shift or Option held. */
+  const deltaFor = (e: Pick<MouseEvent, "shiftKey" | "altKey">, delta: number) =>
+    modifierSteps ? delta * stepsForKeys(e) : delta;
+
   input.onkeydown = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
       evaluateInput();
       input.blur();
-    } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.altKey && !e.metaKey && !e.ctrlKey) {
+    } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && (modifierSteps || !e.altKey) && !e.metaKey && !e.ctrlKey) {
       // As the + and − buttons do, which Tab passes by.
       e.preventDefault();
-      stepBy(e.key === "ArrowUp" ? stepAmount : -stepAmount);
+      stepBy(deltaFor(e, e.key === "ArrowUp" ? stepAmount : -stepAmount));
     }
   };
 
@@ -335,10 +345,10 @@ export function renderStepper(
     "aria-label": label,
     // The keyboard has the arrows, in the box.
     tabindex: "-1",
-    onpointerdown: (e: PointerEvent) => startHold(e, delta),
+    onpointerdown: (e: PointerEvent) => startHold(e, deltaFor(e, delta)),
     // Pressed by a screen reader, with no pointer.
     onclick: (e: MouseEvent) => {
-      if (e.detail === 0 && e.isTrusted) stepBy(delta);
+      if (e.detail === 0 && e.isTrusted) stepBy(deltaFor(e, delta));
     },
   });
 

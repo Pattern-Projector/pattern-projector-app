@@ -29,6 +29,7 @@ when that matters.
 - With the rectangle or lasso, Shift-click a line or text to take it out of the selection, or add it.
 - Dragging a rectangle or lasso to the edge of the screen moves the pattern along, so you can keep selecting.
 - Add piece puts the lines and text you've selected into the new piece.
+- When rotating the pattern in Project, hold Shift to turn it 10° at a time, or Option (Alt on Windows) for 0.1°.
 
 ### Fixed
 
@@ -79,6 +80,7 @@ when that matters.
 - Select all of a style in Edit tells dashed lines apart by their dashes, and picks the line closest to where you click.
 - A piece's grainline is highlighted in yellow, so it stands out from what's selected.
 - Rename is at the top of a piece's menu.
+- The Magnify button and your cursor show when the magnifier is over the button, so you can always turn it off.
 
 ## 2026-12-28
 
