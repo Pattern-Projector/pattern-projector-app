@@ -283,30 +283,6 @@ function renderFindPiecesOverlay(): void {
       group.addChild(inner);
     }
 
-    // Highlight bridged gaps in red
-    for (const loop of piece.outlines) {
-      for (const gap of loop.bridgedGaps) {
-        const gapLine = markHelper(
-          new scope.Path.Line(
-            new scope.Point(gap.a.x, gap.a.y),
-            new scope.Point(gap.b.x, gap.b.y),
-          ),
-        );
-        gapLine.strokeColor = new scope.Color("#ef4444");
-        gapLine.strokeWidth = 3;
-        gapLine.strokeScaling = false;
-        group.addChild(gapLine);
-
-        for (const endPt of [gap.a, gap.b]) {
-          const dot = markHelper(
-            new scope.Path.Circle(new scope.Point(endPt.x, endPt.y), 4 / zoom),
-          );
-          dot.fillColor = new scope.Color("#ef4444");
-          group.addChild(dot);
-        }
-      }
-    }
-
     // Detected grainline overlay
     if (piece.grainline && !isPicking) {
       const gl = piece.grainline;

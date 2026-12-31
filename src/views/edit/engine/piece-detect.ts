@@ -2,6 +2,7 @@
  * Paper.js adapter for auto-detecting pattern pieces, their names, cutting notes, and grainlines,
  * and applying the split to create one Paper.js layer per piece.
  */
+import { isPaperColor } from "./paper-color";
 import { t } from "@/lib/i18n";
 import { assignItemsToPieces, detectPiecesByLayer, type DetectedPiece, type PieceItem } from "@/lib/pattern-geometry/pieces";
 import type { Loop } from "@/lib/pattern-geometry/loops";
@@ -31,6 +32,7 @@ import { adoptPrintedSeamAllowance, forgetPrintedSeamAllowance } from "./seam";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
 import { guessSizes } from "@/lib/pattern-geometry/sizes";
 import { isSetAside } from "./original-lines";
+import { sizeOrderPieceAmong } from "./size-outlines";
 
 export type { PieceDetectionPlan } from "./piece-plan";
 
@@ -250,13 +252,6 @@ export function hasVectorLineWork(): boolean {
 }
 
 
-/** A colour as light as paper: white or nearly, and not see-through. */
-function isPaperColor(color: paper.Color | null | undefined): boolean {
-  if (!color || (color.alpha ?? 1) < 0.95) return false;
-  const c = color.convert("rgb") as paper.Color;
-  return Math.min(c.red, c.green, c.blue) >= 0.9;
-}
-
 /**
  * A printed page's paper: a large shape filled white (a PDF draws one behind each page), with no
  * outline or only a light one. It isn't part of any piece. Moved into one, it would be painted over
@@ -280,6 +275,7 @@ function extractScene(withHiddenSizes = false): PieceScene {
   const textStyleMap = new Map<string, TextStyleSummary>();
 
   const layers = getVisiblePatternLayers();
+  const lineItems: paper.Item[] = [];
   const svgB = settings.svgBounds;
 
   for (const layer of layers) {
@@ -382,6 +378,7 @@ function extractScene(withHiddenSizes = false): PieceScene {
         }
 
         if (polylines.length === 1 && polylines[0].closed && isPageSheet(item, firstBox)) continue;
+        lineItems.push(item);
 
         const sampled: Point2D[] = [];
         for (const pl of polylines) {
@@ -394,13 +391,16 @@ function extractScene(withHiddenSizes = false): PieceScene {
     }
   }
 
+  const sizeLayers = guessSizes(settings.patternLayers ?? []).map((l) => l.id);
   return {
     strokes,
     texts,
     pieceItems,
     strokeStyles: [...strokeStyleMap.values()].sort((a, b) => b.count - a.count),
     textStyles: [...textStyleMap.values()].sort((a, b) => b.fontSize - a.fontSize || b.count - a.count),
-    sizeLayers: guessSizes(settings.patternLayers ?? []).map((l) => l.id),
+    sizeLayers,
+    // Told apart by their layers, the sizes don't need their dashes matched, which takes a while.
+    sizeOrder: sizeLayers.length >= 2 ? null : { pieces: [sizeOrderPieceAmong(lineItems)], picked: settings.styleSizes ?? [] },
   };
 }
 

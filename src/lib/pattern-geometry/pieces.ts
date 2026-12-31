@@ -75,7 +75,7 @@ export interface DetectedPiece {
   stitchLine?: Loop;
 }
 
-interface PieceDetection {
+export interface PieceDetection {
   pieces: DetectedPiece[];
   /** Cut lines that never closed into an outline. */
   openChains: OpenChain[];
@@ -307,8 +307,12 @@ export function detectPieces(
     if (g) g.push(l);
     else groups.set(r, [l]);
   });
+  return { pieces: piecesOfGroups([...groups.values()], strokes, options), openChains: leftover };
+}
 
-  const pieces: DetectedPiece[] = [...groups.values()].map((outlines, i) => ({
+/** The pieces, in reading order, from each one's outlines in every size, largest first: with the ones inside others, and without what's left over between them. */
+function piecesOfGroups(groups: readonly Loop[][], strokes: readonly Stroke[], options: PieceOptions): DetectedPiece[] {
+  const pieces: DetectedPiece[] = groups.map((outlines, i) => ({
     id: `piece${i + 1}`,
     boundary: outlines[0],
     outlines,
@@ -346,7 +350,38 @@ export function detectPieces(
     return a.boundary.bbox.minX - b.boundary.bbox.minX;
   });
 
-  return { pieces, openChains: leftover };
+  return pieces;
+}
+
+/** At least this share of the pieces come in two or more sizes, or what they were told apart by isn't sizes. */
+const IN_SIZES_SHARE = 0.5;
+
+/**
+ * The pieces from outlines found one size at a time and grouped (see `sizeOutlines`), with those found by line style that
+ * aren't one of them. A size that was found apart joins the piece it's over. Null when most have only one size.
+ */
+export function piecesInSizes(
+  found: readonly { outlines: readonly { size: number; loop: Loop }[] }[],
+  strokes: readonly Stroke[],
+  sizeLines: ReadonlySet<string>,
+  byStyle: PieceDetection,
+  options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+): PieceDetection | null {
+  let groups = found.map((p) => [...p.outlines]).sort((a, b) => b.length - a.length);
+  for (let before = 0; before !== groups.length; ) {
+    before = groups.length;
+    const joined: typeof groups = [];
+    for (const own of groups) {
+      const piece = joined.find((g) => !g.some((o) => own.some((q) => q.size === o.size)) && g.some((o) => own.some((q) => isSamePieceOtherSize(o.loop, q.loop, options))));
+      if (piece) piece.push(...own);
+      else joined.push(own);
+    }
+    groups = joined;
+  }
+  const loops = groups.map((g) => g.map((o) => o.loop).sort((a, b) => b.area - a.area));
+  const pieces = piecesOfGroups(loops, strokes, options);
+  if (pieces.length === 0 || pieces.filter((p) => p.outlines.length > 1).length < IN_SIZES_SHARE * pieces.length) return null;
+  return { pieces: withPiecesByStyle(pieces, byStyle, sizeLines, options), openChains: byStyle.openChains };
 }
 
 /**
@@ -379,10 +414,14 @@ export function detectPiecesByLayer(
     const outlines = p.outlines.map(drawnIn);
     return { ...p, outlines, boundary: outlines[p.outlines.indexOf(p.boundary)] };
   });
+  return { pieces: withPiecesByStyle(pieces, byStyle, new Set(styleOf.keys()), options), openChains: found.openChains };
+}
 
+/** Pieces found by their sizes, whose lines are `sizeLines`, with those found by line style that aren't one of them. */
+function withPiecesByStyle(pieces: readonly DetectedPiece[], byStyle: PieceDetection, sizeLines: ReadonlySet<string>, options: PieceOptions): DetectedPiece[] {
   // The rest: not one in the sizes' own lines, which has been looked for better here, unless it's somewhere nothing was found.
   const outlines = pieces.flatMap((p) => p.outlines);
-  const isOfSizes = (p: DetectedPiece) => p.boundary.strokeIds.filter((id) => styleOf.has(id)).length * 2 >= p.boundary.strokeIds.length;
+  const isOfSizes = (p: DetectedPiece) => p.boundary.strokeIds.filter((id) => sizeLines.has(id)).length * 2 >= p.boundary.strokeIds.length;
   const isFound = (p: DetectedPiece) => outlines.some((l) => isSamePieceOtherSize(l, p.boundary, options)) || (isOfSizes(p) && isWithinFound(p.boundary, outlines));
   const rest = byStyle.pieces.filter((p) => !isFound(p));
   const kept = new Set(rest.map((p) => p.id));
@@ -391,7 +430,7 @@ export function detectPiecesByLayer(
     p.parentId && kept.has(p.parentId)
       ? restId(p.parentId)
       : pieces.filter((q) => isInside(p.boundary, q.boundary, options.loop.overlapTolerance)).sort((a, b) => a.boundary.area - b.boundary.area)[0]?.id;
-  return { pieces: [...pieces, ...rest.map((p) => ({ ...p, id: restId(p.id), parentId: parentOf(p) }))], openChains: found.openChains };
+  return [...pieces, ...rest.map((p) => ({ ...p, id: restId(p.id), parentId: parentOf(p) }))];
 }
 
 interface CutStyleGuess {

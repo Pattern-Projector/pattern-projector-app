@@ -328,6 +328,37 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     }
   });
 
+  /** Two pieces, each size in its own dashes. The second has its hem drawn once, solid, for all of them. */
+  function drawInDashes(sizes: number[][]) {
+    new scope.Layer({ name: "Pattern" }).activate();
+    for (const x of [100, 1000]) {
+      sizes.forEach((dashArray, i) => {
+        const [left, right, top] = [x + 100 - 20 * i, x + 500 + 20 * i, 200 - 20 * i];
+        new scope.Path({ segments: [[left, 800], [left, top], [right, top], [right, 800]], closed: x === 100, strokeColor: "#111111", strokeWidth: 1, dashArray });
+      });
+      if (x > 100) new scope.Path({ segments: [[x + 20, 800], [x + 580, 800]], strokeColor: "#111111", strokeWidth: 2 });
+    }
+  }
+  const DASHES = [[6, 4], [14, 3], [2, 9], [12, 3, 2, 3]];
+
+  it("keeps sizes told apart only by their dashes in one piece, closed with the lines they share", () => {
+    drawInDashes(DASHES);
+    const plan = Engine.runPieceDetection();
+    expect(plan.pieces.map((p) => p.outlines.length)).toEqual([4, 4]);
+    const width = ({ boundary: { bbox } }: (typeof plan.pieces)[number]) => Math.round(bbox.maxX - bbox.minX);
+    expect(plan.pieces.map(width)).toEqual([520, 520]);
+
+    const created = Engine.applyPieceDetectionPlan(plan);
+    expect(created.map((l) => l.name)).toEqual(["Piece 1", "Piece 2"]);
+    for (const piece of created) expect(piece.getItems({ match: (i: paper.Item) => i.className === "Path" && i.dashArray?.length > 0 })).toHaveLength(4);
+  });
+
+  it("only looks for the lines chosen by hand, not for sizes", () => {
+    drawInDashes(DASHES);
+    const solid = Engine.runPieceDetection().strokeStyles.find((s) => !s.dashed)!;
+    expect(Engine.runPieceDetection({ cutStyleKeys: [solid.key] }).pieces).toHaveLength(0);
+  });
+
   it("leaves pieces made by hand alone", () => {
     buildSamplePattern();
     const mine = new scope.Layer({ name: "My collar" });

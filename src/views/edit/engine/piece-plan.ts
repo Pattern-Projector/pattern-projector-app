@@ -8,8 +8,10 @@ import {
   detectPieces,
   detectPiecesByLayer,
   guessCutStyles,
+  piecesInSizes,
   scalePieceOptions,
   type DetectedPiece,
+  type PieceDetection,
   type PieceItem,
   type PieceOptions,
   type StyleInfo,
@@ -36,8 +38,10 @@ import {
   joinStitchLines,
   scaleSeamAllowanceOptions,
 } from "@/lib/pattern-geometry/seam-allowance";
+import { sizeOutlines } from "@/lib/pattern-geometry/size-outlines";
 import type { Loop, OpenChain } from "@/lib/pattern-geometry/loops";
 import type { Stroke } from "@/lib/pattern-geometry/types";
+import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 
 export interface StrokeStyleSummary {
   key: string;
@@ -290,6 +294,8 @@ export interface PieceScene {
   textStyles: TextStyleSummary[];
   /** The pattern layers that are each a size. */
   sizeLayers: string[];
+  /** The lines by what they're drawn like, dashes too, to tell sizes with no layers apart. Null when they have layers. */
+  sizeOrder: SizeOrderRequest | null;
 }
 
 export interface PiecePlanRequest {
@@ -313,6 +319,23 @@ export interface PiecePlanResult {
   count: number;
 }
 
+/**
+ * The pieces of a pattern whose sizes are told apart by their line styles, found as Clean up finds them: each size's
+ * outlines on their own, closed with the lines all sizes share. Null when it has no sizes like that.
+ */
+function detectPiecesByStyleSizes({ strokes, sizeOrder }: PieceScene, byStyle: PieceDetection): PieceDetection | null {
+  const sizes = sizeOrder ? styleSizeOrder(sizeOrder) : [];
+  if (!sizeOrder || sizes.length < 2) return null;
+  const lines = sizeOrder.pieces.flatMap((p) => p.strokes);
+  // Back to the styles the lines are picked by here.
+  const styleOf = new Map(strokes.map((s) => [s.id, s.styleKey]));
+  const found = sizeOutlines(lines, sizes, EDIT_PIECE_OPTIONS).pieces.map(({ outlines }) => ({
+    outlines: outlines.map(({ size, loop }) => ({ size, loop: { ...loop, styleKeys: [...new Set(loop.strokeIds.map((id) => styleOf.get(id)!))] } })),
+  }));
+  const isSize = new Set(sizes);
+  return piecesInSizes(found, lines, new Set(lines.filter((s) => isSize.has(s.styleKey)).map((s) => s.id)), byStyle, EDIT_PIECE_OPTIONS);
+}
+
 /** Finds the pieces, and works out their names, contents and grainlines. */
 export function computePiecePlan(req: PiecePlanRequest): PiecePlanResult {
   const { scene } = req;
@@ -331,7 +354,7 @@ export function computePiecePlan(req: PiecePlanRequest): PiecePlanResult {
   const seamAllowanceLines = req.seamAllowanceLines ?? true;
   const byStyle = detectPieces(scene.strokes, cutStyleKeys, EDIT_PIECE_OPTIONS, styleInfos);
   // Lines chosen by hand are looked for by their style.
-  const byLayer = req.cutStyleKeys ? null : detectPiecesByLayer(scene.strokes, scene.sizeLayers, byStyle, EDIT_PIECE_OPTIONS);
+  const byLayer = req.cutStyleKeys ? null : (detectPiecesByLayer(scene.strokes, scene.sizeLayers, byStyle, EDIT_PIECE_OPTIONS) ?? detectPiecesByStyleSizes(scene, byStyle));
   const found = byLayer ?? byStyle;
   const rawPieces = seamAllowanceLines ? joinStitchLines(found.pieces, EDIT_SEAM_OPTIONS) : found.pieces;
   const openChains = found.openChains;

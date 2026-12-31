@@ -29,12 +29,14 @@ when that matters.
 
 ### Fixed
 
+- Choosing a grainline or fold line only offers the lines you can see, not ones on sizes or layers that are hidden.
 - Switching between inches and centimetres while calibrating, or for your fabric, keeps the numbers you typed.
 - The app can be used from the keyboard throughout: Tab no longer gets stuck or loses its place, menus and lists use the arrow keys, and Escape closes menus and dialogs.
 - Split finds more of the pieces, each with all its sizes, on patterns with a layer for each size.
+- Split keeps all of a piece's sizes together when they're told apart only by their dashes, instead of making each size a piece.
 - Splitting with some sizes hidden keeps every size with its piece, instead of leaving lines in Leftovers.
 - A size is no longer cut short, or left out, on pieces with several necklines drawn close together.
-- The fold line can be found and selected on more pieces, and you can select any straight line as the fold.
+- The fold line can be found and selected on more pieces, and you can select any straight line as the fold, with all of them highlighted to choose from.
 - Choose cut lines finds dashed lines that turn a corner, like a cropped hem, on more sizes.
 - Darts, the tummy or seat, bicep and sleeve cap adjustments, and seams work on pieces whose lines are all drawn as one shape.
 - Laying out and fold lines follow the cutting line you set.
@@ -57,6 +59,7 @@ when that matters.
 - Corners of dashed lines are no longer taken for notches when you blend sizes or add a new size.
 - Sizes are found on more patterns: ones with sizes A, B, C and on past K, or AA before A, ones with a dash after the size, like "XS-", and ones with a word before it in any language, like "EU38" or "Taille 38".
 - After you add a seam or a dart, the app keeps the right cutting line on pieces drawn as separate lines, so the next alteration and laying out follow it.
+- Splitting into pieces no longer shows red dots on the pattern. Red marks only show in Clean up.
 
 ## 2026-12-28
 

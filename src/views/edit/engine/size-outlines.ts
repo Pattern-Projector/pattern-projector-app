@@ -224,6 +224,11 @@ const DASHES_TO_TELL = 4;
 function linesOf(layer: paper.Layer) {
   const leaves: paper.Item[] = [];
   collectLeafItems(layer, leaves, true);
+  return linesAmong(leaves);
+}
+
+/** The lines among a pattern's items, the same way. */
+function linesAmong(leaves: readonly paper.Item[]) {
   const strokes: Stroke[] = [];
   const items = new Map<string, paper.Item>();
   const styles = new Map<string, StyleInfo>();
@@ -272,6 +277,12 @@ function sizesOf(strokes: readonly Stroke[], styles: ReadonlyMap<string, StyleIn
 /** A piece's lines as plain data, for putting the sizes told apart by line style in order (see `styleSizeOrder`). */
 export function sizeOrderPieceOf(layer: paper.Layer): SizeOrderPiece {
   const { strokes, styles } = linesOf(layer);
+  return { strokes, styles: [...styles.values()] };
+}
+
+/** The same, for the lines among the items of a whole pattern. */
+export function sizeOrderPieceAmong(leaves: readonly paper.Item[]): SizeOrderPiece {
+  const { strokes, styles } = linesAmong(leaves);
   return { strokes, styles: [...styles.values()] };
 }
 

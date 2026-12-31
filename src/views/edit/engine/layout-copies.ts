@@ -10,12 +10,12 @@
  * so the layout comes back the same after undo or reopening.
  */
 import { t } from "@/lib/i18n";
-import { putAwayPieceNames } from "./layers";
+import { hiddenLayersOn, putAwayPieceNames } from "./layers";
 import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
 import { MAIN_FABRIC_ID, clampCutCount, isLaidOut, fabricsFromSaved, guessCutting, rightWayUp, rowsFromLegacyChoice, turnedOver, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
 import { paperScope, settings, activeFabric, isLayoutCopy, layoutCopies, layoutCopiesGroup, detachLayoutCopies } from "./state";
 import { fabricName } from "./fabrics";
-import { fabricOrigin, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getCutOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
+import { fabricOrigin, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getCutOutlines, getPieceShapes, isDrawn, isShownIn, straightRuns, type StraightRun } from "./layout";
 import { resolveSeamSourcePath } from "./seam";
 import { historyStamp, pushHistory } from "./history";
 
@@ -126,10 +126,10 @@ export function layoutNeeds(row: CutRow | null, folded: boolean): LayoutNeeds {
 
 // ---- The fold edge: a straight side of the piece's outline ----
 
-/** The piece's outline: its largest outline that it's cut on (a pattern with several sizes: the biggest). */
+/** The piece's outline: its largest outline that it's cut on (a pattern with several sizes: the biggest of those shown). */
 function findOutline(root: paper.Item): paper.Path | null {
   let best: paper.Path | null = null;
-  for (const { path } of getCutOutlines(root, (item) => isInHalf(item, root))) {
+  for (const { path } of getCutOutlines(root, (item) => isInHalf(item, root) || !isShownIn(item, root))) {
     if (!best || Math.abs(path.area) > Math.abs(best.area)) best = path;
   }
   return best;
@@ -200,7 +200,7 @@ const BRACKET_INSET_PX = 192;
 /** The open lines drawn on a piece, not its grainline: where a "place on fold" bracket would be. */
 function openLines(layer: paper.Layer): paper.Path[] {
   return (layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed }) as paper.Path[]).filter((path) => {
-    if (path.segments.length < 3 || isInHalf(path, layer)) return false;
+    if (path.segments.length < 3 || isInHalf(path, layer) || !isShownIn(path, layer)) return false;
     for (let cur: paper.Item | null = path; cur && cur !== layer; cur = cur.parent) {
       if (cur.data?.isGrainline || cur.data?.isHelper || isSetAside(cur)) return false;
     }
@@ -273,14 +273,16 @@ function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | n
 
 /**
  * The straight lines of a piece, each with the item it's on: its outline's sides and any other
- * straight line drawn on it (not its grainline). Any of them can be its fold.
+ * straight line drawn on it (not its grainline). Any of them can be its fold. Only the ones that can be
+ * seen, unless `withHidden` asks for those on layers that are turned off too.
  */
-function pieceLines(layer: paper.Layer): { item: paper.Item; side: StraightRun }[] {
+function pieceLines(layer: paper.Layer, withHidden = false): { item: paper.Item; side: StraightRun }[] {
   const lines: { item: paper.Item; side: StraightRun }[] = [];
   const outline = findOutline(layer);
   const onOutline = (pt: paper.Point) => !!outline && outline.getNearestPoint(pt).getDistance(pt) < 0.5;
   for (const { item, path } of getPieceShapes(layer)) {
     if (item.data?.isNotch || isInHalf(item, layer)) continue;
+    if (!withHidden && !(isShownIn(item, layer) && isDrawn(item, layer))) continue;
     const parts = path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path];
     for (const part of parts) {
       const owner = path.className === "CompoundPath" ? part : item;
@@ -316,7 +318,7 @@ const PAST_EDGE = 6;
  */
 function edgeLines(layer: paper.Layer, lines: readonly StraightRun[]): StraightRun[] {
   const long = lines.filter((l) => l.from.getDistance(l.to) >= 96);
-  const shapes = getPieceShapes(layer);
+  const shapes = getPieceShapes(layer).filter(({ item }) => isShownIn(item, layer));
   if (long.length === 0 || shapes.some(({ item }) => item.data?.isCuttingLine)) return [];
   const points = shapes
     .filter(({ item }) => !item.data?.isNotch && !isInHalf(item, layer))
@@ -337,24 +339,39 @@ function edgeLines(layer: paper.Layer, lines: readonly StraightRun[]): StraightR
   });
 }
 
-/** The fold picked for a piece (a line tapped on it), or null. */
+/**
+ * The fold picked for a piece (a line tapped on it), or null. When it was picked on a size that's turned
+ * off since, it's the same side of a size that's shown.
+ */
 function pickedFold(layer: paper.Layer): StraightRun | null {
-  for (const { item, side } of pieceLines(layer)) {
-    const picked = item.data?.foldSide;
-    if (typeof picked === "number" && sideHas(side, picked)) return side;
+  const picked = pieceLines(layer, true).find(({ item, side }) => typeof item.data?.foldSide === "number" && sideHas(side, item.data.foldSide));
+  if (!picked) return null;
+  const { item, side } = picked;
+  if (isShownIn(item, layer)) return side;
+  const dir = side.to.subtract(side.from).normalize();
+  let best = side;
+  let bestDist = Infinity;
+  for (const { side: other } of pieceLines(layer)) {
+    // Another size's side can be much shorter, but not a scrap of a line.
+    if (other.length < side.length / 2 || Math.abs(other.to.subtract(other.from).normalize().cross(dir)) > Math.sin((5 * Math.PI) / 180)) continue;
+    const dist = distanceToSide(side, other.from) + distanceToSide(side, other.to);
+    if (dist < bestDist) {
+      best = other;
+      bestDist = dist;
+    }
   }
-  return null;
+  return best;
 }
 
 /**
- * Each piece's fold, kept until the piece or the history changes: working it out looks at every
+ * Each piece's fold, kept until the piece, the layers it shows or the history changes: working it out looks at every
  * line of the piece, and laying out asks for it again for every copy.
  */
 const foldMemo = new WeakMap<paper.Item, { key: string; fold: { a: paper.Point; b: paper.Point } | null }>();
 
 function foldKey(layer: paper.Layer): string {
   const b = layer.bounds;
-  return `${historyStamp()}|${layer.children.length}|${b.x},${b.y},${b.width},${b.height}`;
+  return `${historyStamp()}|${[...hiddenLayersOn(layer)].join()}|${layer.children.length}|${b.x},${b.y},${b.width},${b.height}`;
 }
 
 /** The piece's fold line (the line picked, or a guess), or null when it has no straight side. */
@@ -403,7 +420,7 @@ export function isFoldPicked(layer: paper.Layer): boolean {
 
 /**
  * The straight lines of a piece an inch long or more, with whether each is a side of its outline
- * (it can be the fold) or a line inside it (it can be the grainline).
+ * (it can be the fold) or a line inside it (it can be the grainline). Not ones that are hidden.
  */
 export function getStraightLines(layer: paper.Layer): { a: paper.Point; b: paper.Point; outline: boolean }[] {
   const outline = findOutline(layer);
@@ -450,7 +467,7 @@ function joinInLine<T extends { a: paper.Point; b: paper.Point }>(lines: T[]): T
 /** Clears any picked fold edge on `layer`. */
 export function clearFoldEdge(layer: paper.Layer): void {
   foldMemo.delete(layer);
-  for (const { item } of pieceLines(layer)) {
+  for (const { item } of pieceLines(layer, true)) {
     if (item.data?.foldSide !== undefined) {
       const data = { ...item.data };
       delete data.foldSide;

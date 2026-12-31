@@ -561,7 +561,7 @@
     "leftOut": "Left out",
     "cutLabel": "Cut {rows}",
     "cutLabelOnFold": "on fold",
-    "tapFoldSide": "Select the side that goes on the fold.",
+    "tapFoldSide": "Select the line that goes on the fold.",
     "foldLine": "Fold line",
     "lineNotSet": "Not set",
     "grainVertical": "Vertical",
@@ -573,7 +573,7 @@
     "foldBottomEdge": "Bottom",
     "foldAngledEdge": "Angled",
     "foldNone": "None",
-    "noFoldSides": "No straight edges on this piece.",
+    "noFoldSides": "No straight lines on this piece.",
     "tapGrainline": "Select a line inside the piece.",
     "noInteriorLines": "No straight lines inside this piece. Draw one with the pen tool first.",
     "guessedCutting": {

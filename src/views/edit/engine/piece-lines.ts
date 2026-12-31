@@ -4,7 +4,7 @@
  */
 import { renderGrainlineContent } from "./tools/grainline";
 import { confirmCutting, getCutting, getStraightLines, isFoldPicked, keepGuessedFold } from "./layout-copies";
-import { getLayerGrainInfo } from "./layout";
+import { getLayerGrainInfo, isShownIn } from "./layout";
 import { paperScope } from "./state";
 import { isSetAside } from "./original-lines";
 
@@ -30,6 +30,7 @@ export function setGrainlineAt(layer: paper.Layer, a: paper.Point, b: paper.Poin
     match: (i: paper.Item) =>
       i.className === "Path" &&
       !isSetAside(i) &&
+      isShownIn(i, layer) &&
       !i.data?.isGrainline &&
       !i.parent?.data?.isGrainline &&
       (i as paper.Path).segments.length === 2 &&

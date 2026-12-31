@@ -2,6 +2,7 @@ import { paperScope, settings, activeFabric, layoutCopies, type FabricUnit, type
 import { pushHistory } from "./history";
 import type { CutRow, Fabric } from "@/lib/cutting";
 import { isSetAside } from "./original-lines";
+import { isPaperColor } from "./paper-color";
 
 interface LayoutHooks {
   /** How a piece is cut from the fabric being laid out (null: not at all), and its fold line (layout-copies.ts, which uses this module). */
@@ -40,9 +41,12 @@ export function savedPoint(value: paper.Point | [string, number, number] | undef
 export function getLayerGrainInfo(layer: paper.Group): LayerGrainInfo {
   if (!paperScope) return { glGroup: null, arrows: "both", oneWayVector: null, axisAngle: null };
 
-  const gls = layer.getItems({
+  const all = layer.getItems({
     match: (i: paper.Item) => !!i.data?.isGrainline
   }) as paper.Group[];
+  // One that's showing, before one on a layer that's turned off.
+  const showing = all.filter((g) => isShownIn(g, layer));
+  const gls = showing.length > 0 ? showing : all;
 
   const singleArrowItems = layer.getItems({
     match: (i: paper.Item) => i.data?.grainlineArrows === "start" || i.data?.grainlineArrows === "end"
@@ -350,6 +354,7 @@ function isShown(item: paper.Item): boolean {
   for (let cur: paper.Item | null = item; cur; cur = cur.parent) if (cur.visible === false) return false;
   return true;
 }
+
 /**
  * Whether an item in a piece is showing: not on a layer that's turned off, nor hidden on its own. The
  * piece itself doesn't count, as one that's being altered is hidden behind its copy.
@@ -359,6 +364,15 @@ export function isShownIn(item: paper.Item, piece: paper.Item): boolean {
   return true;
 }
 
+/**
+ * Whether there's anything to see of a line that's showing. A PDF can have lines drawn see-through, or in
+ * white on its white paper.
+ */
+export function isDrawn(item: paper.Item, piece: paper.Item): boolean {
+  for (let cur: paper.Item | null = item; cur && cur !== piece; cur = cur.parent) if (cur.opacity === 0) return false;
+  const inked = (color: paper.Color | null) => !!color && color.alpha !== 0 && !isPaperColor(color);
+  return (inked(item.strokeColor) && item.strokeWidth > 0) || inked(item.fillColor);
+}
 
 /**
  * Where a piece's cut shapes are (its outline, without the labels and fold arrows drawn outside

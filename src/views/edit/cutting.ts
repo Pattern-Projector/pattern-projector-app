@@ -302,7 +302,6 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
   const grain = Engine.getGrainline(piece);
   const pickingGrain = pickingLine === "grain";
   const hasInteriorLines = lines.some((l) => !l.outline);
-  const hasOutlineSides = lines.some((l) => l.outline);
   const fold = onFold ? Engine.getFoldEdge(piece) : null;
   const foldMissing = onFold && (needsFold || !fold);
   const pickingFold = pickingLine === "fold";
@@ -359,7 +358,7 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
         ? [note("edit-cutting-pick-grain", hasInteriorLines ? t("Edit.tapGrainline") : t("Edit.noInteriorLines"))]
         : []),
       ...(rows.length > 0 && pickingFold
-        ? [note("edit-cutting-pick-fold", hasOutlineSides ? t("Edit.tapFoldSide") : t("Edit.noFoldSides"))]
+        ? [note("edit-cutting-pick-fold", lines.length > 0 ? t("Edit.tapFoldSide") : t("Edit.noFoldSides"))]
         : []),
     ]),
     ...rows.map((row) => rowElement(piece, row, rows, onFold, a)),
@@ -386,7 +385,7 @@ function isGuess(piece: paper.Layer): boolean {
 // ---- On the canvas ----
 
 /**
- * For the piece that's open: the sides a fold can be and the lines a grainline can be (faint), and
+ * For the piece that's open: the lines a fold can be and the lines a grainline can be (faint), and
  * the grainline and the fold in their own colours (dashed while guessed). On top of the piece, in
  * its own layer: under it, a photo or a page's white paper in the piece would hide them.
  */
@@ -439,9 +438,10 @@ export function renderCuttingChoices() {
 
   if (pickingNow !== null) {
     for (const choice of Engine.getStraightLines(piece)) {
-      if (pickingNow === "fold" && choice.outline && !same(choice, fold)) {
-        line(choice.a, choice.b, FOLD, 0.18, 14, false, "round");
-        line(choice.a, choice.b, FOLD, 0.7, 3.5, true, "round");
+      if (pickingNow === "fold" && !same(choice, fold)) {
+        // Any straight line can be the fold. The ones inside are a little fainter, as it's most likely an edge.
+        line(choice.a, choice.b, FOLD, choice.outline ? 0.18 : 0.14, 14, false, "round");
+        line(choice.a, choice.b, FOLD, choice.outline ? 0.7 : 0.55, 3.5, true, "round");
       } else if (pickingNow === "grain" && !choice.outline && !same(choice, grain)) {
         line(choice.a, choice.b, INK_KEY, 0.18, 14, false, "round");
         line(choice.a, choice.b, INK_KEY, 0.7, 3.5, true, "round");
@@ -552,7 +552,11 @@ export function handleCuttingTap(
   }
   if (!hit) return false;
   Engine.pushHistory();
-  const done = hit.kind === "fold" ? Engine.setFoldEdgeAt(piece, at, tolerance) : Engine.setGrainlineAt(piece, hit.a, hit.b);
+  // A line printed in two halves is offered as one: a tap in the gap between them takes the half at its start.
+  const nearStart = hit.a.add(hit.b.subtract(hit.a).normalize(16));
+  const done = hit.kind === "fold"
+    ? Engine.setFoldEdgeAt(piece, at, tolerance) || Engine.setFoldEdgeAt(piece, nearStart, 16)
+    : Engine.setGrainlineAt(piece, hit.a, hit.b);
   if (!done) return false;
   if (hit.kind === "fold") {
     const cutting = Engine.getCutting(piece);

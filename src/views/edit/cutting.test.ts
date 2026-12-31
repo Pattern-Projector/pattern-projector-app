@@ -50,6 +50,60 @@ describe("Edit View: a piece's cutting", () => {
     return el;
   };
 
+  describe("with a size turned off", () => {
+    /** Two sizes of a piece on the fold, each with its own grainline: 8 is shown, 10 (bigger all round) is not. */
+    function twoSizes() {
+      Engine.settings.patternLayers = [{ id: "8", name: "8", visible: true }, { id: "10", name: "10", visible: false }] as typeof Engine.settings.patternLayers;
+      const piece = new scope.Layer({ name: "Front", data: { cutting: { rows: [{ fabric: "main", count: 1, onFold: true }], confirmed: true } } });
+      for (const [size, out] of [["8", 0], ["10", 40]] as const) {
+        const visible = size === "8";
+        new scope.Path.Rectangle({ from: [200 - out, 200 - out], to: [500 + out, 800 + out], strokeColor: "#000", data: { layer: size }, visible });
+        new scope.Path.Line({ from: [300 + out, 300], to: [300 + out, 700], strokeColor: "#000", data: { layer: size }, visible });
+      }
+      setOpenCuttingPiece("Front");
+      return piece;
+    }
+    const choices = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }) as paper.Path[];
+    const xs = () => choices().flatMap((p) => p.segments.map((s) => Math.round(s.point.x)));
+
+    it("only offers the lines that are shown for the grainline", () => {
+      twoSizes();
+      setPickingLine("grain");
+      renderCuttingChoices();
+      expect(xs()).toContain(300);
+      expect(xs()).not.toContain(340);
+      expect(handleCuttingTap(new scope.Point(340, 500), 1, () => {}, "grain")).toBe(false);
+      expect(handleCuttingTap(new scope.Point(300, 500), 1, () => {}, "grain")).toBe(true);
+    });
+
+    it("only offers the sides that are shown for the fold", () => {
+      const piece = twoSizes();
+      setPickingLine("fold");
+      renderCuttingChoices();
+      expect(xs()).toContain(200);
+      expect(xs().filter((x) => x < 180 || x > 520)).toEqual([]);
+      expect(handleCuttingTap(new scope.Point(160, 500), 1, () => {}, "fold")).toBe(false);
+      expect(handleCuttingTap(new scope.Point(200, 500), 1, () => {}, "fold")).toBe(true);
+      expect(Engine.getFoldEdge(piece)!.a.x).toBe(200);
+    });
+
+    it("keeps the fold on the same side when the size it was picked on is turned off", () => {
+      const piece = twoSizes();
+      Engine.setFoldEdgeAt(piece, new scope.Point(500, 500), 5);
+      Engine.setPatternLayersVisible(["8"], false);
+      Engine.setPatternLayersVisible(["10"], true);
+      expect(Engine.isFoldPicked(piece)).toBe(true);
+      expect(Engine.getFoldEdge(piece)!.a.x).toBe(540);
+    });
+
+    it("doesn't offer lines there's nothing to see of", () => {
+      const piece = twoSizes();
+      new scope.Path.Line({ from: [250, 300], to: [250, 700], strokeColor: "#fff", parent: piece });
+      new scope.Path.Line({ from: [400, 300], to: [400, 700], strokeColor: new scope.Color(0, 0, 0, 0), parent: piece });
+      expect(Engine.getStraightLines(piece).filter((l) => !l.outline).map((l) => l.a.x)).toEqual([300]);
+    });
+  });
+
   it("doesn't count Leftovers or Markings as pieces to cut", () => {
     const leftovers = new scope.Layer({ name: "Leftovers" });
     const marks = new scope.Layer({ name: "Markings", data: { isMarkings: true } });
@@ -203,6 +257,23 @@ describe("Edit View: a piece's cutting", () => {
     // Any other straight line can be chosen by hand
     expect(Engine.findLineAt(back, new scope.Point(300, 602), 10, "fold")?.a.y).toBe(600);
     expect(Engine.findLineAt(back, new scope.Point(300, 602), 10, "grain")?.kind).toBe("grain");
+  });
+
+  it("highlights the straight lines inside a piece too while choosing its fold, and takes a tap on them", () => {
+    const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
+    // One line in two halves, with a gap between them
+    new scope.Path.Line({ from: [150, 150], to: [150, 250], strokeColor: "#000", parent: front });
+    new scope.Path.Line({ from: [150, 330], to: [150, 450], strokeColor: "#000", parent: front });
+    setOpenCuttingPiece("Front");
+    setPickingLine("fold");
+    renderCuttingChoices();
+    const at = (x: number) => (scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }) as paper.Path[])
+      .filter((p) => p.segments.length === 2 && p.segments.every((s) => Math.abs(s.point.x - x) < 0.5));
+    const alpha = (x: number) => Math.max(...at(x).map((p) => p.strokeColor!.alpha));
+    expect(at(150)).toHaveLength(2);
+    expect(alpha(150)).toBeLessThan(alpha(300));
+    expect(handleCuttingTap(new scope.Point(152, 290), 1, () => {}, "fold")).toBe(true);
+    expect(Engine.getFoldEdge(front)!.a.x).toBe(150);
   });
 
   it("takes the outline's sides as the fold only while something is cut on the fold", () => {
