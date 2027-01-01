@@ -20,7 +20,7 @@ export function useSaved(res: SavePatternResult) {
 export function createProjectSave(ctx: ProjectContext) {
   const exportProject = (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean, pdfOptions?: any) => {
     applyDraftedBoundsToPatternLayer(ctx.dom);
-    const svgContent = getProjectSvgWithAnnotations(ctx.dom);
+    const svgContent = getProjectSvgWithAnnotations(ctx.dom, { everyPage: format === "pdf" });
     if (!svgContent) return;
     if (format === "svg") {
       state.currentSvg = svgContent;

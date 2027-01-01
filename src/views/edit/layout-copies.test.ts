@@ -1115,6 +1115,35 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
       });
     }
 
+    it("keeps a line drawn on a fabric in its place on it, and the fabric by the pattern, when either moves", async () => {
+      addPiece("Front", 100, 100, 200, 300, { count: 1, raw: "" });
+      Object.assign(Engine.activeFabric(), { width: 20, length: 12, unit: "in", folded: false });
+      Engine.syncLayoutCopies();
+      Engine.autofitPieces();
+      const drawn = new scope.Layer({ name: "Markings", data: { isMarkings: true } });
+      const corner = Engine.fabricOrigin();
+      new scope.Path.Line({ from: corner.add([200, 50]), to: corner.add([700, 250]), strokeColor: "#000", parent: drawn });
+      // Drawing on the fabric doesn't move it.
+      expect(Engine.fabricOrigin().x).toBe(300 + 192);
+      const fromCorner = () => {
+        const line = Engine.getPatternLayers().find((l) => l.name === "Markings")!.firstChild;
+        return line.bounds.topLeft.subtract(Engine.fabricOrigin());
+      };
+
+      await roundTripExportAndReimport();
+      expect(fromCorner().getDistance([200, 50])).toBeLessThan(1);
+      const before = Engine.fabricOrigin();
+      // The pattern gets wider: the fabric moves over, and the line with it.
+      addPiece("Back", 900, 100, 400, 300, { count: 0, raw: "" });
+      Engine.syncLayoutCopies();
+      expect(Engine.fabricOrigin().x).toBeGreaterThan(before.x + 100);
+      expect(fromCorner().getDistance([200, 50])).toBeLessThan(1);
+      // Only the pieces are the pattern's page.
+      const svg = new DOMParser().parseFromString(Engine.exportSVG(), "image/svg+xml");
+      const [x, , width] = svg.querySelector("#page-pattern")!.getAttribute("viewBox")!.split(" ").map(Number);
+      expect(x + width).toBeLessThan(Engine.fabricOrigin().x);
+    });
+
     function snapshotCopies() {
       return Engine.layoutCopies().map((c) => {
         const fab = Engine.settings.fabrics.find((f) => f.id === c.data.layoutFabric)!;

@@ -15,7 +15,7 @@ import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
 import { MAIN_FABRIC_ID, clampCutCount, isLaidOut, fabricsFromSaved, guessCutting, rightWayUp, rowsFromLegacyChoice, turnedOver, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
 import { paperScope, settings, activeFabric, isLayoutCopy, layoutCopies, layoutCopiesGroup, copyKey } from "./state";
 import { fabricName } from "./fabrics";
-import { boundsOfCopies, fabricOrigin, fitFabricLength, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getCutOutlines, getPieceShapes, isDrawn, isShownIn, pageSizesKey, shiftCopy, straightRuns, type StraightRun } from "./layout";
+import { PAGE_GAP_PX, isMarkingsLayer, boundsOfCopies, fabricOrigin, fitFabricLength, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getCutOutlines, getPieceShapes, isDrawn, isShownIn, pageSizesKey, shiftCopy, straightRuns, type StraightRun } from "./layout";
 import { resolveSeamSourcePath } from "./seam";
 import { pushHistory } from "./history";
 import { layerStamp, partMemo } from "./pattern-snapshot";
@@ -53,7 +53,7 @@ export function pieceOfCopy(copy: paper.Item): paper.Layer | null {
  */
 /** Whether a layer is a piece that's cut out: not Markings, and not what Split left over (the printed sheet around the pieces). */
 export function isCutPiece(layer: paper.Layer): boolean {
-  if (layer.data?.isMarkings || layer.name === "Markings") return false;
+  if (isMarkingsLayer(layer)) return false;
   return !(layer.data?.isLeftovers || layer.name === t("Edit.leftovers"));
 }
 
@@ -711,7 +711,41 @@ export function syncLayoutCopies({ recordFirst = true } = {}) {
   moveLegacyLayoutData();
   if (recordFirst) recordLayoutCopyPlacements();
   copyEveryPiece();
+  moveMarkingsWithFabrics();
   if (showLayoutCopies()) copiesVersion++;
+}
+
+/** The fabric a marking was drawn on, and where that fabric's corner was when the marking was last put in its place. */
+interface MarkingFabric {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/** What's drawn over the pattern in Project, item by item. */
+function markings(): paper.Item[] {
+  return (paperScope?.project?.layers ?? []).filter(isMarkingsLayer).flatMap((l) => l.children);
+}
+
+/**
+ * Keeps what was drawn on a fabric in Project in its place on it, when the fabric's moved over
+ * because the pattern's changed size.
+ */
+function moveMarkingsWithFabrics() {
+  for (const item of markings()) {
+    const on = item.data?.onFabric as MarkingFabric | undefined;
+    const fabric = on && pageFabrics().find((f) => f.id === on.id);
+    if (!on || !fabric) continue;
+    const corner = fabricOrigin(fabric);
+    if (corner.x === on.x && corner.y === on.y) continue;
+    // Moved off the fabric by hand, onto the pattern: it's the pattern's now.
+    if (item.bounds.center.x < on.x - PAGE_GAP_PX / 2) {
+      item.data = { ...item.data, onFabric: undefined };
+      continue;
+    }
+    item.translate(corner.subtract([on.x, on.y]));
+    item.data = { ...item.data, onFabric: { id: on.id, x: corner.x, y: corner.y } };
+  }
 }
 
 /** Fit on fabric is starting: the fabric is laid out from now on, with the copies it needs (pieces added since too). */
@@ -870,7 +904,7 @@ export function readLayoutMetadata(svg: string): { fabrics: Fabric[] } | null {
 }
 
 /** The copies a pattern opened with, on each fabric's page, till the pieces are in (see takeImportedPlacements). */
-let importedCopies: { fabric: string; corner: paper.Point; copies: { of: string; index: number; entries: ReferenceEntry[] }[] }[] = [];
+let importedCopies: { fabric: string; page: paper.Rectangle; copies: { of: string; index: number; entries: ReferenceEntry[] }[] }[] = [];
 
 /**
  * Takes a saved layout out of a pattern being opened: its fabrics and copies aren't pieces (they're
@@ -890,7 +924,7 @@ export function takeLayoutFromImport(root: paper.Item): paper.Point | null {
       const copies = fabric.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutCopy && !i.data.isLayoutHalf && typeof i.data.layoutCopyOf === "string" });
       return [{
         fabric: fabric.data.layoutFabric as string,
-        corner: fabricEdge.bounds.topLeft.clone(),
+        page: fabricEdge.bounds.clone(),
         copies: copies.map((copy) => ({
           of: copy.data.layoutCopyOf as string,
           index: Number(copy.data.layoutCopyIndex),
@@ -907,15 +941,20 @@ export function takeLayoutFromImport(root: paper.Item): paper.Point | null {
 /**
  * Where the copies of a pattern just opened lie on their fabrics, read from the file: so a copy
  * moved or turned in another app (Inkscape, say) comes back where it was put. Those the file has
- * no copy for keep the places saved with the pattern.
+ * no copy for keep the places saved with the pattern. And notes which fabric each marking is on.
  */
 export function takeImportedPlacements() {
   const found = importedCopies;
   importedCopies = [];
   const pieceCache = new Map<string, { entries: ReferenceEntry[]; anchor: paper.Point | null }>();
-  for (const { fabric: id, corner, copies } of found) {
+  for (const { fabric: id, page, copies } of found) {
     const fabric = settings.fabrics.find((f) => f.id === id);
     if (!fabric) continue;
+    const corner = page.topLeft;
+    // What was drawn on it stays on it (see moveMarkingsWithFabrics).
+    for (const item of markings()) {
+      if (page.expand(PAGE_GAP_PX).contains(item.bounds.center)) item.data = { ...item.data, onFabric: { id, x: corner.x, y: corner.y } satisfies MarkingFabric };
+    }
     fabric.laidOut = true;
     for (const copy of copies) {
       const piece = getLayoutPieces().find((l) => l.name === copy.of) ?? null;

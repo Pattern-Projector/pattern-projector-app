@@ -110,6 +110,7 @@ when that matters.
 - The Split pieces button is at the start of the toolbar when you split a pattern.
 - The Magnify button and your cursor show when the magnifier is over the button, so you can always turn it off.
 - The Layers & Pieces toolbar in Project stays where you slid it when you show or hide layers and pieces.
+- A line you draw on a fabric in Project stays in its place on the fabric, in Edit and back in Project.
 
 ## 2026-12-28
 

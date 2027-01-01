@@ -3,6 +3,7 @@ import * as PrepEngine from "@/views/import/engine";
 import { getStitchedDimensions } from "./rendering";
 import { writeMarkingsToSvgEl } from "./edits";
 import type { ProjectDOM } from "./types";
+import { readPages, showPatternPage } from "@/lib/svg-pages";
 
 /** What these need of the view: the pattern, its copy in the magnifier, and the WebGL drawing of it. */
 type PatternDOM = Pick<ProjectDOM, "patternLayer" | "magContent" | "webglRenderer">;
@@ -15,8 +16,11 @@ function readViewBox(svgEl: SVGSVGElement): [number, number, number, number] | n
   return parts.length === 4 && parts.every((n) => !isNaN(n)) ? [parts[0], parts[1], parts[2], parts[3]] : null;
 }
 
-/** The pattern as an svg with what's drafted on it written in, for saving and exporting. */
-export function getProjectSvgWithAnnotations(dom: PatternDOM): string {
+/**
+ * The pattern as an svg with what's drafted on it written in, for saving and exporting. Its viewBox
+ * is the pattern's page, or with `everyPage`, the fabrics laid out beside it too (for a PDF).
+ */
+export function getProjectSvgWithAnnotations(dom: PatternDOM, { everyPage = false } = {}): string {
   const originalSvg = dom.patternLayer.querySelector("svg");
   if (!originalSvg) return "";
 
@@ -56,6 +60,8 @@ export function getProjectSvgWithAnnotations(dom: PatternDOM): string {
     }
   }
 
+  if (!everyPage) showPatternPage(svgEl);
+
   let svgContent = "";
   try {
     const serializer = new XMLSerializer();
@@ -81,7 +87,8 @@ export function getProjectSvgWithAnnotations(dom: PatternDOM): string {
  */
 export function applyDraftedBoundsToPatternLayer(dom: PatternDOM) {
   const svgEl = dom.patternLayer.querySelector("svg") as SVGSVGElement | null;
-  if (!svgEl) return;
+  // With fabrics laid out beside it, what's drawn is measured from the pages, which stay as they are.
+  if (!svgEl || readPages(svgEl).length) return;
 
   const { totalW: currentW, totalH: currentH } = getStitchedDimensions();
   let baseMinX = Number(svgEl.getAttribute("data-base-min-x"));

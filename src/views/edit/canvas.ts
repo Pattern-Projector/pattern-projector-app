@@ -213,6 +213,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onToolbarUpda
     }
     scope.project.layers.forEach((layer) => {
       if (layer.name === "Background" || !layer.visible) return;
+      // Drawn on a fabric, they'd stretch the pattern's page over to it.
+      if (Engine.isMarkingsLayer(layer) && Engine.pageFabrics().length) return;
       const lb = Engine.getLayerContentBounds(layer);
       if (lb && lb.width > 0 && lb.height > 0) b = b ? b.unite(lb) : lb.clone();
     });

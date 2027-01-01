@@ -10,6 +10,7 @@ import { alterationOriginalPairs, putAwayPieceNames, liftLayers, pieceLayersToSa
 import { applyPieceVisibility, CLEAN_UP_DRAFT_LAYER, COPY_OF, readHiddenInSvgText, readPieces, type PatternLayer, type PieceLayers } from "@/lib/pattern-layers";
 import { isSetAside } from "./original-lines";
 import { addLayoutForSaving } from "./layout-copies";
+import { isMarkingsLayer } from "./layout";
 import { pieceOrderToSave } from "./piece-order";
 import { unnoted } from "./pattern-snapshot";
 import { removeHiddenLines } from "./hidden-lines";
@@ -147,7 +148,7 @@ function exportPatternSvg(): string {
     // (putLayersOutside).
     const exported = withEverythingShown(() => {
       // Calculate tight content bounds of all real pattern items (and, apart, of the pattern
-      // without the fabrics laid out beside it: its page)
+      // without the fabrics laid out beside it or what's drawn on them: its page)
       let bounds = new paperScope!.Rectangle(0, 0, 0, 0);
       let hasVisibleContent = false;
       let pattern: paper.Rectangle | null = null;
@@ -161,7 +162,7 @@ function exportPatternSvg(): string {
           } else {
             bounds = bounds.unite(strokeBounds);
           }
-          if (!layer.data?.isLayoutFabric) pattern = pattern ? pattern.unite(strokeBounds) : strokeBounds.clone();
+          if (!layer.data?.isLayoutFabric && !isMarkingsLayer(layer)) pattern = pattern ? pattern.unite(strokeBounds) : strokeBounds.clone();
         }
       });
 

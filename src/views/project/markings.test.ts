@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { syncMarkingsInSvg, readMarkingsFromSvgEl, mayHaveMarkings } from "./edits";
 import type { DraftingLine } from "./engine";
-import { showAllPages } from "@/lib/svg-pages";
+import { showAllPages, showPatternPage } from "@/lib/svg-pages";
 
 describe("Project Markings piece", () => {
   it("writes and reads rectangles, lines (open and closed), and text into a Markings piece", () => {
@@ -125,5 +125,13 @@ describe("markings on a pattern with fabrics laid out beside it", () => {
     expect(readMarkingsFromSvgEl(svgEl, "in")!.rectangles).toEqual(markings.rectangles);
     showAllPages(svgEl);
     expect(readMarkingsFromSvgEl(svgEl, "in", { totalW: 1000, totalH: 900 })!.rectangles).toEqual(markings.rectangles);
+  });
+
+  it("leave the pattern's page as it was, once Project's been showing every page", () => {
+    const svgEl = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+    showAllPages(svgEl);
+    expect(svgEl.getAttribute("viewBox")).toBe("100 0 1000 900");
+    showPatternPage(svgEl);
+    expect([svgEl.getAttribute("viewBox"), svgEl.getAttribute("width"), svgEl.getAttribute("height")]).toEqual(["100 150 400 500", "300pt", "375pt"]);
   });
 });

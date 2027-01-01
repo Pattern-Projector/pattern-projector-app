@@ -120,6 +120,12 @@ export function showAllPages(svg: Element) {
   if (box) setViewBox(svg, { id: "", title: "", ...box });
 }
 
+/** Back from every page (see showAllPages) to only the pattern's, as Edit saves it: the viewBox is where the pattern is. */
+export function showPatternPage(svg: Element) {
+  const pattern = readPages(svg).find((p) => p.id === "pattern");
+  if (pattern) setViewBox(svg, pattern);
+}
+
 function viewBoxOf(svg: Element): SvgPage | null {
   const [x, y, width, height] = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
   if (![x, y, width, height].every(Number.isFinite) || !(width > 0 && height > 0)) return null;

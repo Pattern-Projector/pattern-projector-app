@@ -844,8 +844,13 @@ export function getFabricArea(fab: Fabric = activeFabric()): { width: number; le
   };
 }
 
+/** Whether a layer is what was drawn over the pattern in Project, not a piece. */
+export function isMarkingsLayer(layer: paper.Item): boolean {
+  return !!layer.data?.isMarkings || layer.name === "Markings";
+}
+
 /** Room between the pattern and the fabric beside it, and between fabrics: two inches. */
-const PAGE_GAP_PX = 192;
+export const PAGE_GAP_PX = 192;
 
 /** The fabrics shown as pages beside the pattern: those with a width. */
 export function pageFabrics(): Fabric[] {
@@ -861,14 +866,15 @@ function pageWidth(fab: Fabric): number {
 /**
  * Where a fabric is (the one being laid out when none is given): its top-left corner. The fabrics
  * are pages in a row to the right of the pattern, level with its top. The pieces stay where the
- * pattern has them; each fabric holds their copies, placed from its corner.
+ * pattern has them; each fabric holds their copies, placed from its corner. Markings don't count:
+ * they can be drawn on a fabric, which would then be moved out from under them.
  */
 export function fabricOrigin(fab: Fabric = activeFabric()): paper.Point {
   const sb = settings.svgBounds;
   let bounds: paper.Rectangle | null =
     sb && sb.width > 0 && sb.height > 0 ? new paperScope!.Rectangle(sb.x, sb.y, sb.width, sb.height) : null;
   for (const layer of paperScope?.project?.layers ?? []) {
-    if (layer.name === "Background" || layer.data?.isHelper || layer.data?.isLayoutFabric) continue;
+    if (layer.name === "Background" || layer.data?.isHelper || layer.data?.isLayoutFabric || isMarkingsLayer(layer)) continue;
     const b = getLayerContentBounds(layer, true);
     if (b) bounds = bounds ? bounds.unite(b) : b;
   }
