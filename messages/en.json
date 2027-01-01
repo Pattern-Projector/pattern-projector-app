@@ -758,6 +758,7 @@
     "svgFiles": "SVG files",
     "patternFiles": "Pattern files",
     "savedTo": "Saved to {name}",
+    "savedWithoutSvg": "Saved to {name}. Rename the file so it ends in .svg, so your other devices can open it.",
     "saveFailed": "Couldn't save the file. Try again.",
     "pickerFailed": "Couldn't open the file picker",
     "permissionDenied": "Pattern Projector can't save to this file. Choose Allow saving, or save a copy.",

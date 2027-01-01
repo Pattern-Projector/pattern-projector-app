@@ -41,6 +41,7 @@ when that matters.
 
 ### Fixed
 
+- Patterns saved from the iOS and Android apps keep .svg at the end of their name, and Save updates a file that's missing it instead of making a second copy.
 - Auto lays out more patterns' pages correctly, such as ones with several small patterns in one PDF, and asks you to check when pages might not line up, instead of saying nothing.
 - Lines, rectangles and text you draw in Project stay where you drew them when you go to Edit, and are still there when you come back.
 - With a 2nd window, a small Zoomed button takes you back to where you were, instead of a warning across the pattern.

@@ -2,7 +2,14 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { getProjectSaveStatus, isProjectInFile } from "./save-status";
 import { savePattern, makeRoomForProject } from "./save";
+import { createNativeFile, isNativePlatform } from "./native-file-picker";
 import { deleteAllData, generateProjectId, getProject, listProjects, saveProject } from "./storage";
+
+vi.mock("./native-file-picker", async (original) => ({
+  ...(await original<typeof import("./native-file-picker")>()),
+  isNativePlatform: vi.fn(() => false),
+  createNativeFile: vi.fn(),
+}));
 
 describe("getProjectSaveStatus", () => {
   it("covers all 9 status cases", () => {
@@ -141,6 +148,59 @@ describe("savePattern and makeRoomForProject", () => {
     expect(res.fileSaved).toBe(false);
     expect(mockHandle.requestPermission).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  /** Saves a pattern whose file has this name, and gives back what was written to it. */
+  async function saveOver(name: string, silent: boolean) {
+    const write = vi.fn();
+    const handle = { name, createWritable: vi.fn().mockResolvedValue({ write, close: vi.fn() }) } as any;
+    const id = generateProjectId();
+    const rec = {
+      id, name, lastOpenedAt: 1, revision: 1, bytes: 6, thumbnail: "",
+      home: { fileName: name, savedRevision: 1, fileLastModified: 1, handle },
+    };
+    // The stand-in's functions can't be kept in the database, so it's handed over directly.
+    const storage = await import("./storage");
+    const get = vi.spyOn(storage, "getProject").mockResolvedValue(rec);
+    const save = vi.spyOn(storage, "saveProject").mockResolvedValue(rec);
+    const update = vi.spyOn(storage, "updateProject").mockResolvedValue(rec);
+    try {
+      const res = await savePattern({ projectId: id, svg: "<svg><rect/></svg>", name, silent });
+      return { res, write };
+    } finally {
+      [get, save, update].forEach((spy) => spy.mockRestore());
+    }
+  }
+
+  it.each(["bodice", "Skirt v1.2", "bodice.SVG"])("saves back to a file called %s", async (name) => {
+    for (const silent of [true, false]) {
+      const { res, write } = await saveOver(name, silent);
+      expect(res.fileSaved).toBe(true);
+      expect(write).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("never saves over a PDF", async () => {
+    const { res, write } = await saveOver("bodice.pdf", true);
+    expect(res.fileSaved).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["bodice.svg", false],
+    ["bodice", true],
+  ])("on a phone, a file saved as %s asks to be renamed: %s", async (name, asks) => {
+    vi.mocked(isNativePlatform).mockReturnValue(true);
+    vi.mocked(createNativeFile).mockResolvedValue({ ref: "content://drive/1", name });
+    try {
+      const res = await savePattern({ svg: "<svg/>", name: "bodice" });
+      expect(createNativeFile).toHaveBeenLastCalledWith("bodice.svg", "image/svg+xml", expect.any(String));
+      expect(res.fileSaved).toBe(true);
+      expect((await getProject(res.projectId))?.home?.fileName).toBe(name);
+      expect(document.body.textContent?.includes("Rename the file")).toBe(asks);
+    } finally {
+      vi.mocked(isNativePlatform).mockReturnValue(false);
+    }
   });
 
   it("prompts when making room for a 12th project and the oldest has unsaved changes", async () => {

@@ -127,6 +127,15 @@ type SaveHandle = FileSystemFileHandle & {
 /** Whether an error is the one called `name` (a cancelled picker is an AbortError). */
 const isErrorNamed = (err: unknown, name: string) => (err as { name?: string } | null)?.name === name;
 
+const isSvgName = (name: string) => /\.svg$/i.test(name);
+
+/**
+ * Whether a pattern can be saved over the file it was opened from: an SVG, or a file whose name lost
+ * its extension. Never another kind of file, like the PDF a pattern came from. The end of a name
+ * like "Skirt v1.2" isn't an extension.
+ */
+const canSaveOver = (name: string | undefined) => !!name && (isSvgName(name) || !/\.[a-z][a-z0-9]*$/i.test(name));
+
 async function promptForSaveHandle(suggestedName?: string): Promise<SaveHandle | null> {
   if (isNativePlatform() || !isFileSystemAccessSupported()) return null;
   try {
@@ -325,7 +334,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
   const silent = Boolean(options.silent);
   const existing = !options.forceSaveAs && options.projectId ? await getProject(options.projectId) : undefined;
   const id = options.forceSaveAs ? generateProjectId() : existing?.id || options.projectId || generateProjectId();
-  const svgName = /\.svg$/i.test(options.name)
+  const svgName = isSvgName(options.name)
     ? options.name
     : `${options.name.replace(/\.[^/.]+$/, "") || "pattern"}.svg`;
 
@@ -447,7 +456,9 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
           },
         }));
         setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false, permission: "granted" });
-        showToast(t("Files.savedTo").replace("{name}", finalName));
+        // The phone adds .svg back if it was taken off the name, but not everywhere lets it.
+        if (isSvgName(finalName)) showToast(t("Files.savedTo").replace("{name}", finalName));
+        else showToast(t("Files.savedWithoutSvg").replace("{name}", finalName), 8000);
         return { projectId: id, record: updated || record, workingCopySaved: true, fileSaved: true };
       }
       setRuntimeSaveState(id, { isSaving: false });
@@ -458,7 +469,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       ? null
       : (existing?.home?.handle ?? record.home?.handle ?? null);
     let handle: SaveHandle | null = homeHandle;
-    if (handle && !handle.name?.toLowerCase().endsWith(".svg")) {
+    if (handle && !canSaveOver(handle.name)) {
       handle = null;
     }
 
