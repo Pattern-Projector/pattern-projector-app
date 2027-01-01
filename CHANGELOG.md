@@ -20,7 +20,6 @@ when that matters.
 - Move a wedge, for folding out gaping where there's no dart, is now an alteration of its own.
 - Fit the sleeve cap has marks you drag to match your sleeve, so it works on sleeves with rounded underarms.
 - Draw a line to cut on in Choose cut lines, when it isn't found on your pattern.
-- Set cutting line: choose or draw the line a piece is cut on, when the app can't find it or picks the wrong one.
 - Alterations tell you when they can't find a piece's cutting line.
 - Switch measurements in Edit between inches and centimetres in the Measure toolbar.
 - Opening a recent pattern gets the newest version of its file, so a change you save to Google Drive on your computer shows up on your phone.
@@ -39,7 +38,7 @@ when that matters.
 - Add piece puts the lines and text you've selected into the new piece.
 - When rotating the pattern in Project, hold Shift to turn it 10° at a time, or Option (Alt on Windows) for 0.1°.
 - In the iOS and Android apps, Project from is there while calibrating and tells you how to connect your projector.
-- When an alteration can't find a piece's cutting line, you can press Clean up there, then carry on with the alteration.
+- When an alteration can't find a piece's cutting line, or may have the wrong one, you can press Clean up there, then carry on with the alteration.
 
 ### Fixed
 
@@ -77,7 +76,6 @@ when that matters.
 - The fold line's bracket is drawn inside the piece, in the same place as the pattern's own.
 - Choose cut lines finds dashed lines that turn a corner, like a cropped hem, on more sizes.
 - Darts, the tummy or seat, bicep and sleeve cap adjustments, and seams work on pieces whose lines are all drawn as one shape.
-- Laying out and fold lines follow the cutting line you set.
 - The flip buttons above a piece on the fabric flip that piece, not the pattern.
 - Fit on fabric keeps pieces on grain, right on the fold and off each other on more patterns.
 - Fit on fabric no longer leaves off a piece that's nearly as wide as the fabric.

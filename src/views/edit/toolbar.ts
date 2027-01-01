@@ -33,7 +33,7 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { alterationUi } from "@/views/edit/alterations";
-import { findCuttingLineButtons } from "@/views/edit/alterations/cutting-line";
+import { cleanUpFirstButton, wrongLineOffer } from "@/views/edit/alterations/clean-up-first";
 import { openAlterationPanel } from "@/views/edit/alteration-panel";
 import { buildPieceAlterationMenuItems } from "@/views/edit/drawer";
 import { openMenuPopover } from "@/views/edit/menu-popover";
@@ -925,8 +925,8 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
   const mode = AlterEngine.alterState.mode;
   if (mode === "none") return;
   // With no cutting line to go by, its own settings do nothing yet.
-  const findLine = findCuttingLineButtons(actions);
-  content.push(...(findLine.length > 0 ? findLine : alterationUi(mode).controls(actions)));
+  if (AlterEngine.lacksCuttingLine()) return void content.push(...cleanUpFirstButton(actions));
+  content.push(...wrongLineOffer(actions), ...alterationUi(mode).controls(actions));
 }
 
 /** The copies picked on the fabrics: which one it is or how many, turning them over, turning them, or going to the one's piece. */

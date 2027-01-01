@@ -34,7 +34,6 @@ import { capFit } from "./cap-fit";
 import { blendSizes } from "./blend-sizes";
 import { dart } from "./dart";
 import { cutLines } from "./cut-lines";
-import { cuttingLineDef } from "./cutting-line";
 
 /** A template shown to put on the piece, with Move, Turn and Flip buttons (template-buttons.ts). */
 interface TemplateOps {
@@ -103,11 +102,11 @@ export interface AlterationDef<Settings = unknown> {
 
 /**
  * In the order they're offered within each group of the menu: about the order they're done in when
- * fitting, so setting the cutting line, choosing where it's cut and grading come first and the sleeve cap after what changes the armhole. Read when needed, so
+ * fitting, so choosing where it's cut and grading come first and the sleeve cap after what changes the armhole. Read when needed, so
  * the files can import each other.
  */
 function definitions(): Record<AlterationId, AlterationDef> {
-  return { cutting_line: cuttingLineDef, cut_lines: cutLines, blend_sizes: blendSizes, slash_spread: slashSpread, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, cap_fit: capFit, tummy_adjustment: tummyAdjustment, dart, add_seam: addSeam };
+  return { cut_lines: cutLines, blend_sizes: blendSizes, slash_spread: slashSpread, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, cap_fit: capFit, tummy_adjustment: tummyAdjustment, dart, add_seam: addSeam };
 }
 
 export function alterationIds(): AlterationId[] {

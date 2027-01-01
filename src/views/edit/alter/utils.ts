@@ -384,7 +384,7 @@ export function closedOutlines(layer: paper.Layer): paper.PathItem[] {
   const shapes = layer.getItems({
     match: (i: paper.Item) => isClosedShape(i) && !i.data?.isHelper && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath" && !isHiddenSize(i),
   }) as paper.PathItem[];
-  // One the person set (cutting-line.ts) comes first, after a seam allowance added round it.
+  // One marked as it (keepCuttingLine in dart-geometry.ts) comes first, after a seam allowance added round it.
   const isSet = shapes.some((s) => s.data?.isCuttingLine);
   const rank = (s: paper.PathItem) => (!isSet ? 0 : s.data?.isSeamAllowance ? 0 : s.data?.isCuttingLine ? 1 : 2);
   return shapes.sort((a, b) => rank(a) - rank(b) || b.bounds.area - a.bounds.area);
@@ -395,7 +395,7 @@ export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
   return closedOutlines(layer)[0] ?? null;
 }
 
-/** The cutting line when the person has set it, so nothing needs to guess whether another line is it. */
+/** The cutting line when it's marked, so nothing needs to guess whether another line is it. */
 export function chosenLine(layer: paper.Layer): paper.Path | null {
   const [first, ...others] = closedOutlines(layer);
   return first?.className === "Path" && [first, ...others].some((s) => s.data?.isCuttingLine) ? (first as paper.Path) : null;
@@ -428,9 +428,9 @@ function otherSize(of: paper.Path): (line: paper.Path) => number {
   return (line) => (line.data?.layer === layer ? 0 : CORNER_REACH) + (ownStyleKeyOf(line) === style ? 0 : MIN_WIDTH);
 }
 
-/** The lines that go round a piece, end to end (each turned to run the same way round), from the longest or `from`; null if they don't close up. */
-function ringOfLines(lines: paper.Path[], from?: paper.Path): { source: paper.Path; line: paper.Path }[] | null {
-  const first = from ?? [...lines].sort((a, b) => b.length - a.length)[0];
+/** The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they don't close up. */
+function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Path }[] | null {
+  const first = [...lines].sort((a, b) => b.length - a.length)[0];
   if (!first) return null;
   const ring = [{ source: first, line: first.clone({ insert: false }) as paper.Path }];
   const used = new Set([first]);
@@ -461,7 +461,7 @@ function ringOfLines(lines: paper.Path[], from?: paper.Path): { source: paper.Pa
 }
 
 /** Where two straight lines meeting at a gap would cross if carried on, or null (a curve, or lines running on, not turning). */
-export function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
+function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
   const end = a.lastSegment;
   const start = b.firstSegment;
   if (!end.handleIn.isZero() || !start.handleOut.isZero()) return null;
@@ -479,12 +479,12 @@ export function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null 
  * A piece's outline made from its lines where they go round it end to end (a piece drawn as
  * separate lines, or one line, with small gaps at the corners): one closed line, not in the
  * pattern. Lines that turn at a gap are carried on to where they cross; lines that run on are
- * joined straight across. Null if the lines don't go round a piece. `from` is a line it has to go through.
+ * joined straight across. Null if the lines don't go round a piece.
  */
-export function joinedOutline(paths: paper.Path[], from?: paper.Path): { outline: paper.Path; ring: { source: paper.Path; line: paper.Path }[] } | null {
+export function joinedOutline(paths: paper.Path[]): { outline: paper.Path; ring: { source: paper.Path; line: paper.Path }[] } | null {
   const scope = Engine.paperScope!;
   const lines = paths.filter((p) => !p.closed && p.length > 20 && !p.data?.isNotch && !p.data?.isGrainline && !isGrainPart(p));
-  const ring = ringOfLines(lines, from);
+  const ring = ringOfLines(lines);
   if (!ring) return null;
   // Carry each corner's two lines on to where they cross.
   ring.forEach(({ line }, i) => {

@@ -534,8 +534,8 @@ export function isPageFrame(path: paper.Path): boolean {
 }
 
 /**
- * The outlines of a piece that it's cut on. When the person has set its cutting line
- * (alter/cutting-line.ts), that's the only one, with a seam allowance added round it. Not the borders of the
+ * The outlines of a piece that it's cut on. When its cutting line is marked
+ * (keepCuttingLine in alter/dart-geometry.ts), that's the only one, with a seam allowance added round it. Not the borders of the
  * pages the pattern was printed on, unless there's nothing else.
  */
 export function getCutOutlines(root: paper.Item, skip?: (item: paper.Item) => boolean): ReturnType<typeof getPieceOutlines> {

@@ -16,7 +16,6 @@ import { slashSpreadUi } from "./slash-spread";
 import { bustAdjustmentUi } from "./bust";
 import { dartUi } from "./dart";
 import { cutLinesUi } from "./cut-lines";
-import { cuttingLineUi } from "./cutting-line";
 
 /** The menu's groups, in order: fitting the piece, its darts, then the cuts and seams that do for either fit or style. */
 export const MENU_GROUPS = ["fit", "darts", "cuts"] as const;
@@ -46,7 +45,7 @@ export interface AlterationUi {
 
 /** Read when needed, so the files can import each other. */
 function all(): Record<AlterationId, AlterationUi> {
-  return { slash_spread: slashSpreadUi, add_seam: addSeamUi, bust_adjustment: bustAdjustmentUi, bicep_adjustment: bicepAdjustmentUi, tummy_adjustment: tummyAdjustmentUi, cap_fit: capFitUi, blend_sizes: blendSizesUi, dart: dartUi, cut_lines: cutLinesUi, cutting_line: cuttingLineUi };
+  return { slash_spread: slashSpreadUi, add_seam: addSeamUi, bust_adjustment: bustAdjustmentUi, bicep_adjustment: bicepAdjustmentUi, tummy_adjustment: tummyAdjustmentUi, cap_fit: capFitUi, blend_sizes: blendSizesUi, dart: dartUi, cut_lines: cutLinesUi };
 }
 
 export function alterationUi(id: AlterationId): AlterationUi {

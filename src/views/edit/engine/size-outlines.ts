@@ -332,7 +332,7 @@ export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
 }
 
-/** The line a person set as the piece's cutting line (alter/cutting-line.ts), as an outline: the biggest closed line isn't always it. */
+/** The line marked as the piece's cutting line (keepCuttingLine in alter/dart-geometry.ts), as an outline: the biggest closed line isn't always it. */
 function lineSet(strokes: readonly Stroke[], items: ReadonlyMap<string, paper.Item>): Loop | null {
   const stroke = strokes.find((s) => items.get(s.id)?.data?.isCuttingLine);
   const points = stroke?.polylines[0]?.points ?? [];

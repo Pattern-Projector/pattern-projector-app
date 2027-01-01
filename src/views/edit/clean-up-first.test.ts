@@ -4,7 +4,8 @@ import * as Engine from "./engine";
 import * as AlterEngine from "./alter-engine";
 import { state } from "@/state";
 import { cancelLooking, cleanUpBar, cleanUpRow, isCleaningUp, leaveCleaningUp, startCleaningUp, type CleanUpFrom } from "./clean-up-panel";
-import { findCuttingLineButtons } from "./alterations/cutting-line";
+import { cleanUpFirstButton, wrongLineOffer } from "./alterations/clean-up-first";
+import { outlineOf } from "./alter/dart-geometry";
 import type { EditActions } from "./toolbar";
 
 const toast = vi.hoisted(() => vi.fn());
@@ -41,7 +42,7 @@ describe("Clean up from an alteration that can't find the cutting line", () => {
     Engine.settings.activeLayerName = piece;
     AlterEngine.startAlteration(id, preset);
   };
-  const buttons = () => findCuttingLineButtons(actions) as HTMLButtonElement[];
+  const buttons = () => cleanUpFirstButton(actions) as HTMLButtonElement[];
   const names = () => buttons().map((b) => b.textContent!.trim());
   const pressCleanUp = () => buttons().find((b) => b.matches(".edit-clean-up-first"))!.click();
   const pressBar = (which: "apply" | "cancel") => cleanUpBar(view).find((b) => b.matches(`.edit-clean-up-${which}`))!.click();
@@ -69,8 +70,8 @@ describe("Clean up from an alteration that can't find the cutting line", () => {
   it("offers Clean up first, and says so on the piece", () => {
     open("Front");
     expect(AlterEngine.lacksCuttingLine()).toBe(true);
-    expect(names()).toEqual(["Clean up", "Set cutting line"]);
-    expect(said()).toContain("Clean up its lines, or set it yourself");
+    expect(names()).toEqual(["Clean up"]);
+    expect(said()).toContain("Clean up its lines first");
   });
 
   it("opens at the piece, and once applied, opens the same alteration with the cutting line found", () => {
@@ -91,7 +92,7 @@ describe("Clean up from an alteration that can't find the cutting line", () => {
     pressCleanUp();
     pressBar("cancel");
     expect([AlterEngine.alterState.mode, AlterEngine.alterState.originalLayerName]).toEqual(["bicep_adjustment", "Front"]);
-    expect(names()).toEqual(["Clean up", "Set cutting line"]);
+    expect(names()).toEqual(["Clean up"]);
   });
 
   it("goes straight back when there's nothing to do to the piece, and doesn't offer it again", () => {
@@ -102,8 +103,56 @@ describe("Clean up from an alteration that can't find the cutting line", () => {
     expect(isCleaningUp()).toBe(false);
     expect(toast).toHaveBeenCalledTimes(1);
     expect([AlterEngine.alterState.mode, AlterEngine.alterState.originalLayerName]).toEqual(["dart", "Loose"]);
-    expect(names()).toEqual(["Set cutting line"]);
-    expect(said()).toContain("Set it first, or try Slash and spread");
+    expect(names()).toEqual([]);
+    expect(said()).toContain("Join its lines into one first, or try Slash and spread");
+  });
+
+  describe("when it may have the wrong line", () => {
+    const offer = () => wrongLineOffer(actions).map((e) => e.textContent!.trim());
+    /** The gappy piece, with a label's box in it: the only line that closes. */
+    const labelled = () => {
+      const layer = scope.project.layers.find((l) => l.name === "Front")!;
+      new scope.Path.Rectangle({ point: [200, 300], size: [60, 40], strokeColor: "black", strokeWidth: 1, parent: layer });
+      return layer;
+    };
+
+    it("offers Clean up, which finds the right one", () => {
+      labelled();
+      open("Front");
+      expect(AlterEngine.lacksCuttingLine()).toBe(false);
+      expect(offer()).toEqual(["Clean up", "The cutting line may be wrong"]);
+      (wrongLineOffer(actions)[0] as HTMLButtonElement).click();
+      pressBar("apply");
+      expect([AlterEngine.alterState.mode, AlterEngine.alterState.originalLayerName]).toEqual(["dart", "Front"]);
+      expect(outlineOf(scope.project.layers.find((l) => l.name === "Front")!)!.bounds.width).toBeCloseTo(400, 0);
+      expect(offer()).toEqual([]);
+    });
+
+    it("doesn't for a line that's right, or one marked as the cutting line", () => {
+      const whole = new scope.Layer({ name: "Whole" });
+      new scope.Path.Rectangle({ point: [100, 1000], size: [400, 600], strokeColor: "black", strokeWidth: 1, parent: whole });
+      new scope.Path.Rectangle({ point: [200, 1100], size: [60, 40], strokeColor: "black", strokeWidth: 1, parent: whole });
+      open("Whole");
+      expect(offer()).toEqual([]);
+      AlterEngine.cancelAlteration();
+      const front = labelled();
+      front.lastChild.data = { isCuttingLine: true };
+      open("Front");
+      expect(offer()).toEqual([]);
+    });
+
+    it("doesn't for a bigger size that's hidden", () => {
+      const piece = new scope.Layer({ name: "Sizes" });
+      Engine.settings.patternLayers = [{ id: "small", name: "Small", visible: true }, { id: "big", name: "Big", visible: true }];
+      new scope.Path.Rectangle({ point: [100, 1000], size: [300, 400], strokeColor: "black", strokeWidth: 1, parent: piece, data: { layer: "small" } });
+      for (const d of ["M450 950H50V1500", "M50 1500H500V950"]) line(d).data = { layer: "big" };
+      open("Sizes");
+      expect(offer()).toHaveLength(2);
+      AlterEngine.cancelAlteration();
+      Engine.settings.patternLayers[1].visible = false;
+      open("Sizes");
+      expect(offer()).toEqual([]);
+    });
   });
 
   it("goes nowhere when it wasn't started from an alteration", () => {
