@@ -24,7 +24,7 @@ import {
   renderFindPiecesDiscoveryBanner,
 } from "@/views/edit/find-pieces";
 import { isJoiningPieces, isPickedToJoin, startJoiningPieces, toggleJoinPiece } from "@/views/edit/join-pieces";
-import { createLayerList, type Layer } from "@/components/layer-list";
+import { createLayerList, type Layer, type ShowOnlyActions } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { renderButton } from "@/components/button";
 import { renderStepper } from "@/components/stepper";
@@ -1069,11 +1069,15 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     // Why is only worked out while the tab is open.
     return { id: "layers", label: t("Core.layers"), actions: newSizeButton(actions), body: loadDrawerTab() === "layers" ? [noSizesNote(actions.cleanUp)] : [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
   }
-  const changed = () => {
+  /** Shows the layers as they're now chosen, on the pattern. */
+  const showChosen = () => {
     Engine.showPatternLayers();
     Engine.saveSettings();
     // Not a step, but saved with the pattern (the project view shows it).
     Engine.markChanged();
+  };
+  const changed = () => {
+    showChosen();
     actions.refresh();
     actions.refreshCanvas();
   };
@@ -1100,8 +1104,26 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     setShown(items().filter((l) => allVisible || l.id !== ORIGINAL_LINES_LAYER).map((l) => l.name), !allVisible);
     changed();
   };
+  /** The names of the sizes a held one is shown in place of: none if it isn't a size. */
+  const otherSizes = (name: string): string[] => {
+    if (bySize.some((l) => l.name === name)) return bySize.filter((l) => l.name !== name).map((l) => l.name);
+    const ids = layerChoices.sizesNamed(name)?.others ?? [];
+    return layerChoices.items().filter((l) => ids.includes(l.id)).map((l) => l.name);
+  };
+  /** As in Project: holding a size shows it in place of the other sizes, and leaves the other layers as they are. */
+  const showOnly: ShowOnlyActions = {
+    can: ({ name }) => otherSizes(name).length > 0,
+    show: ({ name }) => {
+      const others = otherSizes(name);
+      setShown([name], true);
+      setShown(others, false);
+      showChosen();
+      actions.refreshCanvas();
+    },
+    done: actions.refresh,
+  };
   // Show all / Hide all is in the tab's action bar, not again above the sizes.
-  const list = createLayerList(items, changed, undefined, { showToggleAll: false, setVisible: (l, visible) => setShown([l.name], visible) });
+  const list = createLayerList(items, changed, undefined, { showToggleAll: false, setVisible: (l, visible) => setShown([l.name], visible), showOnly });
   return {
     id: "layers",
     label: t("Core.layers"),

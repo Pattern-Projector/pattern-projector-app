@@ -42,6 +42,14 @@ export function createLayerChoices(source: LayerChoicesSource) {
       }
       source.setPieceLayers(setPieceLayers(source.pieceLayers(), { piece: on, ids, visible }, layers, guessSizes(layers).map((s) => s.id)));
     },
+    /** The sizes with a layer's name, and the other sizes: holding one shows it in place of them. Null if it isn't a size. */
+    sizesNamed: (name: string): { these: string[]; others: string[] } | null => {
+      const layers = source.layers();
+      const ids = new Set(guessSizes(layers).map((s) => s.id));
+      const sizes = layers.filter((l) => ids.has(l.id));
+      const these = sizes.filter((l) => l.name === name).map((l) => l.id);
+      return these.length > 0 ? { these, others: sizes.filter((l) => l.name !== name).map((l) => l.id) } : null;
+    },
     /** Makes the piece picked (or, with none, every piece) show the pattern's layers again. */
     match: () => {
       const on = piece();

@@ -243,6 +243,8 @@ function sizesFound(): { names: string[]; byStyle: boolean } {
   if (layers.length >= 2) known = { stamp, names: layers.map((l) => l.name), byStyle: false, styles: [] };
   else if (typeof Worker === "undefined") known = byStyle(stamp, styleSizeOrder(sizeOrderRequest()));
   if (known?.stamp === stamp) return known;
+  // The sizes known were layers that have gone (by Undo): they say nothing of the line styles.
+  if (known && !known.byStyle) known = null;
   if (finding !== stamp && failedAt !== stamp) findSizesInBackground(stamp);
   return known ?? { names: [], byStyle: true };
 }

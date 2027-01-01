@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import paper from "paper";
 import { defaultSettings, setPaperScope, settings } from "./state";
-import { addGradedSize, giveStyleSizesLayers, linesInStyles, missedForSize, newSizeChoices, setSizesFoundHook, styleSizeNames, updateStyleSizes } from "./grade-size";
+import { addGradedSize, giveStyleSizesLayers, linesInStyles, missedForSize, newSizeChoices, setSizesFoundHook, sizeSearchState, styleSizeNames, updateStyleSizes } from "./grade-size";
 import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 import { ownStyleKeyOf, sizeStyleKeysBefore, sizeStyleKeyOf } from "./size-outlines";
 
@@ -432,6 +432,25 @@ describe("sizes told apart by line style, found in the background", () => {
     await settle();
     expect(found).toHaveBeenCalledTimes(2);
     expect(styleSizeNames()).toEqual([]);
+  });
+
+  it("says so when they're found again after losing their layers, as Undo does", async () => {
+    const found = vi.fn();
+    setSizesFoundHook(found);
+    const drawn = [320, 360, 400].map((side, i) => square(side, i + 2));
+    styleSizeNames();
+    await settle();
+    giveStyleSizesLayers();
+    expect(styleSizeNames()).toEqual([]);
+    found.mockClear();
+
+    settings.patternLayers = [];
+    drawn.forEach((line) => (line.data = {}));
+    expect(styleSizeNames()).toEqual([]);
+    expect(sizeSearchState()).toBe("looking");
+    await settle();
+    expect(found).toHaveBeenCalledTimes(1);
+    expect(styleSizeNames()).toEqual(["Size 1", "Size 2", "Size 3"]);
   });
 
   it("looks once a run of changes stops, not after each", async () => {
