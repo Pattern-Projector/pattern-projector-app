@@ -44,6 +44,8 @@ export interface StitchGuess {
   /** How far each page overlaps the next one across and down, in points. */
   horizontalMargin: number;
   verticalMargin: number;
+  /** How far a row (or a column, when pages run down) overlaps the one before it, by its number from 0, where that isn't the usual overlap. */
+  lineOverlaps?: Record<number, number>;
   /** 0 to 1: the share of lines at page edges that carry on where the next page starts. */
   confidence: number;
   /** Set on a best guess that isn't sure enough to go by unless someone checks it. */
@@ -693,17 +695,42 @@ function missesJoins(found: Found, tiles: Edges[], own: Edges[], group: number[]
 }
 
 /**
- * Whether a layout leaves a gap between two pages whose lines carry on from one to the other: some files need a
- * different overlap for some of their pages, and there's only one each way.
+ * The rows (or columns, when pages run down) that need an overlap of their own: some files have pages that stop drawing
+ * further in than the rest, so the usual overlap leaves a gap, or takes away some of the pattern. `gaps` is whether some
+ * pages still don't meet, as when pages in the same row need different overlaps.
  */
-function leavesGaps(found: Found, tiles: Edges[], group: number[]): boolean {
-  const { beside, matcher } = placed(found, tiles, group);
-  return (["x", "y"] as const).some((axis) => {
+function ownOverlaps(found: Found, tiles: Edges[], own: Edges[], group: number[]): { lineOverlaps: Record<number, number>; gaps: boolean } {
+  const { beside, matcher, lineOf } = placed(found, tiles, group);
+  const meeting = new Matcher(own, 0, 0);
+  const lineOverlaps: Record<number, number> = {};
+  let gaps = false;
+  for (const axis of ["x", "y"] as const) {
+    if (found[axis === "x" ? "overlapX" : "overlapY"] === null) continue;
     const [far, near]: Side[] = axis === "x" ? ["right", "left"] : ["bottom", "top"];
+    const usual = matcher.overlap(axis);
     const least = (cuts: Cut[]) => Math.min(...cuts.map((c) => c.inset));
-    return found[axis === "x" ? "overlapX" : "overlapY"] !== null && [...beside[axis]].some(([a, b]) => matcher.between(a, b, axis).matched >= MIN_MATCHED
-      && least(tiles[a][far]) + least(tiles[b][near]) - matcher.overlap(axis) >= WIDE_GAP);
-  });
+    // For each line, the overlaps its pages need with the line before: where their lines stop, or the usual one.
+    const needed = new Map<number, number[]>();
+    for (const [a, b] of beside[axis]) {
+      const { matched } = matcher.between(a, b, axis);
+      const most = Math.max(own[a][far].length, own[b][near].length);
+      const meets = most === 0 ? 0 : meeting.between(a, b, axis).matched;
+      if (Math.max(matched, meets) < MIN_MATCHED) continue;
+      const stops = least(tiles[a][far]) + least(tiles[b][near]);
+      const leavesGap = matched >= MIN_MATCHED && stops - usual >= WIDE_GAP;
+      const tooFar = usual - stops >= WIDE_GAP && meets >= MIN_MATCHED && meets >= most * SURE && matched < meets * SURE;
+      const line = Math.max(lineOf(a), lineOf(b));
+      needed.set(line, [...(needed.get(line) ?? []), leavesGap || tooFar ? stops : usual]);
+    }
+    const between = (axis === "y") === (found.lineDirection === "column");
+    for (const [line, overlaps] of needed) {
+      if (overlaps.every((o) => o === usual)) continue;
+      const least = Math.min(...overlaps), most = Math.max(...overlaps);
+      if (between && most - least <= JITTER) lineOverlaps[line] = Math.round((least + most) / 2);
+      else gaps = true;
+    }
+  }
+  return { lineOverlaps, gaps };
 }
 
 /** Which pages (by their place in `tiles`) a found layout puts side by side, and how their lines join up at its overlaps. */
@@ -713,6 +740,8 @@ function placed(found: Found, tiles: Edges[], group: number[]) {
   return {
     beside: neighboursIn(order, { ...found, cells }),
     matcher: new Matcher(tiles, found.overlapX ?? 0, found.overlapY ?? 0),
+    /** The row or column a page is in, counting along the way the pages run. */
+    lineOf: (tile: number) => Math.floor(cells[order.indexOf(tile)] / found.lineCount),
   };
 }
 
@@ -782,14 +811,19 @@ function anyOrder(tiles: Edges[], group: number[], maxX: number, maxY: number): 
   };
   const x = tallyPairs(everyPair("right", "left"), maxX);
   const y = tallyPairs(everyPair("bottom", "top"), maxY);
-  const matcher = new Matcher(tiles, x.overlap, y.overlap);
+  const matcher = new Matcher(tiles, x.overlap, y.overlap), meeting = new Matcher(tiles, 0, 0);
+  // Some rows have an overlap of their own: their lines carry on where the pages stop drawing.
+  const between = (a: number, b: number, axis: "x" | "y") => {
+    const usual = matcher.between(a, b, axis), meet = meeting.between(a, b, axis);
+    return meet.matched >= MIN_MATCHED && usual.matched < meet.matched * SURE ? meet : usual;
+  };
 
   // Each page's neighbour to the right and below: the page it shares the most lines with, when
   // that page agrees.
   const neighbours = (axis: "x" | "y") => {
     const far: Side = axis === "x" ? "right" : "bottom", near: Side = axis === "x" ? "left" : "top";
     const value = (a: number, b: number) => {
-      const l = matcher.between(a, b, axis);
+      const l = between(a, b, axis);
       const most = Math.max(tiles[a][far].length, tiles[b][near].length);
       return l.matched >= 1 && l.matched >= most * SURE ? l.matched - l.loose * LOOSE_END_COST : -Infinity;
     };
@@ -863,8 +897,8 @@ function anyOrder(tiles: Edges[], group: number[], maxX: number, maxY: number): 
   while (flat[flat.length - 1] === "0") flat.pop();
 
   let matched = 0, total = 0;
-  right.forEach((b, a) => { if (b >= 0) matched += matcher.between(a, b, "x").matched; });
-  below.forEach((b, a) => { if (b >= 0) matched += matcher.between(a, b, "y").matched; });
+  right.forEach((b, a) => { if (b >= 0) matched += between(a, b, "x").matched; });
+  below.forEach((b, a) => { if (b >= 0) matched += between(a, b, "y").matched; });
   for (const t of tiles) total += cutCount(t);
   if (matched < MIN_MATCHED) return null;
   const confidence = matched / Math.max(1, total - matched);
@@ -1086,8 +1120,9 @@ function stitch(pages: PageOutline[], group: number[]): StitchGuess | null {
         : { ...labelled, overlapX: x.support >= MIN_MATCHED ? x.overlap : null, overlapY: y.support >= MIN_MATCHED ? y.overlap : null };
     }
   }
+  const { lineOverlaps, gaps } = found ? ownOverlaps(found, tiles, own, group) : { lineOverlaps: {}, gaps: false };
   const sure = found !== null && (found.confidence >= MIN_CONFIDENCE || found.standsOut === true)
-    && !missesJoins(found, tiles, own, group) && !leavesGaps(found, tiles, group);
+    && !missesJoins(found, tiles, own, group) && !gaps;
   // Of two doubtful guesses, the one with the instructions gone.
   if (!sure && withoutText) return withoutText;
   if (!found || (!sure && found.joinsBadly)) return null;
@@ -1102,6 +1137,7 @@ function stitch(pages: PageOutline[], group: number[]): StitchGuess | null {
     verticalAlignment: found.verticalAlignment,
     horizontalMargin: Math.round(overlapX ?? overlapY ?? 0),
     verticalMargin: Math.round(overlapY ?? overlapX ?? 0),
+    ...(Object.keys(lineOverlaps).length > 0 ? { lineOverlaps } : {}),
     confidence: found.confidence,
     ...(sure ? {} : { doubtful: true as const }),
   };

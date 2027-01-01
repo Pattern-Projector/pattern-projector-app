@@ -1,5 +1,5 @@
 import { getPageNumbers } from "@/lib/pagination";
-import { stitchSVGs } from "@/lib/svg-stitching";
+import { layoutLines, stitchSVGs } from "@/lib/svg-stitching";
 import {
   processSvgContent,
   extractElementStyles,
@@ -117,14 +117,6 @@ export async function handlePdfMessage(ctx: WorkerContext, srcFormat: string, ev
   }
 }
 
-/** Grid size of the stitched layout, as the import view lays pages out. */
-function gridSize(count: number, cols: number, lineDirection: string) {
-  return {
-    numCols: lineDirection === "row" ? Math.ceil(count / cols) : cols,
-    numRows: lineDirection === "row" ? cols : Math.ceil(count / cols),
-  };
-}
-
 /** Page size for the layout: the largest page among the given pages, or grid dimensions, rotated. */
 async function layoutPageSize(doc: EngineDocument, pages: number[], gridDimensions: any, pageRotation: number) {
   let rawWidth = 0;
@@ -166,9 +158,10 @@ async function exportPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
   if (pagesToRender.length === 0) throw new Error("No pages found in specified range");
 
   const { pageWidth, pageHeight } = await layoutPageSize(doc, pagesToRender, gridDimensions, pageRotation);
-  const { numCols, numRows } = gridSize(pagesToRender.length, cols, lineDirection);
-  const totalWidth = numCols * pageWidth - (numCols - 1) * marginPtX;
-  const totalHeight = numRows * pageHeight - (numRows - 1) * marginPtY;
+  const { width: totalWidth, height: totalHeight } = layoutLines({
+    count: pagesToRender.length, lineCount: cols, lineDirection, pageWidth, pageHeight,
+    marginX: marginPtX, marginY: marginPtY, lineOverlaps: eventData.lineOverlaps,
+  });
   const blank = `<svg xmlns="http://www.w3.org/2000/svg" width="${pageWidth}" height="${pageHeight}" viewBox="0 0 ${pageWidth} ${pageHeight}"></svg>`;
 
   const svgs: string[] = [];
@@ -195,7 +188,7 @@ async function exportPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
   let exportWidth = totalWidth;
   let exportHeight = totalHeight;
   if (stitch) {
-    finalSvg = stitchSVGs(svgs, cols, pageWidth, pageHeight, marginPtX, marginPtY, lineDirection, verticalAlignment, false, eventData.lineOffsets || {});
+    finalSvg = stitchSVGs(svgs, cols, pageWidth, pageHeight, marginPtX, marginPtY, lineDirection, verticalAlignment, false, eventData.lineOffsets, eventData.lineOverlaps);
   } else {
     finalSvg = svgs[0] || `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"></svg>`;
     exportWidth = pageWidth;
@@ -258,7 +251,7 @@ async function renderPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
     });
     return;
   }
-  const stitched = stitchSVGs(svgs, cols, pageWidth, pageHeight, marginPtX, marginPtY, lineDirection, verticalAlignment, false, eventData.lineOffsets || {});
+  const stitched = stitchSVGs(svgs, cols, pageWidth, pageHeight, marginPtX, marginPtY, lineDirection, verticalAlignment, false, eventData.lineOffsets, eventData.lineOverlaps);
   // The project view expects an array of svgs, even if it's 1 stitched.
   ctx.postMessage({
     type: "RESULT",

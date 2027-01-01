@@ -42,6 +42,23 @@ describe("svg-stitching", () => {
       expect(stitched).toContain('viewBox="0 0 200 200"');
     });
 
+    const spots = (svg: string) => [...svg.matchAll(/data-x="([^"]+)" data-y="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+
+    it("moves a row with an overlap of its own, and the rows after it, from the top or the bottom", () => {
+      const pages = Array(6).fill("<svg></svg>");
+      const top = stitchSVGs(pages, 2, 100, 200, 10, 20, "column", "top", false, {}, { 1: 50 });
+      expect(spots(top)).toEqual([[0, 0], [90, 0], [0, 150], [90, 150], [0, 330], [90, 330]]);
+      expect(top).toContain('viewBox="0 0 190 530"');
+      const bottom = stitchSVGs(pages, 2, 100, 200, 10, 20, "column", "bottom", false, {}, { 1: 50 });
+      expect(spots(bottom)).toEqual([[0, 330], [90, 330], [0, 180], [90, 180], [0, 0], [90, 0]]);
+    });
+
+    it("moves a column with an overlap of its own, and keeps its shift", () => {
+      const stitched = stitchSVGs(Array(6).fill("<svg></svg>"), 2, 100, 200, 10, 20, "row", "top", false, { 1: 5 }, { 1: 40 });
+      expect(spots(stitched)).toEqual([[0, 0], [0, 180], [60, 5], [60, 185], [150, 0], [150, 180]]);
+      expect(stitched).toContain('viewBox="0 0 250 380"');
+    });
+
     it("produces correct viewBox dimensions for multi-page layout", () => {
       const page = `<svg></svg>`;
       const stitched = stitchSVGs([page, page, page], 2, 100, 200, 10, 10);

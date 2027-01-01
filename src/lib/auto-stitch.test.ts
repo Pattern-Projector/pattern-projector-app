@@ -299,8 +299,22 @@ describe("bestStitching", () => {
     expect(guess).not.toHaveProperty("doubtful");
   });
 
-  it("is doubtful when one overlap leaves a gap between some of the pages", () => {
-    expect(bestStitching(small([100, 30, 30]))).toMatchObject({ pageRange: "0,1-3,0,4-6,0,7-9", lineCount: 2, verticalMargin: 60, doubtful: true });
+  it("gives a row an overlap of its own when its page stops drawing further in, or not as far in", () => {
+    const layout = { pageRange: "0,1-3,0,4-6,0,7-9", lineCount: 2 };
+    const further = bestStitching(small([100, 30, 30]));
+    expect(further).toMatchObject({ ...layout, verticalMargin: 60, lineOverlaps: { 1: 130 } });
+    expect(further).not.toHaveProperty("doubtful");
+    expect(bestStitching(small([100, 100, 30]))).toMatchObject({ ...layout, verticalMargin: 130, lineOverlaps: { 5: 60 } });
+    expect(bestStitching(small([30, 30, 30]))).not.toHaveProperty("lineOverlaps");
+  });
+
+  it("is doubtful when pages in the same row need different overlaps", () => {
+    const pages = tiles({ cols: 3, rows: 4, overlap: 60, inset: 30 });
+    // One page of the second row stops drawing much further from the one above.
+    pages[1].cuts = pages[1].cuts.map((c) => (c.side === "bottom" ? { ...c, inset: 100 } : c));
+    const guess = bestStitching(pages);
+    expect(guess).toMatchObject({ pageRange: "1-12", lineCount: 3, doubtful: true });
+    expect(guess).not.toHaveProperty("lineOverlaps");
   });
 
   it("stays sure when lines between two pages side by side are just too far off to count", () => {

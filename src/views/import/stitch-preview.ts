@@ -3,6 +3,7 @@
  * drawn with WebGL, which stays quick however big it is.
  */
 import { el } from "@/lib/dom";
+import { layoutLines } from "@/lib/svg-stitching";
 import * as Engine from "@/views/import/engine";
 import { pageChipSize, PAGE_CHIP_PX, type createPageGrid } from "@/components/page-grid";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
@@ -58,7 +59,8 @@ export function createStitchPreview({ vs, pageGridComponent, zoomWrapper, onPage
       settings.currentLineDirection || "column",
       settings.currentVerticalAlignment || "top",
       true,
-      settings.lineOffsets || {}
+      settings.lineOffsets,
+      settings.lineOverlaps,
     );
     webglPatternLayer.innerHTML = stitched;
     webglRenderer.invalidateTexture();
@@ -96,11 +98,11 @@ export function createStitchPreview({ vs, pageGridComponent, zoomWrapper, onPage
 
     if (webglActive) {
       const { pageWidthPt, pageHeightPt } = layoutPageSizePt();
-      const isCol = settings.currentLineDirection === "column";
-      const cols = isCol ? (settings.currentLineCount || 1) : Math.ceil(Engine.currentPageSVGs.length / (settings.currentLineCount || 1));
-      const rows = isCol ? Math.ceil(Engine.currentPageSVGs.length / (settings.currentLineCount || 1)) : (settings.currentLineCount || 1);
-      const totalWPt = cols * pageWidthPt - (cols - 1) * (settings.currentHorizontalMargin || 0);
-      const totalHPt = rows * pageHeightPt - (rows - 1) * (settings.currentVerticalMargin || 0);
+      const { width: totalWPt, height: totalHPt } = layoutLines({
+        count: Engine.currentPageSVGs.length, lineCount: settings.currentLineCount, lineDirection: settings.currentLineDirection,
+        pageWidth: pageWidthPt, pageHeight: pageHeightPt,
+        marginX: settings.currentHorizontalMargin || 0, marginY: settings.currentVerticalMargin || 0, lineOverlaps: settings.lineOverlaps,
+      });
       const patternWidthPx = totalWPt * (96 / 72);
       const patternHeightPx = totalHPt * (96 / 72);
 

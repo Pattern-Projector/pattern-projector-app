@@ -12,6 +12,7 @@ when that matters.
 
 ### Added
 
+- When stitching a PDF, a row can have its own overlap: tap a page's number and change Overlap row above. Auto sets it for patterns that need it.
 - The tummy or seat adjustment now starts as a template you drag to match your piece, so it works on pieces that are sideways or have darts the app misses.
 - Change a dart makes a dart deeper, shallower, longer or shorter, or moves some of it, all in one place. Drag New point to change its length.
 - Change a dart and Darts into a seam also work on a dart you mark yourself, when it isn't found on your pattern.

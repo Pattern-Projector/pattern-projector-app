@@ -218,7 +218,7 @@
   min-width: 180px;
 }
 
-.page-context-menu .menu-item {
+.page-context-menu :is(.menu-item, .menu-item-static) {
   display: flex;
   align-items: center;
   height: 44px;
@@ -240,6 +240,15 @@
   .page-context-menu .menu-item:hover:not(:disabled):not(.disabled) {
     background: var(--bg-hover);
   }
+}
+
+/* A row with a number box isn't a button: it's no .menu-item, whose hover lifts it and covers what's in it. */
+.page-context-menu .menu-item-static {
+  cursor: default;
+}
+
+.page-context-menu .menu-item-static + .menu-item-static {
+  margin-top: 4px;
 }
 
 .page-context-menu .menu-item:disabled,

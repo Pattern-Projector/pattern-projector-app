@@ -267,6 +267,59 @@ describe("Import Wizard Steps & Path Deletion", () => {
       pageGrid.remove();
     });
 
+    it("sets one row's own overlap in the page menu, until it's the usual one again", async () => {
+      const { showPageMenu } = await import("./actions");
+      const Engine = await import("./engine");
+      Object.assign(Engine.settings, {
+        currentPageRange: "1-6", pageCount: 6, currentLineCount: 2, currentLineDirection: "column", currentVerticalAlignment: "top",
+        currentVerticalMargin: 20, overlapUnit: "pt", pageWidth: 600, pageHeight: 800, pageRotation: 0, lineOffsets: {}, lineOverlaps: {},
+      });
+      const deps: any = { pageGrid: document.createElement("div"), actions: { updateGridLayout: vi.fn(), triggerRender: vi.fn() } };
+      const open = (page: number) => {
+        showPageMenu(deps, page, new MouseEvent("click", { clientX: 10, clientY: 10 }));
+        return [...document.querySelectorAll(".page-context-menu .menu-item-static")].find((item) => item.textContent!.includes(t("StitchMenu.overlapAbove")));
+      };
+      const press = (item: Element, which: number) => ["pointerdown", "pointerup"].forEach((type) =>
+        item.querySelectorAll("button")[which].dispatchEvent(new PointerEvent(type, { button: 0, pointerId: 1, bubbles: true })));
+
+      // The first row has none above it.
+      expect(open(1)).toBeUndefined();
+      const row = open(2)!;
+      expect(row.querySelector("input")!.value).toBe("20");
+      // A menu item is covered while the mouse is over it, so − and + couldn't be pressed.
+      expect(row.closest(".menu-item")).toBeNull();
+      press(row, 1);
+      expect(Engine.settings.lineOverlaps).toEqual({ 1: 21 });
+      expect(Engine.settings.currentVerticalMargin).toBe(20);
+      press(row, 0);
+      expect(Engine.settings.lineOverlaps).toEqual({});
+
+      // The fraction bar can come up under a tap on the number, and its buttons are for typing: the menu stays.
+      await new Promise((done) => setTimeout(done, 20));
+      const menus = () => document.querySelectorAll(".page-context-menu").length;
+      const bar = document.body.appendChild(document.createElement("div"));
+      bar.className = "fraction-accessory-bar";
+      row.querySelector("input")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      document.body.click();
+      bar.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      bar.click();
+      expect(menus()).toBe(1);
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      document.body.click();
+      expect(menus()).toBe(0);
+      bar.remove();
+    });
+
+    it("keeps each row's own overlap with it when the rows before it are taken off", async () => {
+      const { handlePageAction } = await import("./actions");
+      const Engine = await import("./engine");
+      Object.assign(Engine.settings, { currentPageRange: "1-8", pageCount: 8, currentLineCount: 2, currentLineDirection: "column", lineOffsets: { 2: 5 }, lineOverlaps: { 1: 90, 3: 70 } });
+      const deps: any = { pageGrid: document.createElement("div"), actions: { updateGridLayout: vi.fn(), triggerRender: vi.fn() } };
+      handlePageAction(deps, 4, "setFirstPage");
+      expect(Engine.settings).toMatchObject({ lineOffsets: { 0: 5 }, lineOverlaps: { 1: 70 } });
+      Object.assign(Engine.settings, { lineOffsets: {}, lineOverlaps: {} });
+    });
+
     it("should remove pages before the selected one and shift pan coordinates when setFirstPage is triggered", async () => {
       const { handlePageAction } = await import("./actions");
       const Engine = await import("./engine");

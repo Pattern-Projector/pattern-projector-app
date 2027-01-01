@@ -89,6 +89,21 @@ describe("createPageGrid overlap", () => {
     currentVerticalAlignment: "top", lineOffsets: {}, currentHorizontalMargin: 0, currentVerticalMargin: 0, ...over,
   });
 
+  it("gives each row or column its own track when one has its own overlap", () => {
+    const grid = createPageGrid(callbacks);
+    const settings: any = {
+      pageWidth: 400, pageHeight: 800, pageRotation: 0, currentLineDirection: "column", currentLineCount: 2, currentVerticalAlignment: "top",
+      lineOffsets: {}, lineOverlaps: { 1: 50 }, currentHorizontalMargin: 10, currentVerticalMargin: 20,
+    };
+    const svgs = Array(6).fill("<svg></svg>");
+    grid.update({ svgs, settings, activePrepTab: "stitch" });
+    expect(grid.element.style.gridTemplateRows).toBe("550pt 580pt 580pt");
+    grid.update({ svgs, settings: { ...settings, currentLineDirection: "row" }, activePrepTab: "stitch" });
+    expect(grid.element.style.gridTemplateColumns).toBe("250pt 290pt 290pt");
+    grid.update({ svgs, settings: { ...settings, lineOverlaps: {} }, activePrepTab: "stitch" });
+    expect(grid.element.style.gridTemplateRows).toBe("");
+  });
+
   it("overlaps across and down after switching to row order", () => {
     const grid = createPageGrid(callbacks);
     grid.update({ svgs, settings: settings({ currentLineDirection: "column" }), activePrepTab: "stitch" });

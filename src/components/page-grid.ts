@@ -14,6 +14,7 @@ interface PageGridState {
     currentLineCount: number;
     currentVerticalAlignment: "top" | "center" | "bottom";
     lineOffsets: Record<number, number>;
+    lineOverlaps?: Record<number, number>;
     currentPageRange?: string;
     pageCount?: number;
     pageRotation?: number;
@@ -376,25 +377,32 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     const pageWidthPt = pageWidth * (72 / 96);
     const pageHeightPt = pageHeight * (72 / 96);
     const trackWidth = `${pageWidthPt - currentHorizontalMargin}pt`, trackHeight = `${pageHeightPt - currentVerticalMargin}pt`;
+    // Where a row or column has an overlap of its own, each gets a track as long as it shows.
+    const lineOverlaps = settings.lineOverlaps ?? {};
+    const lineTracks = (size: number, margin: number) =>
+      Object.keys(lineOverlaps).length === 0 ? "" : Array.from(
+        { length: Math.ceil(svgs.length / Math.max(1, settings.currentLineCount || 1)) },
+        (_, line) => `${size - (lineOverlaps[line + 1] ?? margin)}pt`,
+      ).join(" ");
     element.style.gridAutoFlow = settings.currentLineDirection === "column" ? "row" : "column";
     element.classList.toggle("active-tab-stitch", activePrepTab === "stitch");
     element.classList.toggle("active-tab-styles", activePrepTab === "styles");
     element.classList.toggle("active-tab-paths", activePrepTab === "paths");
     element.classList.toggle(
       "has-overlap",
-      (currentHorizontalMargin || 0) > 0 || (currentVerticalMargin || 0) > 0 || Boolean((settings as any).isDraggingOverlap)
+      (currentHorizontalMargin || 0) > 0 || (currentVerticalMargin || 0) > 0 || Object.keys(lineOverlaps).length > 0 || Boolean((settings as any).isDraggingOverlap)
     );
     
     if (settings.currentLineDirection === "column") {
       element.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;
       element.style.gridAutoRows = trackHeight;
       // Not the tracks left from the other order: they'd keep the old overlap.
-      element.style.gridTemplateRows = "";
+      element.style.gridTemplateRows = lineTracks(pageHeightPt, currentVerticalMargin);
       element.style.gridAutoColumns = "";
     } else {
       element.style.gridTemplateRows = `repeat(${settings.currentLineCount}, ${trackHeight})`;
       element.style.gridAutoColumns = trackWidth;
-      element.style.gridTemplateColumns = "none";
+      element.style.gridTemplateColumns = lineTracks(pageWidthPt, currentHorizontalMargin) || "none";
       element.style.gridAutoRows = "";
     }
     element.style.transform = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";

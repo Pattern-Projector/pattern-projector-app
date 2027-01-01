@@ -25,6 +25,46 @@ export function stripSVGTags(svg: string): string {
   return svg.replace(/<\/?svg[^>]*>/g, "");
 }
 
+/** The pages and spacing of a stitched layout, in points. */
+interface LayoutSpacing {
+  /** How many pages there are, blanks included. */
+  count: number;
+  lineCount: number;
+  lineDirection: "column" | "row";
+  pageWidth: number;
+  pageHeight: number;
+  marginX: number;
+  marginY: number;
+  /** How far a line (a row, or a column when pages run down) overlaps the one before it, where that isn't the usual margin. */
+  lineOverlaps?: Record<number, number>;
+}
+
+/** Where each line of pages starts, down for rows and across for columns, and how big the whole layout is. The first line is at 0. */
+export function layoutLines({ count, lineCount, lineDirection, pageWidth, pageHeight, marginX, marginY, lineOverlaps }: LayoutSpacing) {
+  const perLine = Math.max(1, lineCount);
+  const across = lineDirection !== "row";
+  const [size, margin] = across ? [pageHeight, marginY] : [pageWidth, marginX];
+  const starts = [0];
+  for (let line = 1; line < Math.ceil(count / perLine); line++) starts.push(starts[line - 1] + size - (lineOverlaps?.[line] ?? margin));
+  const along = across ? perLine * pageWidth - (perLine - 1) * marginX : perLine * pageHeight - (perLine - 1) * marginY;
+  const lines = count > 0 ? starts[starts.length - 1] + size : 0;
+  return { starts, width: across ? along : lines, height: across ? lines : along };
+}
+
+/** Where each page goes, in points from the layout's top left. With "bottom" alignment the first row is at the bottom. `lineOffsets` moves a line along its own direction. */
+export function pagePlaces(spacing: LayoutSpacing, verticalAlignment: string = "top", lineOffsets: Record<number, number> = {}): { x: number; y: number }[] {
+  const { count, pageWidth, pageHeight, marginX, marginY } = spacing;
+  const perLine = Math.max(1, spacing.lineCount);
+  const { starts, height } = layoutLines(spacing);
+  return Array.from({ length: count }, (_, i) => {
+    const line = Math.floor(i / perLine), place = i % perLine, offset = lineOffsets[line] || 0;
+    const across = spacing.lineDirection !== "row";
+    const down = across ? starts[line] : place * (pageHeight - marginY);
+    const y = verticalAlignment === "bottom" ? height - pageHeight - down : down;
+    return across ? { x: place * (pageWidth - marginX) + offset, y } : { x: starts[line], y: y + offset };
+  });
+}
+
 /**
  * Lays the pages out as one SVG. `lineCount` is pages per row when `lineDirection` is "column"
  * (pages run across), pages per column when it's "row" (pages run down). With "bottom"
@@ -40,15 +80,14 @@ export function stitchSVGs(
   lineDirection: "column" | "row" = "column",
   verticalAlignment: "top" | "bottom" = "top",
   htmlMode: boolean = false,
-  lineOffsets: Record<number, number> = {}
+  lineOffsets: Record<number, number> = {},
+  lineOverlaps: Record<number, number> = {}
 ): string {
-  const perLine = Math.max(1, lineCount);
-  const lines = Math.ceil(svgs.length / perLine);
-  const across = lineDirection === "column";
-  const cols = across ? perLine : lines;
-  const rows = across ? lines : perLine;
-  const totalW = cols * pageWidthPt - (cols - 1) * marginPtX;
-  const totalH = rows * pageHeightPt - (rows - 1) * marginPtY;
+  const spacing: LayoutSpacing = {
+    count: svgs.length, lineCount, lineDirection, pageWidth: pageWidthPt, pageHeight: pageHeightPt, marginX: marginPtX, marginY: marginPtY, lineOverlaps,
+  };
+  const { width: totalW, height: totalH } = layoutLines(spacing);
+  const places = pagePlaces(spacing, verticalAlignment, lineOffsets);
   const defs: string[] = [];
   const pieces: string[] = [];
 
@@ -62,14 +101,7 @@ export function stitchSVGs(
 
   for (let i = 0; i < svgs.length; i++) {
     const svg = svgs[i];
-    const line = Math.floor(i / perLine), place = i % perLine;
-    const col = across ? place : line;
-    const row = across ? line : place;
-    const finalRow = verticalAlignment === "bottom" ? rows - 1 - row : row;
-
-    // Each line can be nudged along its own direction.
-    const xTranslate = col * (pageWidthPt - marginPtX) + (across ? lineOffsets[line] || 0 : 0);
-    const yTranslate = finalRow * (pageHeightPt - marginPtY) + (across ? 0 : lineOffsets[line] || 0);
+    const { x: xTranslate, y: yTranslate } = places[i];
 
     let usedDOMParser = false;
     if (hasDOMParser && parser && serializer) {

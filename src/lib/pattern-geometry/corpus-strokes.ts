@@ -11,6 +11,7 @@ import { DEFAULT_SEAM_ALLOWANCE_OPTIONS, joinStitchLines } from "./seam-allowanc
 import { guessSizes } from "./sizes";
 import { sizeOutlines, type SizedPiece } from "./size-outlines";
 import { IDENTITY_MATRIX, type Matrix2D, type Stroke } from "./types";
+import { pagePlaces } from "@/lib/svg-stitching";
 import { detectStitching, type PageOutline, type StitchGuess } from "@/lib/auto-stitch";
 import { getPageNumbers } from "@/lib/pagination";
 import { pdfjsEngine } from "@/worker/pdf-engine/pdfjs-engine";
@@ -184,20 +185,18 @@ export async function stitchedPdf(path: string): Promise<{ guess: StitchGuess | 
   const placed = numbers.filter((n) => n >= 0).map((n) => outlines[n]);
   const width = Math.max(0, ...placed.map((p) => p.width));
   const height = Math.max(0, ...placed.map((p) => p.height));
-  const byColumn = (guess?.lineDirection ?? "column") !== "row";
-  const rows = byColumn ? Math.ceil(numbers.length / lineCount) : lineCount;
+  const places = pagePlaces({
+    count: numbers.length, lineCount, lineDirection: guess?.lineDirection ?? "column", pageWidth: width, pageHeight: height,
+    marginX: guess?.horizontalMargin ?? 0, marginY: guess?.verticalMargin ?? 0, lineOverlaps: guess?.lineOverlaps,
+  }, guess?.verticalAlignment);
   const pages: StitchedPage[] = [];
   for (const [idx, number] of numbers.entries()) {
     // A blank page still takes its place in the grid.
     if (number < 0) continue;
     const svg = processSvgContent(await doc.renderSvg(number, { enabledLayers: null }), idx);
-    const col = byColumn ? idx % lineCount : Math.floor(idx / lineCount);
-    const row = byColumn ? Math.floor(idx / lineCount) : idx % lineCount;
-    const visualRow = guess?.verticalAlignment === "bottom" ? rows - 1 - row : row;
     pages.push({
       root: new DOMParser().parseFromString(svg, "image/svg+xml").documentElement,
-      x: col * (width - (guess?.horizontalMargin ?? 0)),
-      y: visualRow * (height - (guess?.verticalMargin ?? 0)),
+      ...places[idx],
       number,
       width: outlines[number].width,
       height: outlines[number].height,

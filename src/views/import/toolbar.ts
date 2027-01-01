@@ -45,6 +45,8 @@ export interface ToolbarState {
   pageCount: number;
   pageRotation: number;
   lineOffsets: Record<number, number>;
+  /** How far a row (or column) overlaps the one before it, in points, where that isn't the usual overlap. */
+  lineOverlaps: Record<number, number>;
   deletedElementIds: string[];
 }
 
