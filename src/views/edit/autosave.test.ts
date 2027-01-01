@@ -207,4 +207,78 @@ describe("Edit View Autosave and Dirty State", () => {
     await vi.waitFor(() => expect(mockHandle.createWritable).toHaveBeenCalled());
     expect(showToast).not.toHaveBeenCalled();
   });
+
+  describe("when the file was changed elsewhere", () => {
+    const button = (root: ParentNode, text: string) =>
+      vi.waitFor(() => {
+        const found = [...root.querySelectorAll("button")].find((b) => b.textContent === text);
+        expect(found).toBeTruthy();
+        return found!;
+      }, { timeout: 5000 });
+
+    /** Opens Edit on a pattern whose file has changed since, and makes a change. */
+    const openChanged = async () => {
+      document.body.innerHTML = "";
+      mockHandle.getFile = vi.fn().mockResolvedValue({ lastModified: 2000 });
+      const id = state.currentProjectId!;
+      const original = (await storage.getProject(id))!;
+      const changed = { ...original, home: { ...original.home!, fileLastModified: 1000, handle: mockHandle } };
+      vi.mocked(storage.getProject).mockImplementation(async (asked) =>
+        asked === id ? changed : (await storage.listProjects()).find((p) => p.id === asked),
+      );
+      const write = vi.fn().mockResolvedValue(undefined);
+      const copyHandle = { name: `copy-of-${mockHandle.name}`, createWritable: vi.fn().mockResolvedValue({ write, close: vi.fn() }) };
+      const editView = await renderEditView();
+      await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
+      new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
+      Engine.pushHistory();
+      return { id, editView, copyHandle, write };
+    };
+    const picker = () => vi.mocked((window as any).showSaveFilePicker);
+
+    const expectOnCopy = async (id: string, root: ParentNode, name: string) => {
+      await vi.waitFor(() => expect(state.currentProjectId).not.toBe(id), { timeout: 5000 });
+      await vi.waitFor(() => expect(hasSaveDot(root)).toBe(false), { timeout: 5000 });
+      expect(state.currentFileName).toBe(name);
+      expect(getStatusChip(root)).toBeNull();
+      expect(mockHandle.createWritable).not.toHaveBeenCalled();
+    };
+
+    it("goes on with the copy, without the warning, after Save a copy on the warning", async () => {
+      const { id, editView, copyHandle, write } = await openChanged();
+      picker().mockResolvedValue(copyHandle);
+      (await button(editView.element, "Save a copy")).click();
+      await expectOnCopy(id, editView.element, copyHandle.name);
+      expect(write).toHaveBeenCalledOnce();
+      editView.destroy();
+    });
+
+    it("goes on with the copy after Save, even if it was saved quietly while picking where", async () => {
+      const { id, editView, copyHandle } = await openChanged();
+      const before = state.fileData;
+      picker().mockImplementation(async () => {
+        // The picker takes the app to the background.
+        window.dispatchEvent(new Event("pagehide"));
+        await vi.waitFor(() => expect(state.fileData).not.toBe(before), { timeout: 5000 });
+        return copyHandle;
+      });
+      getSaveBtn(editView.element).click();
+      (await button(document.body, "Save a copy")).click();
+      await expectOnCopy(id, editView.element, copyHandle.name);
+      editView.destroy();
+    });
+
+    it("stays on the pattern, with no copy left behind, when picking where is cancelled", async () => {
+      const { id, editView } = await openChanged();
+      const ids = async () => (await storage.listProjects()).map((p) => p.id);
+      const before = await ids();
+      picker().mockRejectedValue(Object.assign(new Error("cancelled"), { name: "AbortError" }));
+      (await button(editView.element, "Save a copy")).click();
+      await vi.waitFor(() => expect(picker()).toHaveBeenCalled(), { timeout: 5000 });
+      await vi.waitFor(async () => expect((await ids()).filter((p) => !before.includes(p))).toEqual([]));
+      expect(state.currentProjectId).toBe(id);
+      expect(getStatusChip(editView.element)).not.toBeNull();
+      editView.destroy();
+    });
+  });
 });

@@ -42,6 +42,7 @@ when that matters.
 
 ### Fixed
 
+- After Save a copy, you carry on in the copy, and the warning that the file was changed elsewhere goes away.
 - Patterns saved from the iOS and Android apps keep .svg at the end of their name, and Save updates a file that's missing it instead of making a second copy.
 - Auto lays out more patterns' pages correctly, such as ones with several small patterns in one PDF, and asks you to check when pages might not line up, instead of saying nothing.
 - Lines, rectangles and text you draw in Project stay where you drew them when you go to Edit, and are still there when you come back.
