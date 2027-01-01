@@ -112,6 +112,7 @@ when that matters.
 - The Layers & Pieces toolbar in Project stays where you slid it when you show or hide layers and pieces.
 - A line you draw on a fabric in Project stays in its place on the fabric, in Edit and back in Project.
 - The magnifier no longer makes the screen flash when the projection is warped a lot.
+- On a phone or tablet, a tip says you can hold a size in Project to see only that one.
 
 ## 2026-12-28
 

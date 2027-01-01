@@ -645,6 +645,7 @@
     "allPieces": "All pieces",
     "hideLayerOrShowOnly": "Hide (hold to solo)",
     "showLayerOrShowOnly": "Show (hold to solo)",
+    "holdSizeTip": "Tip: hold a size to see only that one",
     "layersOnPiece": "Choose layers for",
     "matchAllPieces": "Match all pieces",
     "matchEveryPiece": "Make every piece match",
