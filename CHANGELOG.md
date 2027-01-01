@@ -109,6 +109,7 @@ when that matters.
 - Rename is at the top of a piece's menu.
 - The Split pieces button is at the start of the toolbar when you split a pattern.
 - The Magnify button and your cursor show when the magnifier is over the button, so you can always turn it off.
+- The Layers & Pieces toolbar in Project stays where you slid it when you show or hide layers and pieces.
 
 ## 2026-12-28
 

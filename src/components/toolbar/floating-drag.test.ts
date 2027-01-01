@@ -384,6 +384,29 @@ describe("makeFloatingDraggable", () => {
 
       expect(getFloatingPosition("app-rail")).toBeDefined();
     });
+
+    it("stays where it was slid to when it's drawn again with both handles off screen", async () => {
+      resetFloatingPositions();
+      const draw = () => {
+        const { bar } = barAt({ left: -500, top: 8, width: 3000, height: 44 });
+        const chip = el("button");
+        chip.getBoundingClientRect = () => new DOMRect(100, 10, 80, 40);
+        bar.append(chip);
+        makeFloatingDraggable(bar, { id: "project-toolbar", orientation: "horizontal" });
+        const [start, end] = bar.querySelectorAll(".floating-drag-handle");
+        start.getBoundingClientRect = () => new DOMRect(-500, 10, 20, 40);
+        end.getBoundingClientRect = () => new DOMRect(2480, 10, 20, 40);
+        return { bar, chip };
+      };
+      const { bar, chip } = draw();
+      chip.click(); // keeps its place from then on
+      bar.remove();
+      const again = draw().bar;
+      await new Promise((done) => requestAnimationFrame(done));
+
+      expect(getFloatingPosition("project-toolbar")).toEqual({ left: -500, top: 8 });
+      expect(again.style.left).toBe("-500px");
+    });
   });
 
   it("keeps a scrolled bar out from under the system's insets", () => {
@@ -416,14 +439,14 @@ describe("makeFloatingDraggable", () => {
 
     // A bar that's scrolled up until only its end handle shows, then has its content swapped for
     // something shorter (the rail's calibrate tools, say).
-    const scrolledRail = (height: number) => {
+    const scrolledRail = (height: number, staysWhenShorter = false) => {
       const rail = el("header", { class: "app-rail" });
       rail.style.left = "8px";
       rail.style.top = "8px";
       const setHeight = (h: number) => Object.defineProperty(rail, "offsetHeight", { value: h, configurable: true });
       setHeight(height);
       document.body.appendChild(rail);
-      makeFloatingDraggable(rail, { id: "app-rail", orientation: "vertical" });
+      makeFloatingDraggable(rail, { id: "app-rail", orientation: "vertical", staysWhenShorter });
       notifyResize(); // the observer's first report, at the full height
       rail.dispatchEvent(new WheelEvent("wheel", { deltaY: 1500, bubbles: true, cancelable: true }));
       return { rail, shrinkTo: (h: number) => { setHeight(h); notifyResize(); } };
@@ -445,6 +468,13 @@ describe("makeFloatingDraggable", () => {
       shrinkTo(300);
       expect(rail.style.top).toBe("8px");
       expect(getFloatingPosition("app-rail")?.top).toBe(8);
+    });
+
+    it("leaves it where it was slid to with staysWhenShorter", () => {
+      const { rail, shrinkTo } = scrolledRail(850, true);
+      expect(rail.style.top).toBe("-778px");
+      shrinkTo(845);
+      expect(rail.style.top).toBe("-773px"); // only as far as keeps its end on screen
     });
 
     it("keeps as much of a bar that still doesn't fit as the scrolling allows", () => {

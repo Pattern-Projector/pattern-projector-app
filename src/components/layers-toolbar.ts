@@ -108,7 +108,7 @@ export function renderLayersToolbar(
     ...(hasLayers || hasPieces ? [listComponent.container] : []),
   ]);
 
-  makeFloatingDraggable(toolbar, { id: "project-toolbar", orientation: "horizontal" });
+  makeFloatingDraggable(toolbar, { id: "project-toolbar", orientation: "horizontal", staysWhenShorter: true });
   attachScrollPersistence(toolbar, "layers-toolbar", "x");
   return toolbar;
 }

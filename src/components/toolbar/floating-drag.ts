@@ -28,6 +28,11 @@ interface FloatingDragOptions {
    * is off screen. Selecting it brings the bar back.
    */
   restoreTab?: boolean;
+  /**
+   * When true, the bar stays where it was slid to when what's in it gets shorter, for a bar whose
+   * buttons change width as they're switched on and off. Otherwise it's brought back on screen whole.
+   */
+  staysWhenShorter?: boolean;
 }
 
 /** Two taps on a handle closer together than this (ms) are a double tap. */
@@ -196,9 +201,10 @@ function putBackInPlace(panel: HTMLElement, id: string) {
 
 /**
  * Whether less of a moved bar is on screen than it takes to grab it: after the screen turned or
- * got smaller, a position that was fine before can leave it out of reach.
+ * got smaller, a position that was fine before can leave it out of reach. `grips` are what it can
+ * be moved by.
  */
-function isOutOfReach(panel: HTMLElement): boolean {
+function isOutOfReach(panel: HTMLElement, grips = ".floating-drag-handle"): boolean {
   const rect = panel.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return false; // not laid out yet
   const inset = getSafeInsets();
@@ -207,8 +213,8 @@ function isOutOfReach(panel: HTMLElement): boolean {
   const showingX = Math.min(rect.right, vw - inset.right) - Math.max(rect.left, inset.left);
   const showingY = Math.min(rect.bottom, vh - inset.bottom) - Math.max(rect.top, inset.top);
   if (showingX < Math.min(MIN_GRAB_PX, rect.width) || showingY < Math.min(MIN_GRAB_PX, rect.height)) return true;
-  // Enough shows, but a handle has to be there to grab, not under the system's bars or another bar.
-  return !isReachable(Array.from(panel.querySelectorAll(".floating-drag-handle")));
+  // Enough shows, but a grip has to be there to grab, not under the system's bars or another bar.
+  return !isReachable(Array.from(panel.querySelectorAll(grips)));
 }
 
 /**
@@ -557,7 +563,9 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   // (with its handle, so it can still be grabbed).
   requestAnimationFrame(() => {
     if (!panel.isConnected) return;
-    if (savedPositions.has(options.id) && !isKeyboardUp() && isOutOfReach(panel)) {
+    // A long bar slid to its middle has both handles off screen, but slides by its buttons too.
+    const grips = options.gripOnly ? undefined : ".floating-drag-handle, button";
+    if (savedPositions.has(options.id) && !isKeyboardUp() && isOutOfReach(panel, grips)) {
       putBackInPlace(panel, options.id);
       return;
     }
@@ -616,7 +624,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       const size = getPanelAxisSize(panel, options.orientation);
       const shrank = lastSize > 0 && size < lastSize;
       lastSize = size;
-      if (shrank && savedPositions.has(options.id)) keepOnScreen(true);
+      if (shrank && savedPositions.has(options.id)) keepOnScreen(!options.staysWhenShorter);
     });
     sizeObserver.observe(panel);
   }
