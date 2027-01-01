@@ -155,6 +155,13 @@ interface StepperUnitOptions {
   modifierSteps?: boolean;
 }
 
+/** How long − or + is held before it keeps stepping (ms). */
+const REPEAT_AFTER_MS = 250;
+/** The same for a finger, which may rest on the button before it starts to scroll. */
+const TOUCH_REPEAT_AFTER_MS = 400;
+/** A finger that moves further than this (px) is scrolling. It's also how far a toolbar lets it go before it follows. */
+const TAP_SLOP_PX = 6;
+
 /** How many steps to take at once, for the keys held: as in Chrome's dev tools. */
 const stepsForKeys = (e: Pick<MouseEvent, "shiftKey" | "altKey">) => (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
 
@@ -278,22 +285,42 @@ export function renderStepper(
     e.preventDefault();
 
     activePointerId = e.pointerId;
+    // A finger (or pen) on − or + may be scrolling the toolbar: it only steps once it's let go or held still.
+    const isTouch = e.pointerType === "touch" || e.pointerType === "pen";
+    const btn = e.currentTarget as HTMLElement;
+    let waiting = isTouch;
 
     // Listen on the window, in the capture phase, so we always catch the release: even if the
     // pointer leaves the button, the browser doesn't deliver pointerup/pointercancel to the
     // button itself, or something on the way stops it (the measurement layer over the pattern
     // does, so the workspace doesn't see it). Missing it would keep the value stepping.
     const onRelease = (ev: PointerEvent) => {
-      if (ev.pointerId === activePointerId) stopHold();
+      if (ev.pointerId !== activePointerId) return;
+      const tapped = waiting && ev.type === "pointerup";
+      stopHold();
+      if (tapped) step();
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (waiting && ev.pointerId === activePointerId && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > TAP_SLOP_PX) stopHold();
+    };
+    // While it's stepping, a finger that drifts doesn't drag the toolbar.
+    const keepFromBar = (ev: PointerEvent) => {
+      if (!waiting) ev.stopPropagation();
     };
     const onBlur = () => stopHold();
     window.addEventListener('pointerup', onRelease, true);
     window.addEventListener('pointercancel', onRelease, true);
     window.addEventListener('blur', onBlur);
+    if (isTouch) {
+      window.addEventListener("pointermove", onMove, true);
+      btn.addEventListener("pointermove", keepFromBar);
+    }
     cleanupDocListeners = () => {
       window.removeEventListener('pointerup', onRelease, true);
       window.removeEventListener('pointercancel', onRelease, true);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener("pointermove", onMove, true);
+      btn.removeEventListener("pointermove", keepFromBar);
     };
 
     const step = () => {
@@ -301,11 +328,21 @@ export function renderStepper(
       stepBy(delta);
     };
 
-    step();
+    if (!isTouch) step();
 
     holdTimer = window.setTimeout(() => {
+      if (waiting) {
+        waiting = false;
+        // Every move comes to the button from here on, wherever the finger goes.
+        try {
+          btn.setPointerCapture(e.pointerId);
+        } catch {
+          // No such pointer, in tests.
+        }
+        step();
+      }
       holdInterval = window.setInterval(step, 60);
-    }, 250);
+    }, isTouch ? TOUCH_REPEAT_AFTER_MS : REPEAT_AFTER_MS);
   };
 
   const decreaseIconStyle = vertical ? "transform: rotate(90deg); display: inline-block;" : "";

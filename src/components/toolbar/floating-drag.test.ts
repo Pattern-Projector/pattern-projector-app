@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { renderUnitDropdown } from "@/components/dropdown/unit";
 import { el } from "@/lib/dom";
 import {
   makeFloatingDraggable,
@@ -276,6 +277,24 @@ describe("makeFloatingDraggable", () => {
     expect(onclick).toHaveBeenCalledTimes(1);
     tap();
     expect(onclick).toHaveBeenCalledTimes(2);
+  });
+
+  it("a finger on the unit dropdown drags the bar", () => {
+    const dropdown = renderUnitDropdown(["in", "cm"], "in", vi.fn(), { label: "Unit" });
+    const bar = el("div", {}, [dropdown]);
+    bar.style.left = "8px";
+    bar.style.top = "8px";
+    Object.defineProperty(bar, "offsetWidth", { value: 1500, configurable: true });
+    document.body.appendChild(bar);
+    makeFloatingDraggable(bar, { id: "unit-drag", orientation: "horizontal" });
+
+    const trigger = dropdown.querySelector(".dropdown-trigger")!;
+    const send = (type: string, clientX: number) =>
+      trigger.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX, clientY: 20, pointerType: "touch" }));
+    send("pointerdown", 200);
+    send("pointermove", 150);
+    send("pointerup", 150);
+    expect(bar.style.left).toBe("-42px");
   });
 
   it("a double tap on a handle runs onHandleDoubleTap, but a drag or a single tap doesn't", () => {

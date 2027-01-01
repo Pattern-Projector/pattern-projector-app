@@ -1,13 +1,9 @@
 /* Floating rail and toolbars scroll by moving the whole bar, so one-finger drags
-   must go to the bar and not start the browser's own pan. */
-.floating-bar {
-  touch-action: none;
-}
-
-/* A list that scrolls inside a bar (the Show chips) ends the bar's touch-action: the browser only
-   reads it up to the nearest scroller. Without this, a finger on a chip starts the browser's own
-   pan and cancels the drag, so the bar jerks along. */
-.floating-bar .shared-list-scrollable {
+   must go to the bar and not start the browser's own pan. Everything in the bar says so too: the
+   browser only reads touch-action up to the nearest scroller, and a toolbar, a list of chips or a
+   number box can each be one. A finger there would start the browser's pan and cancel the drag. */
+.floating-bar,
+.floating-bar * {
   touch-action: none;
 }
 

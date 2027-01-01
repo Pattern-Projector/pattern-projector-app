@@ -43,6 +43,7 @@ when that matters.
 
 ### Fixed
 
+- On a touch screen, you can slide a toolbar from anywhere on it, including the cm/in menu, and sliding over − and + no longer changes the number.
 - Editing, undoing and saving are much faster when your pieces are laid out on fabric.
 - After Save a copy, you carry on in the copy, and the warning that the file was changed elsewhere goes away.
 - Projecting a fabric no longer shows parts of other pieces beside it.

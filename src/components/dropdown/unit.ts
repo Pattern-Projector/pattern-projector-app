@@ -13,10 +13,13 @@ export function renderUnitDropdown(
   onChange: (unit: string) => void,
   { label, title }: { label: string; title?: string },
 ): UnitDropdown {
-  const holder = el("div", {
+  const holder: UnitDropdown = el("div", {
     class: "unit-dropdown",
-    // Pressing it isn't the start of a drag or a tap on what's underneath.
-    onpointerdown: (e: PointerEvent) => e.stopPropagation(),
+    // Over the pattern, pressing it isn't the start of a drag or a tap on what's underneath. On a
+    // toolbar it can be: a finger drags the bar from anywhere on it.
+    onpointerdown: (e: PointerEvent) => {
+      if (!holder.closest(".floating-bar")) e.stopPropagation();
+    },
   }) as unknown as UnitDropdown;
 
   const draw = () => {
