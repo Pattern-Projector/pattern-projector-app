@@ -11,7 +11,7 @@ export * from "./blend-sizes";
 export { canRemoveCorner, cornerAt, cornersLeft, hasWrongCorner, isMatchingCorners, moveCorner, nextToMatch, removeCorner, startCornersAgain, tapCorner } from "./corner-pairs";
 export { allowWholePiece, cutsMade, deleteFromCutLine, drawCutLine, foundCutLines, hasCutLinePicked, hasLabelledCutLine, isKeptWhole, isMatchTied, isShapingCutLine, pickCutLine, sizesNotCut, swapCutSide } from "./cut-lines";
 export { addLoopPoint, bendLoop, canRemoveLoopPoint, cuttingLineOpen, cuttingLineWay, goBackAfterCuttingLine, loopHitAt, moveLoopPoint, pickCuttingLine, removeLoopPoint, selectedLoopPoint, selectLoopPoint, setCuttingLineWay, takeGoBack } from "./cutting-line";
-export { lacksCuttingLine, moveDrawnMark } from "./draw";
+export { canCleanUpFirst, lacksCuttingLine, moveDrawnMark } from "./draw";
 export { contourShape } from "./dart-change";
 export { dartContour, dartIsPressedOver, dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartContour, setDartKeepsSeamLength, showDartContour, showsDartContour } from "./dart";
 export { fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";

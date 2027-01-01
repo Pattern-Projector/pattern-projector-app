@@ -8,6 +8,7 @@ import type { EditActions } from "@/views/edit/toolbar";
 import type { Drag, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import { handleTolerance, pickTolerance, snapTolerance } from "@/views/edit/gestures/hit-test";
+import { cleanUpFirst } from "./clean-up-first";
 import type { AlterationUi } from "./index";
 
 /** A drag on the loop: `follow` as it moves, `tapped` if it's let go where it was. */
@@ -28,15 +29,17 @@ function loopDrag(ctx: ToolContext, follow: (pt: paper.Point, e: PointerEvent) =
   };
 }
 
-/** Starts setting the cutting line from an alteration that couldn't find it, which is started again after. */
-export function setCuttingLineButton(actions: EditActions): HTMLElement[] {
+/** For an alteration that couldn't find the cutting line: Clean up, if it could help, and setting the line by hand. The alteration is started again after either. */
+export function findCuttingLineButtons(actions: EditActions): HTMLElement[] {
   if (!AlterEngine.lacksCuttingLine()) return [];
+  const cleanUp = cleanUpFirst(actions);
   return [
+    ...(cleanUp ? [textButton({ icon: "cleaning_services", text: t("Edit.cleanUp"), title: t("Edit.cleanUpTitle"), className: "edit-clean-up-first", primary: true, onclick: cleanUp })] : []),
     textButton({
       icon: "cutting_line",
       text: t("CuttingLine.name"),
       className: "edit-set-cutting-line",
-      primary: true,
+      primary: !cleanUp,
       onclick: () => {
         const { mode } = AlterEngine.alterState;
         const preset = mode === "dart" ? AlterEngine.dartKind() : undefined;

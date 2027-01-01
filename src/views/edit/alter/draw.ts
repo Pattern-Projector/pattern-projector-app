@@ -123,8 +123,15 @@ export function sayNoCuttingLine(outline: paper.PathItem | null): boolean {
   const { center } = Engine.getLayerContentBounds(piece) ?? Engine.paperScope!.view.bounds;
   const line = new Engine.paperScope!.Point(0, 18 / (Engine.settings?.zoom || 1));
   addHaloText(getHelperGroup(), center, t("Edit.noCuttingLine"), 13, GUIDE_WARN).data.noCuttingLine = true;
-  addHaloText(getHelperGroup(), center.add(line), t("Edit.noCuttingLineTry"), 11);
+  addHaloText(getHelperGroup(), center.add(line), t(canCleanUpFirst() ? "Edit.noCuttingLineCleanUp" : "Edit.noCuttingLineTry"), 11);
   return true;
+}
+
+/** Whether the piece being altered could be cleaned up first: it has no other alterations, and hasn't been cleaned up. */
+export function canCleanUpFirst(): boolean {
+  const { originalLayerName, stepPieceName, reopenedPieces } = alterState;
+  const piece = Engine.paperScope?.project.layers.find((l) => l.name === originalLayerName);
+  return !!piece && !stepPieceName && reopenedPieces.length === 0 && Engine.pieceWorthCleaningUp(piece);
 }
 
 /** Whether the alteration open says it can't find the piece's cutting line. */

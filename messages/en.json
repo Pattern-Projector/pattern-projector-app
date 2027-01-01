@@ -496,6 +496,7 @@
     "alterationsFit": "Fit",
     "alterationsDarts": "Darts",
     "noCuttingLine": "Can't find this piece's cutting line",
+    "noCuttingLineCleanUp": "Clean up its lines, or set it yourself",
     "noCuttingLineTry": "Set it first, or try Slash and spread",
     "alterationsCuts": "Cuts and seams",
     "alterationOriginalMissing": "Couldn't change this alteration. The piece as it was before wasn't saved.",

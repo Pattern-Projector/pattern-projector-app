@@ -24,6 +24,7 @@ import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
+import type { CleanUpFrom } from "@/views/edit/clean-up-panel";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { isPickingSizes, renderPickSizesToolbar } from "@/views/edit/pick-sizes";
@@ -32,7 +33,7 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { alterationUi } from "@/views/edit/alterations";
-import { setCuttingLineButton } from "@/views/edit/alterations/cutting-line";
+import { findCuttingLineButtons } from "@/views/edit/alterations/cutting-line";
 import { openAlterationPanel } from "@/views/edit/alteration-panel";
 import { buildPieceAlterationMenuItems } from "@/views/edit/drawer";
 import { openMenuPopover } from "@/views/edit/menu-popover";
@@ -65,8 +66,8 @@ export interface EditActions {
   showRect?: (rect: paper.Rectangle) => void;
   /** Moves this part of the canvas to the middle of the screen, zooming out only if it doesn't fit. */
   centreRect?: (rect: paper.Rectangle) => void;
-  /** Opens Clean up outlines, in the Layers tab. */
-  cleanUp?: () => void;
+  /** Starts Clean up, in the Pieces tab. `from`: the alteration to go back to after. */
+  cleanUp?: (from?: CleanUpFrom) => void;
   /** Whether there are unsaved edits to the pattern. */
   isDirty?: boolean;
 }
@@ -924,8 +925,8 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
   const mode = AlterEngine.alterState.mode;
   if (mode === "none") return;
   // With no cutting line to go by, its own settings do nothing yet.
-  const setLine = setCuttingLineButton(actions);
-  content.push(...(setLine.length > 0 ? setLine : alterationUi(mode).controls(actions)));
+  const findLine = findCuttingLineButtons(actions);
+  content.push(...(findLine.length > 0 ? findLine : alterationUi(mode).controls(actions)));
 }
 
 /** The copies picked on the fabrics: which one it is or how many, turning them over, turning them, or going to the one's piece. */

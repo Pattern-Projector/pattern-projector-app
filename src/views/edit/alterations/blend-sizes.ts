@@ -13,6 +13,7 @@ import { handleTolerance, snapTolerance } from "@/views/edit/gestures/hit-test";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { withShortcut } from "@/lib/shortcuts";
 import type { Press, ToolContext } from "@/views/edit/gestures/drag";
+import { cleanUpFirst } from "./clean-up-first";
 import type { AlterationUi } from "./index";
 
 /** A size's name, with a sample of how its lines are drawn when it's told apart by line style. */
@@ -200,6 +201,7 @@ export const blendSizesUi: AlterationUi = {
     if (AlterEngine.isMatchingCorners()) return matchingControls();
     const problem = AlterEngine.blendProblem();
     const note = AlterEngine.blendNote();
+    const cleanUp = cleanUpFirst(actions);
     return [
       iconButton({
         icon: "add",
@@ -227,8 +229,8 @@ export const blendSizesUi: AlterationUi = {
           ]
         : []),
       // Outlines drawn again as one line each often match up after all.
-      ...(problem && actions.cleanUp && Engine.worthCleaningUp()
-        ? [iconButton({ icon: "cleaning_services", title: t("Edit.cleanUpOffer"), label: t("Edit.cleanUp"), className: "edit-blend-clean-up", onclick: () => actions.cleanUp?.() })]
+      ...(problem && cleanUp
+        ? [iconButton({ icon: "cleaning_services", title: t("Edit.cleanUpOffer"), label: t("Edit.cleanUp"), className: "edit-blend-clean-up", onclick: cleanUp })]
         : []),
       ...(note && !problem ? [el("span", { class: "edit-blend-problem" }, [note])] : []),
     ];

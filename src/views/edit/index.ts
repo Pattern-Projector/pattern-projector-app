@@ -19,11 +19,11 @@ import { renderEditDrawer, openPieceRow, selectDrawerTab, getPatternDrawerScroll
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { canRedo, canUndo } from "@/views/edit/undo-redo";
 import { waitForCleanUp } from "@/views/edit/clean-up-wait";
-import { leaveCleaningUp, letGoOfOutline, startCleaningUp, stopLooking } from "@/views/edit/clean-up-panel";
+import { cancelLooking, leaveCleaningUp, letGoOfOutline, startCleaningUp, stopLooking } from "@/views/edit/clean-up-panel";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes, startPickingSizes } from "@/views/edit/pick-sizes";
-import { setCuttingOpener, setOpenCuttingPiece } from "@/views/edit/cutting";
+import { getOpenCuttingPiece, setCuttingOpener, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderToolbarStrip } from "@/components/toolbar";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
@@ -319,7 +319,7 @@ export async function renderEditView(): Promise<ViewResult> {
       if (AlterEngine.alterState.mode !== "none") {
         AlterEngine.cancelAlteration();
         afterChange();
-      } else if (stopLooking() || Engine.undo()) {
+      } else if (cancelLooking() || Engine.undo()) {
         afterChange();
       }
     },
@@ -357,12 +357,25 @@ export async function renderEditView(): Promise<ViewResult> {
     refreshCanvas: () => canvas.renderDrawings(),
     showRect: (rect) => fitToScreen(rect),
     centreRect: (rect) => fitToScreen(rect, { keepZoom: true }),
-    cleanUp: () => {
+    cleanUp: (from) => {
+      const wasOpen = drawerOpen;
+      const openRow = getOpenCuttingPiece()?.name ?? null;
       // Whatever else was under way is put away first.
       setTool("select");
       selectDrawerTab("pieces");
       showDrawer(true);
-      startCleaningUp({ refresh: () => refreshUI(), refreshCanvas: () => canvas.renderDrawings(), showRect: (rect) => fitToScreen(rect), showDrawer });
+      startCleaningUp({ refresh: () => refreshUI(), refreshCanvas: () => canvas.renderDrawings(), showRect: (rect) => fitToScreen(rect), showDrawer }, from && {
+        ...from,
+        goBack: () => {
+          from.goBack();
+          // As it was left: the piece's row, the drawer and the piece in view.
+          setOpenCuttingPiece(openRow);
+          showDrawer(wasOpen);
+          const piece = Engine.getActiveLayer();
+          const bounds = piece && Engine.getLayerContentBounds(piece);
+          if (bounds) fitToScreen(bounds.expand(bounds.width * 0.2, bounds.height * 0.2));
+        },
+      });
       afterChange();
     },
     isDirty: false,

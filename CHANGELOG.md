@@ -39,6 +39,7 @@ when that matters.
 - Add piece puts the lines and text you've selected into the new piece.
 - When rotating the pattern in Project, hold Shift to turn it 10° at a time, or Option (Alt on Windows) for 0.1°.
 - In the iOS and Android apps, Project from is there while calibrating and tells you how to connect your projector.
+- When an alteration can't find a piece's cutting line, you can press Clean up there, then carry on with the alteration.
 
 ### Fixed
 

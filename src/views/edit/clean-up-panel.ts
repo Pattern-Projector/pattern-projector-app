@@ -19,6 +19,12 @@ interface CleanUpActions {
   showDrawer?: (open: boolean) => void;
 }
 
+/** The piece of an alteration that started it, and how to go back to that. */
+export interface CleanUpFrom {
+  piece: string;
+  goBack: () => void;
+}
+
 type Outline = Engine.ListedPiece["outlines"][number];
 
 const NEW_LINE = "#2563eb";
@@ -30,6 +36,8 @@ const NARROW = 720;
 
 /** Looking for the outlines, before there's a draft: stops it. */
 let looking: { stop: () => void } | null = null;
+/** What to go back to once it's applied or cancelled, if an alteration started it. */
+let from: CleanUpFrom | null = null;
 /** The piece whose sizes are shown in the list, by its id. */
 let openPiece: string | null = null;
 /** The preview on the canvas, and what it shows. The line being edited is on its own, as it's drawn again at each move. */
@@ -56,11 +64,24 @@ function redraw(actions: CleanUpActions): void {
   actions.refreshCanvas();
 }
 
-/** Looks for the outlines, to make a draft of them, unless there's one already. */
-export function startCleaningUp(actions: CleanUpActions): void {
+/** Goes back to the alteration that started it. `done`: unless it was cancelled, so it isn't offered there again. */
+function goBack(to: CleanUpFrom | null, done: boolean): void {
+  from = null;
+  if (!to) return;
+  const piece = Engine.paperScope?.project.layers.find((l) => l.name === to.piece);
+  if (done && piece) Engine.noteNoHelp(piece);
+  to.goBack();
+}
+
+/**
+ * Looks for the outlines, to make a draft of them, unless there's one already. Started from an alteration,
+ * it opens at that piece, and goes straight back when there's nothing to do to it.
+ */
+export function startCleaningUp(actions: CleanUpActions, startedFrom: CleanUpFrom | null = null): void {
   stopLooking();
   Engine.deselectEverything();
   if (draft()) return;
+  from = startedFrom;
   openPiece = null;
   const state = { stop: () => {} };
   looking = state;
@@ -69,23 +90,39 @@ export function startCleaningUp(actions: CleanUpActions): void {
     done = true;
     if (looking !== state) return;
     looking = null;
-    if (plan && Engine.hasAnythingToDraft(plan)) {
+    const about = plan && { ...plan, layers: plan.layers.filter((l) => !from || l.layer.name === from.piece) };
+    if (plan && about && Engine.hasAnythingToDraft(about)) {
       Engine.deselectEverything();
       step(() => Engine.draftCleanUp(plan));
+      const pieces = from ? Engine.cleanUpPieces().filter((p) => p.layer.name === from?.piece) : [];
+      if (pieces.length === 1) {
+        openPiece = pieces[0].id;
+        showPiece(pieces[0], actions);
+      }
     } else {
-      const foundAny = plan?.layers.some((l) => l.pieces.some((p) => p.outlines.length > 0));
+      const foundAny = about?.layers.some((l) => l.pieces.some((p) => p.outlines.length > 0));
       showToast(t(!plan ? "Edit.cleanUpFailed" : foundAny ? "Edit.cleanUpNone" : "Edit.cleanUpNoneClosed"), 5000);
+      goBack(from, true);
     }
     redraw(actions);
   });
   if (!done) state.stop = stop;
 }
 
-/** Stops looking for outlines (Undo, Escape, another tool). False when it wasn't. */
+/** Stops looking for outlines, for another tool. False when it wasn't. */
 export function stopLooking(): boolean {
   if (!looking) return false;
   looking.stop();
   looking = null;
+  from = null;
+  return true;
+}
+
+/** The same, for Undo and Escape: back to the alteration that started it, if one did. */
+export function cancelLooking(): boolean {
+  const to = from;
+  if (!stopLooking()) return false;
+  goBack(to, false);
   return true;
 }
 
@@ -118,12 +155,15 @@ export function leaveCleaningUp(): void {
   letGoOfOutline();
   renderCleanUpPreview();
   openPiece = null;
+  from = null;
   Engine.forgetCleanUp();
 }
 
 function cancel(): void {
   letGoOfOutline();
+  const to = from;
   if (!stopLooking() && draft()) step(Engine.dropDraft);
+  goBack(to, false);
 }
 
 function apply(): void {
@@ -134,6 +174,7 @@ function apply(): void {
     Engine.syncLayoutCopies();
   });
   showToast(tCount("Edit.cleanedUp", count), 4000);
+  goBack(from, true);
 }
 
 /** Cancel and Apply, for the top of the Pieces tab while it's under way. */
