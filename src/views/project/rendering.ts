@@ -3,7 +3,7 @@ import * as PrepEngine from "@/views/import/engine";
 import { state } from "@/state";
 import { renderGuidelinesOverlay } from "@/components/guideline/overlay";
 import { renderDraftingOverlay } from "@/components/drafting/overlay";
-import { Point, toMatrix3dString } from "@/lib/canvas-utils";
+import { flatMatrixAt, Point, toMatrix3dString, type Matrix3x3 } from "@/lib/canvas-utils";
 import type { ProjectContext } from "./types";
 import { getMirrorClipLine, pageStrokeMargin, type MirrorClipLine } from "./webgl-renderer";
 import { isPieceHeld, pageReach, patternReach } from "./piece-moves";
@@ -217,10 +217,13 @@ export function setMagnifierView(
   local: { x: number; y: number },
   half: number,
 ) {
-  const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
-  if (finalMatrix === "none") return;
-  const prefix = `translate(${half}px, ${half}px) scale(4) translate(${-local.x}px, ${-local.y}px) `;
-  magContent.style.transform = prefix + finalMatrix;
+  // Flat, not in perspective: on a phone the whole screen flashes when a copy this big is warped a lot.
+  const pointAt = (el: HTMLElement, matrix: Matrix3x3) => {
+    const flat = flatMatrixAt(matrix, local, { x: half, y: half }, 4);
+    el.style.visibility = flat ? "" : "hidden";
+    if (flat) el.style.transform = flat;
+  };
+  pointAt(magContent, Engine.getProjectorMatrix3x3(s, totalW, totalH, true));
 
   const mirrorEl = magContent.parentElement?.querySelector<HTMLElement>(".magnifier-mirror");
   const mirror = Engine.getActiveMirror(s);
@@ -245,7 +248,7 @@ export function setMagnifierView(
   mirrorEl.style.width = `${w}px`;
   mirrorEl.style.height = `${h}px`;
   const flip = Engine.getFlipAlongLineMatrix(mirror.line.points);
-  mirrorEl.style.transform = prefix + toMatrix3dString(Engine.getProjectorMatrix3x3(s, totalW, totalH, true, flip));
+  pointAt(mirrorEl, Engine.getProjectorMatrix3x3(s, totalW, totalH, true, flip));
 }
 
 function getProjectionColour(dom: ProjectContext["dom"]): LineColour {
@@ -421,7 +424,7 @@ export function updateTransform(ctx: ProjectContext) {
     : "";
 
   /** The mirrored copy for the SVG (non-WebGL) path: clipped to the side being replaced. */
-  const syncMirroredLayer = (mirroredMatrix3x3: Engine.Matrix3x3 | null, webglActive: boolean) => {
+  const syncMirroredLayer = (mirroredMatrix3x3: Matrix3x3 | null, webglActive: boolean) => {
     if (!dom.mirroredLayer) {
       dom.patternLayer.style.clipPath = pageClip;
       return;

@@ -1,5 +1,5 @@
 import { setSeamBaseWidths } from "@/lib/seam-strokes";
-import type { Matrix3x3, Point } from "@/lib/canvas-utils";
+import { invert3x3, type Matrix3x3, type Point } from "@/lib/canvas-utils";
 import { onlyPageCss } from "@/lib/svg-pages";
 import { PDF_TO_CSS_UNITS } from "@/views/project/engine";
 
@@ -1596,19 +1596,6 @@ export function planDetailRegion(
   }
   if (!(pxPerUnit > 0) || !isFinite(pxPerUnit)) return null;
   return { x, y, w, h, visX, visY, visW: visX1 - visX, visH: visY1 - visY, pxPerUnit };
-}
-
-function invert3x3(m: Matrix3x3): Matrix3x3 | null {
-  const [a, b, c, d, e, f, g, h, i] = m;
-  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
-  const det = a * A + b * B + c * C;
-  if (!det || !isFinite(det)) return null;
-  const k = 1 / det;
-  return [
-    A * k, -(b * i - c * h) * k, (b * f - c * e) * k,
-    B * k, (a * i - c * g) * k, -(a * f - c * d) * k,
-    C * k, -(a * h - b * g) * k, (a * e - b * d) * k,
-  ] as Matrix3x3;
 }
 
 /** The selection lookup texture is SEL_TEX_SIZE² entries: one per path ID. */

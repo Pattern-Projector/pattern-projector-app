@@ -7,6 +7,7 @@ import {
   transformSimpleLine,
   getPerspectiveMatrix,
   toMatrix3dString,
+  flatMatrixAt,
   getPointInQuad,
   getNormalizedCoords,
   mmul,
@@ -219,5 +220,35 @@ describe("canvas-utils", () => {
       { x: 0, y: 100 }
     ];
     expect(isQuadConvexProjective(concaveQuad, 100, 100)).toBe(false);
+  });
+});
+
+describe("flatMatrixAt", () => {
+  // A lot of warp: the far side of the mat is a quarter as wide as the near one.
+  const quad = [{ x: 300, y: 100 }, { x: 500, y: 100 }, { x: 800, y: 600 }, { x: 0, y: 600 }];
+  const square = [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }, { x: 0, y: 1000 }];
+  const warp = getPerspectiveTransform(square, quad);
+  const flat = (p: { x: number; y: number }, css: string) => {
+    const [a, b, c, d, e, f] = css.slice(7, -1).split(",").map(Number);
+    return { x: a * p.x + c * p.y + e, y: b * p.x + d * p.y + f };
+  };
+
+  it("puts the spot in the middle, and what's near it where the warp does, magnified", () => {
+    for (const p of [{ x: 500, y: 500 }, { x: 100, y: 200 }, { x: 900, y: 950 }]) {
+      const at = transformPoint(p, warp);
+      const css = flatMatrixAt(warp, at, { x: 180, y: 180 }, 4)!;
+      const middle = flat(p, css);
+      expect(Math.hypot(middle.x - 180, middle.y - 180)).toBeLessThan(0.05);
+      const near = { x: p.x + 5, y: p.y - 5 };
+      const real = transformPoint(near, warp);
+      const shown = flat(near, css);
+      expect(Math.hypot(shown.x - 180 - (real.x - at.x) * 4, shown.y - 180 - (real.y - at.y) * 4)).toBeLessThan(0.5);
+    }
+  });
+
+  it("gives nothing for a spot past the horizon", () => {
+    expect(flatMatrixAt(warp, { x: 400, y: -500 }, { x: 180, y: 180 }, 4)).toBeNull();
+    // The part of a big pattern past the horizon is what the browser can't work out.
+    expect(warp[6] * 500 + warp[7] * 2000 + warp[8]).toBeLessThan(0);
   });
 });

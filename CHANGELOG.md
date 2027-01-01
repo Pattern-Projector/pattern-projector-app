@@ -111,6 +111,7 @@ when that matters.
 - The Magnify button and your cursor show when the magnifier is over the button, so you can always turn it off.
 - The Layers & Pieces toolbar in Project stays where you slid it when you show or hide layers and pieces.
 - A line you draw on a fabric in Project stays in its place on the fabric, in Edit and back in Project.
+- The magnifier no longer makes the screen flash when the projection is warped a lot.
 
 ## 2026-12-28
 
