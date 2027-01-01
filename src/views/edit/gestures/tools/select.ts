@@ -254,6 +254,7 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
         Engine.setPickedPath(lines.length === 1 && line.selected ? line : null);
         Engine.clearPathHandles();
         Engine.updateLayoutSelectionBoxes();
+        if (!additive) deps.onPiecePicked?.(hitLayer!);
         ctx.redraw();
       };
       return pressItem(ctx, e, line.selected && !additive, selectLine);
@@ -299,6 +300,7 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
           if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
           Engine.clearPathHandles();
           Engine.updateLayoutSelectionBoxes();
+          if (!additive) deps.onPiecePicked?.(hitLayer!);
           ctx.redraw();
         };
         return pressItem(ctx, e, target.selected && !additive, selectTarget);

@@ -58,6 +58,40 @@ describe("edit view gestures", () => {
     expect(path?.firstSegment.point.y).toBeCloseTo(150);
   });
 
+  it("a tap on one of a piece's lines opens its row in the list, as a tap inside it does", () => {
+    const onPiecePicked = vi.fn();
+    cleanup?.();
+    cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {}, onPiecePicked });
+    const front = new scope.Layer({ name: "Front" });
+    new scope.Path.Rectangle({ from: [100, 100], to: [300, 500], strokeColor: "#000", parent: front });
+    Engine.settings.activeTool = "select";
+    for (const x of [100, 200]) {
+      onPiecePicked.mockClear();
+      wrapper.dispatchEvent(pointer("pointerdown", x, 300, "touch"));
+      wrapper.dispatchEvent(pointer("pointerup", x, 300, "touch"));
+      expect(onPiecePicked).toHaveBeenCalledWith(front);
+      // Not taken for a double tap.
+      vi.setSystemTime(Date.now() + 2000);
+    }
+    vi.useRealTimers();
+  });
+
+  it("a tap's click doesn't press what the tap opened under the finger", () => {
+    const opened = document.createElement("button");
+    const pressed = vi.fn();
+    opened.onclick = pressed;
+    document.body.append(opened);
+    Engine.settings.activeTool = "select";
+    wrapper.dispatchEvent(pointer("pointerdown", 50, 50, "touch"));
+    wrapper.dispatchEvent(pointer("pointerup", 50, 50, "touch"));
+    opened.click();
+    expect(pressed).not.toHaveBeenCalled();
+    // The next press is its own.
+    opened.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    opened.remove();
+  });
+
   it("choosing a fold: a pointing hand over a line that can be chosen, and not off it", () => {
     const front = new scope.Layer({ name: "Front", data: { cutting: { rows: [{ fabric: "main", count: 1, onFold: true }], confirmed: true } } });
     new scope.Path.Rectangle({ from: [100, 100], to: [300, 500], strokeColor: "#000", parent: front });
@@ -146,7 +180,9 @@ describe("edit view gestures", () => {
   const openNudge = () => {
     const loupe = document.querySelector<HTMLElement>(".edit-pen-nudge")!;
     expect(loupe.style.display).toBe("none");
-    document.querySelector<HTMLButtonElement>(".loupe-nudge-open")!.click();
+    const open = document.querySelector<HTMLButtonElement>(".loupe-nudge-open")!;
+    open.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    open.click();
     expect(loupe.style.display).toBe("block");
   };
 

@@ -113,6 +113,8 @@ when that matters.
 - A line you draw on a fabric in Project stays in its place on the fabric, in Edit and back in Project.
 - The magnifier no longer makes the screen flash when the projection is warped a lot.
 - On a phone or tablet, a tip says you can hold a size in Project to see only that one.
+- On a phone or tablet, the menu to change a piece's name no longer closes as soon as it opens.
+- Tapping a line of a piece in Edit opens the piece in the list, as tapping inside it does.
 
 ## 2026-12-28
 

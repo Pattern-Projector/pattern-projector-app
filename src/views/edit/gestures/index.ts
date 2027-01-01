@@ -4,6 +4,7 @@ import { handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes, handlePickSizesTap, isPickingSizes, isShowingMissedSizes } from "@/views/edit/pick-sizes";
 import { handleCleanUpTap, showsCleanUp } from "@/views/edit/clean-up-panel";
 import { handleTolerance, lineTolerance } from "./hit-test";
+import { dropNextClick } from "@/lib/hold";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
 import { pacePenMoves } from "@/lib/pen-moves";
 import { finishTextEditing } from "../text-editor";
@@ -418,6 +419,8 @@ export function setupEditGestures(
 
     const ending = takeDrag();
     ending?.end(e, pt, !isDragThresholdExceeded);
+    // What the tap opened (a menu, a piece's row in the list) can be under the finger: the tap's click mustn't press it.
+    if (e.pointerType !== "mouse") dropNextClick(wrapper);
 
     showHoverCursor(null);
 
