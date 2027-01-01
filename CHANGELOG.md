@@ -107,6 +107,7 @@ when that matters.
 - A piece's grainline is highlighted in yellow, so it stands out from what's selected.
 - Turning on Text or Stamps in Edit no longer highlights the piece you're on.
 - Rename is at the top of a piece's menu.
+- The Split pieces button is at the start of the toolbar when you split a pattern.
 - The Magnify button and your cursor show when the magnifier is over the button, so you can always turn it off.
 
 ## 2026-12-28

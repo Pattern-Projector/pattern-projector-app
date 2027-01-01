@@ -953,8 +953,8 @@ function menuButton(opts: {
 }
 
 /**
- * The split's controls, along the top: Cancel, the Cut lines and Names menus, Join, and Split with how many pieces
- * it makes. What's found is shown on the canvas, where a tap on a line chooses its style, on text
+ * The split's controls, along the top: Split with how many pieces it makes, Cancel, the Cut lines and Names menus,
+ * and Join. What's found is shown on the canvas, where a tap on a line chooses its style, on text
  * names the pieces, on a piece's label changes its name, and inside a piece leaves it out or puts it back.
  */
 export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | "refreshCanvas">): HTMLElement {
@@ -1030,12 +1030,6 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
 
   const count = plan.pieces.filter((p) => p.enabled).length;
   return el("div", { class: "edit-find-pieces-wizard" }, [
-    cancel,
-    cutLinesButton,
-    ...(plan.textStyles.length > 0 ? [namesButton] : []),
-    joinButton,
-    ...(note ? [el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note])] : []),
-    el("span", { class: "edit-find-pieces-spacer" }),
     renderButton({
       variant: "done",
       className: "edit-find-pieces-apply",
@@ -1046,5 +1040,10 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
         applyFindPiecesWizard(actions);
       },
     }),
+    cancel,
+    cutLinesButton,
+    ...(plan.textStyles.length > 0 ? [namesButton] : []),
+    joinButton,
+    ...(note ? [el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note])] : []),
   ]);
 }

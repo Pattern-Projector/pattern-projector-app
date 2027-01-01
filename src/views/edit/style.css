@@ -1629,7 +1629,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
 .view-edit .edit-toolbar .edit-find-pieces-wizard .edit-drawer-note { margin: 0; }
 .view-edit .edit-toolbar .edit-remove-nested-check.menu-item { width: auto; }
 
-/* Split, along the top: Cancel and Cut lines on the left, Split on the right. */
+/* Picking a name or pieces to join, along the top: Cancel on the left, the button that uses them on the right. */
 .view-edit .edit-find-pieces-spacer { flex: 1; }
 .view-edit .edit-toolbar .edit-find-pieces-wizard { flex-wrap: nowrap; width: 100%; }
 /* Picking a line of each size: no wider than the screen, so the button that uses them stays on it. The lines picked wrap, and scroll past a few rows. */
