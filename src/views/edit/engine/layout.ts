@@ -1,5 +1,7 @@
 import { paperScope, settings, activeFabric, layoutCopies, type FabricUnit, type GrainlineArrowMode } from "./state";
 import { historyStamp, pushHistory } from "./history";
+import { partMemo } from "./pattern-snapshot";
+import { silhouetteOf } from "./layout-silhouette";
 import type { CutRow, Fabric } from "@/lib/cutting";
 import { isSetAside } from "./original-lines";
 import { isPaperColor } from "./paper-color";
@@ -411,21 +413,29 @@ export function getPieceOutlines(root: paper.Item, skip?: (item: paper.Item) => 
 /** Outlines that take up less than this much of the space a piece's lines do aren't the piece, but something drawn in it. */
 const LEAST_OF_PIECE = 0.5;
 
+/** The same, of the shape the lines make together, which is closer to the piece than the space they're in. */
+const LEAST_OF_SILHOUETTE = 0.85;
+
 /**
  * A piece's shapes that are cut out: its outlines (an outline, a pocket), not the marks, lines
- * or labels drawn beside them (a "place on fold" bracket). When none of them goes round most of the piece (its own
- * can't be put together, and what's found is a circle or a letter), it's the shape round all its lines, so nothing's laid on top of it.
+ * or labels drawn beside them (a "place on fold" bracket). When they don't go round most of the piece (its own
+ * can't be put together, and what's found is a circle, a letter or bits of several sizes), it's the shape all its lines
+ * make together, so nothing's laid on top of it.
  */
 export function cutShapes(root: paper.Item): paper.Path[] {
   // A hidden layer (a size that's turned off) takes up no fabric.
   const outlines = withoutEdgeMarks(getCutOutlines(root, (item) => !isShown(item)).map(({ path }) => path));
   const shapes = getPieceShapes(root).filter(({ item }) => isShown(item));
   if (shapes.some(({ item }) => item.data?.isCuttingLine)) return outlines;
-  const lines = shapes
+  const all = shapes
     .filter(({ item }) => !item.data?.isNotch)
     .flatMap(({ path }) => (path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path]))
-    .filter((path) => path.length >= 96 && !isPageFrame(path));
+    .filter((path) => path.segments.length > 1 && !isPageFrame(path));
+  const lines = all.filter((path) => path.length >= 96);
   if (lines.length === 0) return outlines;
+  // The short ones too: an edge can be drawn as separate dashes.
+  const silhouette = silhouetteOf(all, (bounds, cell) => (outlines.length > 0 ? rasterizePiece(outlines, bounds, cell, 0).mask.rows : []));
+  if (silhouette) return silhouette.share >= LEAST_OF_SILHOUETTE ? outlines : silhouette.paths;
   const { width, height } = lines.reduce((all, p) => all.unite(p.bounds), lines[0].bounds);
   // Added up, not the space round them all: a few stars and page numbers are spread as far as the piece.
   const covered = outlines.reduce((sum, p) => sum + p.bounds.width * p.bounds.height, 0);
@@ -512,6 +522,9 @@ function pageSizes(): [number, number][] {
   return sizes;
 }
 
+/** The page borders' sizes as text: what's worked out from a piece's outline can be kept while they're the same. */
+export const pageSizesKey = (): string => JSON.stringify(pageSizes());
+
 const isSameSize = (a: [number, number], b: [number, number]) => Math.abs(a[0] - b[0]) < 2 && Math.abs(a[1] - b[1]) < 2;
 
 /** Whether a path is the border printed round a page. */
@@ -569,6 +582,28 @@ function getCutBounds(layer: paper.Group, shapes = cutShapes(layer)): paper.Rect
     bounds = bounds ? bounds.unite(path.bounds) : path.bounds.clone();
   }
   return bounds && bounds.width > 0 && bounds.height > 0 ? bounds : getLayerContentBounds(layer);
+}
+
+/** Nothing in a copy counts as showing while what it's in is hidden. */
+const cutBoundsKey = (copy: paper.Group) => `cut ${isShown(copy)} ${pageSizesKey()}`;
+
+/**
+ * The same for a copy on a fabric, kept until the copy changes: finding its outline looks at every
+ * line in it, and how much of the fabric's used is asked for each time the fabric's drawn.
+ */
+function getCopyCutBounds(copy: paper.Group): paper.Rectangle | null {
+  const memo = partMemo(copy.project, copy);
+  const key = cutBoundsKey(copy);
+  if (!memo.has(key)) memo.set(key, getCutBounds(copy));
+  return (memo.get(key) as paper.Rectangle | null)?.clone() ?? null;
+}
+
+/** Moves a copy along with its fabric. Where its outline is moves with it, rather than being found again. */
+export function shiftCopy(copy: paper.Group, by: paper.Point) {
+  const key = cutBoundsKey(copy);
+  const bounds = partMemo(copy.project, copy).get(key) as paper.Rectangle | null | undefined;
+  copy.translate(by);
+  if (bounds) partMemo(copy.project, copy).set(key, new paperScope!.Rectangle(bounds.point.add(by), bounds.size));
 }
 
 /** A straight stretch of a path: one or more straight lines in a row, the same way. `first` and
@@ -915,7 +950,7 @@ export function getLayoutSummary(fab: Fabric = activeFabric()): { usedLength: nu
   const offNames: string[] = [];
   for (const layer of layoutLayers(fab)) {
     if (!cutRowOf(layer)) continue;
-    const onPage = getCutBounds(layer);
+    const onPage = getCopyCutBounds(layer);
     if (!onPage || onPage.width <= 0 || onPage.height <= 0) continue;
     // From the fabric's corner.
     const b = new paperScope!.Rectangle(onPage.point.subtract(corner), onPage.size);
@@ -1023,6 +1058,9 @@ export function autofitPieces(): AutofitResult {
 /** The most cells the layout grid may have: a few million is quick, and a few hundred million is a crash. */
 const MAX_GRID_CELLS = 4_000_000;
 
+/** How far a piece's edge can be from its fold line, in pattern units, and still be the same edge: an eighth of an inch. */
+const FOLD_REACH = 12;
+
 /** The most cells one piece's own grid may have. */
 const MAX_PIECE_CELLS = 500_000;
 
@@ -1061,6 +1099,8 @@ function placePieces(layers: paper.Group[], area: NonNullable<ReturnType<typeof 
   interface Piece {
     layer: paper.Group;
     onFold: boolean;
+    /** What goes on the fabric's fold, for a piece cut on it. */
+    foldX: number;
     /** The grid's corner (in pattern units) the masks are from: centred on the piece, so turning
      * the mask is turning the piece about its centre. */
     origin: paper.Point;
@@ -1099,7 +1139,10 @@ function placePieces(layers: paper.Group[], area: NonNullable<ReturnType<typeof 
     // One that fits across the fabric, but not with a gap at the edges or rounded up to whole cells: the gap's only between pieces.
     const isFullWidth = masks[0].w > gridW && bounds.width <= usableW + 0.5;
     if (isFullWidth) masks = masks.map((m) => trimToWidth(m, gridW, onFold));
-    pieces.push({ layer, onFold, origin, bounds, masks, isFullWidth, area: bounds.width * bounds.height });
+    // Its fold line, not a line that sticks out a little past it.
+    const fold = onFold ? layoutHooks.getFoldEdge?.(layer) : null;
+    const foldX = fold && Math.abs(fold.a.x - bounds.left) < FOLD_REACH ? fold.a.x : bounds.left;
+    pieces.push({ layer, onFold, foldX, origin, bounds, masks, isFullWidth, area: bounds.width * bounds.height });
   }
 
   // Tries orders of the pieces, each one placed in the first spot it fits (top first, then
@@ -1145,7 +1188,7 @@ function placePieces(layers: paper.Group[], area: NonNullable<ReturnType<typeof 
       if (spot.turned) rotateLayerItems(piece.layer, 180, piece.bounds.center);
       const by = new scope.Point(spot.gx * cellPx - piece.origin.x, spot.gy * cellPx - piece.origin.y);
       // The piece's fold line right on the fabric's fold.
-      if (piece.onFold) by.x = -piece.bounds.left;
+      if (piece.onFold) by.x = -piece.foldX;
       else if (piece.isFullWidth) by.x = usableW / 2 - piece.bounds.center.x;
       translateLayerItems(piece.layer, by);
       placedCount++;

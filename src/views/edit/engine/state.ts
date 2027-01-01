@@ -338,7 +338,8 @@ export function layoutCopies(): paper.Group[] {
 
 /** The copies picked on the fabrics, as which fabric, piece and copy each is (the copies are made afresh often). */
 let selectedCopyKeys: string[] = [];
-const copyKey = (copy: paper.Item) => `${copy.data.layoutFabric}\n${copy.data.layoutCopyOf}\n${copy.data.layoutCopyIndex}`;
+/** Which fabric, piece and copy a copy is. */
+export const copyKey = (copy: { data?: any }) => `${copy.data.layoutFabric}\n${copy.data.layoutCopyOf}\n${copy.data.layoutCopyIndex}`;
 
 /** Picks one copy and no others, or none. */
 export function setSelectedCopy(copy: paper.Item | null) {
@@ -367,15 +368,6 @@ export function setSelectedFabric(id: string | null) {
 
 export function getSelectedFabric(): Fabric | null {
   return (selectedFabricId && settings.fabrics.find((f) => f.id === selectedFabricId)) || null;
-}
-
-/** Takes the copies on the fabrics out while saving, and returns what puts them back. */
-export function detachLayoutCopies(): () => void {
-  const group = layoutCopiesGroup();
-  const parent = group?.parent;
-  if (!group || !parent) return () => {};
-  group.remove();
-  return () => parent.addChild(group);
 }
 
 /** Takes transient helpers (handles, previews, highlight paths) out of non-Background layers during

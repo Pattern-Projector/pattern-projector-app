@@ -36,6 +36,7 @@
     "flat-size-eval": "FLAT_SIZE_EVAL=1 vitest run src/views/edit/engine/flat-size-eval.test.ts",
     "outline-eval": "OUTLINE_EVAL=1 vitest run src/views/edit/engine/clean-outline-eval.test.ts src/views/edit/engine/filled-dashes-eval.test.ts",
     "review": "node scripts/review.mjs",
+    "turn": "node scripts/take-turn.mjs",
     "corpus-check": "node scripts/corpus-check.mjs",
     "alterations-eval": "ALTER_EVAL=1 vitest run src/views/edit/alter/alterations-eval.test.ts",
     "layout-eval": "LAYOUT_EVAL=1 vitest run src/views/edit/engine/layout-eval.test.ts",

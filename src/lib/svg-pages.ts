@@ -23,6 +23,16 @@ export interface SvgPage {
   height: number;
 }
 
+/**
+ * CSS that shows only one page: a fabric's copies and its outline, or the pattern (null) without its fabrics.
+ * `svg` is a selector for the pattern's SVG. The pieces are hidden by what they inherit, not by
+ * hiding each one: a copy is a <use> of a piece, and would be hidden with it.
+ */
+export function onlyPageCss(svg: string, fabric: string | null): string {
+  if (fabric === null) return `${svg} g[data-fabric] { visibility: hidden; }`;
+  return `${svg} { visibility: hidden; }\n${svg} g[data-fabric="${fabric.replace(/["\\]/g, "")}"] { visibility: visible; }`;
+}
+
 const rectText = (p: SvgPage) => [p.x, p.y, p.width, p.height].map((n) => +n.toFixed(3)).join(" ");
 
 /**

@@ -113,7 +113,8 @@ function exportPatternSvg(): string {
   ioHooks.clearLayoutSelectionBoxes?.();
 
   const project = paperScope.project;
-  const isExcluded = (item: paper.Item) => item.name === 'fabricBoundary' || !!item.data?.isHelper;
+  // Nor the copies shown on the fabrics: the layout to save has its own (see addLayoutForSaving).
+  const isExcluded = (item: paper.Item) => item.name === 'fabricBoundary' || !!item.data?.isHelper || !!item.data?.isLayoutCopies;
   // A line with no colour is black, as it's drawn (for good, not just in the file).
   project.getItems({ match: (item: paper.Item) => !isExcluded(item) && !isSetAside(item) && (item.className === 'Path' || item.className === 'CompoundPath' || item.className === 'Shape') }).forEach((item: paper.Item) => {
     if (!item.strokeColor && !item.fillColor) {

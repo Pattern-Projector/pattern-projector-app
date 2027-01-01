@@ -1,5 +1,6 @@
 import { setSeamBaseWidths } from "@/lib/seam-strokes";
 import type { Matrix3x3, Point } from "@/lib/canvas-utils";
+import { onlyPageCss } from "@/lib/svg-pages";
 import { PDF_TO_CSS_UNITS } from "@/views/project/engine";
 
 export interface MirrorClipLine {
@@ -19,6 +20,8 @@ interface WebGLRenderParams {
   clipLine: MirrorClipLine | null;
   /** The page shown, in pattern units (see svg-pages.ts): the rest isn't drawn. Null shows it all. */
   page?: { x: number; y: number; w: number; h: number } | null;
+  /** The fabric shown: only its pieces are drawn, wherever they are. Null draws the pattern, without its fabrics. */
+  fabric?: string | null;
   /** How far past the pattern's edges to rasterize (pattern units), for pieces that have gone over them. */
   bleed?: number;
   theme: string;
@@ -328,6 +331,10 @@ export class WebGLPatternRenderer {
    */
   /** See WebGLRenderParams.bleed. */
   private bleed = 0;
+  /** See WebGLRenderParams.fabric. */
+  private fabric: string | null = null;
+  /** The fabric the textures show. */
+  private texturedFabric: string | null = null;
   private detail: (TileTexture & { baseKey: string; pxPerUnit: number; texW: number; texH: number; lineWeight: number }) | null = null;
   private detailPendingKey = "";
   private detailTimer: ReturnType<typeof setTimeout> | null = null;
@@ -738,7 +745,7 @@ export class WebGLPatternRenderer {
 
   /** Identifies what the textures were rasterized from: the SVG, its size and the line weight. */
   private baseKey(patternW: number, patternH: number, lineWeight: number) {
-    return `${this.svgRevision}:${Math.round(patternW)}:${Math.round(patternH)}:${lineWeight}:${this.bleed}`;
+    return `${this.svgRevision}:${Math.round(patternW)}:${Math.round(patternH)}:${lineWeight}:${this.bleed}:${this.fabric ?? ""}`;
   }
 
   /** Room past the pattern's edges that's rasterized: for strokes on the edge, or for what's gone over it. */
@@ -807,6 +814,7 @@ export class WebGLPatternRenderer {
         stroke-width: calc(var(--base-stroke-width) - ${2 * lineWeight}px) !important;
       }
       ${erodeRadius > 0 ? "image { filter: url(#webgl-image-erode); }" : ""}
+      ${onlyPageCss(":root", this.fabric)}
     `;
     clone.insertBefore(styleEl, clone.firstChild);
     return clone;
@@ -832,6 +840,7 @@ export class WebGLPatternRenderer {
     this.pendingKey = key;
 
     const loadId = ++this.currentLoadId;
+    const { fabric } = this;
 
     const serialized = this.buildSvgMarkup(svgEl, patternW, patternH, lineWeight);
     if (serialized === null) {
@@ -923,6 +932,7 @@ export class WebGLPatternRenderer {
 
       this.tiles = newTiles;
       this.syncedKey = key;
+      this.texturedFabric = fabric;
       this.pendingKey = "";
       this.textureReady = newTiles.length > 0;
       this.textureFailed = !this.textureReady;
@@ -955,6 +965,7 @@ export class WebGLPatternRenderer {
   public render(params: WebGLRenderParams) {
     this.lastParams = params;
     this.bleed = params.bleed ?? 0;
+    this.fabric = params.fabric ?? null;
     if (!this.isSupported() || this.destroyed) return;
 
     if (!params.visible) {
@@ -969,6 +980,8 @@ export class WebGLPatternRenderer {
     if (!this.textureReady || this.tiles.length === 0) {
       return;
     }
+    // Another page was picked, and its picture isn't ready: the one before stays up until it is.
+    if (this.texturedFabric !== this.fabric && this.pendingKey !== "") return;
 
     this.drawFrame(params);
     this.scheduleDetail(params);
@@ -1002,7 +1015,7 @@ export class WebGLPatternRenderer {
     const baseKey = this.baseKey(pw, ph, params.lineWeight);
     if (this.syncedKey !== baseKey) return;
 
-    const plan = planDetailRegion(params.matrix, pw, ph, sw, sh, params.page, this.margin(params.lineWeight));
+    const plan = planDetailRegion(params.matrix, pw, ph, sw, sh, params.page, this.margin(params.lineWeight), pageStrokeMargin(params.lineWeight));
     if (!plan) return;
 
     const constrained = this.isConstrainedDevice();
@@ -1425,7 +1438,8 @@ export class WebGLPatternRenderer {
       gl.uniform1f(this.uHasClip, 0.0);
     }
     if (params.page && params.page.w > 0 && params.page.h > 0) {
-      const pad = this.margin(params.lineWeight);
+      // Not `margin`: room for what's gone past the whole drawing would show the page beside this one.
+      const pad = pageStrokeMargin(params.lineWeight);
       gl.uniform1f(this.uHasPage, 1.0);
       gl.uniform4f(this.uPage, params.page.x - pad, params.page.y - pad, params.page.w + pad * 2, params.page.h + pad * 2);
     } else {
@@ -1533,8 +1547,10 @@ export function planDetailRegion(
   screenH: number,
   /** The page shown: nothing outside it is drawn, so nothing outside it needs detail. */
   page?: { x: number; y: number; w: number; h: number } | null,
-  /** Extra pattern units past the page (or pattern) edge, so strokes on the edge aren't clipped. */
+  /** Extra pattern units past the pattern's edge: for strokes on it, or for what's gone over it. */
   margin = 0,
+  /** Extra pattern units past the page's edge, so strokes on it aren't clipped. */
+  pageMargin = margin,
 ): { x: number; y: number; w: number; h: number; visX: number; visY: number; visW: number; visH: number; pxPerUnit: number } | null {
   const inv = invert3x3(m);
   if (!inv) return null;
@@ -1549,8 +1565,8 @@ export function planDetailRegion(
     return { x: (m[0] * x + m[1] * y + m[2]) / w, y: (m[3] * x + m[4] * y + m[5]) / w };
   };
 
-  const left = Math.max(-margin, (page?.x ?? 0) - margin), top = Math.max(-margin, (page?.y ?? 0) - margin);
-  const right = Math.min(patternW + margin, (page ? page.x + page.w : patternW) + margin), bottom = Math.min(patternH + margin, (page ? page.y + page.h : patternH) + margin);
+  const left = Math.max(0 - margin, page ? page.x - pageMargin : -Infinity), top = Math.max(0 - margin, page ? page.y - pageMargin : -Infinity);
+  const right = Math.min(patternW + margin, page ? page.x + page.w + pageMargin : Infinity), bottom = Math.min(patternH + margin, page ? page.y + page.h + pageMargin : Infinity);
   const corners = [toPattern(0, 0), toPattern(screenW, 0), toPattern(screenW, screenH), toPattern(0, screenH)];
   let x0 = left, y0 = top, x1 = right, y1 = bottom;
   if (corners.every((c) => c)) {

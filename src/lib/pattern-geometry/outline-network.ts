@@ -92,7 +92,7 @@ class Joins {
 const SIMPLIFY_TOLERANCE = 0.25;
 
 /** A run of points with the ones that hardly change its shape left out (Douglas–Peucker). */
-function simplify(points: readonly Point2D[], tol: number): Point2D[] {
+export function simplify(points: readonly Point2D[], tol: number): Point2D[] {
   if (points.length <= 2) return [...points];
   const keep = new Uint8Array(points.length);
   keep[0] = 1;

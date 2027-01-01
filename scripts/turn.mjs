@@ -1,4 +1,5 @@
-// One heavy corpus run at a time on this computer, whichever checkout it's in: there isn't the memory for two.
+// One heavy run (a corpus check, or anything run with take-turn.mjs) at a time on this computer, whichever checkout it's in: there
+// isn't the memory for two.
 //
 // Each run that wants a turn puts a numbered file in one folder, and the lowest number whose process is still going has it. So a
 // run that was killed is passed over, and they go in the order they asked.
@@ -55,6 +56,8 @@ export function askForTurn(what, root, folder = process.env.CORPUS_TURN || FOLDE
       } catch {
         continue; // Given up since the folder was read.
       }
+      // Started by the run whose turn it is (take-turn.mjs), so it shares that turn.
+      if (String(holder.pid) === process.env.TURN_HOLDER) return null;
       if (isGoing(holder.pid)) return holder;
       fs.rmSync(file, { force: true });
     }

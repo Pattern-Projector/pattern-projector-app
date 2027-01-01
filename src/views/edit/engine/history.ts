@@ -1,5 +1,5 @@
 import paper from "paper";
-import { exportPatternJSON, isLayoutCopy, notePatternSnap, paperScope, patternSnapOf, settings, setActiveTracePath, snapshotProject, whereDiffers } from "./state";
+import { exportPatternJSON, notePatternSnap, paperScope, patternSnapOf, settings, setActiveTracePath, snapshotProject, whereDiffers } from "./state";
 import { assemble, restorePattern, sameSnaps, snapStrings, type PatternSnap } from "./pattern-snapshot";
 import { repairFillRules } from "./fill-rule";
 import { showPatternLayers } from "./layers";
@@ -53,9 +53,9 @@ export function setHistoryHooks(newHooks: HistoryHooks) {
 
 /**
  * Takes out the background and the helpers: a pattern read in whole may have old ones in it. With
- * `keepBackground`, the background layer stays as it is (nothing was read into it), but for the
- * copies laid out on the fabrics: they're made again from the step's settings (and, left, would
- * say they're where they were before going back). The helpers in the pattern's layers go.
+ * `keepBackground`, the background layer stays as it is (nothing was read into it): the copies laid
+ * out on the fabrics are put where the step has them by onRestored. The helpers in the pattern's
+ * layers go.
  */
 function purgeHelperAndBackgroundItems(keepBackground = false) {
   if (!paperScope || !paperScope.project) return;
@@ -64,9 +64,7 @@ function purgeHelperAndBackgroundItems(keepBackground = false) {
   const inBackground = (i: paper.Item) => i.layer?.name === 'Background';
   const stale = paperScope.project.getItems({
     match: (i: paper.Item) =>
-      keepBackground && inBackground(i)
-        ? isLayoutCopy(i)
-        : i.name === 'fabricBoundary' || !!i.data?.isHelper,
+      !(keepBackground && inBackground(i)) && (i.name === 'fabricBoundary' || !!i.data?.isHelper),
   });
   stale.forEach(i => i.remove());
 }

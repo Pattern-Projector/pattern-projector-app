@@ -367,7 +367,7 @@ function layersForStyleSizes(styles: readonly string[]) {
     added.push(layer);
     layerOf.set(style, layer.id);
   }
-  const pieces = project.layers.filter((l) => !isLayoutCopy(l));
+  const pieces = project.layers.filter((l) => l.name !== "Background" && !isLayoutCopy(l));
   putOnLayers(layerOf, styleOf);
   renameSizes(pieces, layerOf);
   // An unfinished clean-up has the sizes too.
@@ -378,7 +378,7 @@ function layersForStyleSizes(styles: readonly string[]) {
 /** Puts the lines in each of these styles on its layer. A layer left with nothing on it goes. */
 export function putOnLayers(layerOf: ReadonlyMap<string, string>, styleOf: (item: paper.Item) => string | null) {
   // Every piece's lines, those put away and hidden too, but not the copies laid out (they're made from the pieces).
-  const pieces = paperScope!.project.layers.filter((l) => !isLayoutCopy(l));
+  const pieces = paperScope!.project.layers.filter((l) => l.name !== "Background" && !isLayoutCopy(l));
   const left = new Set<string>();
   for (const piece of pieces) {
     for (const item of piece.getItems({ match: (i: paper.Item) => i.className === "Path" || i.className === "CompoundPath" || i.className === "Shape" })) {

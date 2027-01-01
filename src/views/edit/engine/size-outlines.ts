@@ -168,7 +168,8 @@ export function leftOverStyles(): (item: paper.Item) => string | null {
 
 /** The styles of the lines that `isIn`, matched with each other. `which` tells them from other lines asked for. */
 function stylesAmong(which: string, isIn: (item: paper.Item) => boolean): (item: paper.Item) => string | null {
-  const pieces = paperScope?.project.layers.filter((l) => !isLayoutCopy(l) && !l.data?.isHelper) ?? [];
+  // Not the background: the copies on the fabrics are in it, and they're the same lines again.
+  const pieces = paperScope?.project.layers.filter((l) => l.name !== "Background" && !isLayoutCopy(l) && !l.data?.isHelper) ?? [];
   // A piece that's worked out again has as many lines as before, but they're new ones.
   const stamp = `${which}:${historyStamp()}:${pieces.map((l) => `${l.id}.${l.children.length}.${l.firstChild?.id}.${l.lastChild?.id}`).join(",")}`;
   if (matched?.stamp !== stamp) {

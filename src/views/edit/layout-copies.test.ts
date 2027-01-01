@@ -767,6 +767,40 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(Engine.cutShapes(piece)).toHaveLength(1);
   });
 
+  it("goes round all the sizes of a piece drawn in dashes, not a shape its lines happen to make", () => {
+    const piece = new scope.Layer({ name: "Facing" });
+    const dashes = (corners: [number, number][]) => corners.forEach((from, i) => {
+      const side = new scope.Path.Line({ from, to: corners[(i + 1) % corners.length], insert: false });
+      for (let at = 0; at < side.length; at += 40) new scope.Path.Line({ from: side.getPointAt(at), to: side.getPointAt(Math.min(side.length, at + 28)), strokeColor: "#000" });
+    });
+    // An L in three sizes, a line that two pages are joined by, and a corner to corner shape as tall and wide as the piece.
+    for (const more of [0, 40, 80]) dashes([[0, 0], [300 + more, 0], [300 + more, 900], [1000, 900], [1000, 1200 + more], [0, 1200 + more]]);
+    new scope.Path.Line({ from: [150, -300], to: [150, 1300], strokeColor: "#000" });
+    new scope.Path({ segments: [[0, 0], [100, 0], [1000, 1200], [0, 1200]], closed: true, strokeColor: "#000" });
+    const isIn = (shapes: paper.Path[], x: number, y: number) => shapes.some((s) => s.contains(new scope.Point(x, y)));
+    const shapes = Engine.cutShapes(piece);
+    for (const [x, y] of [[30, 30], [370, 100], [900, 1270], [980, 920], [20, 1270]]) expect(isIn(shapes, x, y)).toBe(true);
+    // Not where the L turns in, nor out along the line.
+    expect(isIn(shapes, 950, 500)).toBe(false);
+    const box = shapes.reduce((all, s) => all.unite(s.bounds), shapes[0].bounds);
+    expect(box.top).toBeGreaterThan(-20);
+    expect(box.left).toBeCloseTo(0, 1);
+    expect(box.right).toBeCloseTo(1000, 1);
+    // The same turned half way round.
+    piece.rotate(180, box.center);
+    const turned = Engine.cutShapes(piece).reduce((all, s) => all.unite(s.bounds), new scope.Rectangle(box.center, new scope.Size(0, 0)));
+    expect(turned.width).toBeCloseTo(box.width, 1);
+    expect(turned.height).toBeCloseTo(box.height, 1);
+  });
+
+  it("lays out a piece left open on one side by all of it, not the strip between its two lines at the other", () => {
+    const piece = new scope.Layer({ name: "Skirt" });
+    new scope.Path({ segments: [[40, 0], [1000, 0], [1000, 1500]], strokeColor: "#000" });
+    new scope.Path({ segments: [[40, 0], [40, 1500]], strokeColor: "#000" });
+    new scope.Path({ segments: [[40, 0], [0, 0], [0, 1500], [40, 1500]], strokeColor: "#000" });
+    expect(Engine.cutShapes(piece).some((s) => s.contains(new scope.Point(700, 400)))).toBe(true);
+  });
+
   it("finds the same outline wherever a piece is moved, when its two halves are as long as each other", () => {
     const piece = new scope.Layer({ name: "Skirt" });
     for (const side of [-1, 1]) new scope.Path({ segments: [[0, 0], [side * 311.7, 13.3], [side * 402.9, 700.1], [0, 731.3]], strokeColor: "#000" });

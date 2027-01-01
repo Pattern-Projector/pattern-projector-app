@@ -290,10 +290,11 @@ setHistoryHooks({
     checkEditedOutline();
     // Layers shown or hidden since then stay as they are now.
     showPatternLayers();
-    syncLayoutCopies();
+    // Where the step had them, not where they were till now.
+    syncLayoutCopies({ recordFirst: false });
   },
   // The copies on the fabrics follow the pieces: made again once a change is finished.
-  onCommitted: syncLayoutCopies,
+  onCommitted: () => syncLayoutCopies(),
   saveSettings: (alreadySnapshotted?: boolean) => {
     saveSettings(alreadySnapshotted);
   },
