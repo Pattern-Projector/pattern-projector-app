@@ -188,7 +188,24 @@ export function trueDart(
   };
 }
 
-/** Trues a waist dart pressed toward Centre Front using the waist seam angle on either side. */
+/**
+ * Where a waist dart's leg ends once it's `length` long: swung about its end of the waist, so the waist between
+ * them stays the same length. Made longer straight on, it would leave the waist longer or shorter.
+ */
+function swungLeg(tip: paper.Point, leg: paper.Point, waistEnd: paper.Point, length: number): paper.Point {
+  const toEnd = waistEnd.subtract(tip);
+  const apart = toEnd.length;
+  const straightOn = tip.add(leg.subtract(tip).normalize(length));
+  if (apart < 1e-3) return straightOn;
+  const along = (length ** 2 - leg.getDistance(waistEnd) ** 2 + apart ** 2) / (2 * apart);
+  const off = length ** 2 - along ** 2;
+  if (off < 0) return straightOn;
+  const way = toEnd.normalize();
+  const side = Math.sign(way.cross(leg.subtract(tip))) || 1;
+  return tip.add(way.multiply(along)).add(new paper.Point(-way.y, way.x).multiply(side * Math.sqrt(off)));
+}
+
+/** Trues a waist dart pressed toward Centre Front using the waist seam angle on either side: the shorter leg's made as long as the other. */
 export function trueWaistDart(
   dartPoint: paper.Point,
   leftLeg: paper.Point,
@@ -205,8 +222,10 @@ export function trueWaistDart(
   const waistVec = wSide.subtract(wCenter);
   const waistDir = waistVec.length > 1e-4 ? waistVec.normalize() : new paper.Point(1, 0);
   const leftIsCf = leftLeg.subtract(wCenter).dot(waistDir) <= rightLeg.subtract(wCenter).dot(waistDir);
-  const cfLeg = leftIsCf ? leftLeg : rightLeg;
-  const sideLeg = leftIsCf ? rightLeg : leftLeg;
+  const [cfWas, sideWas] = leftIsCf ? [leftLeg, rightLeg] : [rightLeg, leftLeg];
+  const [cfLength, sideLength] = [cfWas, sideWas].map((leg) => leg.getDistance(dartPoint));
+  const cfLeg = cfLength < sideLength - 1e-6 ? swungLeg(dartPoint, cfWas, wCenter, sideLength) : cfWas;
+  const sideLeg = sideLength < cfLength - 1e-6 ? swungLeg(dartPoint, sideWas, wSide, cfLength) : sideWas;
   const cfSeamDir = wCenter.subtract(cfLeg);
   const sideSeamDir = wSide.subtract(sideLeg);
   const trued = trueDart(dartPoint, cfLeg, sideLeg, "up", cfSeamDir, sideSeamDir);

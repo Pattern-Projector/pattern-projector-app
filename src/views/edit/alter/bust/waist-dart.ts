@@ -102,6 +102,24 @@ interface DartOn {
   notch: paper.Point | null;
 }
 
+/** Swings the waist from `leg` to its end about that end, so the leg ends at `to` and the waist keeps its shape and length. */
+function swingWaist(leg: paper.Segment, end: paper.Segment | null, way: "next" | "previous", to: paper.Point) {
+  const waist: paper.Segment[] = [];
+  let seg: paper.Segment | null = leg;
+  while (seg && seg !== end && waist.length < leg.path.segments.length / 2) {
+    waist.push(seg);
+    seg = seg[way];
+  }
+  if (end && seg === end) {
+    const turn = leg.point.subtract(end.point).getDirectedAngle(to.subtract(end.point));
+    const swing = new paper.Matrix().rotate(turn, end.point);
+    for (const each of waist) each.transform(swing);
+    const handle = way === "next" ? "handleIn" : "handleOut";
+    end[handle] = end[handle].rotate(turn, new paper.Point(0, 0));
+  }
+  leg.point = to;
+}
+
 /**
  * The marks with the waist dart's legs where they end on the piece (put back by putBackPiece): placed by hand they're
  * a little off, and a dart shut by the width between them would be left open by a sliver.
@@ -165,7 +183,12 @@ export function moveForWaistDart(move: WaistDartMove): SideDartLegs | null {
 
   const drawSideDart = sideOn && sideCut && readySideDart(layer, sideOn, base, plan, { cut: sideCut, above: ARM, below: SIDE });
   // The legs' own points, held on to: once it's moved, a point the cut made can be in the same place as one.
-  const opened = straight.map((dart) => ({ dart, legs: [dart.centreLeg, dart.sideLeg].map((pt) => pointAt(dart.line, pt)) }));
+  const opened = straight.map((dart) => {
+    const corners = cornersOf(dart.line).filter((pt) => Math.min(pt.getDistance(dart.centreLeg), pt.getDistance(dart.sideLeg)) > SHUT);
+    const [legs, ends] = [[dart.centreLeg, dart.sideLeg], [nearest(corners, base.waistCenter), nearest(corners, base.waistSide)]]
+      .map((places) => places.map((pt) => pt ? pointAt(dart.line, pt) : null));
+    return { dart, legs, ends };
+  });
 
   const [turned, lowered] = [SIDE, CENTRE].map((part) => moverOf(plan, part)!);
   const drawSides = move.atWaist && !sideOn ? readySides(sizes, sizes.map((line) => sideSeamOn(line, base)), turned) : null;
@@ -173,18 +196,24 @@ export function moveForWaistDart(move: WaistDartMove): SideDartLegs | null {
   drawSides?.();
 
   const [waistCenter, waistSide] = [lowered(base.waistCenter), turned(base.waistSide)];
-  for (const { dart, legs } of opened) {
+  for (const { dart, legs, ends } of opened) {
     const [from, to] = [lowered(dart.centreLeg), turned(dart.sideLeg)];
     if (!legs[0] || !legs[1] || !clearBetween(legs[0], legs[1])) continue;
     const middle = from.add(to).multiply(0.5);
+    const [centreWay, sideWay] = legs[0].next === legs[1] ? ["previous", "next"] as const : ["next", "previous"] as const;
     if (to.subtract(from).dot(uSide) <= SHUT) {
       // Taken in by as much as the dart was, or more: it's shut, and the seam's joined halfway.
-      legs[0].point = middle;
+      swingWaist(legs[0], ends[0], centreWay, middle);
+      swingWaist(legs[1], ends[1], sideWay, middle);
+      // What's left of the two is one point, with the seam's shape on each side of it.
+      const facing = sideWay === "next" ? "handleOut" : "handleIn";
+      legs[0][facing] = legs[1][facing];
       legs[1].remove();
-    } else if (dart.notch) {
-      const trued = trueWaistDart(move.tip.add(dart.notch), from, to, waistCenter, waistSide);
-      [legs[0].point, legs[1].point] = [trued.leftLeg, trued.rightLeg];
-      dart.line.insert(legs[0].next === legs[1] ? legs[1].index : legs[0].index, trued.dartPoint);
+    } else {
+      const trued = trueWaistDart(dart.notch ? move.tip.add(dart.notch) : move.tip, from, to, ends[0]?.point ?? waistCenter, ends[1]?.point ?? waistSide);
+      swingWaist(legs[0], ends[0], centreWay, trued.leftLeg);
+      swingWaist(legs[1], ends[1], sideWay, trued.rightLeg);
+      if (dart.notch) dart.line.insert(sideWay === "next" ? legs[1].index : legs[0].index, trued.dartPoint);
     }
   }
   return sideDart && drawSideDart ? drawSideDart(sideDart) : null;

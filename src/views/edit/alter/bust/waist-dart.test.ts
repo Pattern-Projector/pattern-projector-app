@@ -611,6 +611,50 @@ describe.each([["waist_dart", "a waist dart"], ["waist_darted", "both darts"]] a
     }
   });
 
+  // How long the waist sews up, in inches: along the line from each end to its leg, whether the dart's a notch or only marked.
+  const sewnWaist = (name: string) => {
+    const path = line(name);
+    const along = (from: paper.Segment, way: "next" | "previous") => {
+      let [length, seg] = [0, from];
+      const isLeg = (s: paper.Segment) => s !== from && s.point.getDistance(legs[way === "next" ? 0 : 1]) < 0.5;
+      while (!isLeg(seg) && length < path.length) {
+        length += (way === "next" ? seg.curve : seg.previous.curve).length;
+        seg = seg[way];
+      }
+      return length / IN;
+    };
+    const t = AlterEngine.alterState.bustTemplate!;
+    const nearest = (pt: paper.Point) => path.segments.reduce((best, seg) => (seg.point.getDistance(pt) < best.point.getDistance(pt) ? seg : best));
+    // The outline's drawn from the side to the centre along the waist.
+    const legs = [t.extraPoints!.waistDartRight, t.extraPoints!.waistDartLeft].map((pt) => nearest(pt).point);
+    return along(nearest(t.waistSide), "next") + along(nearest(t.waistCenter), "previous");
+  };
+
+  const WAISTS = { straight: 17.5, curved: 17.8 };
+  it.each((["straight", "curved"] as const).flatMap((shape) => [true, false].flatMap((notch) => ([["add", 0.5], ["add", 2], ["remove", 0.5], ["remove", 1.5]] as const).map((by) => [shape, notch, ...by] as const))))("keeps the waist the same length (%s, a notch: %s, %s %s)", (shape, notch, direction, amount) => {
+    const points: Points = [...SHORT.slice(0, -1), [7.5, WAISTS[shape]], [5, 17.5], ...(notch ? [[4.5, 12] as [number, number]] : []), [4, 17.5], [2, WAISTS[shape]], [0, 17.5]];
+    const curve = () => {
+      for (const seg of shape === "curved" ? line0().segments.filter((s) => s.point.y > at(0, 17.6).y) : []) [seg.handleIn, seg.handleOut] = [new paper.Point(60, 0), new paper.Point(-60, 0)];
+    };
+    const line0 = () => scope.project.getItem({ match: (i: paper.Item) => i.data?.called === "cut" }) as paper.Path;
+    adjust({ cut: points }, true, "add", 0, curve);
+    const was = sewnWaist("cut");
+    AlterEngine.applyBustAdjust(amount, "in", direction);
+    expect(was).toBeGreaterThan(8.9);
+    expect(Math.abs(sewnWaist("cut") - was)).toBeLessThan(0.02);
+    expect(crossings("cut")).toBe(0);
+  });
+
+  it("keeps every size's waist the same length", () => {
+    const notched = (points: Points, y: number): Points => [...points.slice(0, -1), [5, y], [4.5, 12], [4, y], points.at(-1)!];
+    adjust({ cut: notched(SHORT, 17.5), smaller: notched(smaller(SHORT), 17.1) }, true, "add", 2);
+    const { segments } = line("smaller");
+    const tip = segments.reduce((best, seg) => (seg.point.getDistance(at(6, 12)) < best.point.getDistance(at(6, 12)) ? seg : best));
+    const sewn = tip.previous.point.getDistance(tip.previous.previous.point) + tip.next.point.getDistance(tip.next.next.point);
+    expect(sewn / IN).toBeCloseTo(7.5, 1);
+    expect(tip.previous.point.getDistance(tip.point)).toBeCloseTo(tip.next.point.getDistance(tip.point), 1);
+  });
+
   it.each([-0.03, 0.03])("sews a shut dart together on every size where its marks are a little off its corners (%s in)", (off) => {
     const notched = (points: Points, y: number): Points => [...points.slice(0, -1), [5, y], [4.5, 12], [4, y], points.at(-1)!];
     adjust({ cut: notched(SHORT, 17.5), smaller: notched(smaller(SHORT), 17.1) }, true, "remove", 1.5, () => {}, off);

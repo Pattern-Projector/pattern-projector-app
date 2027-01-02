@@ -7,7 +7,7 @@ import { BustCutKey, bustFrame, cloneBustTemplate, ensureBustExtras, getBustVari
 import { bustLandmarkBounds, drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
 import { computeWaistPointFromCf, reinitBustTemplate } from "./init";
 import { applyPrincessAdjust } from "./princess";
-import { armholeTurn, putBackPiece, turnToMove } from "./in-parts";
+import { armholeTurn, putBackPiece, SHUT, turnToMove } from "./in-parts";
 import { moveForSideDart } from "./side-dart";
 import { moveForWaistDart, withOwnLegs } from "./waist-dart";
 import { moveForNoDart, sideOverBust, sideAtBust, sideShiftKeepingLength } from "./no-dart";
@@ -408,8 +408,8 @@ function waistDartOnLongerWaist(
   const baseSideLeg = leftIsCentre ? right : left;
   let centreLeg = baseCentreLeg.add(cfShift);
   let sideLeg = rotateSide(baseSideLeg);
-  // Taken out (SBA) past nothing, the legs meet.
-  if (sideLeg.subtract(centreLeg).dot(uSide) < 0) {
+  // Taken in by all the dart was, the legs meet.
+  if (sideLeg.subtract(centreLeg).dot(uSide) <= SHUT) {
     const meet = centreLeg.add(sideLeg).multiply(0.5);
     centreLeg = meet;
     sideLeg = meet.clone();
