@@ -1,10 +1,12 @@
 import * as Engine from "@/views/edit/engine";
+import { workedFrom } from "./own-dart";
 import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
 import { renderOriginalGhost } from "../utils";
 import { layerNamed, outlineOf } from "../dart-geometry";
 import { heldOutline } from "../held-piece";
-import { armholeTurn, isOnOutline, SHUT } from "./in-parts";
+import { armholeTurn, isOnOutline, SHUT, turnToMove } from "./in-parts";
+import { throughToCentre, waistDartLegs, waistSwing } from "./waist-swing";
 import { bustFrame, getBustVariant, hasBustCut, isPrincess, trueDart, trueWaistDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
@@ -106,6 +108,31 @@ function helperLine(
   line.data = style.data ?? { isHelper: true };
   hGroup.addChild(line);
   return line;
+}
+
+/** Shades what opens and what overlaps when a front with only a waist dart is cut and moved by hand: what it's spread by, and the side taken in. */
+function addWaistSwing(group: paper.Group, base: BustTemplate, hinge: paper.Point, amount: number) {
+  const turn = turnToMove(base.apex, [hinge], bustFrame(base).uSide.multiply(amount));
+  const swing = waistSwing(base, hinge, turn, amount);
+  const legs = waistDartLegs(base);
+  if (!swing || !legs) return;
+  const { waistCenter, apex } = base;
+  const { out, drop, seam, widen, pivot, sideCut } = swing;
+  // At the waist it goes only as far as the dart changes.
+  const withSide = (pt: paper.Point) => pt.rotate(swing.waistTurn ?? turn, hinge);
+  const withCentre = (pt: paper.Point) => pt.add(out).add(drop);
+  const [cut, middle, bust] = [throughToCentre(base), legs[0].add(legs[1]).multiply(0.5), withCentre(apex)];
+  const isRemove = amount < 0;
+  const shade = (corners: paper.Point[], overlaps: boolean, labelled = false) => {
+    const wedge = addSpreadWedge(group, corners, overlaps, labelled);
+    // A spread is white elsewhere, which wouldn't show on the paper.
+    if (!overlaps) wedge.fillColor = guideTint(0.15);
+  };
+  shade([hinge, apex, cut, cut.add(drop), withCentre(cut), bust], isRemove);
+  shade([cut.add(drop), withCentre(cut), withCentre(waistCenter), waistCenter.add(drop)], isRemove, true);
+  shade([bust, withSide(middle), withCentre(middle)], isRemove);
+  // The side's taken in where the rest is spread, and the other way round.
+  shade([pivot.rotate(turn, hinge).add(widen), withSide(sideCut), seam.transform(sideCut)], !isRemove);
 }
 
 export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
@@ -382,8 +409,13 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const dartWidth = waistDartLeft && waistDartRight ? waistDartLeft.getDistance(waistDartRight) : 0;
   const sideAllowance = alterState.seamAllowancePx;
   const without = [...(sideAllowance > 0 ? ["-SA"] : []), ...(dartWidth > 0.5 ? [i18n("Bust.lessDart")] : [])];
-  const waistLabel = (len: number) => {
-    const length = formatLength(Math.max(0, len - sideAllowance - dartWidth));
+  // Along the waist to each of the dart's legs: it isn't always straight across there.
+  const sewn = dartWidth > 0 ? Math.min(
+    wCenter.getDistance(waistDartLeft) + waistDartRight.getDistance(wSide),
+    wCenter.getDistance(waistDartRight) + waistDartLeft.getDistance(wSide),
+  ) : wCenter.getDistance(wSide);
+  const waistLabel = () => {
+    const length = formatLength(Math.max(0, sewn - sideAllowance));
     return i18n("Bust.waistLength").replace("{length}", length) + (without.length ? ` (${without.join(", ")})` : "");
   };
   addLineWithInfo(wCenter, wSide, blue, [4, 4], true, 0.5, waistLabel);
@@ -540,7 +572,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   }
 
   if (isAdjusted && alterState.baseBustTemplate) {
-    const baseT = alterState.baseBustTemplate;
+    const baseT = workedFrom(alterState.baseBustTemplate);
 
     if (hasBustCut(variant, "neckPoint") && baseT.apex.getDistance(t.apex) > 1) {
       addSpreadWedge(hGroup, [neckHinge, baseT.apex, t.apex], isRemove, false);
@@ -577,13 +609,14 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       }
     }
 
+    if (variant.rigidSide) addWaistSwing(hGroup, baseT, armHinge, isRemove ? -amountPx : amountPx);
     const cfApex = baseT.apex.add(cfShift);
     if (!variant.rigidSide && (baseT.waistPoint.getDistance(t.waistPoint) > 1 || baseT.apex.getDistance(t.apex) > 1)) {
       const cfWaist = baseT.waistPoint.add(cfShift);
       addSpreadWedge(hGroup, [baseT.apex, t.apex, t.waistPoint, cfWaist], isRemove);
     }
 
-    if (cfShift.length > 0.5) {
+    if (!variant.rigidSide && cfShift.length > 0.5) {
       // Level with the bust point as it was.
       const moved = t.apex.subtract(baseT.apex);
       const cfBust = cfApexPt.subtract(moved.subtract(waistDir.multiply(moved.dot(waistDir))));

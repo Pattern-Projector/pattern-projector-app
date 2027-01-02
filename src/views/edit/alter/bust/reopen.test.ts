@@ -79,7 +79,8 @@ describe("a bust adjustment with its marks put on by hand", () => {
     AlterEngine.startBustAdjustment();
     AlterEngine.setBustPatternType("waist_dart");
     AlterEngine.initBustTemplate(new scope.Rectangle(160, 160, 8 * IN, (15 * IN) / 0.85));
-    const names = ["waistCenter", "cfNeck", "waistSide", "armscyeSide", "armholePoint5", "apex", "waistDartPoint", "waistDartLeft", "waistDartRight"];
+    // The waist dart's go on the pattern's own dart once they're near it.
+    const names = ["waistCenter", "cfNeck", "waistSide", "armscyeSide", "armholePoint5", "apex"];
     const all = () => names.map((n) => mark(n));
     const targets: [string, paper.Point][] = [["waistCenter", at(0, 17.5)], ["cfNeck", at(0, 3.5)], ["waistSide", at(10, 17.5)], ["armscyeSide", at(10, 8.5)]];
     for (const [n, to] of targets) {

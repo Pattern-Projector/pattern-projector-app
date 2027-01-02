@@ -25,6 +25,8 @@ export interface PartsPlan {
    * one goes, by its index in `moves`. Labels and notches in it move without changing shape.
    */
   stretches?: Record<number, (pt: paper.Point) => paper.Point>;
+  /** How far a label or a notch in a part that stretches turns with it, in degrees. Left out, they only move. */
+  markTurns?(pt: paper.Point): number;
   /** Where parts meet without opening: lines that cross one get a point there, to bend at. */
   bends?: Cut[];
   /** Things that stay where they are, like the grainline. */
@@ -173,7 +175,10 @@ export function moveParts(layer: paper.Group, plan: PartsPlan) {
     const middle = mark.bounds.center;
     const part = (plan.partOfMark ?? plan.partAt)(middle);
     const stretch = plan.stretches?.[part];
-    if (stretch) mark.translate(stretch(middle).subtract(middle));
+    if (stretch) {
+      mark.rotate(plan.markTurns?.(middle) ?? 0, middle);
+      mark.translate(stretch(middle).subtract(middle));
+    }
     else if (plan.moves[part]) mark.transform(plan.moves[part]);
   }
 

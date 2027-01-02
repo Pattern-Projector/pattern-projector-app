@@ -10,9 +10,11 @@ import { applyPrincessAdjust } from "./princess";
 import { armholeTurn, putBackPiece, SHUT, turnToMove } from "./in-parts";
 import { moveForSideDart } from "./side-dart";
 import { moveForWaistDart, withOwnLegs } from "./waist-dart";
+import { waistDartLegs, waistSwing } from "./waist-swing";
 import { moveForNoDart, sideOverBust, sideAtBust, sideShiftKeepingLength } from "./no-dart";
 import { clearPrincessCentreFront } from "../centre-front";
 import { isPrincessMark, movePrincessMark } from "./princess-template";
+import { onOwnDart, workFrom } from "./own-dart";
 import { DART_CENTRES, placedMarks } from "./placed-marks";
 
 /**
@@ -296,11 +298,6 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
     if (isExtra && bt.extraPoints) {
       const def = getBustVariant(alterState.bustPatternType).extras.find((e) => e.key === canonical);
       if (def && alterState.spreadAmount > 1e-4) {
-        const [a1, b1, a0, b0] = def.rides === "side"
-          ? [t.armscyeSide || t.armholePoint1, t.waistSide, bt.armscyeSide || bt.armholePoint1, bt.waistSide]
-          : [t.waistCenter, t.waistSide, bt.waistCenter, bt.waistSide];
-        const edge = b1.subtract(a1);
-        const r = edge.length > 1e-3 ? pt.subtract(a1).dot(edge) / (edge.length * edge.length) : 0;
         if (canonical === "sideDartLower") {
           // Below the side dart the side only moves, so the mark moves straight back.
           // (It goes with the bust point.)
@@ -309,13 +306,9 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
           // Above it, it turns with the armhole.
           const hinge = insetHinge(bt.armholePoint5, bt.apex, alterState.seamAllowancePx);
           bt.extraPoints[canonical] = pt.rotate(-armholeTurn(bt, t, hinge), hinge);
-        } else if (def.rides === "waist") {
-          const n1 = outwardNormal(edge, t.apex, a1);
-          const n0 = outwardNormal(b0.subtract(a0), bt.apex, a0);
-          const perp = pt.subtract(a1).dot(n1);
-          bt.extraPoints[canonical] = lerpAlong(a0, b0, r).add(n0.multiply(perp));
         } else {
-          bt.extraPoints[canonical] = lerpAlong(a0, b0, r);
+          // As far as it was dragged from where it's shown, so picking one up doesn't move it.
+          bt.extraPoints[canonical] = bt.extraPoints[canonical].add(pt.subtract(oldPt));
         }
       } else {
         bt.extraPoints[canonical] = pt.clone();
@@ -446,7 +439,8 @@ export function applyBustAdjust(
   alterState.spreadUnit = unit;
   alterState.spreadDirection = direction;
 
-  const marks = alterState.baseBustTemplate;
+  const marks = onOwnDart(alterState.baseBustTemplate);
+  alterState.baseBustTemplate = marks;
   const t = alterState.bustTemplate;
   const amountPx = unit === "cm" ? (amount / 2.54) * 96 : amount * 96;
 
@@ -470,7 +464,7 @@ export function applyBustAdjust(
     return;
   }
 
-  const baseT = withOwnLegs(marks);
+  const baseT = withOwnLegs(workFrom(marks));
   const { cfNeck: baseCfNeck, cfDown, uSide } = bustFrame(baseT);
 
   const waistDelta = direction === "remove"
@@ -511,13 +505,9 @@ export function applyBustAdjust(
   const baseArmscye = baseT.armscyeSide || baseT.armholePoint1;
   const baseWSide = baseT.waistSide || baseT.waistSlashEnd;
 
-  // Taken in by more than the waist dart was, the waist turns only until the dart's shut, and keeps its size.
-  const dartLegs = [baseT.extraPoints?.waistDartLeft, baseT.extraPoints?.waistDartRight].filter((p): p is paper.Point => Boolean(p)).sort((a, b) => a.dot(uSide) - b.dot(uSide));
-  const shutTurn = variant.rigidSide && direction === "remove" && dartLegs.length === 2
-    ? turnToMove(dartLegs[1], baseH, uSide.multiply(Math.min(-1e-3, dartLegs[0].subtract(dartLegs[1]).dot(uSide))))
-    : null;
-  const waistTurn = shutTurn !== null && Math.abs(shutTurn) < Math.abs(thetas[0]) ? shutTurn : undefined;
-  const turnAtWaist = (p: paper.Point) => (waistTurn === undefined ? rotateChain(p, cuts.length) : p.rotate(waistTurn, baseH[0]));
+  const dartLegs = waistDartLegs(baseT) ?? [];
+  // With only a waist dart, the parts move as they do by hand (waist-swing.ts).
+  const swing = variant.rigidSide ? waistSwing(baseT, baseH[0], turn, direction === "remove" ? -amountPx : amountPx) : null;
 
   const hasSideDart = variant.extras.some((e) => e.key === "sideDartCentre");
   const hasWaistDart = variant.extras.some((e) => e.key === "waistDartCentre");
@@ -529,24 +519,15 @@ export function applyBustAdjust(
     const most = direction === "remove" && upper && lower ? Math.abs(upper.getDirectedAngle(lower)) : Infinity;
     expectedDeltaCf = baseT.apex.rotate(Math.sign(turn) * Math.min(Math.abs(turn), most), baseH[0]).subtract(baseT.apex).dot(cfDown);
   }
-  if (variant.rigidSide) {
-    // No side dart to make the side longer: the centre front drops only as far as the waist
-    // dart's side leg does, turning with the side, so the dart sews up even.
-    const sideLeg = [baseT.extraPoints?.waistDartLeft, baseT.extraPoints?.waistDartRight]
-      .filter((p): p is paper.Point => Boolean(p))
-      .sort((a, b) => a.getDistance(baseT.waistSide || baseT.waistSlashEnd) - b.getDistance(baseT.waistSide || baseT.waistSlashEnd))[0];
-    if (sideLeg) expectedDeltaCf = turnAtWaist(sideLeg).subtract(sideLeg).dot(cfDown);
-  }
-  const cfShift = cfDown.multiply(expectedDeltaCf);
+  const cfShift = swing?.drop ?? cfDown.multiply(expectedDeltaCf);
 
-  // With no side dart, the side seam turns out with the armhole, its waist end too. With one, the
-  // side below the dart moves out by the amount and drops with the centre front.
+  // With a side dart, the side below the dart moves out by the amount and drops with the centre front.
   // Taken in by more than the waist dart was, its waist goes in only until that's shut.
   const waistDartWidth = dartLegs.length === 2 ? dartLegs[1].subtract(dartLegs[0]).dot(uSide) : 0;
   const waistOut = hasSideDart && hasWaistDart && direction === "remove" && amountPx > waistDartWidth ? uSide.multiply(-waistDartWidth) : waistDelta;
   /** Where something on the waist by the side goes. */
   const moveSide = (p: paper.Point) => {
-    if (variant.rigidSide) return turnAtWaist(p);
+    if (swing) return p.rotate(swing.waistTurn ?? turn, baseH[0]);
     return hasSideDart ? p.add(waistOut).add(cfShift) : p.clone();
   };
   // With no dart the side stays where it is at the waist, or comes up to keep the side seam's length.
@@ -555,7 +536,7 @@ export function applyBustAdjust(
   const noDartMove = { base: baseT, cuts: cuts.map((to, k) => ({ to, hinge: baseH[k] })), turn: thetas[0], drop: cfShift };
   const actualSideWaist = isDartless
     ? sideWaistWithNoDart(noDartMove, baseArmscye, baseWSide, arm1Pt)
-    : hasSideDart && !hasWaistDart ? baseWSide.add(cfShift) : moveSide(baseWSide);
+    : hasSideDart && !hasWaistDart ? baseWSide.add(cfShift) : swing ? swing.seam.transform(baseWSide) : moveSide(baseWSide);
   /** How far the side moves just below its dart. */
   const sideShift = waistDelta.add(cfShift);
   t.waistSide = actualSideWaist.clone();
@@ -573,7 +554,8 @@ export function applyBustAdjust(
   t.waistCenter = cfWaist.clone();
   t.waistSlashStart = cfWaist.clone();
 
-  const bustShift = hasSideDart ? sideShift : waistDelta;
+  // With only a waist dart the bust point stays: what's added at the centre front is beside it.
+  const bustShift = hasSideDart ? sideShift : swing ? new paper.Point(0, 0) : waistDelta;
   const apexPt = baseT.apex.add(bustShift);
   const waistPt = baseT.waistPoint.add(bustShift);
 
@@ -619,7 +601,7 @@ export function applyBustAdjust(
 
   // The waist dart takes up what the side added at the waist.
   if (variant.rigidSide || (hasSideDart && hasWaistDart)) {
-    Object.assign(displayExtras, waistDartOnLongerWaist(baseT, baseCf, baseWSide, cfShift, moveSide, uSide, apexPt));
+    Object.assign(displayExtras, waistDartOnLongerWaist(baseT, baseCf, baseWSide, swing ? cfShift.add(swing.out) : cfShift, moveSide, uSide, apexPt));
   }
 
   const defaultUpperCtrl = displayExtras.sideDartUpper ? arm1Pt.add(displayExtras.sideDartUpper).multiply(0.5) : null;
@@ -657,7 +639,7 @@ export function applyBustAdjust(
   };
 
   const move = { base: baseT, hinge: H[0], turn: thetas[0], drop: cfShift };
-  const atWaist = waistTurn !== undefined ? new paper.Matrix().rotate(waistTurn, H[0]) : waistOut !== waistDelta ? new paper.Matrix().translate(waistOut.add(cfShift)) : undefined;
+  const atWaist = swing?.waistTurn !== undefined ? new paper.Matrix().rotate(swing.waistTurn, H[0]) : waistOut !== waistDelta ? new paper.Matrix().translate(waistOut.add(cfShift)) : undefined;
   const waistDartMove = () => ({ ...move, tip: displayExtras.waistDartPoint, endsAtWaist: alterState.bustEndsAtWaist, atWaist });
   if (hasSideDart && displayExtras.sideDartPoint && displayExtras.sideDartUpper && displayExtras.sideDartLower) {
     const upperSeamDir = currUpperCtrl
@@ -712,7 +694,7 @@ export function applyBustAdjust(
       t.extraPoints.waistDartRight = truedW.rightLeg.clone();
       t.extraPoints.waistDartCentre = displayExtras.waistDartCentre.clone();
     }
-    if (!hasSideDart) moveForWaistDart(waistDartMove());
+    if (swing) moveForWaistDart({ ...waistDartMove(), swing });
   }
 
   if (!hasSideDart && !hasWaistDart) {

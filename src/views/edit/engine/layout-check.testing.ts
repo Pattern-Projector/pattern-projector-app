@@ -156,7 +156,9 @@ export function shareOutside(piece: paper.Layer): number {
       }
     }
   }
-  return all > 0 ? outside / all : 0;
+  // With less line than goes half way round it, it's a label that was split off on its own, not a piece.
+  const { width, height } = piece.bounds;
+  return all > width + height ? outside / all : 0;
 }
 
 /** Fits the pieces on the active fabric, and says what's wrong with where they went, each as `what: which piece`. */

@@ -22,7 +22,8 @@ describe.each([
     Engine.resetHistory();
     const layer = new scope.Layer({ name: "Bodice" });
     layer.activate();
-    const outline: [number, number][] = [[0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 17.5], [0, 17.5]];
+    const waistDart: [number, number][] = type === "waist_darted" ? [[4.25, 17.5], [3.75, 11.5], [3.25, 17.5]] : [];
+    const outline: [number, number][] = [[0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 17.5], ...waistDart, [0, 17.5]];
     new scope.Path({ segments: outline.map(([x, y]) => at(x, y)), closed: true, strokeColor: "black" });
     Engine.settings.activeLayerName = layer.name;
     AlterEngine.startBustAdjustment();

@@ -56,8 +56,11 @@ when that matters.
 - A bust adjustment with no darts adds the whole amount at the bust, then curves back in to the waist.
 - A bust adjustment with a side dart adds the whole amount above the dart as well as below it, and makes the dart the right size to match.
 - Keep cap height, in the bicep adjustment, now works on every size and on more sleeves, and the notches stay on the cap.
-- A bust adjustment with a waist dart adds the whole amount at the bust, and a small bust adjustment no longer makes the waist smaller.
+- A small bust adjustment with a waist dart no longer makes the waist smaller.
 - A bust adjustment with a waist dart keeps the waist the same length once the dart's sewn.
+- A bust adjustment with only a waist dart takes the side seam in to keep the waist the same, and shades what's spread and overlapped.
+- A bust adjustment with a waist dart now starts from the pattern's own dart, and a front with no dart only gets the width you add.
+- A bust adjustment with only a waist dart changes the dart by the amount you enter, instead of several times that.
 - A princess seam's two templates in the bust adjustment each have buttons to move, rotate and flip them.
 - Setting a bust adjustment back to 0 puts every mark back where it was.
 - A princess seam bust adjustment changes the centre front in the right place when its pieces aren't the same way up on the pattern.
@@ -69,6 +72,7 @@ when that matters.
 - A princess seam bust adjustment changes sizes that are drawn in several lines or share an edge.
 - A princess seam bust adjustment leaves hidden sizes where they are.
 - Every size is found on a piece where the hem and centre front are each drawn only once.
+- A dotted size no longer turns into two sizes on patterns that draw the largest and smallest sizes the same way.
 - Notches along the panel seam stay with their own size in a princess seam small bust adjustment.
 - Alterations find a piece's cutting line on patterns that have each line drawn more than once.
 - On those patterns, a dart or other alteration no longer leaves the old seam showing.

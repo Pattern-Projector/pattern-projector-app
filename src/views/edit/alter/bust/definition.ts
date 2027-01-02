@@ -18,6 +18,7 @@ import { applyBustAdjust, refreshBustWorkflow } from "./adjust";
 import { bustTemplateArea, drawBustTemplateHelpers } from "./helpers";
 import { drawPrincess } from "./princess";
 import { centreFrontTemplate } from "./princess-template";
+import { addsDart, forgetLegs } from "./own-dart";
 import { allMarksPlaced, placedMarks } from "./placed-marks";
 
 /** A bust adjustment's settings, as saved: the style, how much, and the template as placed. */
@@ -140,6 +141,7 @@ function restoreBust(record: BustSettings) {
       choosePrincessCentreFront(cfLayer, { waist: new scope.Point(cf.seamWaist.x, cf.seamWaist.y), top: new scope.Point(cf.seamTop.x, cf.seamTop.y) });
     }
     allMarksPlaced(alterState.baseBustTemplate);
+    if (record?.addsWaistDart) forgetLegs();
     refreshBustWorkflow();
   } else {
     initBustTemplate();
@@ -166,6 +168,7 @@ function bustSettings(): BustSettings {
     bustEndsAtWaist: alterState.bustEndsAtWaist,
     baseBustTemplate: alterState.baseBustTemplate ? serializeBustTemplate(alterState.baseBustTemplate) : null,
     bustTemplate: alterState.bustTemplate ? serializeBustTemplate(alterState.bustTemplate) : null,
+    addsWaistDart: addsDart(alterState.baseBustTemplate) || undefined,
     princessOverlapPx: alterState.princessOverlapPx,
     centreFront: withCentreFront()
       ? {

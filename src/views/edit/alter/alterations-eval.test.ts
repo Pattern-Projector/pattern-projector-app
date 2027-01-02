@@ -53,6 +53,8 @@ interface Try {
   bust?: true;
   /** The share of the old outline that may move. Left out when any of it may. */
   moves?: number;
+  /** How much is added or taken away all along a cut across the piece. A narrow one's area can change by more than its usual share. */
+  across?: number;
 }
 
 /** A place on the outline's upper edge at a fraction of the way across, and one straight down from it. */
@@ -119,8 +121,8 @@ const TRIES: Try[] = [
     bustTry("waist_dart", "waist dart", direction),
     bustTry("waist_darted", "both darts", direction),
   ]),
-  { name: "lengthen", mode: "slash_spread", preset: "lengthen", set: () => amount(1) },
-  { name: "shorten", mode: "slash_spread", preset: "lengthen", set: () => { amount(1); alter.spreadDirection = "remove"; } },
+  { name: "lengthen", mode: "slash_spread", preset: "lengthen", across: IN, set: () => amount(1) },
+  { name: "shorten", mode: "slash_spread", preset: "lengthen", across: IN, set: () => { amount(1); alter.spreadDirection = "remove"; } },
   { name: "slash and spread", mode: "slash_spread", set: () => amount(1) },
   { name: "deepen a dart", mode: "dart", preset: "change", needsDart: true, set: () => amount(0.5) },
   { name: "move a dart", mode: "dart", preset: "move", needsDart: true, set: () => AlterEngine.setMovePart(1) },
@@ -309,7 +311,8 @@ function tryOn(file: string, name: string, t: Try): Tried {
     if (t.bust) broke.push(...othersBroke(like, outline, linesLikeIt(l, now), now));
     if (made.length === 1) {
       const change = Math.abs(now.area) / Math.abs(outline.area);
-      if (change < 0.6 || change > 1.6) broke.push(`the area changed to ${Math.round(change * 100)}%`);
+      const along = ((t.across ?? 0) * outline.bounds.topLeft.getDistance(outline.bounds.bottomRight)) / Math.abs(outline.area);
+      if (change < 1 - Math.max(0.4, along) || change > 1 + Math.max(0.6, along)) broke.push(`the area changed to ${Math.round(change * 100)}%`);
       const moved = shareMoved(outline, now);
       if (t.moves !== undefined && moved > t.moves) broke.push(`${Math.round(moved * 100)}% of the cutting line moved`);
       if (moved === 0 && drawnOn(l) === before.drawn) broke.push("nothing changed");

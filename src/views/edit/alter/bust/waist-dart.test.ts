@@ -114,13 +114,13 @@ describe("bust adjustment: waist dart only", () => {
     AlterEngine.applyBustAdjust(1, "in", "add");
     const t = AlterEngine.alterState.bustTemplate!;
     const out = t.waistSide.subtract(base.waistSide).dot(base.waistSide.subtract(base.waistCenter).normalize());
-    // Further from where it turns than the bust is, the waist goes out by more.
-    expect(out).toBeGreaterThan(1.1 * IN);
-    expect(t.armscyeSide.getDistance(t.waistSide)).toBeCloseTo(baseSide, 0);
+    // The waist goes out by what the dart takes up, and the side seam curves out a little to get there.
+    expect(out / IN).toBeCloseTo(1, 0);
+    expect(Math.abs(t.armscyeSide.getDistance(t.waistSide) - baseSide)).toBeLessThan(0.1 * IN);
 
     // The waist sews up the same size: the dart takes up all of what was added.
-    expect(dartOf(t)).toBeGreaterThan(baseDart + 1.1 * IN);
-    expect(Math.abs(sewn(t) - baseSewn)).toBeLessThan(5);
+    expect(Math.abs(dartOf(t) - baseDart - IN)).toBeLessThan(0.1 * IN);
+    expect(Math.abs(sewn(t) - baseSewn)).toBeLessThan(1);
   });
 
   it("takes in (SBA): the dart gets narrower", () => {
@@ -184,14 +184,15 @@ describe("bust adjustment: angled/curved waist & ends at waist", () => {
     // FBA spreads horizontally along uSide (perpendicular to CF) and drops waistCenter straight down CF.
     expect(after.waistCenter.x).toBeCloseTo(base.waistCenter.x, 2);
     expect(after.waistCenter.y).toBeGreaterThan(base.waistCenter.y);
-    expect(after.apex.x - base.apex.x).toBeCloseTo(1 * IN, 1);
+    // What's added at the centre front is beside the bust point, which stays.
+    expect(after.apex.x).toBeCloseTo(base.apex.x, 1);
     expect(after.apex.y).toBeCloseTo(base.apex.y, 1);
 
-    // Dart widens and its leg by the centre goes down with the centre front.
+    // Dart widens and its leg by the centre goes down with the centre front, and out by the amount.
     const afterDartSep = after.extraPoints!.waistDartLeft.getDistance(after.extraPoints!.waistDartRight);
     expect(afterDartSep).toBeGreaterThan(baseDartSep + 0.8 * IN);
     // Truing the dart can lengthen the leg a little.
-    expect(centreLeg(after).getDistance(baseLeg)).toBeLessThan(IN / 4);
+    expect(centreLeg(after).getDistance(baseLeg.add(new paper.Point(IN, 0)))).toBeLessThan(IN / 2);
     const afterSewn =
       after.waistCenter.getDistance(after.extraPoints!.waistDartLeft) +
       after.extraPoints!.waistDartRight.getDistance(after.waistSide);
@@ -575,19 +576,17 @@ describe.each([["waist_dart", "a waist dart"], ["waist_darted", "both darts"]] a
   it.runIf(style === "waist_dart").each([["add", 0.5], ["add", 1], ["remove", 0.5], ["remove", 1]] as const)("changes every size by the amount at the bust (%s %s)", (direction, amount) => {
     adjust({ cut: FRONT, smaller: smaller(FRONT) }, false, direction, amount);
     const by = direction === "add" ? amount : -amount;
-    expect(Math.abs(widthAt("cut", 10.5) - 10 - by)).toBeLessThan(0.15);
-    expect(Math.abs(widthAt("smaller", 10.5) - 8.5 - by)).toBeLessThan(0.25);
+    expect(Math.abs(widthAt("cut", 10.5) - 10 - by)).toBeLessThan(0.15 * amount);
+    expect(Math.abs(widthAt("smaller", 10.5) - 8.5 - by)).toBeLessThan(0.15 * amount + 0.1);
   });
 
-  it.runIf(style === "waist_dart").each([true, false])("takes the waist in by no more than the dart was, and brings the centre front up no further after that (ends at the waist: %s)", (endsAtWaist) => {
-    const after = [1, 1.5].map((amount) => {
-      adjust({ cut: endsAtWaist ? SHORT : FRONT }, endsAtWaist, "remove", amount);
-      const t = AlterEngine.alterState.bustTemplate!;
-      expect(crossings("cut")).toBe(0);
-      expect(Math.abs((t.waistSide.x - t.waistCenter.x) / IN - 9)).toBeLessThan(0.1);
-      return t.waistCenter;
-    });
-    expect(after[0].getDistance(after[1])).toBeLessThan(0.5);
+  it.runIf(style === "waist_dart").each([[true, 1], [true, 1.5], [false, 1], [false, 1.5]] as const)("shuts the dart and keeps the waist's size when more is taken in than it was (ends at the waist: %s, %s)", (endsAtWaist, amount) => {
+    adjust({ cut: endsAtWaist ? SHORT : FRONT }, endsAtWaist, "remove", amount);
+    const t = AlterEngine.alterState.bustTemplate!;
+    const { waistDartLeft: left, waistDartRight: right } = t.extraPoints!;
+    expect(crossings("cut")).toBe(0);
+    expect(left.getDistance(right)).toBeLessThan(1);
+    expect(Math.abs((t.waistCenter.getDistance(left) + right.getDistance(t.waistSide)) / IN - 9)).toBeLessThan(0.1);
   });
 
   it("sews a waist seam back together when more is taken in than the dart was", () => {
@@ -599,6 +598,14 @@ describe.each([["waist_dart", "a waist dart"], ["waist_darted", "both darts"]] a
     // And there's no dart left to draw there.
     AlterEngine.commitAlteration();
     expect(scope.project.getItems({ match: (i: paper.Item) => i.data?.dartType === "waist" })).toHaveLength(0);
+  });
+
+  it.each(["waistDartLeft", "waistDartRight", "waistDartPoint"])("leaves the dart as it is when its mark's picked up and put back (%s)", (mark) => {
+    adjust({ cut: FRONT }, false, "add", 0.125);
+    const marks = () => AlterEngine.alterState.bustTemplate!.extraPoints!;
+    const was = ["waistDartLeft", "waistDartRight", "waistDartPoint"].map((key) => marks()[key].clone());
+    for (let i = 0; i < 8; i++) AlterEngine.updateBustHandle(mark, marks()[mark].clone());
+    ["waistDartLeft", "waistDartRight", "waistDartPoint"].forEach((key, i) => expect(marks()[key].getDistance(was[i])).toBeLessThan(0.5));
   });
 
   it("moves the dart on every size that has it as a notch", () => {
@@ -697,5 +704,120 @@ describe.each([["waist_dart", "a waist dart"], ["waist_darted", "both darts"]] a
     AlterEngine.applyBustAdjust(1, "in", "add");
     expect(Math.abs(angle() - was)).toBeGreaterThan(1);
     expect(line("button")).toBeTruthy();
+  });
+});
+
+describe("bust adjustment: the pattern's own waist dart", () => {
+  type Points = [number, number][];
+  const FRONT: Points = [[0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 17]];
+  const marks = () => AlterEngine.alterState.bustTemplate!.extraPoints!;
+  const dart = () => marks().waistDartLeft.getDistance(marks().waistDartRight) / IN;
+  const sewn = () => {
+    const t = AlterEngine.alterState.bustTemplate!;
+    return (t.waistCenter.getDistance(marks().waistDartLeft) + t.waistSide.getDistance(marks().waistDartRight)) / IN;
+  };
+  /** Every mark's put on the piece but the waist dart's. `half` is half of how wide the pattern's dart is. */
+  const start = (style: "waist_dart" | "waist_darted", half: number, flipped = false) => {
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1200, 2000));
+    Engine.setPaperScope(scope);
+    Engine.settings.zoom = 1;
+    Engine.resetHistory();
+    const layer = new scope.Layer({ name: "Front" });
+    layer.activate();
+    const on = (x: number, y: number) => at(flipped ? 10 - x : x, y);
+    const notch: Points = half ? [[3.5 + half, 17], [3.5, 11.5], [3.5 - half, 17]] : [];
+    new scope.Path({ segments: [...FRONT, ...notch, [0, 17] as [number, number]].map(([x, y]) => on(x, y)), closed: true, strokeColor: "black" });
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType(style);
+    AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+    const places = { waistCenter: [0, 17], cfNeck: [0, 3.5], waistSide: [10, 17], armholePoint1: [10, 8.5], armholePoint5: [7.6, 6.6], apex: [3.75, 10] } as const;
+    for (const [name, [x, y]] of Object.entries(places)) AlterEngine.updateBustHandle(name, on(x, y));
+    AlterEngine.settleBustMarks();
+    return on;
+  };
+
+  it.each((["waist_dart", "waist_darted"] as const).flatMap((style) => [0.1, 0.25, 0.5].flatMap((half) => [false, true].map((flipped) => [style, half, flipped] as const))))("gets the marks (%s, half as wide as %s in, flipped: %s)", (style, half, flipped) => {
+    const on = start(style, half, flipped);
+    expect(dart()).toBeCloseTo(half * 2, 2);
+    expect(marks().waistDartPoint.getDistance(on(3.5, 11.5))).toBeLessThan(1);
+    AlterEngine.applyBustAdjust(0.125, "in", "add");
+    expect(dart() - half * 2).toBeLessThan(0.4);
+    expect(sewn()).toBeCloseTo(10 - half * 2, 1);
+  });
+
+  it.each(["waist_dart", "waist_darted"] as const)("adds only what it opens where there's none (%s), and the same when it's opened again", (style) => {
+    start(style, 0);
+    const template = dart();
+    AlterEngine.applyBustAdjust(0.125, "in", "add");
+    const now = dart();
+    expect(now).toBeGreaterThan(0.1);
+    expect(now).toBeLessThan(0.4);
+    expect(sewn()).toBeCloseTo(10, 1);
+    AlterEngine.applyBustAdjust(0, "in", "add");
+    expect(dart()).toBeCloseTo(template, 2);
+    AlterEngine.applyBustAdjust(0.125, "in", "add");
+    AlterEngine.commitAlteration();
+    Engine.settings.activeLayerName = "Front (Altered)";
+    AlterEngine.startBustAdjustment();
+    expect(dart()).toBeCloseTo(now, 2);
+  });
+
+  it("leaves the marks where they're put by hand", () => {
+    start("waist_dart", 0.25);
+    AlterEngine.updateBustHandle("waistDartRight", at(5, 17));
+    AlterEngine.settleBustMarks();
+    expect(marks().waistDartRight.getDistance(at(5, 17))).toBeLessThan(0.5);
+  });
+});
+
+/** A front whose armhole mark is only a little above the bust point, so the side has to turn a long way. */
+describe("bust adjustment with a waist dart: an armhole mark low down", () => {
+  const OUTLINE: [number, number][] = [[0, 4], [3.5, 3.2], [5, 1.8], [10.2, 3], [8.35, 7.41], [11, 9.1], [10.75, 18.2], [5.95, 18.25], [5.25, 10.1], [4.48, 18.25], [0, 18.1]];
+  const MARKS = { cfNeck: [0, 4], waistCenter: [0, 18.1], waistSide: [10.75, 18.2], armholePoint1: [11, 9.1], armholePoint5: [8.35, 7.41], apex: [5.18, 8.94] } as const;
+  let layer: paper.Layer;
+  const start = (amount: number, direction: "add" | "remove" = "add", outline = OUTLINE, place = () => {}) => {
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1200, 2400));
+    Engine.setPaperScope(scope);
+    Engine.settings.zoom = 1;
+    Engine.resetHistory();
+    layer = new scope.Layer({ name: "Front" });
+    layer.activate();
+    new scope.Path({ segments: outline.map(([x, y]) => at(x, y)), closed: true, strokeColor: "black" });
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("waist_dart");
+    AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+    for (const [name, [x, y]] of Object.entries(MARKS)) AlterEngine.updateBustHandle(name, at(x, y));
+    place();
+    AlterEngine.settleBustMarks();
+    AlterEngine.applyBustAdjust(amount, "in", direction);
+    const marks = AlterEngine.alterState.bustTemplate!.extraPoints!;
+    const piece = scope.project.layers.find((l) => l.name === AlterEngine.alterState.alteredLayerName)!;
+    const line = piece.getItem({ class: scope.Path, match: (i: paper.Item) => !i.data?.isHelper && (i as paper.Path).closed }) as paper.Path;
+    const labels = AlterEngine.alterState.helperGroup!.getItems({ class: scope.PointText }) as paper.PointText[];
+    return {
+      dart: marks.waistDartLeft.getDistance(marks.waistDartRight) / IN,
+      // The side's furthest out just below the underarm, level with the bust or near it.
+      bust: (line.bounds.right - at(0, 0).x) / IN,
+      waist: labels.map((l) => l.content).find((text) => text.startsWith("Waist:")),
+    };
+  };
+
+  it.each([["add", 0.125], ["add", 0.5], ["add", 1], ["remove", 0.125], ["remove", 0.5]] as const)("changes the dart and the bust by the amount, and not the waist (%s %s)", (direction, amount) => {
+    const was = start(0);
+    const now = start(amount, direction);
+    const by = direction === "add" ? amount : -amount;
+    expect(Math.abs(now.dart - was.dart - by)).toBeLessThan(0.05);
+    expect(Math.abs(now.bust - was.bust - by)).toBeLessThan(0.02 + 0.15 * amount);
+    expect(now.waist).toBe(was.waist);
+  });
+
+  it("doesn't take the template's dart off the waist of a front with none when one of its marks is moved", () => {
+    const plain = OUTLINE.filter(([x, y]) => !(x > 4 && x < 6 && y > 9));
+    const { dart } = start(0.125, "add", plain, () => AlterEngine.updateBustHandle("waistDartRight", AlterEngine.alterState.bustTemplate!.extraPoints!.waistDartRight.add([10, 0])));
+    expect(Math.abs(dart - 0.125)).toBeLessThan(0.05);
   });
 });

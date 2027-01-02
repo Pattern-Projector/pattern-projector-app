@@ -50,6 +50,16 @@ describe("two sizes in one solid line", () => {
     expect(stylesOf(lines, "once")).toEqual(["black"]);
   });
 
+  it("leave the size beside them as one when a narrow piece has it on both sides", () => {
+    const sizes = ["black", "dots", "m", "l", "black"];
+    const line = (id: string, style: string, y: number, length: number): PlacedLine => ({ id, style, paint: "black 1", dashed: !SOLID.test(style), closed: false, points: [{ x: 0, y }, { x: length, y }] });
+    // Each side of it has another size beside it, one of them solid.
+    const narrow = ["dots", "black", "l", "m", "dots"].map((style, i) => line(`n${i}`, style, 3000 + 15 * i, 1800));
+    // Most of what's drawn in solid lines isn't a size.
+    const { split } = stylesByPlace([...onFold("a", sizes).reverse(), ...onFold("b", sizes, 3000).reverse(), ...narrow, line("frame", "black", 6000, 90000)]);
+    expect([...split.keys()]).toEqual(["black"]);
+  });
+
   it("are left as one when a line is always as far from the other, as a stitching line is", () => {
     expect(stylesByPlace(piece("a", ["black", "s", "m", "l", "black"])).split).toEqual(new Map());
   });

@@ -196,11 +196,11 @@ export function stylesByPlace(lines: readonly PlacedLine[]): StylePlaces {
   };
 
   // Two sizes in one style.
-  const besideFirst = besideEachOther(places, styleOf);
+  let besideNow = besideEachOther(places, styleOf);
   for (const [style, of] of linesIn()) {
     // Solid lines are all sorts of things: only the dashed sizes beside them count, and only the largest and smallest size, with one of those beside each.
     const solid = !lines[of[0]].dashed;
-    const beside = besideFirst(style).filter((s) => !solid || isDashed(s));
+    const beside = besideNow(style).filter((s) => !solid || isDashed(s));
     if (beside.length < 2 || (solid && beside.length > 2)) continue;
     const sizes = twoSizes(style, placesIn(of), styleOf, beside, chainOf, lines);
     if (!sizes) continue;
@@ -215,6 +215,8 @@ export function stylesByPlace(lines: readonly PlacedLine[]): StylePlaces {
       if (size >= 0 && names[size === first ? 0 : 1] !== style) name(n, names[size === first ? 0 : 1]);
     }
     found.split.set(style, names);
+    // The next ones are beside the two sizes now, not the one style.
+    besideNow = besideEachOther(places, styleOf);
   }
 
   // One size in two styles.
