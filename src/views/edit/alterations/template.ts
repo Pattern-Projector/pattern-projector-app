@@ -1,9 +1,7 @@
 /** A template's Move, Turn and Flip buttons, for any alteration that has a template (alter/template-buttons.ts). */
 import { reach } from "@/views/edit/gestures/hit-test";
 import type { Drag, Press, ToolContext } from "@/views/edit/gestures/drag";
-import type { AlterationDef } from "@/views/edit/alter/registry";
-
-type Template = NonNullable<AlterationDef["template"]>;
+import type { AlterationDef, TemplateOps as Template } from "@/views/edit/alter/registry";
 
 /**
  * A template's Move or Turn button. However it's let go of, the alteration is worked out again
@@ -80,23 +78,25 @@ function flipDrag(ctx: ToolContext, ops: Template, upAndDown: boolean): Drag {
   };
 }
 
-/** A press on one of the template's buttons: its drag. Undefined if it wasn't on one. */
-export function templatePress(ctx: ToolContext, e: PointerEvent, pt: paper.Point, ops: Template, buttons: paper.Group | null): Press | undefined {
+/** A press on one of the buttons of a template (or the second one): its drag. Undefined if it wasn't on one. */
+export function templatePress(ctx: ToolContext, e: PointerEvent, pt: paper.Point, templates: Pick<AlterationDef, "template" | "secondTemplate">, buttons: paper.Group | null): Press | undefined {
   const hit = buttons?.hitTest(pt, {
     fill: true,
     tolerance: reach(e, 8, 4),
     match: (h: paper.HitResult) => !!(h.item?.data?.isTemplateMove || h.item?.data?.isTemplateTurn || h.item?.data?.isTemplateFlip),
   })?.item?.data;
-  if (hit?.isTemplateMove) {
+  const ops = hit?.isSecondTemplate ? templates.secondTemplate : templates.template;
+  if (!hit || !ops) return undefined;
+  if (hit.isTemplateMove) {
     ctx.cursor.applyHandleCursor("move");
     return moveDrag(ctx, ops, pt.clone());
   }
-  const area = hit?.isTemplateTurn ? ops.area() : null;
+  const area = hit.isTemplateTurn ? ops.area() : null;
   if (area) {
     const centre = area.bounds.center.clone();
     ctx.cursor.applyRotateCursor();
     return turnDrag(ctx, ops, centre, pt.subtract(centre).angle);
   }
-  if (hit?.isTemplateFlip) return flipDrag(ctx, ops, !!hit.flipUpAndDown);
+  if (hit.isTemplateFlip) return flipDrag(ctx, ops, !!hit.flipUpAndDown);
   return undefined;
 }

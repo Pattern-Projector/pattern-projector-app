@@ -16,6 +16,8 @@ import { outlineHasWaistDart, SHUT } from "./in-parts";
 import { flipBustTemplate, initBustTemplate, rememberBustTemplateSize, rotateBustTemplate, translateBustTemplate } from "./init";
 import { applyBustAdjust, refreshBustWorkflow } from "./adjust";
 import { bustTemplateArea, drawBustTemplateHelpers } from "./helpers";
+import { drawPrincess } from "./princess";
+import { centreFrontTemplate } from "./princess-template";
 import { allMarksPlaced, placedMarks } from "./placed-marks";
 
 /** A bust adjustment's settings, as saved: the style, how much, and the template as placed. */
@@ -44,6 +46,7 @@ function clearCentreFrontState() {
   alterState.cfAlteredLayerName = null;
   alterState.cfSeamWaist = null;
   alterState.cfSeamTop = null;
+  alterState.cfTemplateSide = null;
 }
 
 /** Starts a bust adjustment: the template on the piece, to place. */
@@ -392,9 +395,11 @@ export const bustAdjustment: AlterationDef<BustSettings> = {
     flip: (upAndDown) => flipBustTemplate(upAndDown),
     settle: () => refreshBustWorkflow(),
   },
+  secondTemplate: { ...centreFrontTemplate, settle: () => refreshBustWorkflow() },
   // The template's marks and buttons stay the same size on screen while it's put on.
   drawGuides: () => {
-    if (Math.abs(alterState.spreadAmount) < 1e-4 && !isPrincess(alterState.bustPatternType)) drawBustTemplateHelpers();
+    if (isPrincess(alterState.bustPatternType)) drawPrincess();
+    else if (Math.abs(alterState.spreadAmount) < 1e-4) drawBustTemplateHelpers();
   },
   summary: (s) => (typeof s.spreadAmount === "number" ? `${formatFractionOrDecimal(s.spreadAmount, s.spreadUnit, 16)} ${s.spreadUnit}` : ""),
 };

@@ -89,6 +89,7 @@ export function clearPrincessCentreFront() {
   clearOtherPiece();
   alterState.cfSeamWaist = null;
   alterState.cfSeamTop = null;
+  alterState.cfTemplateSide = null;
   const layer = Engine.paperScope?.project.layers.find((l) => l.name === name);
   if (layer) layer.visible = true;
   alterState.hiddenPieceNames = alterState.hiddenPieceNames.filter((n) => n !== name);

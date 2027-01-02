@@ -647,6 +647,8 @@ let measured: { side: StitchedSeam | null; centre: StitchedSeam | null } = { sid
 let lengthsBefore: { side: number | null; centre: number | null } = { side: null, centre: null };
 /** Guides drawn on the pieces once the template's drawn (which clears what was there). */
 let guides: (() => void)[] = [];
+/** Whether there's an adjustment: the templates are only their marks then. */
+let adjusted = false;
 
 export function princessSeamLengths(): { side: number; centre: number | null } | null {
   return measured.side ? { side: measured.side.length, centre: measured.centre?.length ?? null } : null;
@@ -771,7 +773,14 @@ export function applyPrincessAdjust(amountPx: number, remove: boolean) {
   }
 
   // The templates show till there's an adjustment; then just their marks.
-  drawPrincessTemplates(amountPx > 1e-3 || (remove && alterState.princessOverlapPx > 1e-3));
+  adjusted = amountPx > 1e-3 || (remove && alterState.princessOverlapPx > 1e-3);
+  drawPrincess();
+}
+
+/** Draws the templates (or just their marks) and the guides, as last worked out. */
+export function drawPrincess() {
+  if (!alterState.bustTemplate) return;
+  drawPrincessTemplates(adjusted);
   drawPrincessGuides();
 }
 

@@ -7,7 +7,7 @@ import { findCentreFrontSide, templateBox } from "../utils";
 import { refreshBustWorkflow } from "./adjust";
 import { placedMarks } from "./placed-marks";
 import { drawBustTemplateHelpers } from "./helpers";
-import { placePrincessTemplates } from "./princess-template";
+import { drawPrincessTemplates, keepCentreFrontSide, placePrincessTemplates, princessShape } from "./princess-template";
 import { isPrincess } from "./variants";
 
 export function computeWaistPointFromCf(
@@ -215,8 +215,17 @@ export function initBustTemplate(box?: paper.Rectangle) {
   refreshBustWorkflow();
 }
 
+/** Draws just the template, while it's being moved or turned. */
+function drawTemplate() {
+  if (isPrincess(alterState.bustPatternType)) drawPrincessTemplates(false);
+  else drawBustTemplateHelpers();
+}
+
 /** The middle of the template, which it's flipped and turned about, so it stays where it is. */
 function templateCentre(t: BustTemplate): paper.Point {
+  // A princess seam's side front has only some of the marks.
+  const sideFront = isPrincess(alterState.bustPatternType) ? princessShape("side") : null;
+  if (sideFront) return sideFront.bounds.center;
   const pts = [t.apex, t.cfNeck, t.neckPoint, t.shoulderPoint, t.armholePoint5, t.armscyeSide || t.armholePoint1, t.waistCenter, t.waistSide].filter(Boolean);
   let min = pts[0].clone();
   let max = pts[0].clone();
@@ -237,6 +246,7 @@ export function flipBustTemplate(upAndDown = false) {
   if (!alterState.bustTemplate) return;
   const t = alterState.bustTemplate;
 
+  if (isPrincess(alterState.bustPatternType)) keepCentreFrontSide();
   const middle = templateCentre(t);
   const mirror = (p: paper.Point) => {
     if (upAndDown) p.y = 2 * middle.y - p.y;
@@ -297,7 +307,7 @@ export function rotateBustTemplate(deg = 90, center?: paper.Point, refresh = tru
 
   alterState.baseBustTemplate = null;
   if (refresh) refreshBustWorkflow();
-  else drawBustTemplateHelpers();
+  else drawTemplate();
 }
 
 /**
@@ -329,5 +339,5 @@ export function translateBustTemplate(delta: paper.Point, refresh = true) {
 
   alterState.baseBustTemplate = null;
   if (refresh) refreshBustWorkflow();
-  else drawBustTemplateHelpers();
+  else drawTemplate();
 }

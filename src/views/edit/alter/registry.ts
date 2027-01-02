@@ -36,7 +36,7 @@ import { dart } from "./dart";
 import { cutLines } from "./cut-lines";
 
 /** A template shown to put on the piece, with Move, Turn and Flip buttons (template-buttons.ts). */
-interface TemplateOps {
+export interface TemplateOps {
   /** Its shape, to turn it about the middle of. Null when it isn't shown (once applied, say). */
   area(): paper.PathItem | null;
   move(delta: paper.Point): void;
@@ -91,6 +91,8 @@ export interface AlterationDef<Settings = unknown> {
   placeControls?(): void;
   /** A template to put on the piece, if it has one. */
   template?: TemplateOps;
+  /** A second template, for the other piece when two are altered together (a princess seam's centre front). */
+  secondTemplate?: TemplateOps;
   /** Points on the piece to drag, if it has any. Dragging one calls moveHandle, then dropHandle once it's let go of. */
   handles?(): AlterHandle[];
   /** Gives the handle's new key when the move changed it (a line dragged past another). */

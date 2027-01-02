@@ -19,8 +19,8 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
 
 function pressOn(ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean): Press {
   if (AlterEngine.isRegistered(AlterEngine.alterState.mode)) {
-    const template = AlterEngine.openDefinition()?.template;
-    const onButton = template ? templatePress(ctx, e, pt, template, AlterEngine.alterState.helperGroup) : undefined;
+    const definition = AlterEngine.openDefinition();
+    const onButton = definition?.template ? templatePress(ctx, e, pt, definition, AlterEngine.alterState.helperGroup) : undefined;
     if (onButton !== undefined) return onButton && holding(onButton);
     const own = alterationUi(AlterEngine.alterState.mode).press;
     const handled = own?.(ctx, e, pt, isSecondTap);

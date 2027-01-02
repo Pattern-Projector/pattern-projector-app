@@ -10,6 +10,7 @@ import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, guideTint, insetHinge, LABEL_INK } from "../draw";
 import { drawTemplateButtons } from "../template-buttons";
+import { princessShape } from "./princess-template";
 
 /** The altered piece's cutting line, running from the waist at the centre front. */
 function bodiceOutline(): paper.Path | null {
@@ -24,13 +25,13 @@ function bodiceOutline(): paper.Path | null {
   return outline ?? null;
 }
 
-/** The bust template's area on the canvas (null when not a non-princess bust alteration). */
+/** The bust template's area on the canvas (a princess seam's side front), or null when it isn't shown. */
 export function bustTemplateArea(): paper.Path | null {
   const scope = Engine.paperScope;
   const t = alterState.bustTemplate;
   if (!scope || alterState.mode !== "bust_adjustment" || !t) return null;
   const variant = getBustVariant(alterState.bustPatternType);
-  if (isPrincess(variant.id)) return null;
+  if (isPrincess(variant.id)) return princessShape("side");
   const overlay = alterState.helperGroup?.children.find((c) => c.data?.isBlockOverlay);
   if (overlay && overlay.className === "Path") return overlay as paper.Path;
   const pts = [

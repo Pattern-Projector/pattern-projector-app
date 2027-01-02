@@ -177,6 +177,15 @@ export function clearViewArea(): paper.Rectangle | null {
 /** How much of the clear part of the screen a template can take up. */
 const TEMPLATE_FILL = 0.9;
 
+/** The clear part of the screen, with room above it for a template's buttons. */
+export function templateRoom(): paper.Rectangle {
+  const scope = Engine.paperScope!;
+  const clear = clearViewArea() ?? new scope.Rectangle(100, 100, 600, 500);
+  const row = Engine.topButtonRow(clear, Engine.settings.zoom || 1);
+  const buttons = clear.top - row.y + row.r;
+  return new scope.Rectangle(clear.left, clear.top + buttons, clear.width, Math.max(clear.height - buttons, clear.height / 2));
+}
+
 /**
  * Where a template goes, standing upright: `width` by `height` (its true size), in the middle of
  * the clear part of the screen, with room above it for its buttons. Smaller only when it wouldn't
@@ -184,11 +193,7 @@ const TEMPLATE_FILL = 0.9;
  */
 export function templateBox(width: number, height: number, sideways = false): paper.Rectangle {
   const scope = Engine.paperScope!;
-  const clear = clearViewArea() ?? new scope.Rectangle(100, 100, 600, 500);
-  // Room above it for its Turn and Flip buttons.
-  const row = Engine.topButtonRow(clear, Engine.settings.zoom || 1);
-  const buttons = clear.top - row.y + row.r;
-  const area = new scope.Rectangle(clear.left, clear.top + buttons, clear.width, Math.max(clear.height - buttons, clear.height / 2));
+  const area = templateRoom();
   const across = (sideways ? area.height : area.width) * TEMPLATE_FILL;
   const down = (sideways ? area.width : area.height) * TEMPLATE_FILL;
   const ratio = width / height;

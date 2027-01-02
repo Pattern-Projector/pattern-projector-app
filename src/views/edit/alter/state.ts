@@ -50,6 +50,7 @@ export const alterState: AlterState = {
   cfAlteredLayerName: null,
   cfSeamWaist: null,
   cfSeamTop: null,
+  cfTemplateSide: null,
   princessOverlapPx: 0,
 
   seamPoints: [],

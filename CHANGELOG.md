@@ -57,6 +57,7 @@ when that matters.
 - Keep cap height, in the bicep adjustment, now works on every size and on more sleeves, and the notches stay on the cap.
 - A bust adjustment with a waist dart adds the whole amount at the bust, and a small bust adjustment no longer makes the waist smaller.
 - A bust adjustment with a waist dart keeps the waist the same length once the dart's sewn.
+- A princess seam's two templates in the bust adjustment each have buttons to move, rotate and flip them.
 - Setting a bust adjustment back to 0 puts every mark back where it was.
 - A princess seam bust adjustment changes the centre front in the right place when its pieces aren't the same way up on the pattern.
 - A princess seam bust adjustment changes every size on the pattern, not just the largest.

@@ -261,6 +261,8 @@ export interface AlterState {
   cfAlteredLayerName: string | null;
   cfSeamWaist: paper.Point | null;
   cfSeamTop: paper.Point | null;
+  /** Which side of its panel seam the centre front's template is on, once it's been turned over (1 or -1). Null goes by the piece. */
+  cfTemplateSide: number | null;
   /** A princess seam's small bust: how much shorter each stitched panel seam is made, by overlapping. */
   princessOverlapPx: number;
 

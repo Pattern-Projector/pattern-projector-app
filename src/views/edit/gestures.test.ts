@@ -1041,6 +1041,56 @@ describe("edit view gestures", () => {
     AlterEngine.cancelAlteration();
   });
 
+  it.each(["princess", "princess_shoulder"] as const)("%s seam templates: each has its own Move, Turn and Flip buttons, which leave the other template alone", (style) => {
+    new scope.Layer({ name: "Side front" }).activate();
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black" });
+    AlterEngine.startAlteration("bust_adjustment");
+    AlterEngine.setBustPatternType(style);
+    const state = AlterEngine.alterState;
+    const drawn = () => state.helperGroup!.children;
+    const button = (key: string, second: boolean) => drawn().find((c) => c.data?.[key] && !!c.data.isSecondTemplate === second && !(key === "isTemplateFlip" && c.data.flipUpAndDown))!.bounds.center;
+    const shape = (which: string) => drawn().find((c) => c.data?.princessShape === which)! as paper.Path;
+    const outline = (which: string) => shape(which).segments.map((s) => s.point.clone());
+    const same = (a: paper.Point[], b: paper.Point[]) => a.every((p, i) => p.getDistance(b[i]) < 0.01);
+    const drag = (from: paper.Point, ...to: paper.Point[]) => {
+      wrapper.dispatchEvent(pointer("pointerdown", from.x, from.y));
+      for (const p of to) wrapper.dispatchEvent(pointer("pointermove", p.x, p.y));
+      const last = to.at(-1) ?? from;
+      wrapper.dispatchEvent(pointer("pointerup", last.x, last.y));
+    };
+
+    for (const [which, other, second] of [["side", "centre", false], ["centre", "side", true]] as const) {
+      const still = outline(other);
+
+      let before = outline(which);
+      const move = button("isTemplateMove", second);
+      const by = new scope.Point(25, -15);
+      drag(move, move.add(by));
+      expect(same(outline(which), before.map((p) => p.add(by)))).toBe(true);
+
+      before = outline(which);
+      let middle = shape(which).bounds.center;
+      drag(button("isTemplateFlip", second));
+      expect(same(outline(which), before.map((p) => new scope.Point(2 * middle.x - p.x, p.y)))).toBe(true);
+
+      before = outline(which);
+      middle = shape(which).bounds.center;
+      const turn = button("isTemplateTurn", second);
+      drag(turn, turn.rotate(40, middle), turn.rotate(88, middle));
+      expect(same(outline(which), before.map((p) => p.rotate(90, middle)))).toBe(true);
+
+      expect(same(outline(other), still)).toBe(true);
+    }
+
+    // Adjusted, the templates are put on: no buttons, even once it's zoomed.
+    state.princessOverlapPx = 24;
+    AlterEngine.applyBustAdjust(0, "in", "remove");
+    AlterEngine.openDefinition()!.drawGuides!();
+    expect(drawn().some((c) => c.data?.isTemplateMove || c.data?.isTemplateTurn || c.data?.isTemplateFlip)).toBe(false);
+
+    AlterEngine.cancelAlteration();
+  });
+
   it("select: two fingers on a picked piece turn it without zooming, and one undo puts it back", () => {
     const layer = new scope.Layer({ name: "Front" });
     layer.activate();
