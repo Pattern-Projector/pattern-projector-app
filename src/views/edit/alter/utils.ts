@@ -189,7 +189,7 @@ export function findCentreFrontSide(layer: paper.Layer): CentreFrontSide {
 }
 
 /** What floats over the canvas: the rail, the toolbar and the drawer. */
-export const OVERLAYS = ".app-rail, .edit-panel-strip, .edit-drawer-slot, .edit-drawer-toggle";
+export const OVERLAYS = ".app-rail, .edit-panel-strip, .edit-drawer-slot";
 
 /** At least this much of the canvas, each way, is used for a template, even with menus over it. */
 const MIN_CLEAR = 0.7;

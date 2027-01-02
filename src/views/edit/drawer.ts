@@ -1,7 +1,7 @@
 /**
- * The edit view's own panel, in a drawer from the right (like the menu, from the left): the
- * pattern's pieces, its fabrics, its sizes and its layers, with Download, Undo and Redo in its
- * header. The canvas stays usable while it's open.
+ * The edit view's own panel, in a drawer in the top right: the pattern's pieces, its fabrics, its
+ * sizes and its layers. Its header is always on screen, with Undo, Redo, Save and the Pieces button
+ * that opens and closes the rest under it. The canvas stays usable while it's open.
  */
 import { el, showToast } from "@/lib/dom";
 import { pressesControl } from "@/lib/focus";
@@ -33,6 +33,7 @@ import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persis
 import { icon, spinner, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { withShortcut } from "@/lib/shortcuts";
+import { iconButton } from "@/views/edit/toolbar-buttons";
 import { reorderGrip } from "@/views/edit/piece-reorder";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
 import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
@@ -1174,7 +1175,54 @@ function zoomButtons(actions: DrawerActions): HTMLElement[] {
   return [button("zoomOut"), button("zoomIn")];
 }
 
-export function renderEditDrawer(actions: DrawerActions, options?: { animate?: boolean }): HTMLElement {
+/**
+ * The drawer. `open` is whether its Pieces button says it's open. `headerOnly` leaves out everything
+ * under the header, which a closed drawer doesn't show.
+ */
+export function renderEditDrawer(actions: DrawerActions, options: { animate?: boolean; open?: boolean; headerOnly?: boolean } = {}): HTMLElement {
+  const { animate = true, open = true, headerOnly = false } = options;
+  return el("aside", {
+    class: `edit-drawer${animate ? "" : " drawer-no-animate"}`,
+    "aria-label": t("Edit.pieces"),
+  }, [
+    drawerHeader(actions, open),
+    ...(headerOnly ? [] : [...drawerTabs(actions), dragGrip("bottom")]),
+  ]);
+}
+
+/** The bar along the top of the drawer, there whether it's open or closed. */
+function drawerHeader(actions: DrawerActions, open: boolean): HTMLElement {
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const pieces = iconButton({
+    icon: "view_sidebar",
+    title: t("Edit.pieces"),
+    label: t("Edit.pieces"),
+    className: "btn-edit-drawer",
+    active: open,
+    onclick: () => actions.showDrawer?.(!open),
+  });
+  pieces.setAttribute("aria-expanded", String(open));
+  return el("div", { class: "edit-drawer-header" }, [
+    dragGrip("top"),
+    ...(actions.zoomIn && actions.zoomOut
+      ? [el("div", { class: "edit-drawer-header-zoom" }, zoomButtons(actions))]
+      : []),
+    el("div", { class: "edit-drawer-header-actions" }, [
+      ...undoRedoButtons(
+        () => (actions.undo ? actions.undo() : Engine.undo() && redraw()),
+        () => (actions.redo ? actions.redo() : Engine.redo() && redraw()),
+      ),
+      saveButton(() => actions.save?.(), !!actions.isDirty),
+      pieces,
+    ]),
+  ]);
+}
+
+/** What's under the drawer's header: its tabs, and the one that's showing. */
+function drawerTabs(actions: DrawerActions): HTMLElement[] {
   const piecesTab = renderPieces(actions);
   const fabricsTab = renderFabrics(actions);
   const layersTab = renderLayers(actions);
@@ -1247,34 +1295,7 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     "aria-label": t("Edit.pieces"),
   }, tabButtons);
 
-  const shouldAnimate = options?.animate !== false;
-  const redraw = () => {
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-
-  return el("aside", {
-    class: `edit-drawer${shouldAnimate ? "" : " drawer-no-animate"}`,
-    "aria-label": t("Edit.pieces"),
-  }, [
-    // The header is where it's dragged from, like the other floating panels.
-    el("div", { class: "edit-drawer-header" }, [
-      dragGrip("top"),
-      ...(actions.zoomIn && actions.zoomOut
-        ? [el("div", { class: "edit-drawer-header-zoom" }, zoomButtons(actions))]
-        : []),
-      el("div", { class: "edit-drawer-header-actions" }, [
-        ...undoRedoButtons(
-          () => (actions.undo ? actions.undo() : Engine.undo() && redraw()),
-          () => (actions.redo ? actions.redo() : Engine.redo() && redraw()),
-        ),
-        saveButton(() => actions.save?.(), !!actions.isDirty),
-      ]),
-    ]),
-    tabsEl,
-    panelEl,
-    dragGrip("bottom"),
-  ]);
+  return [tabsEl, panelEl];
 }
 
 /**

@@ -1263,7 +1263,7 @@ describe("edit view gestures", () => {
       const noop = () => {};
       const toolbar = renderEditToolbar({
         setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+        save: noop, refresh: noop, refreshCanvas: noop,
       });
       expect([...toolbar.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["X", "Y"]);
       expect(toolbar.querySelector(".control-group label")).toBeNull();

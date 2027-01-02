@@ -1,28 +1,34 @@
 /**
  * Where the edit view's drawer floats: in the top right below the toolbar until it's dragged by a
  * grip somewhere else (it can go off any edge, as long as one of its two grips stays on screen),
- * and shrunk above the on-screen keyboard while something in it is being typed. A tap on its top
- * grip rolls it up to just its header, where it is, and another tap opens it out again.
+ * and shrunk above the on-screen keyboard while something in it is being typed. Closed, it's rolled
+ * up to just its header, where it is. Its Pieces button opens and closes it, or a tap on its top grip.
  */
 import { makeDraggable } from "@/lib/dom";
 import { clampToReach, gripBoxes, inflate, isKeyboardUp, isReachable, onViewportChange, safeArea } from "@/lib/reach";
 
 /** Where it was dragged to, from the top right of the view. Kept while the app is open. */
 let place: { right: number; top: number } | null = null;
-/** Whether it's rolled up, with only its header showing. Kept while the app is open. */
-let collapsed = false;
 
 /** How long rolling up or opening out takes (ms). */
 const FOLD_MS = 200;
 
 export interface DrawerPlace {
-  /** Opens it out if it's rolled up, so something in it can be shown. */
-  expand: () => void;
+  /** Rolls it up to its header, or opens it out. `draw` draws what's in it, part way through. */
+  setOpen: (open: boolean, draw?: () => void) => void;
+  /** Whether what's under the header is on screen: it's open, or still rolling up. */
+  showsContent: () => boolean;
+  /** Ends any rolling up or opening out now, so it can be measured as it'll be. */
+  settle: () => void;
   destroy: () => void;
 }
 
-/** Makes the drawer's slot draggable by its grip, and rolled up or opened out with a tap on its top grip. */
-export function placeEditDrawer(slot: HTMLElement): DrawerPlace {
+/**
+ * Makes the drawer's slot draggable by its grips. Whether it's open belongs to the view: a tap on
+ * the top grip only asks for the other with `onToggle`.
+ */
+export function placeEditDrawer(slot: HTMLElement, { open, onToggle }: { open: boolean; onToggle: () => void }): DrawerPlace {
+  let collapsed = !open;
   const apply = () => {
     if (place) {
       slot.style.setProperty("--drawer-right", `${place.right}px`);
@@ -75,20 +81,32 @@ export function placeEditDrawer(slot: HTMLElement): DrawerPlace {
   };
 
   let folding: Animation | null = null;
+  const settle = () => {
+    const animation = folding;
+    folding = null;
+    slot.classList.remove("is-folding");
+    animation?.cancel();
+  };
   /** Rolls it up to its header, or opens it out again. Its top edge stays put if there's room under it. */
-  const setCollapsed = (to: boolean) => {
+  const setOpen = (toOpen: boolean, draw?: () => void) => {
+    const to = !toOpen;
     if (collapsed === to) return;
     const height = () => slot.querySelector(".edit-drawer")?.getBoundingClientRect().height ?? 0;
     const from = height();
-    folding?.cancel();
-    slot.classList.remove("is-folding");
+    settle();
+    const animates = !!from && !!slot.animate && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     collapsed = to;
-    slot.classList.toggle("is-collapsed", to);
-    if (!to) bringBottomIntoView();
-    if (!from || !slot.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const end = height();
     // What's in it stays drawn while it rolls up. The slot is what's animated: the drawer in it can
     // be drawn again part way through.
+    slot.classList.toggle("is-folding", animates);
+    // Opened first, so a list that's drawn in it can be scrolled back to where it was.
+    if (!to) slot.classList.remove("is-collapsed");
+    draw?.();
+    slot.classList.remove("is-folding");
+    slot.classList.toggle("is-collapsed", to);
+    if (!to) bringBottomIntoView();
+    if (!animates) return;
+    const end = height();
     slot.classList.add("is-folding");
     const animation = slot.animate([{ height: `${from}px` }, { height: `${end}px` }], { duration: FOLD_MS, easing: "ease-out" });
     folding = animation;
@@ -119,7 +137,7 @@ export function placeEditDrawer(slot: HTMLElement): DrawerPlace {
       placeBeforeDrag = place;
     },
     onTap: () => {
-      if (pressedTopGrip) setCollapsed(!collapsed);
+      if (pressedTopGrip) onToggle();
     },
     onDragEnd: () => {
       const r = slot.getBoundingClientRect();
@@ -166,7 +184,9 @@ export function placeEditDrawer(slot: HTMLElement): DrawerPlace {
   slot.addEventListener("focusout", fitSoon);
 
   return {
-    expand: () => setCollapsed(false),
+    setOpen,
+    showsContent: () => !collapsed || slot.classList.contains("is-folding"),
+    settle,
     destroy: () => {
       stopDragging();
       slot.removeEventListener("pointerdown", notePress, true);

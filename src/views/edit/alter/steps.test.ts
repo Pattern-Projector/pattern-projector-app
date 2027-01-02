@@ -380,7 +380,7 @@ describe("A piece's slash and spread steps", () => {
     Engine.settings.activeTool = "alter";
     AlterEngine.startAlteration("slash_spread");
     const noop = () => {};
-    const toolbar = renderEditToolbar({ setTool: noop, toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop } as never);
+    const toolbar = renderEditToolbar({ setTool: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop } as never);
     document.body.append(toolbar);
     try {
       const apply = toolbar.querySelector<HTMLButtonElement>(".edit-alter-apply")!;
@@ -407,7 +407,7 @@ describe("A piece's slash and spread steps", () => {
     const { renderEditToolbar } = await import("../toolbar");
     Engine.settings.activeTool = "alter";
     const noop = () => {};
-    const actions = { setTool: noop, toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop } as never;
+    const actions = { setTool: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop } as never;
     AlterEngine.startAlteration("slash_spread", "lengthen");
     expect(renderEditToolbar(actions).querySelector(".edit-alter-spread-type")).toBeNull();
     AlterEngine.cancelAlteration();

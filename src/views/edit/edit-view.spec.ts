@@ -61,10 +61,11 @@ test.describe("Edit view", () => {
     // The history in the drawer, newest first, with undo/redo in its header, and zoom at its left.
     await openDrawer(page);
     const headerButtons = page.locator(".edit-drawer-header-actions button");
-    await expect(headerButtons).toHaveCount(3);
+    await expect(headerButtons).toHaveCount(4);
     await expect(headerButtons.nth(0)).toHaveAttribute("data-tooltip", /^Undo/);
     await expect(headerButtons.nth(1)).toHaveAttribute("data-tooltip", /^Redo/);
     await expect(headerButtons.nth(2)).toHaveClass(/btn-edit-save/);
+    await expect(headerButtons.nth(3)).toHaveClass(/btn-edit-drawer/);
     const zoomButtons = page.locator(".edit-drawer-header-zoom button");
     await expect(zoomButtons.nth(0)).toHaveAttribute("data-tooltip", /^Zoom out/);
     await expect(zoomButtons.nth(1)).toHaveAttribute("data-tooltip", /^Zoom in/);
@@ -330,7 +331,13 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-drawer .edit-cutting .edit-cutting-count input").first()).toHaveValue(String(before + 1));
     await expect(firstRow.locator(".edit-piece-guessed")).toHaveCount(0);
 
-    // Closed again, and reopened with a tap on the row itself; and works with any tool.
+    // Opened from its badge, the piece isn't selected yet: the first tap on its row selects it, and the row stays open.
+    await firstRow.locator(".edit-piece-name").click();
+    await expect(page.locator(".edit-toolbar .selection-filter-chip")).toBeVisible();
+    await expect(editor).toBeVisible();
+    await expect(firstRow).toHaveAttribute("aria-expanded", "true");
+
+    // Closed with the next tap, and reopened with another; and works with any tool.
     await firstRow.locator(".edit-piece-name").click();
     await expect(page.locator(".edit-drawer .edit-cutting")).toHaveCount(0);
     await expect(firstRow).toHaveAttribute("aria-expanded", "false");

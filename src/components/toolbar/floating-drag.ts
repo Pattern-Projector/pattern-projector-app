@@ -329,11 +329,10 @@ function getPanelAxisSize(panel: HTMLElement, orientation: "vertical" | "horizon
   return rect.height || panel.offsetHeight || panel.scrollHeight || 0;
 }
 
-/** The left edge of the edit view's drawer, when it's open and level with the bar: bars are kept
- * clear of it. It's read from the drawer's slot, which doesn't move as the drawer opens, so it's
+/** The left edge of the edit view's drawer, when it's level with the bar: bars are kept clear of it. It's read from the drawer's slot, which doesn't move as the drawer opens, so it's
  * right while the drawer's still coming in. */
 function getEditDrawerLeft(panel: HTMLElement): number | null {
-  const slot = document.querySelector(".view-edit.drawer-open .edit-drawer-slot") as HTMLElement | null;
+  const slot = document.querySelector(".view-edit .edit-drawer-slot") as HTMLElement | null;
   if (!slot || slot.contains(panel)) return null;
   const rect = slot.getBoundingClientRect();
   const vw = window.innerWidth || 1024;
@@ -350,7 +349,7 @@ function getEditDrawerLeft(panel: HTMLElement): number | null {
  * when it doesn't need to move.
  */
 function peekOutOfDrawer(panel: HTMLElement): { left: number; top: number } | null {
-  const slot = document.querySelector(".view-edit.drawer-open .edit-drawer-slot") as HTMLElement | null;
+  const slot = document.querySelector(".view-edit .edit-drawer-slot") as HTMLElement | null;
   if (!slot || slot.contains(panel)) return null;
   const d = slot.getBoundingClientRect();
   const r = panel.getBoundingClientRect();

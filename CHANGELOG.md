@@ -42,6 +42,7 @@ when that matters.
 - When an alteration can't find a piece's cutting line, or may have the wrong one, you can press Clean up there, then carry on with the alteration.
 - An L-shaped cut in Slash and spread can pivot at its corner, not only at the edge.
 - Slash and spread shows the type of cut you've chosen in its toolbar, with Relief cut beside it, in place of More.
+- Edit's Undo, Redo, Save and Pieces buttons now stay in one bar, with no zoom buttons on phones, and Pieces opens and closes the list under it.
 
 ### Fixed
 

@@ -1659,7 +1659,6 @@ describe('Edit Engine (Paper.js version)', () => {
     const { renderEditToolbar } = await import('./toolbar');
     const actions = {
       setTool: vi.fn(),
-      toggleDrawer: vi.fn(),
       save: vi.fn(),
       project: vi.fn(),
       refresh: vi.fn(),
@@ -1852,7 +1851,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const noop = () => {};
     const toolbar = renderEditToolbar({
       setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-      toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
+      save: noop, project: noop, refresh: noop, refreshCanvas: noop,
     });
     // W and H in the steppers, with no labels.
     expect([...toolbar.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["W", "H"]);
@@ -2380,29 +2379,42 @@ describe('Edit Engine (Paper.js version)', () => {
         expect(btn.type).toBe('button');
       });
 
-      // The drawer's header: its buttons and no title. The drawer opens from its own floating button.
+      // The drawer's header: its buttons and no title. Pieces opens and closes the rest.
       const header = drawerStatic.querySelector('.edit-drawer-header')!;
       expect(header).not.toBeNull();
       expect(header.querySelector('h2')).toBeNull();
       expect(header.textContent).toBe('');
-      expect(header.querySelector('.btn-edit-drawer')).toBeNull();
+      expect(header.querySelector('.btn-edit-drawer')!.getAttribute('aria-expanded')).toBe('true');
 
       // Folder tabs render with an active tab
       const tabs = drawerStatic.querySelector('.edit-drawer-tabs');
       expect(tabs).not.toBeNull();
       expect(tabs!.querySelector('.edit-drawer-tab.active')).not.toBeNull();
 
-      // The drawer opens from its own floating button, not the top toolbar
-      const { renderEditToolbar, renderDrawerToggle } = await import('./toolbar');
+      // The drawer opens from its own header, not the top toolbar
+      const { renderEditToolbar } = await import('./toolbar');
       const noop = () => {};
       const actions = {
         setTool: noop, undo: noop, redo: noop,
-        flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
+        flipH: noop, flipV: noop, rotate: noop, save: noop, project: noop,
         refresh: noop, refreshCanvas: noop,
       };
       expect(renderEditToolbar(actions).querySelector('.btn-edit-drawer')).toBeNull();
-      const drawerToggle = renderDrawerToggle(actions);
-      expect(drawerToggle.querySelector('.btn-edit-drawer [data-icon="view_sidebar"]')).not.toBeNull();
+
+      // Closed, the drawer is the same header with nothing under it.
+      let asked: boolean | null = null;
+      const closed = renderEditDrawer(
+        { refresh: () => {}, refreshCanvas: () => {}, showDrawer: (open) => (asked = open) },
+        { open: false, headerOnly: true }
+      );
+      const names = (drawer: HTMLElement) => Array.from(drawer.querySelectorAll('.edit-drawer-header button')).map((b) => b.className.match(/btn-edit-[\w-]+/)?.[0]);
+      expect(names(closed)).toEqual(['btn-edit-undo', 'btn-edit-redo', 'btn-edit-save', 'btn-edit-drawer']);
+      expect(names(closed)).toEqual(names(drawerStatic));
+      expect(closed.querySelector('.edit-drawer-tabs, .edit-drawer-panel')).toBeNull();
+      const pieces = closed.querySelector<HTMLButtonElement>('.btn-edit-drawer')!;
+      expect(pieces.getAttribute('aria-expanded')).toBe('false');
+      pieces.click();
+      expect(asked).toBe(true);
 
       // Scroll persistence key matches pattern
       const key = getPatternDrawerScrollKey();
@@ -2442,7 +2454,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const noop = () => {};
     const actions = {
       setTool: noop, undo: noop, redo: noop,
-      flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
+      flipH: noop, flipV: noop, rotate: noop, save: noop, project: noop,
       refresh: noop, refreshCanvas: noop,
     };
     try {
@@ -2469,7 +2481,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const noop = () => {};
     const actions = {
       setTool: noop, undo: noop, redo: noop,
-      flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
+      flipH: noop, flipV: noop, rotate: noop, save: noop, project: noop,
       refresh: noop, refreshCanvas: noop,
     };
     renderEditRail(actions);
@@ -3376,7 +3388,6 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         flipH: noop,
         flipV: noop,
         rotate: noop,
-        toggleDrawer: noop,
         save: noop,
         refresh: noop,
         refreshCanvas: noop,
@@ -3401,7 +3412,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const { renderEditToolbar } = await import("./toolbar");
       const actions = {
         setTool: vi.fn(), undo: vi.fn(), redo: vi.fn(), flipH: vi.fn(), flipV: vi.fn(), rotate: vi.fn(),
-        toggleDrawer: vi.fn(), save: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(),
+        save: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(),
       };
 
       Engine.setPiecePicked(false);
@@ -3582,7 +3593,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const noop = () => {};
       const tb = renderEditToolbar({
         setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+        save: noop, refresh: noop, refreshCanvas: noop,
       });
       document.body.appendChild(tb);
       tb.querySelector<HTMLElement>(".edit-piece-choice .dropdown-trigger")!.click();
@@ -3691,7 +3702,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const noop = () => {};
       const actions = {
         setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-        toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
+        save: noop, project: noop, refresh: noop, refreshCanvas: noop,
       };
 
       const tbAll = renderEditToolbar(actions);
@@ -3832,7 +3843,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Engine.setSnapAngle(false);
       const penToolbar = renderEditToolbar({
         setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+        save: noop, refresh: noop, refreshCanvas: noop,
       });
       const snapBtn = penToolbar.querySelector<HTMLButtonElement>(".edit-snap-angle")!;
       expect(snapBtn).not.toBeNull();
@@ -3880,7 +3891,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const noop = () => {};
       const actions = {
         setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+        save: noop, refresh: noop, refreshCanvas: noop,
       };
       Engine.settings.activeTool = "node";
       Engine.settings.nodeSelectTool = "lasso";

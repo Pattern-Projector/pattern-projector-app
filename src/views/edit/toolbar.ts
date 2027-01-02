@@ -22,13 +22,11 @@ import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
-import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
 import type { CleanUpFrom } from "@/views/edit/clean-up-panel";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { isPickingSizes, renderPickSizesToolbar } from "@/views/edit/pick-sizes";
-import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
@@ -55,7 +53,6 @@ export interface EditActions {
   flipH: () => void;
   flipV: () => void;
   rotate: () => void;
-  toggleDrawer: () => void;
   save: () => void;
   project?: () => void;
   /** Redraws the rail and toolbar (after a selection or setting changes). */
@@ -721,28 +718,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   }, [
     el("div", { class: "toolbar-section edit-toolbar-tools" }, [scroll]),
   ]);
-}
-
-/** The floating button that opens the drawer (pieces, fabric, history, downloads), with Undo,
- * Redo and Save beside it, in a row in the top right below the toolbar while the drawer's closed. It has grab
- * handles at each end, to move it out of the way. */
-export function renderDrawerToggle(actions: EditActions): HTMLElement {
-  const toggle = el("div", { class: "edit-drawer-toggle" }, [
-    ...undoRedoButtons(actions.undo, actions.redo),
-    saveButton(actions.save, !!actions.isDirty),
-    iconButton({
-      icon: "view_sidebar",
-      title: t("Edit.pieces"),
-      label: t("Edit.pieces"),
-      className: "btn-edit-drawer",
-      onclick: actions.toggleDrawer,
-    }),
-  ]);
-  makeFloatingDraggable(toggle, {
-    id: "edit-drawer-toggle",
-    orientation: "horizontal",
-  });
-  return toggle;
 }
 
 // ---- Draw: the rectangle ----

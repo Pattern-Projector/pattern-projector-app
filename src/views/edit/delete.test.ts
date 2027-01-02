@@ -9,7 +9,7 @@ describe("Edit view: one Delete on the rail", () => {
   let scope: paper.PaperScope;
   const actions = {
     setTool: vi.fn(), undo: vi.fn(), redo: vi.fn(),
-    flipH: vi.fn(), flipV: vi.fn(), rotate: vi.fn(), toggleDrawer: vi.fn(), save: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(),
+    flipH: vi.fn(), flipV: vi.fn(), rotate: vi.fn(), save: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(),
   };
   const railDelete = () => {
     renderEditRail(actions);
