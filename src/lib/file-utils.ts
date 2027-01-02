@@ -1,3 +1,4 @@
+import { setSessionCalibration } from "@/lib/calibration-session";
 import { state } from "@/state";
 import { renderButton } from "@/components/button";
 import {
@@ -250,6 +251,8 @@ export async function handleFileSelection(
 
   await saveProject(record, finalEncoded);
 
+  // Opened while another pattern was being projected (from Files, say): its calibration is checked too.
+  setSessionCalibration(null);
   state.currentProjectId = id;
   state.fileData = new File([finalEncoded], record.name, { type: "image/svg+xml", lastModified: now });
   state.currentFileName = record.name;

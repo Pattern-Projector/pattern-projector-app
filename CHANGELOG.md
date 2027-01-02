@@ -68,6 +68,7 @@ when that matters.
 - Alterations do as much as they can and tell you what's different, instead of refusing: slash and spread, darts, fish-eye darts, the tummy or seat adjustment and Fit the sleeve cap.
 - Altering a piece with several sizes on it no longer mixes up the sizes' lines.
 - Choosing a grainline or fold line only offers the lines you can see, not ones on sizes or layers that are hidden.
+- Projecting starts with checking your calibration every time you open a pattern, not only the first. Switching between Edit and Project doesn't ask again.
 - While calibrating, the width and height boxes always stay on screen, even when the grid's edges don't.
 - Move the whole calibration grid from anywhere on the screen: click to select it, then drag.
 - While calibrating, Tab goes round the corners, or between the width and height. Press Enter or Escape to move on.

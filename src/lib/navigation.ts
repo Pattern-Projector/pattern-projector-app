@@ -72,8 +72,8 @@ export function consumePendingEditTool(): PendingEditTool | null {
 }
 
 /**
- * Opens the current pattern to edit or project it. The first Project of a session starts with
- * calibration; after that it goes straight to projecting.
+ * Opens the current pattern to edit or project it. The first Project after opening a pattern starts
+ * with calibration; after that, switching modes goes straight to projecting.
  * From the library it's a new history entry; switching modes (`replace`) isn't, so Back from
  * either mode goes back to the library.
  */
@@ -83,8 +83,8 @@ export async function openPatternMode(mode: PatternMode, options: { replace?: bo
   }
   pendingEditTool = mode === "edit" ? (options.tool ?? null) : null;
   if (mode === "project") {
-    const checked = !!getSessionCalibration();
-    Engine.settings.isCalibrating = !checked;
+    const switching = state.view === "edit" || state.view === "project";
+    Engine.settings.isCalibrating = !switching || !getSessionCalibration();
   }
   if (state.currentProjectId) {
     setPatternLastMode(state.currentProjectId, mode);

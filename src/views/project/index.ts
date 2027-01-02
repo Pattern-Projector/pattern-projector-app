@@ -66,7 +66,7 @@ export function renderProjectView(): ViewResult {
     calibratingWhenLastDrawn = s.isCalibrating;
   };
 
-  // Calibration comes first once a session; after that, straight to projecting.
+  // Calibration comes first each time a pattern is opened; after that, straight to projecting.
   Engine.settings.isCalibrating = !getSessionCalibration();
   Engine.resetPatternState();
   Engine.settings.showGuideline = false;
@@ -400,6 +400,8 @@ export function renderProjectView(): ViewResult {
 
     // Let the loader show before the pattern is drawn, which can keep the page busy for a while.
     requestAnimationFrame(() => setTimeout(() => {
+      // Closed meanwhile: saving now would count as the next pattern's check.
+      if (!container.isConnected) return;
       try {
         // The nudge pad comes along if it was left out while calibrating; otherwise it's put away
         // in the bottom right, a tap away.
