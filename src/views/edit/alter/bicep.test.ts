@@ -297,7 +297,7 @@ describe("Bicep adjustment", () => {
     expect(alter.spreadAmount).toBe(1.5);
     // Dragged onto the outline, where it was.
     expect(handles().hem.y).toBe(1600);
-    AlterEngine.commitAlteration();
+    AlterEngine.commitAlteration({ again: true });
 
     AlterEngine.revertAlteration(layerNamed("Sleeve (Altered)"));
     expect(layerNamed("Sleeve (Altered)")).toBeUndefined();
@@ -351,7 +351,7 @@ describe("Bicep adjustment", () => {
     AlterEngine.changeStep(piece, 0);
     expect(alter.mode).toBe("slash_spread");
     expect(alter.spreadAmount).toBe(0.5);
-    AlterEngine.commitAlteration();
+    AlterEngine.commitAlteration({ again: true });
     expect(layerNamed("Sleeve (Altered)")!.data.alterationSteps[0]).toMatchObject({ type: "slash_spread", v: 1, settings: { spreadAmount: 0.5 } });
   });
 

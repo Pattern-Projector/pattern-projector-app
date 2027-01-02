@@ -242,7 +242,7 @@ describe("A fish-eye dart", () => {
       expect(AlterEngine.dartKind()).toBe("fishEye");
       expect(AlterEngine.fishEyeOtherPiece()).toBe("Skirt");
       expect(legsOn(named(alter.cfAlteredLayerName))[1].round()).toEqual(P(2400, 700));
-      AlterEngine.commitAlteration();
+      AlterEngine.commitAlteration({ again: true });
       AlterEngine.revertAlteration(named("Skirt (Altered)"));
       expect(scope.project.layers.map((l) => l.name).sort()).toEqual(["Bodice", "Skirt"]);
       expect(bodice.visible && skirt.visible).toBe(true);

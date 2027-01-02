@@ -225,14 +225,33 @@ export function cancelAlteration() {
 }
 
 
-export function commitAlteration() {
+/** How the alteration opened again was set when it opened; null for a new one. */
+let openedAs: string | null = null;
+
+/** How the open alteration is set, to tell whether it's been changed. Rounded, as working it out again can shift a point by a hair. */
+function setAs(): string | null {
+  const settings = openDefinition()?.current();
+  if (!settings) return null;
+  const { seamAllowanceStr, seamAllowanceUnit, grainLine } = alterState;
+  return JSON.stringify([settings, seamAllowanceStr, seamAllowanceUnit, grainLine], (_, v) => (typeof v === "number" ? Number(v.toFixed(4)) : v));
+}
+
+/**
+ * Applies the alteration being made. One opened again and left as it was keeps the piece as it was
+ * saved: the app may work it out differently now, and the fabric may be cut already. `again` works it
+ * out again all the same (the tests check that gives the same piece).
+ */
+export function commitAlteration({ again = false } = {}) {
   const def = openDefinition();
-  if (def) commitRegistered(def);
+  if (!def) return;
+  if (!again && openedAs !== null && setAs() === openedAs) cancelAlteration();
+  else commitRegistered(def);
 }
 
 /** Forgets the alteration being made, once it's finished or cancelled. */
 function forgetOpenAlteration() {
   letGoOfPiece();
+  openedAs = null;
   alterState.mode = "none";
   clearStepState();
   alterState.reopenedPieces = [];
@@ -404,6 +423,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
 
   alterState.mode = record?.type || "bust_adjustment";
   if (saved) alterationDef(saved.id).start(saved.settings);
+  openedAs = setAs();
 }
 
 /** A piece with steps done again on it: a hidden piece of its own, or with none, the piece itself. */
@@ -492,7 +512,9 @@ export function changeStep(target: paper.Layer, index: number) {
     showToast(t("Edit.alterationCantChange"));
     return;
   }
-  if (openStep(piece, step.type, steps.slice(0, index), steps.slice(index + 1))) alterationDef(step.type).start(settings);
+  if (!openStep(piece, step.type, steps.slice(0, index), steps.slice(index + 1))) return;
+  alterationDef(step.type).start(settings);
+  openedAs = setAs();
 }
 
 /**

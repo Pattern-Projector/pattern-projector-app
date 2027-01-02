@@ -162,7 +162,7 @@ describe("Choose cut lines", () => {
     AlterEngine.commitAlteration();
     expect(box()[1]).toBe(1000);
     AlterEngine.changeStep(shown(), 0);
-    AlterEngine.commitAlteration();
+    AlterEngine.commitAlteration({ again: true });
     expect(box()[1]).toBe(1000);
     AlterEngine.changeStep(shown(), 0);
     AlterEngine.swapCutSide();
@@ -212,7 +212,7 @@ describe("Choose cut lines", () => {
     expect(outline(opened).bounds.height).toBeCloseTo(1000, 0);
     AlterEngine.changeStep(opened, 0);
     expect(AlterEngine.isAlterationReady()).toBe(true);
-    AlterEngine.commitAlteration();
+    AlterEngine.commitAlteration({ again: true });
     expect(outline().bounds.height).toBeCloseTo(1000, 0);
   });
 
@@ -287,7 +287,7 @@ describe("Choose cut lines", () => {
       expect(box()[3]).toBe(1920);
       expect(box()[1]).toBeGreaterThan(1490);
       AlterEngine.changeStep(shown(), 0);
-      AlterEngine.commitAlteration();
+      AlterEngine.commitAlteration({ again: true });
       expect(box()[3]).toBe(1920);
     });
 
@@ -358,7 +358,7 @@ describe("Choose cut lines", () => {
       const area = Math.abs(outline().area);
       Engine.flipHorizontal();
       AlterEngine.changeStep(shown(), 0);
-      AlterEngine.commitAlteration();
+      AlterEngine.commitAlteration({ again: true });
       expect(Math.abs(outline().area)).toBeCloseTo(area, -1);
     });
   });
@@ -724,7 +724,7 @@ describe("Choose cut lines", () => {
       expect(listed()).toEqual(["Leg (Altered)", "Leg 2 (Altered)"]);
       for (const name of listed()) {
         AlterEngine.changeStep(named(name), 0);
-        AlterEngine.commitAlteration();
+        AlterEngine.commitAlteration({ again: true });
       }
       expect(heights()).toEqual(before);
     });
@@ -873,7 +873,7 @@ describe("Choose cut lines", () => {
       expect(spans()).toEqual([[0, 960], [0, 500], [0, 1000]]);
       AlterEngine.changeStep(shown(), 0);
       expect(AlterEngine.sizesNotCut()).toEqual([]);
-      AlterEngine.commitAlteration();
+      AlterEngine.commitAlteration({ again: true });
       expect(spans()).toEqual([[0, 960], [0, 500], [0, 1000]]);
     });
 

@@ -171,7 +171,7 @@ describe("Darts into a seam", () => {
       }
       const before = areaOf(parts()[0]);
       AlterEngine.reopenAlteration(parts()[0]);
-      AlterEngine.commitAlteration();
+      AlterEngine.commitAlteration({ again: true });
       expect(areaOf(parts()[0])).toBeCloseTo(before, 0);
     });
 
@@ -201,7 +201,7 @@ describe("Darts into a seam", () => {
     const before = areaOf(parts()[0]);
     AlterEngine.reopenAlteration(parts()[0]);
     expect(AlterEngine.seamHasNoDarts()).toBe(false);
-    AlterEngine.commitAlteration();
+    AlterEngine.commitAlteration({ again: true });
     expect(areaOf(parts()[0])).toBeCloseTo(before, 0);
     AlterEngine.revertAlteration(parts()[0]);
     Engine.settings.activeLayerName = "Back";

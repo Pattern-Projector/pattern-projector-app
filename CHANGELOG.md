@@ -124,6 +124,7 @@ when that matters.
 - The Layers & Pieces toolbar in Project stays where you slid it when you show or hide layers and pieces, or hold a size.
 - A line you draw on a fabric in Project stays in its place on the fabric, in Edit and back in Project.
 - The magnifier no longer makes the screen flash when the projection is warped a lot.
+- Opening an alteration and pressing Apply without changing anything leaves the piece exactly as it was.
 - On a phone or tablet, a tip says you can hold a size to see only that one.
 - On a phone or tablet, the menu to change a piece's name no longer closes as soon as it opens, and opens beside the name instead of over it.
 - Tapping a line of a piece in Edit opens the piece in the list, as tapping inside it does.

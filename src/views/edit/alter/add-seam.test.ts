@@ -189,7 +189,7 @@ describe("Adding a seam", () => {
     expect(layerNamed("Skirt part 1")).toBeUndefined();
     expect(layerNamed("Skirt part 2")).toBeUndefined();
     expect(alter.seamPoints.map((p) => p.point)).toEqual(saved);
-    AlterEngine.commitAlteration();
+    AlterEngine.commitAlteration({ again: true });
 
     AlterEngine.revertAlteration(layerNamed("Skirt part 1"));
     expect(layerNamed("Skirt part 1")).toBeUndefined();
@@ -653,7 +653,7 @@ describe("Where a bodice's centre front is", () => {
         expect(alter.cfOriginalLayerName).toBe("Centre front");
         expect(alter.cfSeamTop!.y).toBeCloseTo(330);
         expect(alter.princessOverlapPx).toBe(48);
-        AlterEngine.commitAlteration();
+        AlterEngine.commitAlteration({ again: true });
         AlterEngine.revertAlteration(layerNamed(cfName));
         expect(layerNamed("Side front").visible).toBe(true);
         expect(layerNamed("Centre front").visible).toBe(true);
