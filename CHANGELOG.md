@@ -43,6 +43,7 @@ when that matters.
 ### Fixed
 
 - On a touch screen, you can slide a toolbar from anywhere on it, including the cm/in menu, and sliding over − and + no longer changes the number.
+- On a phone or tablet, a toolbar you've slid along stays where it is when you type a number.
 - Editing, undoing and saving are much faster when your pieces are laid out on fabric.
 - After Save a copy, you carry on in the copy, and the warning that the file was changed elsewhere goes away.
 - Projecting a fabric no longer shows parts of other pieces beside it.
@@ -109,7 +110,7 @@ when that matters.
 - Rename is at the top of a piece's menu.
 - The Split pieces button is at the start of the toolbar when you split a pattern.
 - The Magnify button and your cursor show when the magnifier is over the button, so you can always turn it off.
-- The Layers & Pieces toolbar in Project stays where you slid it when you show or hide layers and pieces.
+- The Layers & Pieces toolbar in Project stays where you slid it when you show or hide layers and pieces, or hold a size.
 - A line you draw on a fabric in Project stays in its place on the fabric, in Edit and back in Project.
 - The magnifier no longer makes the screen flash when the projection is warped a lot.
 - On a phone or tablet, a tip says you can hold a size to see only that one.

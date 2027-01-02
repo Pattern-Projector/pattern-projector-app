@@ -81,6 +81,8 @@ function snapPositionToEdge(
 const MIN_KEEP_VISIBLE = 64;
 /** At least this much of a bar's end (its handle and a bit more) stays on screen, enough to grab. */
 const MIN_GRAB_PX = 48;
+/** How much of a bar's width across a finger needs to slide it from anywhere on it. */
+const MIN_PRESS_PX = 16;
 /** How much of a bar that's under the drawer stays showing, so it can be grabbed back. */
 const PEEK_UNDER_DRAWER = 44;
 
@@ -187,8 +189,8 @@ function addRestoreTab(panel: HTMLElement, id: string) {
   requestAnimationFrame(() => updateRestoreTab(id));
 }
 
-/** The bars on the page, so a change of screen size can check each one is still within reach. */
-const livePanels = new Map<string, { panel: HTMLElement }>();
+/** The bars on the page, and whether each slides from anywhere on it, so a change of screen size can check each one is still within reach. */
+const livePanels = new Map<string, { panel: HTMLElement; slides: boolean }>();
 let stopWatchingViewport: (() => void) | null = null;
 
 /** Back to where its styles put it, with no moved position kept. */
@@ -201,20 +203,46 @@ function putBackInPlace(panel: HTMLElement, id: string) {
 
 /**
  * Whether less of a moved bar is on screen than it takes to grab it: after the screen turned or
- * got smaller, a position that was fine before can leave it out of reach. `grips` are what it can
- * be moved by.
+ * got smaller, a position that was fine before can leave it out of reach. `slides`: it can be
+ * moved from anywhere on it, so its handles can be off screen.
  */
-function isOutOfReach(panel: HTMLElement, grips = ".floating-drag-handle"): boolean {
+function isOutOfReach(panel: HTMLElement, slides = false): boolean {
   const rect = panel.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return false; // not laid out yet
+  if (slides) return !hasRoomToPress(panel, rect);
   const inset = getSafeInsets();
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
   const showingX = Math.min(rect.right, vw - inset.right) - Math.max(rect.left, inset.left);
   const showingY = Math.min(rect.bottom, vh - inset.bottom) - Math.max(rect.top, inset.top);
   if (showingX < Math.min(MIN_GRAB_PX, rect.width) || showingY < Math.min(MIN_GRAB_PX, rect.height)) return true;
-  // Enough shows, but a grip has to be there to grab, not under the system's bars or another bar.
-  return !isReachable(Array.from(panel.querySelectorAll(grips)));
+  // Enough shows, but a handle has to be there to grab, not under the system's bars or another bar.
+  return !isReachable(Array.from(panel.querySelectorAll(".floating-drag-handle")));
+}
+
+/**
+ * Whether enough of a bar shows to slide it by, with a place there nothing else covers. What's in it
+ * doesn't matter: a long name can be wider than a phone, so there may be no whole button on screen.
+ */
+function hasRoomToPress(panel: HTMLElement, rect: DOMRect): boolean {
+  const area = safeArea();
+  const left = Math.max(rect.left, area.left);
+  const top = Math.max(rect.top, area.top);
+  const width = Math.min(rect.right, area.right) - left;
+  const height = Math.min(rect.bottom, area.bottom) - top;
+  const upright = panel.classList.contains("floating-bar-vertical");
+  if (width < Math.min(upright ? MIN_PRESS_PX : MIN_GRAB_PX, rect.width)) return false;
+  if (height < Math.min(upright ? MIN_GRAB_PX : MIN_PRESS_PX, rect.height)) return false;
+  // jsdom has no hit testing.
+  if (!document.elementFromPoint) return true;
+  const length = upright ? height : width;
+  for (let along = MIN_PRESS_PX / 2; along < length; along += MIN_PRESS_PX) {
+    const hit = upright
+      ? document.elementFromPoint(left + width / 2, top + along)
+      : document.elementFromPoint(left + along, top + height / 2);
+    if (panel.contains(hit)) return true;
+  }
+  return false;
 }
 
 /**
@@ -239,10 +267,10 @@ function putStrandedBarsBack() {
   for (const id of restoreTabs.keys()) updateRestoreTab(id);
   // The keyboard covers the bottom of the screen for a while: a bar under it stays where it is.
   if (isKeyboardUp()) return;
-  for (const [id, { panel }] of livePanels) {
+  for (const [id, { panel, slides }] of livePanels) {
     if (!panel.isConnected) {
       livePanels.delete(id);
-    } else if (savedPositions.has(id) && isOutOfReach(panel)) {
+    } else if (savedPositions.has(id) && isOutOfReach(panel, slides)) {
       putBackInPlace(panel, id);
     }
   }
@@ -555,7 +583,8 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
 
   const saved = savedPositions.get(options.id);
   if (saved) applyFloatingPosition(panel, saved.left, saved.top);
-  livePanels.set(options.id, { panel });
+  const slides = !options.gripOnly;
+  livePanels.set(options.id, { panel, slides });
   if (options.restoreTab) addRestoreTab(panel, options.id);
   stopWatchingViewport ??= onViewportChange(putStrandedBarsBack);
   // If the bar's content shrank on re-render while it was scrolled far off to one side, or a
@@ -563,9 +592,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   // (with its handle, so it can still be grabbed).
   requestAnimationFrame(() => {
     if (!panel.isConnected) return;
-    // A long bar slid to its middle has both handles off screen, but slides by its buttons too.
-    const grips = options.gripOnly ? undefined : ".floating-drag-handle, button";
-    if (savedPositions.has(options.id) && !isKeyboardUp() && isOutOfReach(panel, grips)) {
+    if (savedPositions.has(options.id) && !isKeyboardUp() && isOutOfReach(panel, slides)) {
       putBackInPlace(panel, options.id);
       return;
     }
