@@ -49,6 +49,7 @@ when that matters.
 - A dart that's too deep or too long for a piece is made as big as fits, with a note, instead of changing the piece's shape.
 - When a fish-eye dart crosses a seam, a note shows where to choose the piece the rest of it goes on.
 - Keep cap height, in the bicep adjustment, now works on every size and on more sleeves, and the notches stay on the cap.
+- Alterations find a piece's cutting line on patterns that have each line drawn more than once.
 - Editing, undoing and saving are much faster when your pieces are laid out on fabric.
 - Undo keeps going back past a split, instead of getting stuck.
 - After Save a copy, you carry on in the copy, and the warning that the file was changed elsewhere goes away.

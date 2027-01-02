@@ -428,6 +428,20 @@ function otherSize(of: paper.Path): (line: paper.Path) => number {
   return (line) => (line.data?.layer === layer ? 0 : CORNER_REACH) + (ownStyleKeyOf(line) === style ? 0 : MIN_WIDTH);
 }
 
+/** How close a line comes back to where the one before it started, when it's that line drawn again, in pattern units. */
+const SAME_PLACE = 2;
+
+/**
+ * Whether `next`, starting where `last` ends, only goes back to where `last` started: the same line drawn again, as
+ * some patterns have each line several times, or one beside it. Not when the two go round the piece between them.
+ */
+function goesBack(last: paper.Path, next: paper.Path, flip: boolean): boolean {
+  if ((flip ? next.firstSegment : next.lastSegment).point.getDistance(last.firstSegment.point) > SAME_PLACE) return false;
+  const line = next.clone({ insert: false }) as paper.Path;
+  if (flip) line.reverse();
+  return !goRoundPiece([last, line]);
+}
+
 /** The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they don't close up. */
 function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Path }[] | null {
   const first = [...lines].sort((a, b) => b.length - a.length)[0];
@@ -446,7 +460,7 @@ function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Pat
       const further = away(source);
       for (const flip of [false, true]) {
         const d = (flip ? source.lastSegment : source.firstSegment).point.getDistance(tail);
-        if (d <= CORNER_REACH && d + further <= bestDist) {
+        if (d <= CORNER_REACH && d + further <= bestDist && !goesBack(ring[ring.length - 1].line, source, flip)) {
           best = { source, flip };
           bestDist = d + further;
         }

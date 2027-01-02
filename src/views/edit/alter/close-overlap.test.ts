@@ -196,6 +196,18 @@ describe("An outline drawn as separate lines", () => {
     expect(joinedOutline([line(), line(), line(), line()])).toBeNull();
   });
 
+  it.each([2, 4])("is found with every line drawn %s times, one on top of the other", (times) => {
+    const sides = [[P(0, 0), P(600, 0), P(600, 1000)], [P(600, 1000), P(0, 1000), P(0, 0)]];
+    const draw = (segments: paper.Point[]) => new paper.Path({ segments, insert: false });
+    // All the lines, then all of them again: the last of the other side's copies, or of the first's own, can come next.
+    const lines = Array.from({ length: times }, () => sides.map(draw)).flat();
+    for (const order of [lines, [...lines].reverse(), [...lines, draw(sides[0])]]) {
+      const { outline, ring } = joinedOutline(order)!;
+      expect(Math.abs(outline.area)).toBeCloseTo(600 * 1000, -3);
+      expect(ring).toHaveLength(2);
+    }
+  });
+
   // Two sizes, one inside the other, each with a small gap at its top right corner, where the other size's line is nearer.
   const sizes = (looks: ((line: paper.Path) => void)[]) =>
     looks.flatMap((look, i) => {
