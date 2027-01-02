@@ -3,6 +3,7 @@ import paper from "paper";
 import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
 import { renderAlterations } from "../drawer-alterations";
+import { fishEye as fishEyeDart } from "./dart-fisheye";
 import type { FishEyeDartSettings } from "./types";
 
 /** A dress back 10" wide (96 to the inch), its waist seam along the top at y = 100, from x = 100 to 1060. */
@@ -105,7 +106,19 @@ describe("A fish-eye dart", () => {
     expect(marked()[0].closed).toBe(true);
   });
 
-  describe("across a seam on both pieces", () => {
+  it("only changes the piece being altered when it crosses a seam, and says nothing of another", () => {
+    const skirt = new scope.Layer({ name: "Skirt" });
+    new scope.Path({ segments: [[100, -900], [1060, -900], [1060, 0], [100, 0]], closed: true, strokeColor: "black", parent: skirt });
+    fishEye(40);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    const notes = alter.helperGroup!.children.filter((c) => c.className === "PointText").map((c) => (c as paper.PointText).content);
+    expect(new Set(notes)).toEqual(new Set(["End", "Width"]));
+    AlterEngine.commitAlteration();
+    expect(scope.project.layers.filter((l) => l.visible).map((l) => l.name).sort()).toEqual(["Dress back (Altered)", "Skirt"]);
+  });
+
+  // The piece across the seam could be chosen once, so patterns have these saved.
+  describe("saved with the rest of it on the piece across the seam", () => {
     const named = (name: string | null) => scope.project.layers.find((l) => l.name === name)!;
     const legsOn = (layer: paper.Layer) =>
       (layer.getItems({ match: (i: paper.Item) => !!i.data?.isDartLegs }) as paper.Path[])[0].segments.map((s) => s.point);
@@ -129,16 +142,18 @@ describe("A fish-eye dart", () => {
       return { bodice, skirt };
     }
 
-    it("makes a dart on each, as wide at the seam and as far along it, each with its own point and cap", () => {
+    /** Opens the dart as one saved with the rest of it on `layer`, at `at` on its waist. */
+    const carryOnto = (layer: paper.Layer, at = P(2240, 300)) =>
+      fishEyeDart.start({ ...(def().current() as FishEyeDartSettings), other: { originalLayerName: layer.name, at: { x: at.x, y: at.y } } });
+
+    it("makes a dart on each, as wide at the seam, each with its own point and cap", () => {
       const { skirt } = pieces();
-      expect(AlterEngine.fishEyeOtherPieces().map((l) => l.name)).toEqual(["Skirt"]);
-      AlterEngine.setFishEyeOtherPiece(skirt);
+      carryOnto(skirt);
       expect(AlterEngine.isAlterationReady()).toBe(true);
       const upper = legsOn(working());
       const lower = legsOn(named(alter.cfAlteredLayerName));
       expect(upper[0].getDistance(upper[2])).toBeCloseTo(96);
       expect(lower[0].getDistance(lower[2])).toBeCloseTo(96);
-      // 240 along the waist from its left end on both.
       expect(lower[0].add(lower[2]).divide(2).round()).toEqual(P(2240, 300));
       expect(lower[1].round()).toEqual(P(2240, 700));
       // Each cutting line stands out between the legs, and no farther off the seam than the dart's shape needs.
@@ -146,24 +161,9 @@ describe("A fish-eye dart", () => {
       expect(edge(named(alter.cfAlteredLayerName)).bounds.top).toBeLessThan(300);
     });
 
-    it("points to where the other piece is chosen once it crosses the seam, until one is", () => {
-      const { skirt } = pieces();
-      const hints = () => alter.helperGroup!.children.some((c) => c.className === "PointText" && (c as paper.PointText).content.includes("Rest goes on"));
-      expect(AlterEngine.fishEyeCrosses()).toBe(true);
-      expect(hints()).toBe(true);
-      AlterEngine.setFishEyeOtherPiece(skirt);
-      expect(AlterEngine.fishEyeCrosses()).toBe(true);
-      expect(hints()).toBe(false);
-      AlterEngine.setFishEyeOtherPiece(null);
-      const [end] = (def().current() as FishEyeDartSettings).ends;
-      def().moveHandle!("end1", P(end.x, 900));
-      expect(AlterEngine.fishEyeCrosses()).toBe(false);
-      expect(hints()).toBe(false);
-    });
-
     it("presses both darts the same way, and slants the same way", () => {
       const { skirt } = pieces();
-      AlterEngine.setFishEyeOtherPiece(skirt);
+      carryOnto(skirt);
       // Slanted: the skirt's end is 80 to the right of the bodice's.
       def().moveHandle!("end0", P(300, 600));
       def().moveHandle!("end1", P(380, 1400));
@@ -191,9 +191,8 @@ describe("A fish-eye dart", () => {
       outline.segments[0].handleOut = P(300, 80);
       outline.segments[1].handleIn = P(-300, 80);
       outline.rotate(20);
-      AlterEngine.setFishEyeOtherPiece(skirt);
-      const to = outline.curves[0].getPointAtTime(0.6);
-      def().moveHandle!("other", to);
+      carryOnto(skirt);
+      def().moveHandle!("other", outline.curves[0].getPointAtTime(0.6));
       expect(AlterEngine.isAlterationReady()).toBe(true);
       const [a, tip, b] = legsOn(named(alter.cfAlteredLayerName));
       expect(a.getDistance(b)).toBeCloseTo(96, 1);
@@ -206,7 +205,7 @@ describe("A fish-eye dart", () => {
     it("is made on this piece only when it doesn't cross the seam, or doesn't fit on the other piece", () => {
       const { skirt } = pieces();
       const said = () => alter.helperGroup!.children.some((c) => c.className === "PointText" && (c as paper.PointText).content.includes("only on this piece"));
-      AlterEngine.setFishEyeOtherPiece(skirt);
+      carryOnto(skirt);
       def().moveHandle!("other", P(2010, 300));
       expect(AlterEngine.isAlterationReady()).toBe(true);
       expect(legsOn(working())).toHaveLength(3);
@@ -226,7 +225,7 @@ describe("A fish-eye dart", () => {
 
     it("is changed from either piece, undone on both, and cancelled on both", () => {
       const { bodice, skirt } = pieces();
-      AlterEngine.setFishEyeOtherPiece(skirt);
+      carryOnto(skirt);
       def().moveHandle!("other", P(2400, 300));
       AlterEngine.commitAlteration();
       const [upper, lower] = [named("Bodice (Altered)"), named("Skirt (Altered)")];
@@ -240,7 +239,7 @@ describe("A fish-eye dart", () => {
 
       AlterEngine.reopenAlteration(lower);
       expect(AlterEngine.dartKind()).toBe("fishEye");
-      expect(AlterEngine.fishEyeOtherPiece()).toBe("Skirt");
+      expect(alter.cfOriginalLayerName).toBe("Skirt");
       expect(legsOn(named(alter.cfAlteredLayerName))[1].round()).toEqual(P(2400, 700));
       AlterEngine.commitAlteration({ again: true });
       AlterEngine.revertAlteration(named("Skirt (Altered)"));
@@ -249,7 +248,7 @@ describe("A fish-eye dart", () => {
 
       Engine.settings.activeLayerName = "Bodice";
       AlterEngine.startAlteration("dart", "fishEye");
-      AlterEngine.setFishEyeOtherPiece(skirt);
+      carryOnto(skirt);
       AlterEngine.cancelAlteration();
       expect(scope.project.layers.map((l) => l.name).sort()).toEqual(["Bodice", "Skirt"]);
       expect(bodice.visible && skirt.visible).toBe(true);
@@ -257,7 +256,7 @@ describe("A fish-eye dart", () => {
 
     it("stays on both pieces when it's opened again and cancelled, or saved while it's open", () => {
       const { skirt } = pieces();
-      AlterEngine.setFishEyeOtherPiece(skirt);
+      carryOnto(skirt);
       AlterEngine.commitAlteration();
       // As in a pattern saved and opened again, where the pieces put away are listed as hidden.
       Engine.settings.hiddenPieceNames = ["Bodice", "Skirt"];
@@ -272,7 +271,6 @@ describe("A fish-eye dart", () => {
       expect(Engine.exportSVG()).toBe(saved);
       // The save leaves it open as it was.
       expect(state()).toEqual(open);
-      AlterEngine.setFishEyeOtherPiece(null);
       AlterEngine.cancelAlteration();
 
       expect(state()).toEqual(before);
@@ -281,11 +279,9 @@ describe("A fish-eye dart", () => {
       expect(legsOn(named("Skirt (Altered)"))).toHaveLength(3);
     });
 
-    it("can be carried onto the other piece later, and taken off it again", () => {
+    it("comes off the other piece when it's dragged back from the seam", () => {
       const { skirt } = pieces();
-      AlterEngine.commitAlteration();
-      AlterEngine.changeStep(named("Bodice (Altered)"), 0);
-      AlterEngine.setFishEyeOtherPiece(skirt);
+      carryOnto(skirt);
       AlterEngine.commitAlteration();
       expect(scope.project.layers.filter((l) => l.visible).map((l) => l.name).sort()).toEqual(["Bodice (Altered)", "Skirt (Altered)"]);
       expect(scope.project.layers).toHaveLength(4);
@@ -293,7 +289,7 @@ describe("A fish-eye dart", () => {
       // As in a pattern saved and opened again, where the pieces put away are listed as hidden.
       Engine.settings.hiddenPieceNames = ["Bodice", "Skirt"];
       AlterEngine.reopenAlteration(named("Bodice (Altered)"));
-      AlterEngine.setFishEyeOtherPiece(null);
+      def().moveHandle!("end1", P(340, 900));
       AlterEngine.commitAlteration();
       expect(Engine.isLayerVisible(skirt)).toBe(true);
       expect(scope.project.layers.filter((l) => l.visible).map((l) => l.name).sort()).toEqual(["Bodice (Altered)", "Skirt"]);
@@ -312,7 +308,7 @@ describe("A fish-eye dart", () => {
       def().moveHandle!("end0", P(340, 600));
       def().moveHandle!("end1", P(340, 1400));
       alter.spreadAmount = 1;
-      AlterEngine.setFishEyeOtherPiece(skirt);
+      carryOnto(skirt);
       const rows = () => {
         const layer = named(alter.mode === "none" ? "Bodice (Altered 2)" : alter.alteredLayerName);
         const panel = renderAlterations(layer, { refresh: () => {}, refreshCanvas: () => {} }, () => {}, () => {})!;
@@ -336,7 +332,7 @@ describe("A fish-eye dart", () => {
       def().moveHandle!("end0", P(340, 600));
       def().moveHandle!("end1", P(340, 1400));
       alter.spreadAmount = 1;
-      AlterEngine.setFishEyeOtherPiece(named("Skirt (Altered)"));
+      carryOnto(named("Skirt (Altered)"));
       AlterEngine.commitAlteration();
       expect(Engine.getLayoutPieces().map((l) => l.name).sort()).toEqual(["Bodice (Altered)", "Skirt (Altered 2)"]);
       AlterEngine.revertAlteration(named("Bodice (Altered)"));

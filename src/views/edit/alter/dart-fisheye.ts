@@ -4,9 +4,11 @@
  *
  * Inside the piece it's drawn as a diamond. Where it crosses the cutting line (a dress's waist
  * seam), the part on this piece is a dart from that seam to its end inside the piece, and the seam
- * across it gets a cap as when a dart is added. The rest of it goes on the piece across the seam,
- * when that's chosen (other-piece.ts): a dart from its seam, as wide there as on this piece so the
- * legs meet when the seam's sewn, and as long as the diamond runs past the seam.
+ * across it gets a cap as when a dart is added. The piece across the seam isn't changed.
+ *
+ * Some saved ones have the rest of it on the piece across the seam, which could be chosen once
+ * (other-piece.ts): a dart from its seam, as wide there as on this piece so the legs meet when the
+ * seam's sewn, and as long as the diamond runs past the seam. They open and change as they did.
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
@@ -17,18 +19,15 @@ import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "
 import { drawLegs } from "./dart-contour";
 import { capPoint, freshCopy, layerNamed, originalOutline, outlineOf, PX_PER_IN, replaceSeam, seamEnd, toPoint, toXY } from "./dart-geometry";
 import { chooseOtherPiece, clearOtherPiece, finishOtherPiece } from "./other-piece";
-import { alterationSteps } from "./steps";
 
 /** Its two ends. Its width is the amount. */
 let ends: [paper.Point, paper.Point] | null = null;
 let press: 0 | 1 = 0;
 let made = false;
 let problem: "bothOutside" | "runsOff" | "notAcross" | "otherDoesntFit" | null = null;
-/** It crosses the seam, and there's a piece the rest of it could go on that hasn't been chosen. */
-let couldCarry = false;
 /** The other piece got its part of the dart. Without it, the dart's only on this piece. */
 let onOther = false;
-/** Where the dart is on the other piece's cutting line, once it's been put there; null to keep it as far along its seam as on this piece. */
+/** Where the dart is on the other piece's cutting line; null with no other piece. */
 let otherPlaced: paper.Point | null = null;
 /** Where it is on the other piece, the last time it was worked out: its handle. */
 let otherAt: paper.Point | null = null;
@@ -102,10 +101,10 @@ function toCorners(outline: paper.Path, from: number): [number, number] | null {
  * The dart on the piece across the seam, from the one on this piece (`near`, on `nearOutline`) and
  * the diamond's end past the seam (`far`). It's put together with this piece's dart as the two are
  * sewn: turned so its seam lies along this one's and the pieces are either side of it. Its legs
- * are as far apart as this one's, about `placed`, or as far along its seam as they are on this
- * piece's. Its legs are in the order its own cutting line runs; `swapped` says that's the other way round.
+ * are as far apart as this one's, about `placed`. They're in the order its own cutting line runs;
+ * `swapped` says that's the other way round.
  */
-function dartOnOther(outline: paper.Path, nearOutline: paper.Path, near: SeamDart, far: paper.Point, placed: paper.Point | null) {
+function dartOnOther(outline: paper.Path, near: SeamDart, far: paper.Point, placed: paper.Point) {
   const origin = new Engine.paperScope!.Point(0, 0);
   const [a, b] = near.legs;
   const mid = a.add(b).divide(2);
@@ -125,24 +124,7 @@ function dartOnOther(outline: paper.Path, nearOutline: paper.Path, near: SeamDar
     return { inward, swapped: Math.sign(tangent.cross(inward)) !== hand };
   };
 
-  let at: number;
-  if (placed) at = outline.getNearestLocation(placed).offset;
-  else {
-    // The seam that faces this piece, with the pieces the way they lie on the pattern.
-    const centre = outline.bounds.center;
-    const ray = new Engine.paperScope!.Path.Line({ from: centre, to: centre.subtract(out.multiply(outline.bounds.width + outline.bounds.height)), insert: false });
-    const hit = outline.getIntersections(ray).sort((p, q) => q.point.getDistance(centre) - p.point.getDistance(centre))[0];
-    if (!hit) return null;
-    at = hit.offset;
-    const nearFrom = nearOutline.getNearestLocation(a).offset;
-    const nearMid = nearFrom + wrapOn(nearOutline, nearOutline.getNearestLocation(b).offset - nearFrom) / 2;
-    const here = toCorners(nearOutline, wrapOn(nearOutline, nearMid));
-    const there = toCorners(outline, at);
-    if (here && there) {
-      const part = here[0] / (here[0] + here[1]);
-      at = wrapOn(outline, at - there[0] + (facing(at).swapped ? 1 - part : part) * (there[0] + there[1]));
-    }
-  }
+  const at = outline.getNearestLocation(placed).offset;
   const point = outline.getPointAt(at);
 
   // Its legs, as far apart straight across as this piece's (a curved seam is a little longer between them).
@@ -162,26 +144,26 @@ function dartOnOther(outline: paper.Path, nearOutline: paper.Path, near: SeamDar
   return { point, dart: reach.dot(out) > 1 && outline.contains(tip) ? { tip, legs } : null, swapped };
 }
 
-/** The diamond's dart where it crosses the seam, on this piece and, when one's chosen and it fits there, on the other. Returns whether it was made. */
+/** The diamond's dart where it crosses the seam, on this piece and, when it has one and it fits there, on the other. Returns whether it was made. */
 function makeAcross(layer: paper.Layer, outline: paper.Path, shape: paper.Point[], inside: 0 | 1): boolean {
   const near = dartAcross(outline, shape, inside);
   if (!near) return false;
   if (alterState.cfAlteredLayerName) {
     const other = layerNamed(alterState.cfAlteredLayerName);
     const otherOutline = other ? outlineOf(other) : null;
-    const across = otherOutline && dartOnOther(otherOutline, outline, near, inside === 0 ? shape[2] : shape[0], otherPlaced);
+    const across = otherOutline && otherPlaced && dartOnOther(otherOutline, near, inside === 0 ? shape[2] : shape[0], otherPlaced);
     otherAt = across ? across.point : null;
     const toward = across?.swapped ? (press === 0 ? 1 : 0) : press;
     onOther = !!other && !!otherOutline && !!across?.dart && drawDart(other, otherOutline, across.dart, toward);
     if (!onOther) problem = "otherDoesntFit";
-  } else couldCarry = fishEyeOtherPieces().length > 0;
+  }
   return drawDart(layer, outline, near, press);
 }
 
 function refresh() {
   const { alteredLayer } = freshCopy();
   if (alterState.cfAlteredLayerName) freshCopy(alterState.cfOriginalLayerName, alterState.cfAlteredLayerName);
-  made = onOther = couldCarry = false;
+  made = onOther = false;
   problem = null;
   otherAt = null;
   const outline = alteredLayer ? outlineOf(alteredLayer) : null;
@@ -223,7 +205,6 @@ function guides() {
   if (shape && widthPx() > 0) addMark(group, shape[1], "width", t("Dart.width"), GUIDE_BLUE, away.rotate(90, new scope.Point(0, 0)).add(new scope.Point(0, 3)));
   if (otherAt) addMark(group, otherAt, "other", t("Dart.seam"), problem ? GUIDE_WARN : GUIDE_BLUE);
   if (problem) addHaloText(group, ends[0].add(ends[1]).divide(2).add(new scope.Point(0, 30 / zoom)), t(`Dart.${problem}`), 10, GUIDE_WARN);
-  else if (couldCarry && made) addHaloText(group, ends[0].add(ends[1]).divide(2).add(new scope.Point(0, 30 / zoom)), t("Dart.chooseOther"), 10);
   group.bringToFront();
 }
 
@@ -284,7 +265,7 @@ export const fishEye = {
   reset() {
     ends = null;
     press = 0;
-    made = onOther = couldCarry = false;
+    made = onOther = false;
     problem = null;
     otherPlaced = null;
     otherAt = null;
@@ -301,7 +282,7 @@ export const fishEye = {
     if (!ends) return;
     if (key === "other") {
       const other = layerNamed(alterState.cfOriginalLayerName);
-      otherPlaced = (other && outlineOf(other)?.getNearestPoint(pt)) ?? null;
+      otherPlaced = (other && outlineOf(other)?.getNearestPoint(pt)) ?? otherPlaced;
     }
     if (key === "end0") ends = [pt, ends[1]];
     else if (key === "end1") ends = [ends[0], pt];
@@ -318,29 +299,3 @@ export const fishEye = {
     refresh();
   },
 };
-
-/**
- * The pieces a fish-eye can be carried onto, across the seam: not one altered along with another,
- * as those are changed together. None while an earlier step of a piece is changed, since the
- * steps after it are done again on the one piece.
- */
-export function fishEyeOtherPieces(): paper.Layer[] {
-  const changing = alterState.stepPieceName !== null && alterState.stepPieceName !== alterState.originalLayerName;
-  if (changing && alterState.stepsBefore.length + alterState.stepsAfter.length > 0) return [];
-  const mine = [alterState.originalLayerName, alterState.alteredLayerName, alterState.cfAlteredLayerName, alterState.stepPieceName];
-  return Engine.getLayoutPieces().filter((l) => !mine.includes(l.name) && (!l.data?.alterationRecord || alterationSteps(l).length > 0));
-}
-
-/** Whether the fish-eye crosses the seam, so a piece can be chosen for the rest of it, or has been. */
-export const fishEyeCrosses = () => made && (couldCarry || !!alterState.cfAlteredLayerName);
-
-/** The piece the fish-eye is carried onto, as it was; null for none. */
-export const fishEyeOtherPiece = (): string | null => alterState.cfOriginalLayerName;
-
-/** Carries the fish-eye onto a piece across the seam, or with null, onto none. */
-export function setFishEyeOtherPiece(layer: paper.Layer | null) {
-  if (layer) chooseOtherPiece(layer);
-  else clearOtherPiece();
-  otherPlaced = null;
-  fishEye.refresh();
-}

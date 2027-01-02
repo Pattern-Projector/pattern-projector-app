@@ -91,23 +91,20 @@ describe("The toolbars of Change a dart and Move a dart", () => {
     expect(apart.value).toBe("0");
   });
 
-  it("puts the piece a fish-eye's carried onto first once it crosses the seam", () => {
+  it("has only the width and the way it's pressed for a fish-eye across a seam, with another piece there", () => {
     const skirt = new scope.Layer({ name: "Skirt" });
     new scope.Path({ segments: [[600, 100], [900, 100], [900, 800], [600, 800]], closed: true, strokeColor: "black", parent: skirt });
     Engine.settings.activeLayerName = "Front";
     AlterEngine.startAlteration("dart", "fishEye");
     const { moveHandle } = AlterEngine.openDefinition()!;
     moveHandle!("end0", new paper.Point(250, 600));
-    moveHandle!("end1", new paper.Point(250, 750));
+    moveHandle!("end1", new paper.Point(250, 900));
     alter.spreadAmount = 0.5;
     AlterEngine.refreshAlteration();
     draw();
-    const isFirst = () => bar.firstElementChild!.matches(".edit-dart-other");
-    expect(bar.querySelector(".edit-dart-other")!.textContent).toContain("Rest goes on");
-    expect(isFirst()).toBe(false);
-    moveHandle!("end1", new paper.Point(250, 900));
-    draw();
-    expect(isFirst()).toBe(true);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(bar.querySelector(".dropdown, select")).toBeNull();
+    expect(bar.textContent).not.toContain("Skirt");
   });
 
   it("lights More while the dart's pressed the other way", () => {

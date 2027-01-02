@@ -977,15 +977,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   background: #fff;
 }
 
-.view-edit .edit-dart-other {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-shrink: 0;
-  font-size: 0.85rem;
-  white-space: nowrap;
-}
-
 .view-edit .edit-blend-problem,
 .view-edit .edit-wrong-line {
   font-size: 0.85rem;

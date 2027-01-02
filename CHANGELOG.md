@@ -50,7 +50,7 @@ when that matters.
 - On a phone or tablet, a toolbar you've slid along stays where it is when you type a number.
 - In Move a dart, there's a mark to drag from the start that moves the dart.
 - A dart that's too deep or too long for a piece is made as big as fits, with a note, instead of changing the piece's shape.
-- When a fish-eye dart crosses a seam, a note shows where to choose the piece the rest of it goes on.
+- Fish-eye darts are simpler: Rest goes on is gone, so a dart that crosses a seam only changes the piece you're altering.
 - A bust adjustment with no darts adds the whole amount at the bust, then curves back in to the waist.
 - A bust adjustment with a side dart adds the whole amount above the dart as well as below it, and makes the dart the right size to match.
 - Keep cap height, in the bicep adjustment, now works on every size and on more sleeves, and the notches stay on the cap.

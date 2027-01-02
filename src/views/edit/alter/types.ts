@@ -146,7 +146,7 @@ export interface FishEyeDartSettings {
   unit: SpreadUnit;
   /** Where it crosses the cutting line, which leg it's pressed toward. */
   press: 0 | 1;
-  /** The piece across the seam, which gets the rest of it: the piece as it was, and where the dart is on its cutting line. */
+  /** In older ones, the piece across the seam, which has the rest of it: the piece as it was, and where the dart is on its cutting line. */
   other?: { originalLayerName: string; at: { x: number; y: number } };
 }
 

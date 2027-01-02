@@ -4,12 +4,10 @@
  * moves, and how far the new dart's point is from the apex. A fish-eye: how wide, the piece across the seam to carry it onto,
  * and which way it's pressed there.
  */
-import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { ChangeDartSettings, DartSettings, MoveDartSettings } from "@/views/edit/alter-engine";
 import { anchoredPopover } from "@/components/anchored-popover";
-import { renderDropdown } from "@/components/dropdown";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { renderStepper } from "@/components/stepper";
 import { openMenuPopover } from "@/views/edit/menu-popover";
@@ -185,25 +183,6 @@ function setBackStepper(actions: EditActions, apply: () => void, redraw: () => v
   return { stepper, show };
 }
 
-/** The piece across the seam from a fish-eye, to carry it onto. Not there when there's no piece it could be. */
-function otherPieceChoice(redraw: () => void): HTMLElement[] {
-  const pieces = AlterEngine.fishEyeOtherPieces();
-  const chosen = AlterEngine.fishEyeOtherPiece();
-  if (pieces.length === 0 && !chosen) return [];
-  const names = [...new Set([...(chosen ? [chosen] : []), ...pieces.map((l) => l.name)])];
-  const choice = renderDropdown(
-    [{ value: "", label: t("Dart.onePiece") }, ...names.map((name) => ({ value: name, label: name }))],
-    chosen ?? "",
-    (name) => {
-      AlterEngine.setFishEyeOtherPiece(AlterEngine.layerNamed(name));
-      redraw();
-    },
-  );
-  choice.classList.add("edit-dart-other-piece");
-  choice.setAttribute("title", t("Dart.otherPieceTitle"));
-  return [el("label", { class: "edit-dart-other" }, [t("Dart.otherPiece"), choice])];
-}
-
 /** A step's name when none of the dart moved: for the one thing that was changed, or that it was changed. With nothing changed yet, it's the tool's. */
 function changeName(s: ChangeDartSettings | MoveDartSettings): string {
   const [deeper, keepsOrPressed] = s.kind === "change" ? [s.depth > 0, s.ownPress !== undefined] : [false, false];
@@ -236,12 +215,7 @@ export const dartUi: AlterationUi = {
       actions.refreshCanvas();
     };
     const kind = AlterEngine.dartKind();
-    if (kind === "fishEye") {
-      const width = alterAmount(apply, redraw);
-      const other = otherPieceChoice(redraw);
-      // Once it crosses the seam, the piece to carry it onto comes first, where it's in view on a phone.
-      return [...(AlterEngine.fishEyeCrosses() ? [...other, width] : [width, ...other]), pressButton(actions), ...sizesNote()];
-    }
+    if (kind === "fishEye") return [alterAmount(apply, redraw), pressButton(actions), ...sizesNote()];
     // The wedge and the set-back are in the one unit, which is on the wedge's amount.
     if (kind === "wedge") return [alterAmount(apply, redraw), setBackStepper(actions, apply, redraw, true).stepper, pressButton(actions), ...sizesNote()];
     if (kind === "move") {
