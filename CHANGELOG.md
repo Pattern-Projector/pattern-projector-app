@@ -48,6 +48,7 @@ when that matters.
 
 - On a touch screen, you can slide a toolbar from anywhere on it, including the cm/in menu, and sliding over − and + no longer changes the number.
 - On a phone or tablet, a toolbar you've slid along stays where it is when you type a number.
+- Dragging a point of an alteration's template no longer moves points you've already placed.
 - In Move a dart, there's a mark to drag from the start that moves the dart.
 - A dart that's too deep or too long for a piece is made as big as fits, with a note, instead of changing the piece's shape.
 - Fish-eye darts are simpler: Rest goes on is gone, so a dart that crosses a seam only changes the piece you're altering.

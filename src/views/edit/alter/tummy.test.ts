@@ -293,6 +293,18 @@ describe("Tummy or seat adjustment", () => {
     };
     const openLines = () => shown().getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed && !i.data?.isHelper });
 
+    it("leaves the tip where it was placed when a leg's dropped", () => {
+      missed();
+      start(1);
+      AlterEngine.setTummyDartOnPattern(0, true);
+      // A little off where the legs meet, as they're put on after it.
+      drop("dart0-tip", 486, 300);
+      const tip = handle("dart0-tip").clone();
+      drop("dart0-leg0", 420, 0);
+      drop("dart0-leg1", 540, 0);
+      expect(handle("dart0-tip")).toEqual(tip);
+    });
+
     it("makes it deeper once it's marked, in place of the legs drawn", () => {
       missed();
       start(1);

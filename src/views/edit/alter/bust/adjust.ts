@@ -13,6 +13,7 @@ import { moveForWaistDart, withOwnLegs } from "./waist-dart";
 import { moveForNoDart, sideOverBust, sideAtBust, sideShiftKeepingLength } from "./no-dart";
 import { clearPrincessCentreFront } from "../centre-front";
 import { isPrincessMark, movePrincessMark } from "./princess-template";
+import { DART_CENTRES, placedMarks } from "./placed-marks";
 
 /**
  * A mark's been let go: the piece is cut again where the marks are now, so what's shown once the
@@ -89,12 +90,6 @@ export function setBustEndsAtWaist(endsAtWaist: boolean) {
   refreshBustWorkflow();
 }
 
-const placedBustHandles = new Set<string>();
-
-export function resetPlacedBustHandles() {
-  placedBustHandles.clear();
-}
-
 const BUST_LANDMARK_KEYS = [
   "apex",
   "cfNeck",
@@ -165,9 +160,10 @@ function fitAffineThrough(
   return new scope.Matrix(m.a, m.b, m.c, m.d, shift.x, shift.y);
 }
 
-/** Keeps a dart's centre halfway between its legs' marks, once one of them (`moved`) is put on the pattern's own dart. */
+/** Keeps a dart's centre halfway between its legs' marks, once one of them (`moved`) is put on the pattern's own dart. Once it's placed itself, it stays. */
 function centreDart(extras: Record<string, paper.Point> | undefined, moved: string) {
-  for (const [centre, one, other] of [["waistDartCentre", "waistDartLeft", "waistDartRight"], ["sideDartCentre", "sideDartUpper", "sideDartLower"]]) {
+  for (const [centre, one, other] of DART_CENTRES) {
+    if (placedMarks.has(centre)) continue;
     if ((moved === one || moved === other) && extras?.[one] && extras[other]) extras[centre] = extras[one].add(extras[other]).multiply(0.5);
   }
 }
@@ -228,8 +224,8 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
 
   // Keep already-placed nodes pinned and transform the unplaced ones to preserve the template's
   // shape while it still makes sense (0 placed -> translate, 1 -> rotate+scale, 2 -> affine).
-  const others = [...placedBustHandles].filter((k) => k !== canonical && getBustLandmark(t, k) !== null);
-  placedBustHandles.add(canonical);
+  const others = [...placedMarks].filter((k) => k !== canonical && getBustLandmark(t, k) !== null);
+  placedMarks.add(canonical);
 
   let mapUnplaced: ((p: paper.Point) => paper.Point) | null = null;
   // A dart's marks are details inside the piece: once a mark is placed, they only move themselves.
@@ -257,7 +253,7 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
     if (m) mapUnplaced = (p) => m.transform(p);
   }
 
-  const pinned = new Set<string>(placedBustHandles);
+  const pinned = new Set<string>(placedMarks);
   const keepCfAngle = others.length === 2 && canonical !== "cfNeck" && !others.includes("cfNeck");
   const prevCfVec = t.cfNeck ? t.cfNeck.subtract(t.waistCenter || t.waistSlashStart) : null;
   const btPrevCfVec = alterState.baseBustTemplate?.cfNeck

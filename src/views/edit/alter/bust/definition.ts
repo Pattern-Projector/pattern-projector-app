@@ -14,9 +14,9 @@ import { finishOtherPiece } from "../other-piece";
 import { bustFrame, cloneBustTemplate, ensureBustExtras, getBustVariant, isPrincess, trueDart, trueWaistDart } from "./variants";
 import { outlineHasWaistDart, SHUT } from "./in-parts";
 import { flipBustTemplate, initBustTemplate, rememberBustTemplateSize, rotateBustTemplate, translateBustTemplate } from "./init";
-import { applyBustAdjust, refreshBustWorkflow, resetPlacedBustHandles } from "./adjust";
+import { applyBustAdjust, refreshBustWorkflow } from "./adjust";
 import { bustTemplateArea, drawBustTemplateHelpers } from "./helpers";
-import { princessMarksPlaced } from "./princess-template";
+import { allMarksPlaced, placedMarks } from "./placed-marks";
 
 /** A bust adjustment's settings, as saved: the style, how much, and the template as placed. */
 type BustSettings = Record<string, any>;
@@ -136,7 +136,7 @@ function restoreBust(record: BustSettings) {
     if (cfLayer) {
       choosePrincessCentreFront(cfLayer, { waist: new scope.Point(cf.seamWaist.x, cf.seamWaist.y), top: new scope.Point(cf.seamTop.x, cf.seamTop.y) });
     }
-    if (isPrincess(alterState.bustPatternType)) princessMarksPlaced();
+    allMarksPlaced(alterState.baseBustTemplate);
     refreshBustWorkflow();
   } else {
     initBustTemplate();
@@ -358,7 +358,7 @@ function resetBust() {
   alterState.waistCutEnd = null;
   alterState.bustTemplate = null;
   alterState.baseBustTemplate = null;
-  resetPlacedBustHandles();
+  placedMarks.clear();
   clearCentreFrontState();
 }
 

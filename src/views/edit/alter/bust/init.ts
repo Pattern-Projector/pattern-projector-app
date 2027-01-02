@@ -4,7 +4,8 @@ import * as Engine from "@/views/edit/engine";
 import type { BustTemplate } from "../types";
 import { alterState } from "../state";
 import { findCentreFrontSide, templateBox } from "../utils";
-import { refreshBustWorkflow, resetPlacedBustHandles } from "./adjust";
+import { refreshBustWorkflow } from "./adjust";
+import { placedMarks } from "./placed-marks";
 import { drawBustTemplateHelpers } from "./helpers";
 import { placePrincessTemplates } from "./princess-template";
 import { isPrincess } from "./variants";
@@ -175,7 +176,7 @@ export function initBustTemplate(box?: paper.Rectangle) {
   const armscyeSide = armholePoint1.clone();
 
   // A new template: what the adjustment's measured from starts again too.
-  resetPlacedBustHandles();
+  placedMarks.clear();
   alterState.baseBustTemplate = null;
   alterState.bustTemplate = {
     apex,

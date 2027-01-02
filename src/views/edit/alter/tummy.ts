@@ -43,6 +43,8 @@ interface TummyDart {
   from: FoundDart | null;
   /** The marks are as they were saved, so they count as on the piece even if it's changed under them. */
   settled: boolean;
+  /** Its marks put somewhere by hand: placing another doesn't move them. */
+  placed?: string[];
 }
 
 interface SavedDart {
@@ -499,7 +501,7 @@ function moveTemplate(to: (p: paper.Point) => paper.Point) {
   if (!marks) return;
   leaveSaved();
   for (const key of MARK_ORDER) marks[key] = to(marks[key]);
-  darts = darts.map((d) => ({ at: to(d.at), marks: d.marks && moveMarks(d.marks, to), from: null, settled: false }));
+  darts = darts.map((d) => ({ ...d, at: to(d.at), marks: d.marks && moveMarks(d.marks, to), from: null, settled: false }));
   onPiece = false;
   plan = null;
   problem = null;
@@ -553,7 +555,7 @@ function openSaved(saved: TummySettings) {
     const near = marked === undefined || marked?.found ? foundNear(toPoint(at)) : null;
     if (near) return onFound(near);
     const kept = marked && { tip: toPoint(marked.tip), legs: [toPoint(marked.legs[0]), toPoint(marked.legs[1])] as DartMarks["legs"] };
-    return { at: toPoint(at), marks: kept ?? null, from: null, settled: true };
+    return { at: toPoint(at), marks: kept ?? null, from: null, settled: true, placed: ["leg0", "leg1", "tip"] };
   });
   const { centreTop, sideTop } = saved.marks;
   if (centreTop && sideTop) {
@@ -650,7 +652,7 @@ export const tummyAdjustment: AlterationDef<TummySettings> = {
       if (!dart) return;
       dartsSet = true;
       darts[Number(i)] = dart.marks && mark
-        ? { at: dart.at, marks: dragMark(original, outline, dart.marks, mark, pt), from: null, settled: false }
+        ? { at: dart.at, marks: dragMark(original, outline, dart.marks, mark, pt), from: null, settled: false, placed: [...(dart.placed ?? []), mark] }
         : newDart(onPiece ? outline.getNearestPoint(pt) : snappedToLine(outline, pt));
     }
     refresh();
@@ -664,12 +666,11 @@ export const tummyAdjustment: AlterationDef<TummySettings> = {
     // Worked out again now it's let go, in case it's been put on the other dart.
     if (!dart?.marks || !original || !outline) return refresh();
     if (mark === "tip") {
-      // Dropped on the tip of a dart that was found: that one, legs and all, unless they've been put on it by hand.
-      const byHand = (d: FoundDart) => !!dartOf(dart, outline) && placeOf(dart).getDistance(middleOf(d)) < PICK_REACH;
-      const other = found.find((d) => toPoint(d.point).getDistance(dart.marks!.tip) < 1 && !byHand(d) && !darts.some((o) => o.from === d));
+      // Dropped on the tip of a dart that was found: that one, legs and all, unless they've been placed by hand.
+      const other = !dart.placed?.some((key) => key !== "tip") && found.find((d) => toPoint(d.point).getDistance(dart.marks!.tip) < 1 && !darts.some((o) => o.from === d));
       if (other) darts[Number(i)] = onFound(other);
-    } else {
-      // With both legs on theirs, the tip can go to where they meet.
+    } else if (!dart.placed?.includes("tip")) {
+      // With both legs on theirs, the tip can go to where they meet, if it hasn't been placed.
       darts[Number(i)] = { ...dart, marks: { ...dart.marks, tip: snapTip(original, outline, dart.marks) } };
     }
     refresh();

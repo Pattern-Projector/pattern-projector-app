@@ -18,6 +18,7 @@ import { layerNamed } from "../dart-geometry";
 import { heldOutline } from "../held-piece";
 import { freshPiece } from "./princess-sizes";
 import { addMark, guideTint, PIECE_TINTS } from "../draw";
+import { placedMarks } from "./placed-marks";
 
 /** A point of a template's outline, in inches, and whether the outline curves through it. */
 type Corner = readonly [number, number];
@@ -83,14 +84,6 @@ export function isPrincessMark(name: string): name is PrincessMark {
   return (SIDE_FRONT_MARKS as readonly string[]).includes(name) || (CENTRE_FRONT_MARKS as readonly string[]).includes(name);
 }
 
-/** The marks dragged so far: the others follow the panel seam's ends. */
-const placed = new Set<PrincessMark>();
-
-/** Reopened: every mark is where it was put. */
-export function princessMarksPlaced() {
-  for (const name of [...SIDE_FRONT_MARKS, ...CENTRE_FRONT_MARKS]) placed.add(name);
-}
-
 const point = ([x, y]: readonly [number, number]) => new Engine.paperScope!.Point(x, y);
 
 /**
@@ -102,7 +95,7 @@ export function placePrincessTemplates(box?: paper.Rectangle, scale?: number) {
   const scope = Engine.paperScope!;
   const tpl = alterState.bustTemplate;
   if (!tpl) return;
-  placed.clear();
+  placedMarks.clear();
   const area = box ?? clearViewArea() ?? new scope.Rectangle(100, 100, 600, 500);
   const side = tpl.waistSide.subtract(tpl.waistCenter).normalize();
   let down = new scope.Point(-side.y, side.x);
@@ -158,7 +151,7 @@ export function movePrincessMark(name: PrincessMark, pt: paper.Point) {
   const tpl = alterState.bustTemplate;
   if (!tpl) return;
   const at = snap(name, pt);
-  placed.add(name);
+  placedMarks.add(name);
   if (name === "cfSeamWaist" || name === "cfSeamTop") {
     alterState[name] = at;
     return;
@@ -172,8 +165,8 @@ export function movePrincessMark(name: PrincessMark, pt: paper.Point) {
       const turn = after.angle - before.angle;
       const scale = after.length / before.length;
       const follow = (p: paper.Point) => w1.add(p.subtract(w0).rotate(turn, new Engine.paperScope!.Point(0, 0)).multiply(scale));
-      if (!placed.has("waistSide")) tpl.waistSide = follow(tpl.waistSide);
-      if (!placed.has("apex")) tpl.apex = follow(tpl.apex);
+      if (!placedMarks.has("waistSide")) tpl.waistSide = follow(tpl.waistSide);
+      if (!placedMarks.has("apex")) tpl.apex = follow(tpl.apex);
     }
   }
   tpl[name] = at;

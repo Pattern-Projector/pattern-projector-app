@@ -530,7 +530,7 @@ describe("A dart", () => {
       });
     }
 
-    it("goes to where the legs would meet when they stop short, near the end of just one, and whichever mark's placed last", () => {
+    it("goes to where the legs would meet when they stop short, near the end of just one, and stays where it's placed after that", () => {
       missedDart(skirt());
       AlterEngine.startAlteration("dart", "change");
       // Under the apex, once the dart's marked.
@@ -546,8 +546,9 @@ describe("A dart", () => {
       drop("leg1", P(800, 100));
       drop("tip", P(566, 440));
       expect(tip().round()).toEqual(P(566, 440));
+      // Both legs are on theirs again, but the tip's been placed.
       drop("leg1", P(630, 100));
-      expect(tip().getDistance(P(580, 572.2))).toBeLessThan(1);
+      expect(tip().round()).toEqual(P(566, 440));
     });
 
     it("goes onto a V in the cutting line, which stays a V", () => {
@@ -571,6 +572,26 @@ describe("A dart", () => {
       const at = Object.fromEntries(def().handles!().map((h) => [h.key, h.point.round()]));
       expect([at.leg0.x, at.leg1.x].sort()).toContain(700);
       expect(at.apex).toEqual(P(580, 484));
+    });
+
+    it("leaves the tip where it was placed when a leg's dropped, and the legs when the tip is", () => {
+      const piece = skirt();
+      drawnDart(piece);
+      new scope.Path({ segments: [[800, 100], [850, 400]], strokeColor: "black", parent: piece });
+      new scope.Path({ segments: [[900, 100], [850, 400]], strokeColor: "black", parent: piece });
+      AlterEngine.startAlteration("dart", "change");
+      const at = (key: string) => def().handles!().find((h) => h.key === key)!.point.clone();
+      const drop = (key: string, pt: paper.Point) => {
+        def().moveHandle!(key, pt);
+        const rest = ["leg0", "leg1"].filter((k) => k !== key).map((k) => [k, at(k)] as const);
+        def().dropHandle!();
+        for (const [k, was] of rest) expect(at(k), k).toEqual(was);
+      };
+      drop("leg0", P(700, 100));
+      // On the point of a dart that was found: its legs aren't taken, as one's been placed.
+      drop("tip", P(850, 401));
+      drop("tip", P(580, 485));
+      drop("leg1", P(750, 100));
     });
 
     it("takes the legs of another dart found, when its tip's dropped on that one", () => {

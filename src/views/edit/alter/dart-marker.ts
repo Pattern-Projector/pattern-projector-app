@@ -26,6 +26,8 @@ export class DartMarker {
   found: FoundDart | null = null;
   /** The dart found that they were last put on, so nudging the tip doesn't put the legs back. */
   private lastFound: FoundDart | null = null;
+  /** The marks put somewhere by hand: placing another doesn't move them. */
+  private placed = new Set<string>();
   /** The mark being dragged. */
   private dragged: string | null = null;
   /** The marks are as they were found or saved, on the piece even if a step before this one has changed it. */
@@ -33,18 +35,21 @@ export class DartMarker {
 
   clear() {
     this.marks = this.found = this.lastFound = this.dragged = null;
+    this.placed.clear();
     this.settled = false;
   }
 
   putOn(dart: FoundDart) {
     this.marks = marksOf(dart);
     this.found = this.lastFound = dart;
+    this.placed.clear();
     this.settled = true;
   }
 
   putWhereSaved(tip: XY, legs: [XY, XY]) {
     this.clear();
     this.marks = { tip: toPoint(tip), legs: [toPoint(legs[0]), toPoint(legs[1])] };
+    for (const { key } of this.handles()) this.placed.add(key);
     this.settled = true;
   }
 
@@ -85,6 +90,7 @@ export class DartMarker {
   drag({ piece, outline }: MarkedPiece, key: string, pt: paper.Point) {
     if (!this.marks) return;
     this.dragged = key;
+    this.placed.add(key);
     this.place(dragMark(piece, outline, this.marks, key, pt));
   }
 
@@ -94,12 +100,13 @@ export class DartMarker {
     this.dragged = null;
     if (!key || !this.marks) return false;
     if (key === "tip") {
-      // Dropped on another dart that was found: that one, legs and all.
+      // Dropped on another dart that was found: that one, legs and all, unless they've been placed.
+      if (this.placed.has("leg0") || this.placed.has("leg1")) return false;
       const other = darts.find((d) => d !== this.lastFound && toPoint(d.point).getDistance(this.marks!.tip) < 1);
       if (other) this.putOn(other);
       return !!other;
     }
-    const tip = on && snapTip(on.piece, on.outline, this.marks);
+    const tip = on && !this.placed.has("tip") && snapTip(on.piece, on.outline, this.marks);
     if (!tip || tip.equals(this.marks.tip)) return false;
     this.place({ ...this.marks, tip });
     return true;
