@@ -117,6 +117,7 @@ when that matters.
 - On a phone or tablet, a tip says you can hold a size to see only that one.
 - On a phone or tablet, the menu to change a piece's name no longer closes as soon as it opens, and opens beside the name instead of over it.
 - Tapping a line of a piece in Edit opens the piece in the list, as tapping inside it does.
+- New size works on more patterns that draw the smallest and largest sizes with the same line, and you can pick both yourself.
 - Hold a size in the Layers tab in Edit to show only that size, as in Project.
 - Pressing Undo after hiding a size in Edit no longer makes the sizes disappear from the Layers tab.
 

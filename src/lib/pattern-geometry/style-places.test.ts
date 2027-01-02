@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { stylesByPlace, type PlacedLine } from "./style-places";
+import { splitByHand, stylesByPlace, type PlacedLine } from "./style-places";
 
 const SOLID = /^(grey|black)/;
 /** The outlines of a square piece in these styles, smallest first, each a little bigger than the last. Their ids are the piece's and their place in it. */
@@ -56,6 +56,39 @@ describe("two sizes in one solid line", () => {
 
   it("are left as one when there are sizes on both sides of one", () => {
     expect(stylesByPlace(onFold("a", ["s", "black", "m", "l", "xl", "black"])).split).toEqual(new Map());
+  });
+});
+
+describe("two sizes in one style, told apart by hand", () => {
+  /** Which lines go with the second of the two picked. */
+  const ofSecond = (lines: PlacedLine[], first: string, second: string) => [...(splitByHand(lines, first, second) ?? [])].sort();
+
+  it("are, in every piece, by the sizes beside them", () => {
+    const lines = [...piece("a", ["black", "s", "m", "black"]), ...piece("b", ["black", "s", "m", "black"], 3000), ...piece("once", ["black"], 6000)];
+    expect(ofSecond(lines, "a0", "a3")).toEqual(["a3", "b3"]);
+    expect(ofSecond(lines, "a3", "a0")).toEqual(["a0", "b0"]);
+  });
+
+  it("are by which is the inner one, when the same sizes are beside both", () => {
+    const lines = [...piece("a", ["black", "s", "black"]), ...piece("b", ["black", "s", "black"], 3000)];
+    expect(ofSecond(lines, "a0", "a2")).toEqual(["a2", "b2"]);
+    expect(ofSecond(lines, "a2", "a0")).toEqual(["a0", "b0"]);
+  });
+
+  it("are when nothing's between them", () => {
+    expect(ofSecond([...piece("a", ["x", "x", "s"]), ...piece("b", ["x", "x", "s"], 3000)], "a0", "a1")).toEqual(["a1", "b1"]);
+  });
+
+  it("aren't when the lines are of one size in two pieces, or are drawn differently", () => {
+    const lines = [...piece("a", ["black", "s", "m", "black"]), ...piece("b", ["black", "s", "m", "black"], 3000)];
+    expect(splitByHand(lines, "a0", "b0")).toBeNull();
+    expect(splitByHand(lines, "a0", "a1")).toBeNull();
+  });
+
+  it("aren't when they're the two sides of a narrow piece", () => {
+    const strip = (style: string, i: number): PlacedLine[] =>
+      [-1, 1].map((side) => ({ id: `${style}${side}`, style, paint: "black 1", dashed: true, closed: false, points: [{ x: 0, y: side * (20 + 15 * i) }, { x: 2000, y: side * (20 + 15 * i) }] }));
+    expect(splitByHand(["s", "m", "l"].flatMap(strip), "l-1", "l1")).toBeNull();
   });
 });
 

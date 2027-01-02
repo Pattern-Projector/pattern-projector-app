@@ -1,6 +1,7 @@
 import { withPoints } from "@/views/edit/alter/saved-points";
 import { offsetPath, type EditLine } from "@/lib/math/geometry";
 import { repairFillRules } from "./fill-rule";
+import { separateJoinedOutlines } from "./joined-outlines";
 import { withStyleCache } from "./style-cache";
 import { boxOfData, gridLinesData, MIN_BOXES_IN_GRID, type Box } from "@/lib/pdfjs-svg/grid";
 import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings } from "./state";
@@ -1039,7 +1040,8 @@ function mergeGridRectangles(doc: Document): number {
  * Joins lines drawn in pieces, end to end, into one path. Some PDFs draw a long line as hundreds
  * of short ones, and each would be a path of its own to draw, pick and save. Only plain lines are
  * joined: ones that look the same in the same group, with the same app data, no dashes (they'd
- * start again at each piece), no fill and nothing see-through. Returns how many paths were joined into others.
+ * start again at each piece), no fill and nothing see-through. One that ends where it starts is whole: two sizes of a
+ * piece can start at the same corner. Returns how many paths were joined into others.
  */
 function joinLinePieces(doc: Document): number {
   interface Piece { el: Element; key: string; d: string; start: Point2D; end: Point2D; straight: boolean; next?: Piece; joined?: boolean }
@@ -1058,6 +1060,7 @@ function joinLinePieces(doc: Document): number {
     const d = el.getAttribute("d") || "";
     const run = openRun(d);
     if (!run || !el.parentElement) continue;
+    if (Math.hypot(run.end.x - run.start.x, run.end.y - run.start.y) <= JOIN_TOLERANCE) continue;
     if (!groupIds.has(el.parentElement)) groupIds.set(el.parentElement, groupIds.size);
     // What the app keeps on a path (its layer, say) has to be the same too: the joined path keeps the first's.
     const key = `${groupIds.get(el.parentElement)}|${el.getAttribute("transform") ?? ""}|${lookKey(el, ["d"])}|${el.getAttribute("data-paper-data") ?? ""}`;
@@ -1779,6 +1782,7 @@ export function liftUniformBlendModeToLayers(layers: paper.Layer[]): void {
 export function normalizeImportedStrokes(item: paper.Item, scope: paper.PaperScope) {
   moveOpacityToShapes(item);
   repairFillRules(item);
+  separateJoinedOutlines(item);
   item.getItems({ match: () => true }).forEach((p: paper.Item) => {
     if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
       if (!p.strokeColor && !p.fillColor) {

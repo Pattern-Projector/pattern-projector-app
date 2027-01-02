@@ -128,6 +128,11 @@ describe("joining lines drawn in pieces", () => {
     expect(prepare(line("M0 0L0 5", 'transform="translate(20 0)"') + line("M0 5L0 10"))).toHaveLength(2);
   });
 
+  it("leaves apart two sizes of a piece that start and end at the same corner", () => {
+    const sizes = ["M0 0L0 50L50 50L0 0", "M0 0L0 60L60 60L0 0"];
+    expect(ds(prepare(line(sizes[0]) + line(sizes[1])))).toEqual(sizes);
+  });
+
   it("leaves closed shapes and paths with more than one part alone", () => {
     expect(prepare(line("M0 0L0 5L5 5Z") + line("M0 0L0 -5"))).toHaveLength(2);
     expect(prepare(line("M0 0L0 5M3 3L4 4") + line("M4 4L5 5"))).toHaveLength(2);

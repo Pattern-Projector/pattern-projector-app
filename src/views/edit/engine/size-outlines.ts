@@ -12,7 +12,7 @@ import { DEFAULT_MATCH_OPTIONS, notchHits, scaleMatchOptions } from "@/lib/patte
 import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
 import type { Loop } from "@/lib/pattern-geometry/loops";
 import { detectPieces, type StyleInfo } from "@/lib/pattern-geometry/pieces";
-import { stylesByPlace } from "@/lib/pattern-geometry/style-places";
+import { splitByHand, stylesByPlace } from "@/lib/pattern-geometry/style-places";
 import { bboxOf, polygonArea, polylineLength } from "@/lib/pattern-geometry/polygon";
 import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
 import { sizeMarks, sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
@@ -149,10 +149,69 @@ function matchStyles(items: readonly paper.Item[]): Map<number, string> {
 /**
  * Gives a line's style, for telling sizes apart: what it's drawn like (see `ownStyleKeyOf`) and how
  * long its dashes are or, for a corner piece, the style of the line it's part of. For several lines,
- * get this once. A pattern with size layers doesn't need its lines matched.
+ * get this once. A pattern with size layers doesn't need its lines matched. Lines split by hand have
+ * their own style: those kept as split or, while picking, those in `splits`.
  */
-export function sizeStyles(): (item: paper.Item) => string | null {
-  return guessSizes(settings.patternLayers ?? []).length >= 2 ? ownStyleKeyOf : stylesAmong("all", () => true);
+export function sizeStyles(splits?: SplitLines): (item: paper.Item) => string | null {
+  if (guessSizes(settings.patternLayers ?? []).length >= 2) return ownStyleKeyOf;
+  const styleOf = stylesAmong("all", () => true);
+  return (item) => (splits ? splits.get(item) : (item.data?.[SPLIT_STYLE] as string | undefined)) ?? styleOf(item);
+}
+
+/** The lines whose style was split by hand into two sizes, and the style each has instead (see `splitSizeStyle`). */
+export type SplitLines = ReadonlyMap<paper.Item, string>;
+
+/** Where a line split by hand keeps its style. It's saved with the pattern. */
+const SPLIT_STYLE = "sizeStyle";
+
+/** The pattern's pieces. Not the background: the copies on the fabrics are in it, and they're the same lines again. */
+const piecesWithSizes = () => paperScope?.project.layers.filter((l) => l.name !== "Background" && !isLayoutCopy(l) && !l.data?.isHelper) ?? [];
+
+/** Every line of theirs that a size can be drawn in. */
+function allSizeLines(): paper.Item[] {
+  const leaves: paper.Item[] = [];
+  for (const piece of piecesWithSizes()) collectLeafItems(piece, leaves, true);
+  return leaves.filter(isSizeLine);
+}
+
+/** The lines split by hand so far. */
+export const splitLines = (): SplitLines => new Map(allSizeLines().flatMap((i) => (i.data?.[SPLIT_STYLE] ? [[i, i.data[SPLIT_STYLE] as string] as const] : [])));
+
+/** Keeps these lines as the ones split by hand, and no others. */
+export function keepSplitLines(splits: SplitLines): void {
+  for (const item of allSizeLines()) {
+    const style = splits.get(item);
+    if (item.data?.[SPLIT_STYLE] === style) continue;
+    const { [SPLIT_STYLE]: _, ...rest } = item.data ?? {};
+    item.data = style ? { ...rest, [SPLIT_STYLE]: style } : rest;
+  }
+}
+
+/** What a style split by hand has after the style it was split from. */
+const BY_HAND = "@by-hand";
+
+/** The lines split by hand, without those of sizes where neither half is picked any more: picked again, they're one. */
+export const withoutUnpicked = (splits: SplitLines, picked: readonly string[]): SplitLines =>
+  new Map([...splits].filter(([, style]) => picked.some((p) => p.split(BY_HAND)[0] === style.split(BY_HAND)[0])));
+
+/**
+ * Splits the style of two lines tapped on a piece, when they're two sizes drawn the same: gives `splits` with the lines
+ * of the second's size added, and their new style. Null when they aren't two sizes.
+ */
+export function splitSizeStyle(first: paper.Item, second: paper.Item, splits: SplitLines): { splits: SplitLines; style: string } | null {
+  const styleOf = sizeStyles(splits);
+  const items = allSizeLines().filter((i) => i === first || i === second || ((i as paper.Path).length ?? 0) >= LONG_ENOUGH_TO_PLACE);
+  const own = styleOf(second)!;
+  const ids = splitByHand(
+    items.flatMap((item) => itemToPolylines(item).map(({ points, closed }) => ({ id: String(item.id), points, closed: !!closed, style: styleOf(item)!, paint: "", dashed: !!item.dashArray?.length }))),
+    String(first.id),
+    String(second.id),
+  );
+  if (!ids) return null;
+  const used = new Set(splits.values());
+  let style = `${own}${BY_HAND}`;
+  while (used.has(style)) style += BY_HAND;
+  return { style, splits: new Map([...splits, ...items.flatMap((i) => (ids.has(String(i.id)) ? [[i, style] as const] : []))]) };
 }
 
 /**
@@ -168,15 +227,10 @@ export function leftOverStyles(): (item: paper.Item) => string | null {
 
 /** The styles of the lines that `isIn`, matched with each other. `which` tells them from other lines asked for. */
 function stylesAmong(which: string, isIn: (item: paper.Item) => boolean): (item: paper.Item) => string | null {
-  // Not the background: the copies on the fabrics are in it, and they're the same lines again.
-  const pieces = paperScope?.project.layers.filter((l) => l.name !== "Background" && !isLayoutCopy(l) && !l.data?.isHelper) ?? [];
+  const pieces = piecesWithSizes();
   // A piece that's worked out again has as many lines as before, but they're new ones.
   const stamp = `${which}:${historyStamp()}:${pieces.map((l) => `${l.id}.${l.children.length}.${l.firstChild?.id}.${l.lastChild?.id}`).join(",")}`;
-  if (matched?.stamp !== stamp) {
-    const leaves: paper.Item[] = [];
-    for (const piece of pieces) collectLeafItems(piece, leaves, true);
-    matched = { stamp, styles: matchStyles(leaves.filter((i) => isSizeLine(i) && isIn(i))) };
-  }
+  if (matched?.stamp !== stamp) matched = { stamp, styles: matchStyles(allSizeLines().filter(isIn)) };
   const { styles } = matched;
   return (item) => styles.get(item.id) ?? ownStyleKeyOf(item);
 }

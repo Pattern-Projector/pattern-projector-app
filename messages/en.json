@@ -339,6 +339,7 @@
       "other": "Use {n} sizes"
     },
     "addMissedSize": "Add a missed size",
+    "pickSizes": "Select a line of each size on the pattern. If two sizes look the same, select both on one piece.",
     "pickMissedSizes": "Select a line of each size that was missed.",
     "addSizes": {
       "one": "Add {n} size",
@@ -348,6 +349,7 @@
     "sizesRenumbered": "The larger sizes have new numbers.",
     "missedSizesNotPlaced": "The highlighted lines weren't added, as they aren't beside the other sizes.",
     "missedSizeNoPlace": "Those lines aren't beside the other sizes, so there's no telling which size they are. Try other lines.",
+    "sizesToldApart": "Those two sizes are drawn the same, so they've been told apart by where their lines are.",
     "sizeHasLayer": "That line is already one of the sizes.",
     "filledDashCleanUp": "This line's dashes are drawn as separate shapes. Clean up can turn them into a line first.",
     "sizesPicked": {
