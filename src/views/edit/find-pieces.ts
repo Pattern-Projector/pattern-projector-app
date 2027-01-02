@@ -522,9 +522,12 @@ function toggleIncluded(piece: PlanPiece): void {
   wizardActions?.refreshCanvas();
 }
 
+/** How far off a name label a tap still counts as on it (screen px). */
+const LABEL_SLACK_PX = 6;
+
 /** The piece whose name label is at the point, and the label. */
 function labelAt(plan: Engine.PieceDetectionPlan, pt: paper.Point, zoom: number): { piece: PlanPiece; label: paper.Item } | null {
-  const slack = 6 / Math.max(0.05, zoom);
+  const slack = LABEL_SLACK_PX / Math.max(0.05, zoom);
   const labels = Engine.paperScope!.project.getItems({ match: (i: paper.Item) => !!i.data?.labelOf && i.bounds.expand(slack * 2).contains(pt) });
   // Where labels overlap, the last one drawn is on top.
   const label = labels[labels.length - 1];
@@ -873,7 +876,16 @@ function openPieceName(plan: Engine.PieceDetectionPlan, piece: PlanPiece, label:
   closeMenus();
   const view = Engine.paperScope!.view;
   const canvas = view.element?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-  const at = view.projectToView(label.bounds.rightCenter);
+  // Clear of the whole label, and of a tap just off its edge: what opens under a finger can be pressed by the same tap.
+  const room = LABEL_SLACK_PX + 2;
+  const from = view.projectToView(label.bounds.topLeft);
+  const to = view.projectToView(label.bounds.bottomRight);
+  const place = {
+    left: canvas.left + from.x - room,
+    top: canvas.top + from.y - room,
+    right: canvas.left + to.x + room,
+    bottom: canvas.top + to.y + room,
+  };
 
   const input = el("input", { type: "text", class: "edit-piece-name-input", value: piece.name, "aria-label": t("Edit.rename") }) as HTMLInputElement;
   let done = false;
@@ -915,7 +927,7 @@ function openPieceName(plan: Engine.PieceDetectionPlan, piece: PlanPiece, label:
       },
     }, [icon("visibility_off"), t("Edit.leaveOut")]),
   ]);
-  pieceNameMenu.show(menu, { x: canvas.left + at.x, y: canvas.top + at.y }, () => finish(typed()));
+  pieceNameMenu.show(menu, place, () => finish(typed()));
   // On a touch screen the keyboard would cover the choices: it opens when the box is tapped.
   if (window.matchMedia?.("(pointer: fine)").matches) {
     input.focus();

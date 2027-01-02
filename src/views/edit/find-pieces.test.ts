@@ -824,6 +824,36 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
         expect(findPiecesState.plan!.pieces.every((p) => p.enabled)).toBe(true);
       });
 
+      it("opens its menu clear of the finger on a phone, even for a piece near the bottom of the screen", () => {
+        buildNamedPieces();
+        vi.stubGlobal("innerWidth", 375);
+        vi.stubGlobal("innerHeight", 812);
+        // The menu as it's laid out on a phone: wider than the room beside the label, and taller than the room under it.
+        const size = { width: 280, height: 367 };
+        const rects = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+          return this.matches(".edit-one-name-menu") ? new DOMRect(parseFloat(this.style.left), parseFloat(this.style.top), size.width, size.height) : new DOMRect();
+        });
+        const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(size.width);
+        const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(size.height);
+        const view = scope.view;
+        const { minX, maxX, minY, maxY } = findPiecesState.plan!.pieces[1].boundary.bbox;
+        const label = new scope.Point((minX + maxX) / 2, (minY + maxY) / 2 - 4);
+        try {
+          for (const y of [300, 478, 703]) {
+            view.center = view.center.add(label.subtract(view.viewToProject(new scope.Point(250, y))));
+            const finger = view.projectToView(label);
+            expect([finger.x, finger.y].map(Math.round)).toEqual([250, y]);
+            const menu = openLabel(1)!.getBoundingClientRect();
+            expect(finger.y < menu.top || finger.y > menu.bottom).toBe(true);
+            expect(menu.top).toBeGreaterThanOrEqual(8);
+            expect(menu.bottom).toBeLessThanOrEqual(812 - 8);
+          }
+        } finally {
+          [rects, width, height].forEach((spy) => spy.mockRestore());
+          vi.unstubAllGlobals();
+        }
+      });
+
       it("can be typed, stays when the other names or the cut lines change, and can be reset", () => {
         buildNamedPieces();
         type(openLabel(0)!, "Yoke", "Enter");
