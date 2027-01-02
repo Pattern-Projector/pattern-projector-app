@@ -4,6 +4,7 @@
  * depth, and how far the new dart's point is from the apex. A fish-eye: how wide, the piece across the seam to carry it onto,
  * and which way it's pressed there.
  */
+import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { ChangeDartSettings, DartSettings, MoveDartSettings } from "@/views/edit/alter-engine";
@@ -230,7 +231,7 @@ function otherPieceChoice(redraw: () => void): HTMLElement[] {
   );
   choice.classList.add("edit-dart-other-piece");
   choice.setAttribute("title", t("Dart.otherPieceTitle"));
-  return [choice];
+  return [el("label", { class: "edit-dart-other" }, [t("Dart.otherPiece"), choice])];
 }
 
 /** A step's name when none of the dart moved: for the one thing that was changed, or that it was changed. */
@@ -264,7 +265,12 @@ export const dartUi: AlterationUi = {
       AlterEngine.refreshAlteration();
       actions.refreshCanvas();
     };
-    if (AlterEngine.dartKind() === "fishEye") return [alterAmount(apply, redraw), ...otherPieceChoice(redraw), pressButton(actions), ...sizesNote()];
+    if (AlterEngine.dartKind() === "fishEye") {
+      const width = alterAmount(apply, redraw);
+      const other = otherPieceChoice(redraw);
+      // Once it crosses the seam, the piece to carry it onto comes first, where it's in view on a phone.
+      return [...(AlterEngine.fishEyeCrosses() ? [...other, width] : [width, ...other]), pressButton(actions), ...sizesNote()];
+    }
     const more = moreButton(actions, redraw);
     if (AlterEngine.dartKind() === "change") {
       const depth = hasDepth();
@@ -280,8 +286,9 @@ export const dartUi: AlterationUi = {
               alterAmount(apply, redraw),
             ]
           : []),
-        setBack.stepper,
+        // How much moves comes first, where it's in view on a phone.
         partStepper(actions, setBack.show),
+        setBack.stepper,
         ...(AlterEngine.showsDartContour() ? contourControls(actions, redraw) : []),
         more,
         ...sizesNote(),

@@ -76,6 +76,33 @@ describe("Change a dart's toolbar", () => {
     expect(apart.value).toBe("1");
   });
 
+  it("has how much moves first, where it's in view on a phone, and follows the mark that moves it", () => {
+    start(390);
+    expect(bar.querySelector("input")).toBe(field("How much of"));
+    AlterEngine.openDefinition()!.moveHandle!("target", new paper.Point(300, 800));
+    draw();
+    expect(field("How much of").value).toBe("100");
+  });
+
+  it("puts the piece a fish-eye's carried onto first once it crosses the seam", () => {
+    const skirt = new scope.Layer({ name: "Skirt" });
+    new scope.Path({ segments: [[600, 100], [900, 100], [900, 800], [600, 800]], closed: true, strokeColor: "black", parent: skirt });
+    Engine.settings.activeLayerName = "Front";
+    AlterEngine.startAlteration("dart", "fishEye");
+    const { moveHandle } = AlterEngine.openDefinition()!;
+    moveHandle!("end0", new paper.Point(250, 600));
+    moveHandle!("end1", new paper.Point(250, 750));
+    alter.spreadAmount = 0.5;
+    AlterEngine.refreshAlteration();
+    draw();
+    const isFirst = () => bar.firstElementChild!.matches(".edit-dart-other");
+    expect(bar.querySelector(".edit-dart-other")!.textContent).toContain("Rest goes on");
+    expect(isFirst()).toBe(false);
+    moveHandle!("end1", new paper.Point(250, 900));
+    draw();
+    expect(isFirst()).toBe(true);
+  });
+
   it("lights More while the dart's pressed the other way", () => {
     start(1100);
     const isLit = () => bar.querySelector(".edit-alter-more")!.className.includes("active") || bar.querySelector(".edit-alter-more")!.getAttribute("aria-pressed") === "true";

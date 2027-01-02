@@ -201,6 +201,23 @@ export function onLeg(pt: paper.Point, a: paper.Point, b: paper.Point, within = 
   return leg.getNearestPoint(pt).getDistance(pt) < within;
 }
 
+/** How far inside the piece's edge a dart that would run past it stops. */
+const SHORT_OF_EDGE = 0.25 * PX_PER_IN;
+
+/**
+ * Where a dart's point goes when it's asked to be at `to`, straight on from `setOut`: there, or as far that way as stays on the
+ * piece. `setOut` can be a little off the piece, when a step before this one moved its seam. Null if none of the way is on it.
+ */
+export function furthestPoint(outline: paper.Path, setOut: paper.Point, to: paper.Point): paper.Point | null {
+  const from = outline.contains(setOut) ? setOut : outline.getNearestPoint(setOut);
+  const way = to.subtract(from);
+  const line = new Engine.paperScope!.Path.Line({ from, to, insert: false });
+  // Not by where it sets out: that's the seam it's on, which can be drawn twice.
+  const edge = Math.min(...outline.getIntersections(line).map((hit) => hit.point.getDistance(from)).filter((d) => d > SHORT_OF_EDGE));
+  const at = edge < way.length ? from.add(way.normalize(Math.max(edge - SHORT_OF_EDGE, edge / 2))) : to;
+  return outline.contains(at) ? at : null;
+}
+
 /** Where a line from `from` going `dir` first meets `outline`. */
 export function rayHit(outline: paper.Path, from: paper.Point, dir: paper.Point): paper.Point | null {
   const ray = new Engine.paperScope!.Path.Line({ from, to: from.add(dir.normalize(100000)), insert: false });

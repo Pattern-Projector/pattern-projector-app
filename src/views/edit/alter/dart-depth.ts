@@ -19,6 +19,30 @@ export function depthPx(): number {
 /** How much deeper a step made a dart, or with a minus, shallower. */
 export const depthSummary = (amount: number, unit: SpreadUnit, direction: SpreadDirection) => `${direction === "remove" ? "−" : ""}${formatFractionOrDecimal(amount, unit, 16)} ${unit}`;
 
+/** A dart's deepened to the nearest 1/16 inch that there's room for. */
+const DEPTH_STEP = PX_PER_IN / 16;
+/** How far along the seam it looks either side of a place to tell whether the piece has a corner there, and how much of a turn is one (degrees). */
+const CORNER_SPAN = PX_PER_IN / 2;
+const PIECE_CORNER = 45;
+/** A dart nearly as wide each side as it's long has a fold that's along its seam, so there's nowhere for its cap to go. */
+const WIDEST = 1.8;
+/** How much more so a dart that's wide or slanted already can get. */
+const A_LITTLE = 1.25;
+
+/** How far a dart's leg can go along the seam from `from` before the piece turns a corner, up to `most`. A notch or a jog, which goes on the same way after it, isn't one. */
+function roomAlong(outline: paper.Path, from: number, way: 1 | -1, most: number): number {
+  const len = outline.length;
+  const at = (by: number) => outline.getPointAt((((from + way * by) % len) + len) % len);
+  const turnAt = (by: number) => Math.abs(at(by).subtract(at(by - CORNER_SPAN)).getDirectedAngle(at(by + CORNER_SPAN).subtract(at(by))));
+  for (let by = CORNER_SPAN; by < most; by += DEPTH_STEP) {
+    if (turnAt(by) < PIECE_CORNER) continue;
+    // It starts to turn before the corner: that's where it turns the most.
+    while (by < most && turnAt(by + 1) > turnAt(by)) by++;
+    return Math.min(by, most);
+  }
+  return most;
+}
+
 /** What the dart does to the cutting line: its legs on it, its point, and the cap between the legs (none for a V). */
 export interface DartPlan {
   legs: [paper.Point, paper.Point];
@@ -28,7 +52,7 @@ export interface DartPlan {
   cap: paper.Point | null;
   /** The dart drawn there, if it was. */
   was: FoundDart | null;
-  /** How much deeper the dart gets: less than nought for shallower, and never more than it had. */
+  /** How much deeper the dart gets: less than nought for shallower, and never more than it had, or than there's room for. */
   depth: number;
   /** How curved its legs are (dart-contour.ts). */
   curve: LegCurve;
@@ -42,12 +66,59 @@ interface NewDart {
   tip: paper.Point;
 }
 
+/** How wide a dart is next to its length, and how far off the seam its cap is next to its width. */
+function shapeOf({ legs, tip, cap }: DartPlan): { wide: number; off: number } {
+  const mouth = legs[1].subtract(legs[0]);
+  const middle = legs[0].add(legs[1]).divide(2);
+  return { wide: mouth.length / tip.getDistance(middle), off: cap ? Math.abs(cap.subtract(middle).cross(mouth.normalize())) / mouth.length : 0 };
+}
+
+/** Whether a dart as deep as this keeps to the shape of a dart: not nearly as wide as it can fold, or with its cap a long way off the seam. One that's `like` that already (short, or at a slant) can be a little more so. */
+function isSound(plan: DartPlan, like: DartPlan | null): boolean {
+  const [now, before] = [shapeOf(plan), like ? shapeOf(like) : { wide: 0, off: 0 }];
+  return now.wide <= Math.max(WIDEST, before.wide * A_LITTLE) && now.off <= Math.max(1, before.off * A_LITTLE);
+}
+
+/**
+ * The dart on `outline` once it's `depth` deeper, as planned by planAsAsked, or as much of that as there's room for: its legs stay on
+ * the seam it's on, and its cap by the seam. Null if it can't be made at all.
+ */
+export function planDart(outline: paper.Path, from: FoundDart | NewDart, depth: number, press: 0 | 1, curve = STRAIGHT_LEGS): DartPlan | null {
+  const asked = planAsAsked(outline, from, depth, press, curve);
+  if (!asked || depth <= 0) return asked;
+  const len = outline.length;
+  const ahead = (a: number, b: number) => (((b - a) % len) + len) % len;
+  const [a, b] = ("legs" in from ? from.legs.map(toPoint) : [from.seamAt, from.seamAt]).map((p) => outline.getNearestLocation(p).offset);
+  // The seam either side of the dart, in the order the cutting line runs. A V's legs are part of that line, so its point says which way is between them.
+  const tipAt = "legs" in from && from.drawn === "outline" ? outline.getNearestLocation(toPoint(from.point)).offset : null;
+  const isInOrder = tipAt === null ? ahead(a, b) <= len / 2 : ahead(a, tipAt) <= ahead(a, b);
+  const [before, after] = isInOrder ? [a, b] : [b, a];
+  const most = Math.min(depth, 2 * Math.min(roomAlong(outline, before, -1, depth / 2), roomAlong(outline, after, 1, depth / 2)));
+  const least = planAsAsked(outline, from, Math.min(DEPTH_STEP, depth), press, curve);
+  if (most === depth && isSound(asked, least)) return asked;
+  for (let less = Math.floor(most / DEPTH_STEP) * DEPTH_STEP; less > 0; less -= DEPTH_STEP) {
+    const plan = planAsAsked(outline, from, less, press, curve);
+    if (plan && isSound(plan, least)) return plan;
+  }
+  return null;
+}
+
+/** The depth a step is saved with: what was asked for, or what was made when that's less. */
+export function depthMade(plan: DartPlan | null): number {
+  const asked = depthPx();
+  if (!plan || asked <= 0 || asked - plan.depth < 0.5) return alterState.spreadAmount;
+  return Number(((plan.depth / PX_PER_IN) * (alterState.spreadUnit === "cm" ? 2.54 : 1)).toFixed(4));
+}
+
+/** Whether there wasn't room for all the depth that was asked for. */
+export const isCutShort = (plan: DartPlan) => depthPx() - plan.depth > 0.5;
+
 /**
  * The dart on `outline` (the piece as it was) once it's `depth` deeper, or null if it can't be made.
  * `from` is the dart drawn there, or where a new one goes. It's pressed toward the leg `press`, in the
  * order the cutting line runs, and its legs have as much of the `curve` as there's room for.
  */
-export function planDart(outline: paper.Path, from: FoundDart | NewDart, depth: number, press: 0 | 1, curve = STRAIGHT_LEGS): DartPlan | null {
+function planAsAsked(outline: paper.Path, from: FoundDart | NewDart, depth: number, press: 0 | 1, curve: LegCurve): DartPlan | null {
   /** All of a dart taken out, when that's as much as it has or more. */
   const closed = (legs: DartPlan["legs"], through: paper.Point, width: number): DartPlan | null =>
     was && { legs, tip: toPoint(was.point), through, cap: null, was, depth: -width, curve: STRAIGHT_LEGS, closes: true };

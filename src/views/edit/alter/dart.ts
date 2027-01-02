@@ -14,9 +14,9 @@ import type { AlterationDef } from "./registry";
 import { forgetSizes } from "./largest-size";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, renderOriginalGhost } from "./utils";
-import { dartsOn, freshCopy, layerNamed, originalOutline, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { dartsOn, freshCopy, furthestPoint, layerNamed, originalOutline, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { leftUntouched } from "./held-piece";
-import { applyDart, depthPx, depthSummary, keepSeamLength, nearerEnd, planDart, type DartPlan } from "./dart-depth";
+import { applyDart, depthMade, depthPx, isCutShort, depthSummary, keepSeamLength, nearerEnd, planDart, type DartPlan } from "./dart-depth";
 import { change, startChange } from "./dart-change";
 import { addHaloText, addMark, addPressArrow, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
 
@@ -26,6 +26,8 @@ const NEW_LENGTH = 3 * PX_PER_IN;
 /** Where a new dart is: on the seam, and its point. */
 let seamAt: paper.Point | null = null;
 let point: paper.Point | null = null;
+/** Where the dart's point is: where it was put, or as near as stays on the piece. Null when there's nowhere. */
+let tip: paper.Point | null = null;
 /** Which leg the dart is pressed toward (in the order the cutting line runs). */
 let press: 0 | 1 = 0;
 /** The darts drawn on the piece as it was. */
@@ -44,7 +46,7 @@ let end: 0 | 1 | null = null;
 /** Where the seam was lengthened to, the last time it was: the end's handle. */
 let lengthenedTo: paper.Point | null = null;
 /** Why it couldn't be made, when it couldn't. */
-let problem: "pointOutside" | "noDart" | "offSeam" | null = null;
+let problem: "pointOutside" | "noDart" | "noRoom" | "offSeam" | "tooDeep" | "tooLong" | null = null;
 
 function refresh() {
   if (!Engine.paperScope?.project || alterState.mode !== "dart") return;
@@ -56,12 +58,15 @@ function refresh() {
   lengthenedTo = null;
   const outline = alteredLayer ? outlineOf(alteredLayer) : null;
   const depth = depthPx();
+  tip = outline && seamAt && point && furthestPoint(outline, seamAt, point);
   if (alteredLayer && outline && depth !== 0) {
-    lastPlan = seamAt && point && planDart(outline, { seamAt, tip: point }, depth, press);
+    lastPlan = seamAt && tip && planDart(outline, { seamAt, tip }, depth, press);
     made = !!lastPlan && applyDart(alteredLayer, outline, lastPlan);
     if (made && keepLength && lastPlan) lengthenedTo = keepSeamLength(alteredLayer, lastPlan, end, found);
-    if (!made) problem = lastPlan ? "offSeam" : point && !outline.contains(point) ? "pointOutside" : "noDart";
+    if (!made) problem = lastPlan ? "offSeam" : !tip ? "pointOutside" : depth > 0 ? "noRoom" : "noDart";
+    else if (lastPlan && isCutShort(lastPlan)) problem = "tooDeep";
   } else leftUntouched(alteredLayer, origLayer);
+  if (!problem && tip && point && tip !== point) problem = "tooLong";
   drawHelpers();
 }
 
@@ -73,23 +78,26 @@ function drawHelpers() {
   clearHelpers();
   const outline = originalOutline();
   if (sayNoCuttingLine(outline)) return;
-  if (!seamAt || !point) return;
+  const at = tip ?? point;
+  if (!seamAt || !at) return;
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();
   if (made) renderOriginalGhost();
   else {
-    const line = new scope.Path.Line({ from: seamAt, to: point, strokeColor: GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [6 / zoom, 4 / zoom] });
+    const line = new scope.Path.Line({ from: seamAt, to: at, strokeColor: GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [6 / zoom, 4 / zoom] });
     line.data = { isHelper: true };
     group.addChild(line);
   }
   if (lastPlan) addPressArrow(group, lastPlan, press);
-  const away = seamAt.subtract(point);
+  const away = seamAt.subtract(at);
   const out = away.length > 1e-6 ? away.normalize(18) : new scope.Point(0, -14);
   addMark(group, seamAt, "seam", t("Dart.seam"), GUIDE_BLUE, out.add(new scope.Point(0, 3)));
   if (lengthenedTo) addMark(group, lengthenedTo, "end", t("Dart.lengthened"), GUIDE_BLUE, new scope.Point(0, -14));
-  addMark(group, point, "point", t("Dart.point"), problem === "pointOutside" ? GUIDE_WARN : GUIDE_BLUE, out.multiply(-1).add(new scope.Point(0, 3)));
-  if (problem) addHaloText(group, point.add(out.multiply(-2.2).divide(zoom)), t(`Dart.${problem}`), 10, GUIDE_WARN);
+  addMark(group, at, "point", t("Dart.point"), problem === "pointOutside" ? GUIDE_WARN : GUIDE_BLUE, out.multiply(-1).add(new scope.Point(0, 3)));
+  // On the dart when it's as long as it can be, as its point's by the piece's edge, and a phone's.
+  const note = problem === "tooLong" ? seamAt.add(at).divide(2) : at.add(out.multiply(-2.2).divide(zoom));
+  if (problem) addHaloText(group, note, t(`Dart.${problem}`), 10, GUIDE_WARN);
   group.bringToFront();
 }
 
@@ -139,8 +147,8 @@ function settings(): AddDartSettings | null {
   if (!seamAt || !point) return null;
   return {
     seamAt: toXY(seamAt),
-    point: toXY(point),
-    amount: alterState.spreadAmount,
+    point: toXY(tip ?? point),
+    amount: depthMade(lastPlan),
     unit: alterState.spreadUnit,
     direction: alterState.spreadDirection,
     press,
@@ -186,7 +194,7 @@ const addDart: AlterationDef<AddDartSettings> = {
     return piece && saved && made && alterState.spreadAmount > 0 ? { pieces: [piece], settings: saved } : null;
   },
   reset() {
-    seamAt = point = null;
+    seamAt = point = tip = null;
     press = 0;
     found = [];
     made = false;
@@ -198,7 +206,7 @@ const addDart: AlterationDef<AddDartSettings> = {
   },
   drawGuides: drawHelpers,
   handles: () => [
-    ...(seamAt && point ? [{ key: "seam", point: seamAt }, { key: "point", point }] : []),
+    ...(seamAt && point ? [{ key: "seam", point: seamAt }, { key: "point", point: tip ?? point }] : []),
     ...(lengthenedTo ? [{ key: "end", point: lengthenedTo }] : []),
   ],
   moveHandle(key, pt) {

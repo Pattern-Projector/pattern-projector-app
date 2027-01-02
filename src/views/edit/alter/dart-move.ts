@@ -252,8 +252,9 @@ function moveDart(outline: paper.Path, dart: FoundDart | null, toward: 0 | 1 | n
   });
 
   const cut = outline.clone({ insert: false }) as paper.Path;
-  const s0 = pointAt(cut, legs[0]);
-  const s1 = pointAt(cut, legs[1]);
+  // On the line, as a drawn leg can stop short of it (another size's, say).
+  const s0 = pointAt(cut, at(o0));
+  const s1 = pointAt(cut, at(o1));
   const st = pointAt(cut, at(ot));
   if (!s0 || !s1 || !st) return null;
   const n = cut.segments.length;
@@ -381,6 +382,8 @@ export function drawMoveGuides(isMade = made, why: string | null = problem) {
   }
   if (!source || !apex) return;
   const to = opensNew() ? target : null;
+  // Until some of it's moved, the mark is there to drag, as that's how to move it.
+  if (!to && target) addMark(group, target, "target", t("Dart.dragToMove"), GUIDE_BLUE, target.subtract(apex).normalize(18).add(new scope.Point(0, 3)));
   for (const end of [source, to]) {
     if (!end) continue;
     const line = new scope.Path.Line({ from: apex, to: end, strokeColor: GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [6 / zoom, 4 / zoom] });
@@ -392,8 +395,16 @@ export function drawMoveGuides(isMade = made, why: string | null = problem) {
   if (to) addMark(group, to, "target", t("Dart.target"), GUIDE_BLUE, out(to).add(new scope.Point(0, 3)));
   addMark(group, apex, "apex", t("Dart.apex"), why === "apexOutside" ? GUIDE_WARN : GUIDE_BLUE, new scope.Point(0, 18));
   // Under the New point mark's name, which a dart has beside its apex.
-  if (why) addHaloText(group, apex.add(new scope.Point(0, (onPattern ? 58 : 36) / zoom)), t(`Dart.${why}`), 10, GUIDE_WARN);
+  // On the dart when it's as long as it can be, as the apex is by the piece's edge, and a phone's.
+  const by = why === "tooLong" ? source.add(apex).divide(2) : apex;
+  if (why) addHaloText(group, by.add(new scope.Point(0, (onPattern ? 58 : 36) / zoom)), t(`Dart.${why}`), 10, GUIDE_WARN);
   group.bringToFront();
+}
+
+/** The dart found whose legs are nearest the cutting line: with several sizes drawn, each has its own. The first found, where that's as near. */
+function nearestTheLine(outline: paper.Path | null): FoundDart {
+  const off = (dart: FoundDart) => (outline ? Math.round(dart.legs.reduce((sum, leg) => sum + outline.getNearestPoint(toPoint(leg)).getDistance(toPoint(leg)), 0)) : 0);
+  return found.map((dart) => ({ dart, by: off(dart) })).reduce((a, b) => (b.by < a.by ? b : a)).dart;
 }
 
 /** A wedge to start with: in the middle of the top, with the apex in the middle of the piece. */
@@ -442,7 +453,7 @@ export function startMove(saved?: MoveDartSettings, change?: { refresh: () => vo
     alterState.spreadDirection = "add";
     source = apex = target = null;
     onPattern = !!change;
-    if (change && found[0]) marker.putOn(found[0]);
+    if (change && found[0]) marker.putOn(nearestTheLine(outline));
     else if (change) marker.putTemplate();
     else if (outline) startWedge(outline);
   }
@@ -496,7 +507,7 @@ export function moveHandles(): { key: string; point: paper.Point }[] {
   return [
     ...(!onPattern || canPickOther() ? [{ key: "source", point: source }] : []),
     { key: "apex", point: apex },
-    ...(opensNew() && target ? [{ key: "target", point: target }] : []),
+    ...(target ? [{ key: "target", point: target }] : []),
     ...(onPattern ? marker.handles().filter((h) => h.key !== "tip" || tipIsApart()) : []),
   ];
 }
@@ -511,6 +522,8 @@ export function moveMoveHandle(key: string, pt: paper.Point) {
   } else if (outline && key === "target") {
     target = outline.getNearestPoint(pt);
     targetPlaced = true;
+    // None of it moved yet: all of it does.
+    if (!opensNew()) part = 1;
   } else if (outline && key === "source") {
     // Another dart that was found, legs and all.
     const dart = onPattern ? dartNear(found, pt) : null;

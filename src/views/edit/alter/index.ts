@@ -14,7 +14,7 @@ export { canCleanUpFirst, lacksCuttingLine, moveDrawnMark } from "./draw";
 export { mayHaveWrongLine } from "./small-line";
 export { contourShape } from "./dart-change";
 export { dartContour, dartIsPressedOver, dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartContour, setDartKeepsSeamLength, showDartContour, showsDartContour } from "./dart";
-export { fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";
+export { fishEyeCrosses, fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";
 export { holdPiece, isPieceHeld, letGoOfPiece } from "./held-piece";
 export { layerNamed } from "./dart-geometry";
 export { CUP_SET_BACK, movePart, moveSetBack, setMovePart, setMoveSetBack } from "./dart-move";

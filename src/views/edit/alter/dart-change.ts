@@ -11,9 +11,9 @@ import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import type { AddDartSettings, ChangeDartSettings, MoveDartSettings, SpreadUnit } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { applyDart, depthPx, depthSummary, keepSeamLength, nearerEnd, planDart, type DartPlan } from "./dart-depth";
+import { applyDart, depthMade, depthPx, depthSummary, isCutShort, keepSeamLength, nearerEnd, planDart, type DartPlan } from "./dart-depth";
 import { curveThrough, drawnCurve, fitCurve, fullestOn, HALFWAY, sameCurve, shareOf, STRAIGHT_LEGS, type LegCurve } from "./dart-contour";
-import { freshCopy, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { freshCopy, furthestPoint, joinOutline, layerNamed, originalOutline, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { mouthOf } from "./dart-marks";
 import { applyMove, CUP_SET_BACK, drawMoveGuides, drawnPress, dropMoveHandle, followMarks, marksAtPoint, moveApex, moveHandles, moveMoveHandle, movePart, movePress, moveProblem, movesDart, moveSettings, moveSourceIsDart, moveSummary, opensNew, otherDarts, pressMoveOtherWay, setMoveSetBack, startMove } from "./dart-move";
 import { addMark, addPressArrow, GUIDE_BLUE } from "./draw";
@@ -58,8 +58,10 @@ let deepened: DartPlan | null = null;
 let shown: { legs: [paper.Point, paper.Point]; tip: paper.Point; curve: LegCurve } | null = null;
 /** While New point's dragged: how far the mark is from the point, where the apex was, and whether the apex has been taken along. */
 let grip: { by: paper.Point; apex: paper.Point; pushed: boolean } | null = null;
+/** The point was dragged past the piece's edge, and stopped short of it. */
+let stoppedShort = false;
 /** Why it couldn't all be done, when it couldn't. */
-let problem: "offSeam" | "tooShallow" | "noneLeft" | "contourMost" | ReturnType<typeof moveProblem> = null;
+let problem: "offSeam" | "noRoom" | "tooDeep" | "tooLong" | "tooShallow" | "noneLeft" | "contourMost" | ReturnType<typeof moveProblem> = null;
 
 function refresh() {
   const { origLayer, alteredLayer } = freshCopy();
@@ -81,6 +83,7 @@ function refresh() {
     else deepen(alteredLayer, outline, dart, depth);
   }
   if (made && !problem && shown && contour !== null && Math.abs(contour) * PX_PER_IN - Math.abs(shown.curve.bow) > 1) problem = "contourMost";
+  if (made && !problem && stoppedShort) problem = "tooLong";
   drawGuides();
 }
 
@@ -108,12 +111,13 @@ function moveIt(altered: paper.Layer, outline: paper.Path, dart: FoundDart, was 
 function deepen(altered: paper.Layer, outline: paper.Path, dart: FoundDart, depth: number) {
   const plan = planDart(outline, dart, depth, ownPress ?? drawnPress(outline, dart, drawn), ownCurve());
   made = !!plan && applyDart(altered, outline, plan);
-  if (!plan || !made) return void (problem = "offSeam");
+  if (!plan || !made) return void (problem = plan ? "offSeam" : "noRoom");
   deepened = plan;
   shown = plan.closes ? null : plan;
   if (keepLength) lengthenedTo = keepSeamLength(altered, plan, end, otherDarts(dart));
   if (plan.closes) problem = movesDart() ? "noneLeft" : plan.depth - depth > 1 ? "tooShallow" : null;
   else if (movesDart()) moveIt(altered, outlineOf(altered)!, { ...dart, legs: plan.legs, point: plan.tip }, plan.curve);
+  if (!problem && isCutShort(plan)) problem = "tooDeep";
 }
 
 function drawGuides() {
@@ -200,7 +204,15 @@ function dragPoint(pt: paper.Point) {
   const reach = apex.subtract(middle);
   const along = pt.subtract(grip.by).subtract(middle).dot(reach.normalize());
   const isPast = along > reach.length && !opensNew();
-  if (isPast) setMoveSetBack(0, middle.add(reach.normalize(along)));
+  const outline = originalOutline();
+  // From the point it has now, as the middle of a V's mouth is off the piece.
+  const asked = middle.add(reach.normalize(along));
+  const reached = (isPast && outline && furthestPoint(outline, shown.tip, asked)) || null;
+  stoppedShort = isPast && reached !== asked;
+  if (isPast) {
+    if (!reached) return refresh();
+    setMoveSetBack(0, reached);
+  }
   else {
     // To the 16th or millimetre the toolbar shows.
     const per = alterState.spreadUnit === "cm" ? 25.4 : 16;
@@ -249,7 +261,7 @@ function settings(): ChangeDartSettings | null {
   return {
     kind: "change",
     marked,
-    depth: alterState.spreadAmount,
+    depth: depthMade(deepened),
     direction: alterState.spreadDirection,
     ...(ownPress !== null ? { ownPress } : {}),
     ...(keepLength ? { keepLength, ...(end !== null ? { lengthenEnd: end } : {}) } : {}),
@@ -273,7 +285,7 @@ function reset() {
   keepsShape = true;
   showsContour = false;
   drawn = STRAIGHT_LEGS;
-  keepLength = made = false;
+  keepLength = made = stoppedShort = false;
   deepened = lengthenedTo = shown = grip = problem = null;
 }
 
@@ -306,7 +318,10 @@ export const change = {
   moveHandle(key: string, pt: paper.Point) {
     if (key === "newPoint") return dragPoint(pt);
     if (key === "curve") return dragCurve(pt);
-    if (key !== "end") return moveMoveHandle(key, pt);
+    if (key !== "end") {
+      stoppedShort = false;
+      return moveMoveHandle(key, pt);
+    }
     // Dragged toward the seam's other end: lengthened there instead.
     end = (deepened && nearerEnd(layerNamed(alterState.alteredLayerName), deepened, pt)) ?? end;
     refresh();

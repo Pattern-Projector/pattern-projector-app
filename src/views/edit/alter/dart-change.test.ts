@@ -576,6 +576,40 @@ describe("Changing a dart on the pattern", () => {
     });
   });
 
+  describe.each([false, true])("asked for too much, where the dart's a V: %s", (isV) => {
+    const said = () => alter.helperGroup!.children.filter((c) => c.className === "PointText").map((c) => (c as paper.PointText).content).join(" ");
+    const outline = () => (working().getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper && (i as paper.Path).closed }) as paper.Path[])[0];
+    beforeEach(() => {
+      draw("closed", isV);
+      AlterEngine.startAlteration("dart", "change");
+    });
+
+    it("stops New point short of the far edge, and says so", () => {
+      const mark = () => def().handles!().find((h) => h.key === "newPoint")!.point;
+      def().moveHandle!("newPoint", mark());
+      def().moveHandle!("newPoint", mark().add(new scope.Point(-3000, -500)));
+      def().dropHandle!();
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(said()).toContain("as long as the dart can go");
+      const { apex } = def().current() as ChangeDartSettings;
+      expect(apex.x).toBeGreaterThan(110);
+      expect(apex.x).toBeLessThan(140);
+      expect(outline().bounds.left).toBeCloseTo(100, 1);
+    });
+
+    it("is made only as deep as there's room for, keeping the piece's corners", () => {
+      const area = Math.abs(outline().area);
+      alter.spreadAmount = 30;
+      AlterEngine.refreshAlteration();
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(said()).toContain("as deep as the dart can go");
+      expect(Math.abs(outline().area) / area).toBeGreaterThan(0.85);
+      expect(outline().bounds.right).toBeLessThan(650);
+      for (const at of [[450, 300], [450, 800]]) expect(outline().segments.some((s) => s.point.getDistance(new scope.Point(at)) < 1)).toBe(true);
+      expect((def().current() as ChangeDartSettings).depth).toBeLessThan(3);
+    });
+  });
+
   describe("the New point mark", () => {
     const at = (key: string) => def().handles!().find((h) => h.key === key)?.point;
     const tip = new paper.Point(SIDE_TIP);

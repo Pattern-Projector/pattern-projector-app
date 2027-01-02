@@ -45,6 +45,9 @@ when that matters.
 
 - On a touch screen, you can slide a toolbar from anywhere on it, including the cm/in menu, and sliding over − and + no longer changes the number.
 - On a phone or tablet, a toolbar you've slid along stays where it is when you type a number.
+- In Change a dart, there's a mark to drag from the start that moves the dart, and Move comes first in the toolbar.
+- A dart that's too deep or too long for a piece is made as big as fits, with a note, instead of changing the piece's shape.
+- When a fish-eye dart crosses a seam, a note shows where to choose the piece the rest of it goes on.
 - Editing, undoing and saving are much faster when your pieces are laid out on fabric.
 - After Save a copy, you carry on in the copy, and the warning that the file was changed elsewhere goes away.
 - Projecting a fabric no longer shows parts of other pieces beside it.

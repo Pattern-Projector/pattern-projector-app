@@ -146,6 +146,21 @@ describe("A fish-eye dart", () => {
       expect(edge(named(alter.cfAlteredLayerName)).bounds.top).toBeLessThan(300);
     });
 
+    it("points to where the other piece is chosen once it crosses the seam, until one is", () => {
+      const { skirt } = pieces();
+      const hints = () => alter.helperGroup!.children.some((c) => c.className === "PointText" && (c as paper.PointText).content.includes("Rest goes on"));
+      expect(AlterEngine.fishEyeCrosses()).toBe(true);
+      expect(hints()).toBe(true);
+      AlterEngine.setFishEyeOtherPiece(skirt);
+      expect(AlterEngine.fishEyeCrosses()).toBe(true);
+      expect(hints()).toBe(false);
+      AlterEngine.setFishEyeOtherPiece(null);
+      const [end] = (def().current() as FishEyeDartSettings).ends;
+      def().moveHandle!("end1", P(end.x, 900));
+      expect(AlterEngine.fishEyeCrosses()).toBe(false);
+      expect(hints()).toBe(false);
+    });
+
     it("presses both darts the same way, and slants the same way", () => {
       const { skirt } = pieces();
       AlterEngine.setFishEyeOtherPiece(skirt);

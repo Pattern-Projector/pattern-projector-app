@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import paper from "paper";
 import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
-import { outlineOf } from "./dart-geometry";
+import { outlineOf, type FoundDart } from "./dart-geometry";
+import { planDart } from "./dart-depth";
 import type { DartSettings } from "./types";
 
 /**
@@ -141,6 +142,84 @@ describe("A dart", () => {
     expect(AlterEngine.isAlterationReady()).toBe(false);
     const texts = alter.helperGroup!.children.filter((c) => c.className === "PointText").map((c) => (c as paper.PointText).content);
     expect(texts.some((s) => s.includes("inside the piece"))).toBe(true);
+  });
+
+  describe("asked for too much", () => {
+    const at = (key: string) => AlterEngine.openDefinition()!.handles!().find((h) => h.key === key)!.point;
+    const says = (words: string) => alter.helperGroup!.children.some((c) => c.className === "PointText" && (c as paper.PointText).content.includes(words));
+    const whole = 960 * 1920;
+
+    it("stops a point dragged past the far edge just short of it, and says so", () => {
+      skirt();
+      AlterEngine.startAlteration("dart");
+      deepen(1);
+      AlterEngine.openDefinition()!.moveHandle!("point", P(580, 5000));
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(at("point").round()).toEqual(P(580, 1996));
+      expect(says("as long as the dart can go")).toBe(true);
+      const saved = AlterEngine.openDefinition()!.current() as { point: { x: number; y: number } };
+      expect(P(saved.point.x, saved.point.y).round()).toEqual(P(580, 1996));
+      AlterEngine.openDefinition()!.moveHandle!("point", P(580, 1000));
+      expect(at("point").round()).toEqual(P(580, 1000));
+      expect(says("as long as the dart can go")).toBe(false);
+    });
+
+    it("makes one that's short and wide already deeper still, but not by a lot", () => {
+      const seam = new paper.Path({ segments: [[100, 100], [1060, 100], [1060, 2020], [100, 2020]], closed: true, insert: false });
+      const dart = { point: P(580, 220), legs: [P(450, 100), P(710, 100)], drawn: "lines" } as FoundDart;
+      expect(planDart(seam, dart, 24, 0)?.depth).toBe(24);
+      expect(planDart(seam, dart, 480, 0)?.depth).toBeLessThan(100);
+    });
+
+    it("isn't stopped by its own seam drawn twice", () => {
+      skirt([[100, 100], [1060, 100], [1060, 2020], [100, 2020], [100, 100], [100, 112], [1060, 112], [1060, 100]]);
+      AlterEngine.startAlteration("dart");
+      AlterEngine.openDefinition()!.moveHandle!("point", P(580, 600));
+      expect(at("point").round()).toEqual(P(580, 600));
+    });
+
+    it("stops where the piece does on the way to a point that's on it again farther on", () => {
+      // A bite out of the right side, as at a crotch.
+      skirt([[100, 100], [1060, 100], [1060, 800], [400, 800], [400, 1200], [1060, 1200], [1060, 2020], [100, 2020]]);
+      AlterEngine.startAlteration("dart");
+      deepen(1);
+      AlterEngine.openDefinition()!.moveHandle!("point", P(580, 1600));
+      expect(at("point").round()).toEqual(P(580, 776));
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+    });
+
+    it.each([6, 12, 20, 50])("is only as deep as there's room for when it's %s\" deep, and is saved as deep as it is", (inches) => {
+      skirt();
+      AlterEngine.startAlteration("dart");
+      deepen(inches);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(says("as deep as the dart can go")).toBe(true);
+      // The piece keeps its corners and its size, and the cap stays by the seam.
+      for (const [x, y] of [[100, 100], [1060, 100], [1060, 2020], [100, 2020]]) expect(has(corners(), x, y)).toBe(true);
+      expect(Math.abs(outline().area) / whole).toBeCloseTo(1, 1);
+      const [a, , b] = openLines()[0].segments.map((s) => s.point);
+      expect(100 - outline().bounds.top).toBeLessThanOrEqual(a.getDistance(b));
+      const saved = AlterEngine.openDefinition()!.current() as { amount: number };
+      expect(saved.amount * 96).toBeCloseTo(a.getDistance(b), 1);
+      const shape = outline().pathData;
+      AlterEngine.openDefinition()!.start(saved);
+      expect(outline().pathData).toBe(shape);
+    });
+
+    it("keeps to its own seam near a corner, but goes over a notch", () => {
+      skirt([[100, 100], [700, 100], [700, 112], [712, 112], [712, 100], [1060, 100], [1060, 2020], [100, 2020]]);
+      AlterEngine.startAlteration("dart");
+      const { moveHandle } = AlterEngine.openDefinition()!;
+      moveHandle!("seam", P(640, 100));
+      moveHandle!("point", P(640, 1500));
+      deepen(3);
+      expect(openLines()[0].segments[2].point.x).toBeGreaterThan(720);
+      moveHandle!("seam", P(960, 100));
+      deepen(6);
+      expect(has(corners(), 1060, 100)).toBe(true);
+      expect(openLines()[0].segments[2].point.y).toBeCloseTo(100, 1);
+      expect(says("as deep as the dart can go")).toBe(true);
+    });
   });
 
   it("follows its seam handle along the edge, with its point coming along", () => {
