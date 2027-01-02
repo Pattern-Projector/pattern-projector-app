@@ -185,6 +185,62 @@ describe("saving over a file changed on another device", () => {
   });
 });
 
+describe("saving while the file's still being written", () => {
+  const LATER = svg('<path d="M0 0H30"/>');
+  const save = (text: string, silent: boolean, workingCopyOnly = false) => savePattern({ projectId: "p1", svg: text, name: "bodice.svg", silent, workingCopyOnly });
+  /** Drive has the new version before it says it's done, as when it's slow. Returns how to let it finish. */
+  const slowDrive = () => {
+    let finish = () => {};
+    const done = new Promise<void>((resolve) => (finish = resolve));
+    picker.write.mockImplementationOnce(async ({ data }: { data: string }) => {
+      drive = atob(data);
+      await done;
+      return { lastModified: 5 };
+    });
+    return () => finish();
+  };
+  const asked = () => document.querySelector(".modal") !== null || getRuntimeSaveState("p1").fileChangedOutside;
+
+  it("doesn't take the app's own quiet save for a change from somewhere else", async () => {
+    await store();
+    const finish = slowDrive();
+    const quiet = save(NEW, true);
+    await vi.waitFor(() => expect(drive).toContain("M0 0H20"));
+    const pressed = save(LATER, false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked()).toBe(false);
+    finish();
+    expect([(await quiet).fileSaved, (await pressed).fileSaved]).toEqual([true, true]);
+    expect(asked()).toBe(false);
+    expect(drive).toContain("M0 0H30");
+    expect(await takeNewestVersion("p1")).toBe("same");
+  });
+
+  it("keeps the app's own copy meanwhile, without waiting or forgetting what was written", async () => {
+    await store();
+    const finish = slowDrive();
+    const quiet = save(NEW, true);
+    await vi.waitFor(() => expect(drive).toContain("M0 0H20"));
+    expect((await save(LATER, true, true)).workingCopySaved).toBe(true);
+    expect(await textOf("p1")).toContain("M0 0H30");
+    // Still writing: opening the pattern waits for it.
+    expect(getRuntimeSaveState("p1").isSaving).toBe(true);
+    const copies = [save(LATER, true, true), save(LATER, true, true)];
+    finish();
+    await Promise.all([quiet, ...copies]);
+    expect((await save(LATER, true)).fileSaved).toBe(true);
+    expect(asked()).toBe(false);
+  });
+
+  it("still asks when the file was changed somewhere else after the quiet save", async () => {
+    await store();
+    await save(NEW, true);
+    drive = LATER;
+    expect((await save(OLD, true)).fileSaved).toBe(false);
+    expect(drive).toBe(LATER);
+  });
+});
+
 describe("picking the file again", () => {
   it("asks before replacing changes that aren't in the file", async () => {
     const mine = svg('<path d="M0 0H99"/>');

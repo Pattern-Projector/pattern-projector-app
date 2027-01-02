@@ -70,6 +70,7 @@ when that matters.
 - Editing, undoing and saving are much faster when your pieces are laid out on fabric.
 - Undo keeps going back past a split, instead of getting stuck.
 - After Save a copy, you carry on in the copy, and the warning that the file was changed elsewhere goes away.
+- Saving no longer says a file was changed elsewhere when it was only changed in the app.
 - Projecting a fabric no longer shows parts of other pieces beside it.
 - A piece you move past the fabric's edge in Project shows its lines while you drag it, not only its box.
 - Fit on fabric no longer puts pieces on top of each other when a pattern has several sizes drawn together or in dashed lines.

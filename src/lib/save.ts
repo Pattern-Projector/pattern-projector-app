@@ -336,18 +336,57 @@ async function saveCopy(options: SavePatternOptions, otherwise: SavePatternResul
   return otherwise;
 }
 
+/** The last save in line for each pattern. */
+type Line = Map<string, Promise<unknown>>;
+/** Changes to what the app has of a pattern: quick, so nothing waits long. */
+const keeping: Line = new Map();
+/** Writing to a pattern's file, which can take a while in Google Drive. */
+const writing: Line = new Map();
+
+/** Does `work` once what's already in line for the pattern is done. */
+function inLine<T>(line: Line, id: string, work: () => Promise<T>): Promise<T> {
+  const before = line.get(id);
+  const mine = before ? before.then(work, work) : work();
+  line.set(id, mine);
+  const leave = () => {
+    if (line.get(id) === mine) line.delete(id);
+  };
+  void mine.then(leave, leave);
+  return mine;
+}
+
+/** A pattern as the app's own copy of it was just saved, and what's to go in its file. */
+interface KeptCopy {
+  result: SavePatternResult;
+  svgName: string;
+  svgWithBlock: string;
+  hashing: Promise<string>;
+}
+
 /**
  * Unified save pipeline:
  * 1. Writes the working copy (`projects` + `content`) first, bumping `revision`.
  * 2. Writes the home file (or prompts/downloads on manual save), updating `savedRevision` or
  *    `exportedRevision` only when the file was genuinely written.
+ *
+ * A file is written by one save at a time. Otherwise Save, pressed while a quiet save is still
+ * writing, would find the app's own new version there and take it for a change from somewhere else.
  */
 export async function savePattern(options: SavePatternOptions): Promise<SavePatternResult> {
+  const id = (!options.forceSaveAs && options.projectId) || generateProjectId();
+  const kept = await inLine(keeping, id, () => keepCopy(id, options));
+  if (!kept.result.workingCopySaved || options.workingCopyOnly) return kept.result;
+  const written = await inLine(writing, id, () => writeFile(id, options, kept));
+  // Out of the line by now: saves of this pattern don't wait while the person picks where the copy goes.
+  return written === "copy" ? saveCopy(options, kept.result) : written;
+}
+
+/** Step 1 of a save: the app's own copy. */
+async function keepCopy(id: string, options: SavePatternOptions): Promise<KeptCopy> {
   const silent = Boolean(options.silent);
-  const existing = !options.forceSaveAs && options.projectId ? await getProject(options.projectId) : undefined;
   /** What a copy is made from: it's shown the same way. */
-  const source = options.forceSaveAs && options.projectId ? await getProject(options.projectId) : existing;
-  const id = options.forceSaveAs ? generateProjectId() : existing?.id || options.projectId || generateProjectId();
+  const source = options.projectId ? await getProject(options.projectId) : undefined;
+  const existing = options.forceSaveAs ? undefined : source;
   const svgName = isSvgName(options.name)
     ? options.name
     : `${options.name.replace(/\.[^/.]+$/, "") || "pattern"}.svg`;
@@ -358,6 +397,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
   const encoded = new TextEncoder().encode(svgWithBlock);
   // Worked out while the rest is saved, and waited for once the file is written.
   const hashing = hashBytes(encoded);
+  const kept = (result: Omit<SavePatternResult, "projectId">): KeptCopy => ({ result: { projectId: id, ...result }, svgName, svgWithBlock, hashing });
   const buffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
 
   if (!silent) {
@@ -391,8 +431,8 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     if (!existing) {
       const hasRoom = await makeRoomForProject(id);
       if (!hasRoom) {
-        setRuntimeSaveState(id, { isSaving: false });
-        return { projectId: id, workingCopySaved: false, fileSaved: false };
+        setRuntimeSaveState(id, { isSaving: writing.has(id) });
+        return kept({ workingCopySaved: false, fileSaved: false });
       }
     }
     try {
@@ -412,35 +452,42 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     setRuntimeSaveState(id, { workingCopyFailed: false });
   } catch (err) {
     console.error("Working copy save failed:", err);
-    setRuntimeSaveState(id, { isSaving: false, workingCopyFailed: true });
+    setRuntimeSaveState(id, { isSaving: writing.has(id), workingCopyFailed: true });
     if (!silent) {
       showToast(t("Files.saveFailed"));
     }
-    return { projectId: id, workingCopySaved: false, fileSaved: false };
+    return kept({ workingCopySaved: false, fileSaved: false });
   }
 
-  if (options.workingCopyOnly) {
-    setRuntimeSaveState(id, { isSaving: false });
-    return { projectId: id, record, workingCopySaved: true, fileSaved: false };
-  }
+  // Its file may still be being written by an earlier save.
+  if (options.workingCopyOnly) setRuntimeSaveState(id, { isSaving: writing.has(id) });
+  return kept({ record, workingCopySaved: true, fileSaved: false });
+}
 
-  // Step 2: Home file (or picker / download when manual).
+/** Step 2 of a save: the pattern's file, or the picker or a download when the person pressed Save. "copy" when they chose to save a copy instead. */
+async function writeFile(id: string, options: SavePatternOptions, { result, svgName, svgWithBlock, hashing }: KeptCopy): Promise<SavePatternResult | "copy"> {
+  const silent = Boolean(options.silent);
+  const record = result.record!;
+  // The file as it is now: a save before this one may have just written it.
+  const home = (options.forceSaveAs ? undefined : await getProject(id))?.home ?? record.home;
+  const updateHome = (update: (cur: ProjectRecord) => ProjectRecord) => inLine(keeping, id, () => updateProject(id, update));
+  setRuntimeSaveState(id, { isSaving: true });
+
   try {
     if (isNativePlatform()) {
-      const existingRef = options.forceSaveAs ? undefined : existing?.home?.nativeRef;
+      const existingRef = home?.nativeRef;
       const base64 = await blobToBase64(new Blob([svgWithBlock], { type: "image/svg+xml" }));
 
       if (existingRef) {
-        const knownHash = existing?.home?.fileHash;
+        const knownHash = home?.fileHash;
         if (knownHash && !options.replaceChanged && (await nativeFileChanged(existingRef, knownHash))) {
-          const next = await whenFileChanged(id, existing?.home?.fileName || svgName, silent);
-          const notWritten = { projectId: id, record, workingCopySaved: true, fileSaved: false };
-          if (next === "copy") return saveCopy(options, notWritten);
-          if (next === "stop") return notWritten;
+          const next = await whenFileChanged(id, home?.fileName || svgName, silent);
+          if (next === "copy") return "copy";
+          if (next === "stop") return result;
         }
         const res = await NativeFilePicker.write({ ref: existingRef, data: base64 });
         const fileHash = await hashing;
-        const updated = await updateProject(id, (cur) => ({
+        const updated = await updateHome((cur) => ({
           ...cur,
           home: {
             fileName: cur.home?.fileName || svgName,
@@ -461,7 +508,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
         const created = await createNativeFile(svgName, "image/svg+xml", base64);
         const finalName = created?.name || svgName;
         const fileHash = await hashing;
-        const updated = await updateProject(id, (cur) => ({
+        const updated = await updateHome((cur) => ({
           ...cur,
           name: finalName,
           home: {
@@ -482,10 +529,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       return { projectId: id, record, workingCopySaved: true, fileSaved: false };
     }
 
-    const homeHandle = options.forceSaveAs
-      ? null
-      : (existing?.home?.handle ?? record.home?.handle ?? null);
-    let handle: SaveHandle | null = homeHandle;
+    let handle: SaveHandle | null = home?.handle ?? null;
     if (handle && !canSaveOver(handle.name)) {
       handle = null;
     }
@@ -562,16 +606,15 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     if (
       !options.forceSaveAs &&
       !options.replaceChanged &&
-      record.home?.fileLastModified &&
+      home?.fileLastModified &&
       typeof handle.getFile === "function"
     ) {
       try {
         const diskFile = await handle.getFile();
-        if (diskFile.lastModified && diskFile.lastModified !== record.home.fileLastModified) {
+        if (diskFile.lastModified && diskFile.lastModified !== home.fileLastModified) {
           const next = await whenFileChanged(id, handle.name || svgName, silent);
-          const notWritten = { projectId: id, record, workingCopySaved: true, fileSaved: false };
-          if (next === "copy") return saveCopy(options, notWritten);
-          if (next === "stop") return notWritten;
+          if (next === "copy") return "copy";
+          if (next === "stop") return result;
         }
       } catch {
         // Proceed if getFile() is unavailable on a mock handle
@@ -594,7 +637,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     }
 
     const fileHash = await hashing;
-    const updated = await updateProject(id, (cur) => ({
+    const updated = await updateHome((cur) => ({
       ...cur,
       name: finalName,
       home: {
