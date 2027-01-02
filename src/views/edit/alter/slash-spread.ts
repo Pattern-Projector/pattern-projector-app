@@ -49,7 +49,8 @@ function cornerAngle(before: paper.Point, at: paper.Point, after: paper.Point): 
 
 /**
  * The cut: a dashed line through its points with a handle at each to drag. A
- * pivot's ends are named (the pivot, and the end that spreads or overlaps), and the line shows its
+ * pivot's ends are named (the pivot, and the end that spreads or overlaps, or what each end does
+ * when it pivots at its corner), and the line shows its
  * length and angle; a bent one shows each leg's length and the angle at each corner. A corner
  * outside the piece draws the line in the warning colour, and says so.
  */
@@ -76,7 +77,10 @@ function drawSlashHelpers(points: paper.Point[]) {
   const last = points.length - 1;
   // A parallel spread moves the whole side, so neither end is special.
   const pivot = alterState.spreadType !== "parallel";
-  const openLabel = alterState.spreadDirection === "remove" ? t("Common.overlap") : t("Edit.spread");
+  const atCorner = pivotsAtCorner();
+  const [openLabel, otherLabel] = alterState.spreadDirection === "remove" ? [t("Common.overlap"), t("Edit.spread")] : [t("Edit.spread"), t("Common.overlap")];
+  // Turned about its corner, an L's other leg does the opposite of its last one.
+  const startLabel = atCorner ? otherLabel : t("Edit.pivotShort");
   points.forEach((at, i) => {
     const name = i === 0 ? "start" : i === last ? "end" : "corner";
     const handle = new scope.Path.Circle(at, handleRadius / zoom);
@@ -91,9 +95,11 @@ function drawSlashHelpers(points: paper.Point[]) {
       // Outside the corner, clear of both legs.
       const out = at.subtract(points[i - 1].subtract(at).normalize().add(points[i + 1].subtract(at).normalize()));
       const dir = out.subtract(at).length > 1e-4 ? out.subtract(at).normalize() : new paper.Point(1, 0);
-      addHaloText(hGroup, at.add(dir.multiply((handleRadius + 12) / zoom)), `${cornerAngle(points[i - 1], at, points[i + 1])}°`, 9);
+      const angle = `${cornerAngle(points[i - 1], at, points[i + 1])}°`;
+      if (atCorner) labelBeyond(hGroup, at, at.subtract(dir), `${t("Edit.pivotShort")} • ${angle}`, handleRadius);
+      else addHaloText(hGroup, at.add(dir.multiply((handleRadius + 12) / zoom)), angle, 9);
     } else if (pivot) {
-      labelBeyond(hGroup, at, points[i === 0 ? 1 : last - 1], i === 0 ? t("Edit.pivotShort") : openLabel, handleRadius);
+      labelBeyond(hGroup, at, points[i === 0 ? 1 : last - 1], i === 0 ? startLabel : openLabel, handleRadius);
     }
   });
 
@@ -375,7 +381,9 @@ function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge
   const straight = points.length === 2;
   const opensFrom = straight ? edges.near : points[points.length - 2];
   if (alterState.spreadType === "pivot") {
-    addHingeMarker(hGroup, hinge, edges.near, straight ? edges.far : points[1]);
+    const atCorner = pivotsAtCorner();
+    // A corner is inside the piece, with no seam allowance to hinge in from.
+    if (!atCorner) addHingeMarker(hGroup, hinge, edges.near, straight ? edges.far : points[1]);
     const angle = alterState.currentSpreadAngle;
     if (angle !== 0) {
       const turned = (pt: paper.Point) => pt.rotate(angle, hinge);
@@ -383,8 +391,10 @@ function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge
       const relief = hasRelief() ? reliefMove() : null;
       const to = relief && straight ? alterState.reliefEnd! : edges.far;
       addSpreadWedge(hGroup, straight ? [hinge, to, turned(to)] : [opensFrom, edges.far, turned(edges.far), turned(opensFrom)], remove);
-      // A bent cut's first leg turns about the hinge too, so it opens from there to the corner.
-      if (!straight) addSpreadWedge(hGroup, [hinge, opensFrom, turned(opensFrom)], remove, false);
+      // A bent cut's first leg turns about the hinge too, so it opens from there to the corner. About
+      // the corner, it closes as the last leg opens, or the other way round.
+      if (atCorner) addSpreadWedge(hGroup, [hinge, edges.near, turned(edges.near)], !remove, false);
+      else if (!straight) addSpreadWedge(hGroup, [hinge, opensFrom, turned(opensFrom)], remove, false);
       if (relief) drawReliefSpread(hGroup, (pt) => relief.transform(pt), turned, edges.far);
     }
   } else if (alterState.currentSpreadTranslation && alterState.currentSpreadTranslation.length > 0.5) {
@@ -639,6 +649,11 @@ export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Po
   applySpread();
 }
 
+/** Whether the cut is an L that pivots at its corner. */
+export function pivotsAtCorner(): boolean {
+  return alterState.slashPivotAtCorner && alterState.spreadType === "pivot" && alterState.slashCorners.length === 1;
+}
+
 /** Cuts the piece as it was, and moves its parts by the amount. */
 export function applySpread(
   amount: number = alterState.spreadAmount,
@@ -658,11 +673,13 @@ export function applySpread(
   const points = cutPoints();
   const amountPx = unit === "cm" ? (amount / 2.54) * 96 : amount * 96;
   const several = alterState.slashSeveral && points.length === 2 ? severalPlan([points[0], points[1]], amountPx) : null;
-  // The piece turns about the seam line where the cut starts, not its cut edge.
+  // The piece turns about the seam line where the cut starts, not its cut edge (or about an L's corner).
   const edges = cutEdges(points);
-  const hinge = hingeFor(points, edges);
+  const hinge = pivotsAtCorner() ? points[1] : hingeFor(points, edges);
   const plan = several ?? singlePlan(points, amountPx, edges, hinge);
-  plan.trues = direction === "remove";
+  // Only where the parts overlap: about a corner, that's the first leg when the last one opens.
+  const firstLeg = pivotsAtCorner() ? plan.cuts[0] : null;
+  plan.trues = (cut) => (cut === firstLeg) !== (direction === "remove");
   if (amountPx > 0) moveParts(alteredLayer, plan);
   if (several) drawSeveralHelpers(points, several.each, type === "pivot", direction === "remove");
   else drawSpreadHelpers(edges, hinge);
@@ -742,8 +759,11 @@ function singlePlan(points: paper.Point[], amountPx: number, edges: { near: pape
     move.translate(alterState.currentSpreadTranslation);
   }
   const relief = reliefPoints();
+  const through = (cut: paper.Point[]) => extendedCut(cut).segments.map((s) => s.point);
+  const main = through(points);
   return {
-    cuts: (relief.length ? [points, relief] : [points]).map((cut) => extendedCut(cut).segments.map((s) => s.point)),
+    // About a corner, one leg opens and the other overlaps, so each is a cut of its own.
+    cuts: [...(pivotsAtCorner() ? [main.slice(0, 2), main.slice(1)] : [main]), ...(relief.length ? [through(relief)] : [])],
     moves: [new paper.Matrix(), move, reliefMove()],
     partAt,
   };
@@ -905,6 +925,7 @@ function slashSettings(): SlashSettings {
     slashStart: toXY(alterState.slashStart),
     slashEnd: toXY(alterState.slashEnd),
     ...(alterState.slashCorners.length ? { slashCorners: alterState.slashCorners.map((c) => ({ x: c.x, y: c.y })) } : {}),
+    ...(pivotsAtCorner() ? { pivotAtCorner: true } : {}),
     ...(alterState.slashSwapped ? { swapSide: true } : {}),
     ...(alterState.slashSeveral ? { several: { ...alterState.slashSeveral } } : {}),
     ...(alterState.reliefStart && alterState.reliefEnd ? { relief: { start: toXY(alterState.reliefStart)!, end: toXY(alterState.reliefEnd)! } } : {}),
@@ -935,6 +956,7 @@ function startSlash(saved?: SlashSettings, preset?: string) {
     alterState.reliefStart = null;
     alterState.reliefEnd = null;
     alterState.slashSwapped = false;
+    alterState.slashPivotAtCorner = false;
     alterState.slashSeveral = null;
     useGrain(working, true);
     const printed = alterState.lengthen ? printedStart() : null;
@@ -965,6 +987,7 @@ function startSlash(saved?: SlashSettings, preset?: string) {
   if (saved.slashStart && saved.slashEnd) {
     const corners = (saved.slashCorners ?? []).map((c) => new scope.Point(c.x, c.y));
     alterState.slashSwapped = !!saved.swapSide;
+    alterState.slashPivotAtCorner = !!saved.pivotAtCorner;
     alterState.slashSeveral = saved.several ? { ...saved.several } : null;
     alterState.reliefStart = saved.relief ? new scope.Point(saved.relief.start.x, saved.relief.start.y) : null;
     alterState.reliefEnd = saved.relief ? new scope.Point(saved.relief.end.x, saved.relief.end.y) : null;

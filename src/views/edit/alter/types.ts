@@ -166,6 +166,8 @@ export interface SlashSettings {
   slashEnd: { x: number; y: number } | null;
   /** Where the cut bends, start to end: none for a straight cut (and in steps saved before cuts could bend), one for an L. */
   slashCorners?: { x: number; y: number }[];
+  /** An L pivots at its corner, not where it starts on the edge. */
+  pivotAtCorner?: boolean;
   /** A relief cut: from a point on the edge (where it hinges) to a point on the main cut. */
   relief?: { start: { x: number; y: number }; end: { x: number; y: number } };
   /** The other side of the cut moves: its right as drawn, or the outside of an L. */
@@ -195,6 +197,8 @@ export interface AlterState {
   slashEnd: paper.Point | null;
   /** Where the cut bends, start to end: none for a straight cut, one for an L. */
   slashCorners: paper.Point[];
+  /** An L pivots at its corner, not where it starts on the edge. Kept, but not used, while the cut's straight. */
+  slashPivotAtCorner: boolean;
   /** A relief cut's end on the piece's edge, where it hinges, or null with none. */
   reliefStart: paper.Point | null;
   /** A relief cut's end on the main cut. */

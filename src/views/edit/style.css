@@ -1706,6 +1706,13 @@ html[data-show-labels="true"] .view-edit .edit-panel-strip .edit-piece-choice .d
   flex-direction: column-reverse;
 }
 
+/* The type of cut reads as a setting, like the choices beside it: on one line, at their size. */
+html[data-show-labels="true"] .view-edit .edit-panel-strip .edit-alter-cut .dropdown-trigger:has(> .icon) {
+  flex-direction: row;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
 /* Cut lines: its label and the arrow that says it opens a menu, on one line under its icon. */
 .view-edit .edit-cut-lines-label {
   display: inline-flex;

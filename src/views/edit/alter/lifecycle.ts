@@ -239,6 +239,7 @@ function forgetOpenAlteration() {
   alterState.slashStart = null;
   alterState.slashEnd = null;
   alterState.slashCorners = [];
+  alterState.slashPivotAtCorner = false;
   alterState.reliefStart = null;
   alterState.reliefEnd = null;
   alterState.slashSwapped = false;

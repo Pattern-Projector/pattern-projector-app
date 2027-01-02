@@ -5,11 +5,10 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import type { SlashSettings } from "@/views/edit/alter/types";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { renderStepper } from "@/components/stepper";
+import { renderDropdown } from "@/components/dropdown";
 import { grainDirectionText, renderLineChip } from "@/views/edit/line-chip";
 import { setAlterGrainHovered } from "@/views/edit/cutting";
 import { textButton } from "@/views/edit/toolbar-buttons";
-import { anchoredPopover } from "@/components/anchored-popover";
-import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { Drag, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
@@ -28,10 +27,14 @@ function controls(actions: EditActions): HTMLElement[] {
     AlterEngine.applySpread();
     actions.refreshCanvas();
   };
-  // A pivot hinges inside the seam allowance; a parallel spread moves the whole side.
-  const hinges = alter.spreadType !== "parallel";
+  const pivots = alter.spreadType !== "parallel";
+  // A pivot on the edge (a relief cut's, too) hinges inside the seam allowance. An L's corner has none,
+  // and a parallel spread moves the whole side.
+  const hinges = pivots && (!AlterEngine.pivotsAtCorner() || AlterEngine.hasRelief());
   // With more than the amount to measure, the one unit follows the boxes.
   const sharedUnit = hinges || !!alter.slashSeveral;
+  // A lengthen or shorten is always one cut straight across.
+  if (!alter.lengthen) content.push(cutChoice(redraw));
   content.push(
     alterAmount(applySlash, redraw, undefined, sharedUnit),
     alterDirection(
@@ -62,6 +65,12 @@ function controls(actions: EditActions): HTMLElement[] {
       ariaLabel: t("Edit.spreadType"),
       className: "edit-alter-spread-type",
     }));
+    if (pivots && AlterEngine.cutShape() === "l") {
+      content.push(pivotPlace(() => {
+        applySlash();
+        actions.refresh();
+      }));
+    }
   }
   // The grainline and Along grain, for an even spread: a pivot turns about its hinge whichever way the grain runs.
   if (alter.spreadType === "parallel") {
@@ -113,8 +122,7 @@ function controls(actions: EditActions): HTMLElement[] {
   if (hinges) content.push(hingeAllowance(actions));
   content.push(...severalSteppers(actions));
   if (sharedUnit) content.push(amountUnit(applySlash, redraw, hinges));
-  // A lengthen or shorten is always straight across, with nothing more to choose.
-  if (!alter.lengthen) content.push(moreButton(actions));
+  if (!alter.lengthen && pivots) content.push(reliefButton(redraw));
   return content;
 }
 
@@ -145,58 +153,60 @@ function severalSteppers(actions: EditActions): HTMLElement[] {
   return [cuts, apart];
 }
 
-const moreMenu = anchoredPopover();
+/** The type of cut: straight, an L, or several. */
+function cutChoice(redraw: () => void): HTMLElement {
+  const chosen = AlterEngine.alterState.slashSeveral ? "several" : AlterEngine.cutShape();
+  const choice = renderDropdown(
+    [
+      { value: "straight", label: t("Edit.cutStraight"), title: t("Edit.cutStraightLabel") },
+      { value: "l", label: t("Edit.cutL"), title: t("Edit.cutLLabel") },
+      { value: "several", label: t("Edit.severalCuts"), title: t("Edit.severalCutsTitle") },
+    ],
+    chosen,
+    (value) => {
+      if (value === chosen) return;
+      if (value === "several") AlterEngine.setSeveralCuts(true);
+      else {
+        if (chosen === "several") AlterEngine.setSeveralCuts(false);
+        AlterEngine.setCutShape(value as AlterEngine.CutShape);
+      }
+      redraw();
+    },
+  );
+  choice.classList.add("edit-alter-cut");
+  choice.setAttribute("title", t("Edit.cutType"));
+  return choice;
+}
 
-/** The settings changed less often: the cut's shape, several cuts and a relief cut. */
-function moreButton(actions: EditActions): HTMLElement {
-  const alter = AlterEngine.alterState;
-  const shape = AlterEngine.cutShape();
-  // A relief cut only does anything when the cut turns: it keeps a seam in line across it.
-  const canRelieve = alter.spreadType === "pivot";
-  const choose = (change: () => void) => () => {
-    change();
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-  const shapeItem = (value: AlterEngine.CutShape, label: string, title: string): MenuItem => ({
-    label,
-    title,
-    className: `edit-alter-cut-${value}`,
-    radio: true,
-    checked: shape === value,
-    run: choose(() => AlterEngine.setCutShape(value)),
+/** Where an L pivots: where it starts on the edge, or at its corner. */
+function pivotPlace(onChange: () => void): HTMLElement {
+  return renderSegmentedControl<"edge" | "corner">({
+    options: [
+      { value: "edge", text: t("Edit.pivotAtEdge"), label: t("Edit.pivotAtEdgeLabel") },
+      { value: "corner", text: t("Edit.pivotAtCorner"), label: t("Edit.pivotAtCornerLabel") },
+    ],
+    value: AlterEngine.pivotsAtCorner() ? "corner" : "edge",
+    onChange: (v) => {
+      AlterEngine.alterState.slashPivotAtCorner = v === "corner";
+      onChange();
+    },
+    ariaLabel: t("Edit.pivotPlace"),
+    className: "edit-alter-pivot-place",
   });
-  const button = textButton({
-    icon: "more_horiz",
-    text: t("Common.more"),
-    // Lit when something in the menu has been changed, so it isn't forgotten there.
-    active: shape === "l" || !!alter.slashSeveral || (canRelieve && AlterEngine.hasRelief()),
-    className: "edit-alter-more",
-    onclick: () => openMenuPopover(moreMenu, button, t("Common.more"), "edit-piece-menu", [
-      shapeItem("straight", t("Edit.cutStraight"), t("Edit.cutStraightLabel")),
-      shapeItem("l", t("Edit.cutL"), t("Edit.cutLLabel")),
-      {
-        label: t("Edit.severalCuts"),
-        title: t("Edit.severalCutsTitle"),
-        className: "edit-alter-several",
-        checked: !!alter.slashSeveral,
-        run: choose(() => AlterEngine.setSeveralCuts(!alter.slashSeveral)),
-      },
-      "divider",
-      ...(canRelieve
-        ? [{
-            label: t("Edit.reliefCut"),
-            title: t("Edit.reliefCutTitle"),
-            className: "edit-alter-relief",
-            checked: AlterEngine.hasRelief(),
-            run: choose(() => AlterEngine.setRelief(!AlterEngine.hasRelief())),
-          }]
-        : []),
-    ]),
+}
+
+/** The relief cut, on or off. Only for a cut that turns: it keeps a seam in line across it. */
+function reliefButton(redraw: () => void): HTMLElement {
+  return textButton({
+    text: t("Edit.reliefCut"),
+    title: t("Edit.reliefCutTitle"),
+    active: AlterEngine.hasRelief(),
+    className: "edit-alter-relief",
+    onclick: () => {
+      AlterEngine.setRelief(!AlterEngine.hasRelief());
+      redraw();
+    },
   });
-  button.setAttribute("aria-haspopup", "menu");
-  button.setAttribute("aria-expanded", "false");
-  return button;
 }
 
 type SlashHandle = "start" | "corner" | "end" | "reliefStart" | "reliefEnd";

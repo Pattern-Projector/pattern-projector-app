@@ -40,6 +40,8 @@ when that matters.
 - When rotating the pattern in Project, hold Shift to turn it 10° at a time, or Option (Alt on Windows) for 0.1°.
 - In the iOS and Android apps, Project from is there while calibrating and tells you how to connect your projector.
 - When an alteration can't find a piece's cutting line, or may have the wrong one, you can press Clean up there, then carry on with the alteration.
+- An L-shaped cut in Slash and spread can pivot at its corner, not only at the edge.
+- Slash and spread shows the type of cut you've chosen in its toolbar, with Relief cut beside it, in place of More.
 
 ### Fixed
 

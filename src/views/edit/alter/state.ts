@@ -15,6 +15,7 @@ export const alterState: AlterState = {
   slashStart: null,
   slashEnd: null,
   slashCorners: [],
+  slashPivotAtCorner: false,
   reliefStart: null,
   reliefEnd: null,
   reliefOnMoving: true,

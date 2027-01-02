@@ -136,6 +136,59 @@ describe("An L-shaped slash and spread", () => {
     expect(alter.spreadAmount).toBe(0.5);
   });
 
+  describe("pivoting at its corner", () => {
+    const swing = (pt: paper.Point) => pt.rotate(alter.currentSpreadAngle, corner);
+    function cutAtCorner(direction: "add" | "remove", swapped = false) {
+      cutL();
+      alter.slashPivotAtCorner = true;
+      if (swapped) swapSide();
+      AlterEngine.applySpread(0.5, "in", direction);
+      return outlinePoints();
+    }
+    const hasNear = (pts: paper.Point[], at: paper.Point) => pts.some((pt) => pt.getDistance(at) < 1e-3);
+
+    it("opens at its end by the amount, and overlaps where it starts", () => {
+      const pts = cutAtCorner("add");
+      expect(alter.currentSpreadPivot!.getDistance(corner)).toBeLessThan(1e-6);
+      // The left side opens: both its points are there, the amount apart.
+      expect(hasNear(pts, P(100, 250)) && hasNear(pts, swing(P(100, 250)))).toBe(true);
+      expect(swing(P(100, 250)).y).toBeLessThan(250);
+      // (Measured round the turn, so a little less straight across.)
+      const gap = swing(P(100, 250)).getDistance(P(100, 250));
+      expect(gap > 45 && gap < 48).toBe(true);
+      // The top overlaps, so it's joined there: neither side's point is left sticking out.
+      expect(swing(P(150, 100)).x).toBeGreaterThan(150);
+      expect(hasNear(pts, P(150, 100)) || hasNear(pts, swing(P(150, 100)))).toBe(false);
+      expect(has(pts, 300, 100) && has(pts, 300, 400) && has(pts, 100, 400)).toBe(true);
+    });
+
+    it("overlaps at its end and opens where it starts, the other way", () => {
+      const pts = cutAtCorner("remove");
+      expect(swing(P(100, 250)).y).toBeGreaterThan(250);
+      expect(hasNear(pts, swing(P(100, 250)))).toBe(false);
+      expect(hasNear(pts, P(150, 100)) && hasNear(pts, swing(P(150, 100)))).toBe(true);
+    });
+
+    it("opens at its end with the other side moving, too", () => {
+      const pts = cutAtCorner("add", true);
+      expect(swing(P(100, 250)).y).toBeGreaterThan(250);
+      expect(hasNear(pts, P(100, 250)) && hasNear(pts, swing(P(100, 250)))).toBe(true);
+    });
+
+    it("is kept with the step, and only used for an L that pivots", () => {
+      cutAtCorner("add");
+      AlterEngine.commitAlteration();
+      const piece = scope.project.layers.find((l) => l.name === "Bodice back (Altered)")!;
+      expect((AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0]) as SlashSettings).pivotAtCorner).toBe(true);
+      AlterEngine.changeStep(piece, 0);
+      expect(AlterEngine.pivotsAtCorner()).toBe(true);
+      expect(alter.currentSpreadPivot!.getDistance(corner)).toBeLessThan(1e-6);
+      AlterEngine.setCutShape("straight");
+      expect(AlterEngine.pivotsAtCorner()).toBe(false);
+      expect(alter.currentSpreadPivot!.getDistance(corner)).toBeGreaterThan(1);
+    });
+  });
+
   it("points out a corner off the piece, but can still be applied", () => {
     AlterEngine.startAlteration("slash_spread");
     AlterEngine.performSlash(start, end, [P(50, 50)]);
