@@ -37,7 +37,7 @@ export interface OutlinesFound {
 export function searchForOutlines(requests: readonly OutlineSearch[]): OutlinesFound[] {
   return requests.map(({ strokes, styles, keys }) => {
     const own = keys.length > 0 ? keys : cutStylesOf(strokes, styles).slice(0, 1);
-    return { outlines: own.flatMap((key, size) => outlinesOfSize(strokes, key, size, EDIT_PIECE_OPTIONS)) };
+    return { outlines: own.flatMap((_, size) => outlinesOfSize(strokes, own, size, EDIT_PIECE_OPTIONS)) };
   });
 }
 

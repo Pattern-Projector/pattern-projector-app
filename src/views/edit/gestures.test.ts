@@ -1091,6 +1091,43 @@ describe("edit view gestures", () => {
     AlterEngine.cancelAlteration();
   });
 
+  it("princess seam templates: dragging one, or its marks, never turns it over, wherever it is over its piece", () => {
+    const centre = new scope.Layer({ name: "Centre front" });
+    new scope.Path.Rectangle({ point: [50, 50], size: [500, 500], strokeColor: "black", parent: centre });
+    new scope.Layer({ name: "Side front" }).activate();
+    new scope.Path.Rectangle({ point: [600, 50], size: [150, 500], strokeColor: "black" });
+    AlterEngine.startAlteration("bust_adjustment");
+    AlterEngine.setBustPatternType("princess");
+    const state = AlterEngine.alterState;
+    /** Which way round each template is drawn: its outline runs one way or the other. */
+    const ways = () => ["side", "centre"].map((which) => (state.helperGroup!.children.find((c) => c.data?.princessShape === which) as paper.Path).clockwise);
+    const was = ways();
+    AlterEngine.choosePrincessCentreFront(centre);
+    AlterEngine.refreshBustWorkflow();
+    expect(ways()).toEqual(was);
+    const { template, secondTemplate } = AlterEngine.openDefinition()!;
+    for (const ops of [template!, secondTemplate!]) {
+      for (const x of [-300, 300, 300, -300]) {
+        ops.move(new scope.Point(x, 0));
+        expect(ways()).toEqual(was);
+        ops.settle();
+        expect(ways()).toEqual(was);
+      }
+    }
+    // Both ends of its panel seam, dragged right across the piece.
+    const length = state.cfSeamTop!.y - state.cfSeamWaist!.y;
+    for (const x of [60, 200, 400, 540, 300, 60]) {
+      AlterEngine.updateBustHandle("cfSeamWaist", new scope.Point(x, 400));
+      expect(ways()).toEqual(was);
+      AlterEngine.updateBustHandle("cfSeamTop", new scope.Point(x, 400 + length));
+      expect(ways()).toEqual(was);
+    }
+    // Its Flip button does.
+    secondTemplate!.flip(false);
+    expect(ways()).toEqual([was[0], !was[1]]);
+    AlterEngine.cancelAlteration();
+  });
+
   it("select: two fingers on a picked piece turn it without zooming, and one undo puts it back", () => {
     const layer = new scope.Layer({ name: "Front" });
     layer.activate();

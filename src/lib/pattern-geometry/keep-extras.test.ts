@@ -88,6 +88,43 @@ describe("what's kept along with a size", () => {
     expect(findExtrasToKeep([own, ...beside], ["size 8"]).pieces).toEqual([]);
   });
 
+  describe("with two edges every size shares, which meet at a corner", () => {
+    /** One size of a centre front: its neckline and panel seam, stopping partway along the centre front and the hem. */
+    const front = (d: number, styleKey: string) => line(`front ${d}`, [P(440, d), P(140 + d, d), P(10 + d, 30 + d), P(-20 + d, 500), P(d, 1050)], styleKey);
+    const sizes = [front(0, "size 14"), front(26, "size 12"), front(52, "size 10")];
+    const allSizes = sizes.map((s) => s.styleKey);
+    const areaOf = (strokes: Stroke[], key: string) => findExtrasToKeep(strokes, [key], undefined, allSizes).pieces.map((p) => Math.round(p.boundary.area / 1000));
+    const closed = (d: number) => Math.round(detectPieces([{ id: "whole", styleKey: "whole", polylines: [{ points: [...front(d, "").polylines[0].points, P(440, 1050)], closed: true }] }], ["whole"]).pieces[0].boundary.area / 1000);
+
+    it.each([
+      ["in one line", [line("both", [P(0, 1050), P(440, 1050), P(440, 0)], "shared")]],
+      ["in a line each", [line("hem", [P(0, 1050), P(440, 1050)], "shared"), line("centre", [P(440, 1050), P(440, 0)], "shared")]],
+      ["in two lines each, from different pages", [line("hem 1", [P(0, 1050), P(200, 1050)], "shared"), line("hem 2", [P(200, 1050), P(440, 1050)], "shared"), line("centre 1", [P(440, 1050), P(440, 600)], "shared"), line("centre 2", [P(440, 600), P(440, 0)], "shared")]],
+      ["in lines that run on past the corner", [line("hem", [P(0, 1050), P(470, 1050)], "shared"), line("centre", [P(440, 1050), P(440, 0)], "shared")]],
+    ] as [string, Stroke[]][])("finds every size when they're drawn %s", (_, edges) => {
+      const strokes = [...sizes, ...edges];
+      for (const [i, d] of [0, 26, 52].entries()) expect(areaOf(strokes, sizes[i].styleKey), sizes[i].styleKey).toEqual([closed(d)]);
+      expect(findExtrasToKeep(strokes, ["size 10"], undefined, allSizes).sharedEdgeIds.sort()).toEqual(edges.map((e) => e.id).sort());
+    });
+
+    it("doesn't take the strip up to another size's corner for a piece", () => {
+      const own = line("own", [P(0, 0), P(0, 600), P(500, 600)], "size 8");
+      const beside = line("beside", [P(6, 0), P(20, 580), P(500, 594)], "size 10");
+      expect(findExtrasToKeep([own, beside], ["size 8"], undefined, ["size 8"]).pieces).toEqual([]);
+    });
+
+    it("doesn't take another size's corner for a shared one", () => {
+      const open = line("open", [P(440, 52), P(300, 300), P(0, 1050)], "size 10");
+      const other = line("other", [P(440, 52), P(440, 1050), P(0, 1050)], "size 12");
+      expect(findExtrasToKeep([open, other], ["size 10"], undefined, allSizes).pieces).toEqual([]);
+    });
+
+    it("doesn't take long lines that only cross the size's ends, like a page's edges, for its own", () => {
+      const page = [line("bottom", [P(-2000, 1050), P(440, 1050)], "page"), line("right", [P(440, 1050), P(440, -2000)], "page")];
+      expect(findExtrasToKeep([sizes[1], ...page], ["size 12"], undefined, allSizes).pieces).toEqual([]);
+    });
+  });
+
   it("keeps no edge when the size is closed already", () => {
     const closed = line("closed", [P(0, 0), P(300, 0), P(300, 400), P(0, 400), P(0, 0)], "size 8");
     expect(findExtrasToKeep([closed, edge], ["size 8"]).sharedEdgeIds).toEqual([]);

@@ -41,6 +41,9 @@ describe.each(["princess", "princess_shoulder"] as BustPatternType[])("a princes
     AlterEngine.startBustAdjustment();
     AlterEngine.setBustPatternType(style);
     AlterEngine.choosePrincessCentreFront(centre);
+    // The centre front piece is to the right of its panel seam: its template's flipped if it starts the other way round.
+    const shape = AlterEngine.openDefinition()!.secondTemplate!;
+    if (shape.area()!.bounds.center.x < AlterEngine.alterState.cfSeamWaist!.x) shape.flip(false);
     for (const [mark, x, y] of [["apex", 600, 810], ["armholePoint5", 690, 300], ["waistCenter", 570, 1350], ["waistSide", 1200, 1350], ["cfSeamWaist", 1510, 1350], ["cfSeamTop", 1520, 330]] as const) {
       const at = new scope.Point(x, y);
       AlterEngine.updateBustHandle(mark, mark.startsWith("cf") ? at.rotate(centreTurn, aboutCentre) : at.rotate(sideTurn, aboutSide));
@@ -91,7 +94,7 @@ describe.each(["princess", "princess_shoulder"] as BustPatternType[])("a princes
     expect(centre).toBeCloseTo(side, 0);
   });
 
-  it("draws the centre front's template over the centre front", () => {
+  it("draws the centre front's template over the centre front once it's flipped to match", () => {
     for (const turns of [{}, { side: 180 }]) expect(adjust("add", 1, turns).template.some((c) => c.x > 1520)).toBe(true);
   });
 });
@@ -208,7 +211,7 @@ describe("a princess seam bust adjustment on a piece with several sizes", () => 
 describe("a princess seam bust adjustment however its sizes are drawn", () => {
   const SIZES = [0, 26, 52];
   const HEM = 1350;
-  type Drawn = "closed" | "in open lines" | "in open lines, told apart by colour" | "with the centre and hem shared" | "with the smaller sizes hidden";
+  type Drawn = "closed" | "in open lines" | "in open lines, told apart by colour" | "with the hem shared" | "with the hem and centre front shared" | "with the smaller sizes hidden";
   /** Adjusts pieces with these sizes, drawn this way, and gives every line on both pieces, and then on both as they were. */
   const adjust = once((direction: "add" | "remove", drawn: Drawn, sizes: number[] = SIZES) => {
     const scope = new paper.PaperScope();
@@ -220,18 +223,19 @@ describe("a princess seam bust adjustment however its sizes are drawn", () => {
     Engine.settings.patternLayers = byColour ? [] : SIZES.map((d, i) => ({ id: `size${d}`, name: `Size ${14 - i * 2}`, visible: drawn !== "with the smaller sizes hidden" || d === 0 })) as typeof Engine.settings.patternLayers;
     const line = (segments: paper.Segment[], d: number | null, closed = false) =>
       new scope.Path({ segments: segments.map((s) => s.clone()), closed, strokeColor: byColour ? ["#000000", "#ff0000", "#0000ff"][SIZES.indexOf(d ?? 0)] : "black", data: d === null ? { shared: true } : { size: d, ...(byColour ? {} : { layer: `size${d}` }) } });
-    /** One size's outline. The edge from corner `shared` to the next is drawn once, for every size. */
-    const draw = (d: number, points: object[], shared: number) => {
+    /** One size's outline. The edges from corner `shared` on (`edges` of them) can be drawn once, for every size. */
+    const draw = (d: number, points: object[], shared: number, edges = 1) => {
       const { segments } = new scope.Path({ segments: points, insert: false });
       const from = (k: number, count: number) => Array.from({ length: count }, (_, i) => segments[(k + i) % segments.length]);
       if (drawn.startsWith("in open lines")) segments.forEach((_, i) => line(from(i, 2), d));
-      else if (drawn === "with the centre and hem shared") {
-        line(from(shared + 1, segments.length), d);
-        if (d === sizes[0]) line(from(shared, 2), null);
+      else if (drawn === "with the hem shared" || drawn === "with the hem and centre front shared") {
+        line(from(shared + edges, segments.length + 1 - edges), d);
+        if (d === sizes[0]) line(from(shared, edges + 1), null);
       } else line(segments, d, true);
     };
+    const both = drawn === "with the hem and centre front shared";
     const centre = new scope.Layer({ name: "Centre front" });
-    for (const d of sizes) draw(d, [[1520 + d, 330 + d], [1650 + d, 300 + d], [1950, 300 + d], [1950, HEM], [1510 + d, HEM], [[1490 + d, 800], [0, 200], [0, -200]]], 3);
+    for (const d of sizes) draw(d, [[1520 + d, 330 + d], [1650 + d, 300 + d], [1950, 300 + d], [1950, HEM], [1510 + d, HEM], [[1490 + d, 800], [0, 200], [0, -200]]], both ? 2 : 3, both ? 2 : 1);
     const side = new scope.Layer({ name: "Side front" });
     Engine.settings.activeLayerName = side.name;
     for (const d of sizes) draw(d, [[690, 300 + d], [[900 - d / 2, 480 + d], [-120, 0], [0, 0]], [1200 - d, 540 + d], [1200 - d, HEM], [570, HEM], [[510 + d / 2, 840], [0, 180], [0, -180]]], 3);
@@ -250,7 +254,7 @@ describe("a princess seam bust adjustment however its sizes are drawn", () => {
   const colourOf = (line: paper.Path) => line.strokeColor!.toCSS(true);
 
   describe.each(["add", "remove"] as const)("(%s)", (direction) => {
-    it.each(["in open lines", "in open lines, told apart by colour", "with the centre and hem shared"] as Drawn[])("alters every size drawn %s as if it were one closed line", (drawn) => {
+    it.each(["in open lines", "in open lines, told apart by colour", "with the hem shared", "with the hem and centre front shared"] as Drawn[])("alters every size drawn %s as if it were one closed line", (drawn) => {
       const [whole, pieces] = [adjust(direction, "closed"), adjust(direction, drawn)];
       for (const piece of [0, 1]) {
         expect(pieces[piece], `piece ${piece}`).toHaveLength(SIZES.length);

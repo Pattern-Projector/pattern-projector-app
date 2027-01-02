@@ -69,9 +69,10 @@ function groupIntoPieces(outlines: readonly SizeOutline[], tolerance: number): S
   return pieces;
 }
 
-/** The outlines of one size, not yet grouped into pieces (see `sizeOutlines`). `size` is its place in the list of sizes. */
-export function outlinesOfSize(strokes: readonly Stroke[], key: string, size: number, options: PieceOptions = DEFAULT_PIECE_OPTIONS): SizeOutline[] {
-  const extras = findExtrasToKeep(strokes, [key], options);
+/** The outlines of one size, not yet grouped into pieces (see `sizeOutlines`). `size` is its place in the list of sizes (`sizeKeys`). */
+export function outlinesOfSize(strokes: readonly Stroke[], sizeKeys: readonly string[], size: number, options: PieceOptions = DEFAULT_PIECE_OPTIONS): SizeOutline[] {
+  const key = sizeKeys[size];
+  const extras = findExtrasToKeep(strokes, [key], options, sizeKeys);
   const shared = new Set(extras.sharedEdgeIds);
   const styleOf = new Map(strokes.map((s) => [s.id, s.styleKey]));
   return extras.pieces.map((p) => {
@@ -123,7 +124,7 @@ export function sizeOutlines(
   sizeKeys: readonly string[],
   options: PieceOptions = DEFAULT_PIECE_OPTIONS,
 ): { pieces: SizedPiece[]; outlineStrokeIds: ReadonlySet<string> } {
-  const found = sizeKeys.flatMap((key, size) => outlinesOfSize(strokes, key, size, options));
+  const found = sizeKeys.flatMap((_, size) => outlinesOfSize(strokes, sizeKeys, size, options));
   return { pieces: piecesOfOutlines(found, sizeKeys.length, options), outlineStrokeIds: new Set(found.flatMap((o) => o.loop.strokeIds)) };
 }
 

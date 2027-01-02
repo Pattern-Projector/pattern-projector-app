@@ -5,8 +5,8 @@
  */
 import { findGrainlineCandidates, pickGrainline } from "./annotations";
 import { alongShare, DEFAULT_PIECE_OPTIONS, detectPieces, type DetectedPiece, type PieceOptions } from "./pieces";
-import { bboxContainsPoint, bboxOf, bboxOfRuns, distanceToPolygon, pointInPolygon, pointToSegment, polygonCentroid, polylineLength, samplePolyline } from "./polygon";
-import { lineOf, pointOn, positionOn, stretchOf } from "./along";
+import { bboxContainsPoint, bboxesOverlap, bboxOf, bboxOfRuns, distanceToPolygon, pointInPolygon, pointToSegment, polygonArea, polygonCentroid, polylineLength, samplePolyline } from "./polygon";
+import { lineOf, pointOn, positionOn, stretchOf, type Line } from "./along";
 import { unit, type OpenChain } from "./loops";
 import { distanceToLines } from "./near-lines";
 import type { Point2D, Stroke } from "./types";
@@ -219,6 +219,18 @@ function straightLines(edges: readonly Stroke[], tolerance: number): { points: P
   return lines;
 }
 
+/** Adds the stretch of a line between two places along it, as the parts it's drawn in, each to its stroke (`strokeOf`) by id. */
+function addStretch(filled: Map<string, Stroke>, line: Line, parts: readonly Stroke[], from: number, to: number, strokeOf: (part: Stroke) => Stroke = (part) => part) {
+  for (const part of parts) {
+    const ends = endsOf(part)!;
+    const [a, b] = [ends.a, ends.b].map((p) => positionOn(line, p).at).sort((x, y) => x - y);
+    const [first, last] = [Math.max(a, from), Math.min(b, to)];
+    if (last - first < 1e-6) continue;
+    const stroke = strokeOf(part);
+    filled.set(stroke.id, { ...stroke, polylines: [...(filled.get(stroke.id)?.polylines ?? []), { points: stretchOf(line, first, last).points, closed: false }] });
+  }
+}
+
 /**
  * The stretches of other lines that fill gaps in a size's own: where its line runs along a shared one, stops at a loose end, and
  * another of its loose ends is further along. Sizes that share an edge are often drawn in part each, or stop at a page's edge.
@@ -251,15 +263,81 @@ function gapsFilled(strokes: readonly Stroke[], sizeKeys: ReadonlySet<string>, l
       const isEdge = to - from >= MIN_STRETCH_SHARE * line.total;
       const runsUpTo = isEdge || [1, 2, 3].every((k) => isOwn(from - k * JOIN_TOLERANCE)) || [1, 2, 3].every((k) => isOwn(to + k * JOIN_TOLERANCE));
       if (!runsUpTo) continue;
-      for (const part of parts) {
-        const ends = endsOf(part)!;
-        const [a, b] = [ends.a, ends.b].map((p) => positionOn(line, p).at).sort((x, y) => x - y);
-        const [first, last] = [Math.max(a, from), Math.min(b, to)];
-        if (last - first < 1e-6) continue;
-        const piece = { points: stretchOf(line, first, last).points, closed: false };
-        filled.set(part.id, { ...part, polylines: [...(filled.get(part.id)?.polylines ?? []), piece] });
+      addStretch(filled, line, parts, from, to);
+    }
+  }
+  return filled;
+}
+
+/** A shared line that turns this sharply (the cosine of 30 degrees) is two edges that meet at a corner... */
+const TURNS_AT = 0.866;
+/** ...unless it has more corners than this: an outline or a drawing, not the edges of one. */
+const MOST_CORNERS = 3;
+/** An outline closed round a corner is at least this round (1 is a circle): a strip between two sizes' lines is long and thin. */
+const LEAST_ROUND = 0.15;
+
+/** A line in the stretches between its corners, each drawn as a line of its own. */
+function edgesOf(stroke: Stroke): Stroke[] {
+  const { points } = stroke.polylines[0];
+  const corners = points.flatMap((p, i) => {
+    if (i === 0 || i === points.length - 1) return [];
+    const [a, b] = [unit(p.x - points[i - 1].x, p.y - points[i - 1].y), unit(points[i + 1].x - p.x, points[i + 1].y - p.y)];
+    return a.x * b.x + a.y * b.y < TURNS_AT ? [i] : [];
+  });
+  if (corners.length > MOST_CORNERS) return [];
+  const ends = [0, ...corners, points.length - 1];
+  return ends.slice(1).map((to, i) => ({ ...stroke, id: `${stroke.id}#${i}`, polylines: [{ points: points.slice(ends[i], to + 1), closed: false }] }));
+}
+
+/** Where two lines meet, as how far along each: at the end of one that's on the other, or null. */
+function meetingPlace(a: Line, b: Line): { a: number; b: number } | null {
+  const ends = [0, a.total].map((at) => ({ a: at, on: positionOn(b, pointOn(a, at)) })).map(({ a: at, on }) => ({ a: at, b: on.at, distance: on.distance }));
+  const others = [0, b.total].map((at) => ({ b: at, on: positionOn(a, pointOn(b, at)) })).map(({ b: at, on }) => ({ a: on.at, b: at, distance: on.distance }));
+  const best = [...ends, ...others].reduce((x, y) => (y.distance < x.distance ? y : x));
+  return best.distance <= JOIN_TOLERANCE ? best : null;
+}
+
+/**
+ * The stretches of two shared edges that close a size round the corner where they meet (a hem and a centre front, each drawn
+ * once), by the lines' ids: its line is open from partway along one to partway along the other. Another size's lines (`allSizes`
+ * has every size's style) aren't shared, and would close a strip between the two.
+ */
+function cornersFilled(strokes: readonly Stroke[], allSizes: ReadonlySet<string>, chains: readonly OpenChain[], options: PieceOptions): Map<string, Stroke> {
+  const filled = new Map<string, Stroke>();
+  const open = chains.map(({ points }) => points).filter((points) => dist(points[0], points[points.length - 1]) > JOIN_TOLERANCE && polylineLength(points, false) >= options.minPieceSize);
+  if (open.length === 0) return filled;
+  const byId = new Map(strokes.map((s) => [s.id, s]));
+  const reach = bboxOf(open.flat());
+  const straight = strokes.flatMap((s) => {
+    if (allSizes.has(s.styleKey) || isFoldMark(s) || !endsOf(s) || !bboxesOverlap(bboxOfRuns(s.polylines), reach, JOIN_TOLERANCE)) return [];
+    return edgesOf(s).filter((edge) => {
+      const { a, b, length } = endsOf(edge)!;
+      return length >= JOIN_TOLERANCE && length <= MAX_WANDER * dist(a, b);
+    });
+  });
+  const lines = straightLines(straight, options.loop.edgeJoin).map(({ points, parts }) => ({ line: lineOf(points, false), parts, box: bboxOf(points) }));
+  for (const points of open) {
+    /** The lines that pass one of its ends, and where. */
+    const by = (p: Point2D) =>
+      lines.filter(({ box }) => bboxContainsPoint(box, p, JOIN_TOLERANCE)).map((l) => ({ ...l, ...positionOn(l.line, p) })).filter(({ distance }) => distance <= JOIN_TOLERANCE);
+    const [starts, ends] = [points[0], points[points.length - 1]].map(by);
+    let best: { off: number; stretches: { line: Line; parts: Stroke[]; from: number; to: number }[] } | null = null;
+    for (const a of starts) {
+      for (const b of ends) {
+        const meet = a.line === b.line ? null : meetingPlace(a.line, b.line);
+        if (!meet) continue;
+        const stretches = [{ ...a, from: a.at, to: meet.a }, { ...b, from: b.at, to: meet.b }];
+        // As with one edge (see `closePieces`), most of each line is the stretch that closes the size.
+        if (stretches.some(({ line, from, to }) => Math.abs(to - from) < Math.max(JOIN_TOLERANCE, MIN_STRETCH_SHARE * line.total))) continue;
+        const off = a.distance + b.distance;
+        if (best && best.off <= off) continue;
+        const [first, second] = stretches.map(({ line, from, to }) => stretchOf(line, from, to).points);
+        const round = [...points, ...second, ...[...first].reverse()];
+        if (4 * Math.PI * polygonArea(round) < LEAST_ROUND * polylineLength(round, true) ** 2) continue;
+        best = { off, stretches };
       }
     }
+    for (const { line, parts, from, to } of best?.stretches ?? []) addStretch(filled, line, parts, Math.min(from, to), Math.max(from, to), (part) => byId.get(part.id.slice(0, part.id.lastIndexOf("#")))!);
   }
   return filled;
 }
@@ -268,7 +346,7 @@ function gapsFilled(strokes: readonly Stroke[], sizeKeys: ReadonlySet<string>, l
 const MIN_OWN_SHARE = 0.6;
 
 /** A size's pieces, each closed with the edges every size shares where its own lines leave it open, and those edges. */
-function closePieces(strokes: readonly Stroke[], sizeStyleKeys: readonly string[], options: PieceOptions) {
+function closePieces(strokes: readonly Stroke[], sizeStyleKeys: readonly string[], allSizes: ReadonlySet<string>, options: PieceOptions) {
   const sizeKeys = new Set(sizeStyleKeys);
   const first = detectPieces(strokes, sizeStyleKeys, options);
   let pieces = first.pieces;
@@ -340,6 +418,11 @@ function closePieces(strokes: readonly Stroke[], sizeStyleKeys: readonly string[
       return round.filter((p) => own(p) <= options.loop.overlapTolerance).length >= MIN_OWN_SHARE * round.length;
     };
     if (gaps.size > 0) keep(tryWith(filled, isItsOwn).better, filled);
+    // Then what's open from one shared edge to another, round the corner where they meet.
+    const isFound = ({ points }: OpenChain) => pieces.some((p) => samplePolyline(points, 9).slice(1, -1).every((q) => distanceToPolygon(q, p.boundary.points) <= options.loop.overlapTolerance));
+    const stillOpen = allSizes.size > 0 ? first.openChains.filter((c) => !isFound(c)) : [];
+    const corners = new Map([...cornersFilled(strokes, allSizes, stillOpen, options)].map(([id, s]) => [id, { ...s, styleKey: sizeStyleKeys[0] }] as const));
+    if (corners.size > 0) keep(tryWith(corners).better, corners);
   }
   // A piece whose lines carry on past it was closed by a line inside it, as the rest has too wide a
   // gap to close: tried again across wider gaps, with the size's own lines only.
@@ -361,8 +444,8 @@ const OWN_EDGE_SHARE = 0.05;
  * its side and hem, which are followed round the panel, so the front is left open. It closes with
  * the panel's own edge left out.
  */
-function closeOverlapping(strokes: readonly Stroke[], sizeStyleKeys: readonly string[], options: PieceOptions) {
-  const closed = closePieces(strokes, sizeStyleKeys, options);
+function closeOverlapping(strokes: readonly Stroke[], sizeStyleKeys: readonly string[], allSizes: ReadonlySet<string>, options: PieceOptions) {
+  const closed = closePieces(strokes, sizeStyleKeys, allSizes, options);
   const tolerance = options.loop.overlapTolerance;
   const pieces = [...closed.pieces];
   const sharedEdgeIds = new Set(closed.sharedEdgeIds);
@@ -375,7 +458,7 @@ function closeOverlapping(strokes: readonly Stroke[], sizeStyleKeys: readonly st
     const least = OWN_EDGE_SHARE * polylineLength(part.boundary.points, true);
     for (const id of ids) {
       if (lengthOf(id) < least) continue;
-      const without = closePieces(strokes.filter((s) => s.id !== id), sizeStyleKeys, options);
+      const without = closePieces(strokes.filter((s) => s.id !== id), sizeStyleKeys, allSizes, options);
       const whole = without.pieces.find((p) => isCutShort(part, p, tolerance) && isDrawnOver(part, p, tolerance));
       if (!whole || pieces.some((p) => isSamePiece(p, whole, tolerance)) || closed.pieces.some((p) => p !== part && isCutShort(p, whole, tolerance))) continue;
       pieces.push(whole);
@@ -389,16 +472,18 @@ function closeOverlapping(strokes: readonly Stroke[], sizeStyleKeys: readonly st
 /**
  * The fold marks, grainlines and shared edges to keep when only the lines in `sizeStyleKeys` are
  * shown. The pieces are worked out from the size's own lines, so other sizes can't get in the way,
- * and a shared edge counts only if adding it to those lines closes a piece's outline.
+ * and a shared edge counts only if adding it to those lines closes a piece's outline. Two shared edges that meet at a corner
+ * are only looked for given the styles of every size (`allSizes`), as they can't be told from another size's corner without.
  */
 export function findExtrasToKeep(
   strokes: readonly Stroke[],
   sizeStyleKeys: readonly string[],
   options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+  allSizes: readonly string[] = [],
 ): ExtrasToKeep {
   const sizeKeys = new Set(sizeStyleKeys);
   const foldMarkIds = strokes.filter(isFoldMark).map((s) => s.id);
-  const { pieces, sharedEdgeIds } = closeOverlapping(strokes, sizeStyleKeys, options);
+  const { pieces, sharedEdgeIds } = closeOverlapping(strokes, sizeStyleKeys, new Set(allSizes), options);
 
   // Fold marks are lines inside a piece too, but they aren't its grainline.
   const outlineIds = new Set([...pieces.flatMap((p) => p.outlines.flatMap((l) => l.strokeIds)), ...foldMarkIds]);

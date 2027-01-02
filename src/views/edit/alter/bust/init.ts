@@ -7,7 +7,7 @@ import { findCentreFrontSide, templateBox } from "../utils";
 import { refreshBustWorkflow } from "./adjust";
 import { placedMarks } from "./placed-marks";
 import { drawBustTemplateHelpers } from "./helpers";
-import { drawPrincessTemplates, keepCentreFrontSide, placePrincessTemplates, princessShape } from "./princess-template";
+import { drawPrincessTemplates, placePrincessTemplates, princessShape } from "./princess-template";
 import { isPrincess } from "./variants";
 
 export function computeWaistPointFromCf(
@@ -246,7 +246,6 @@ export function flipBustTemplate(upAndDown = false) {
   if (!alterState.bustTemplate) return;
   const t = alterState.bustTemplate;
 
-  if (isPrincess(alterState.bustPatternType)) keepCentreFrontSide();
   const middle = templateCentre(t);
   const mirror = (p: paper.Point) => {
     if (upAndDown) p.y = 2 * middle.y - p.y;

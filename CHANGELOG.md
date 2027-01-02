@@ -67,6 +67,7 @@ when that matters.
 - A princess seam small bust adjustment makes both panel seams shorter by the same amount, so they still match.
 - A princess seam bust adjustment changes sizes that are drawn in several lines or share an edge.
 - A princess seam bust adjustment leaves hidden sizes where they are.
+- Every size is found on a piece where the hem and centre front are each drawn only once.
 - Notches along the panel seam stay with their own size in a princess seam small bust adjustment.
 - Alterations find a piece's cutting line on patterns that have each line drawn more than once.
 - On those patterns, a dart or other alteration no longer leaves the old seam showing.

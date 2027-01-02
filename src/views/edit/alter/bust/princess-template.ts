@@ -99,7 +99,6 @@ export function placePrincessTemplates(box?: paper.Rectangle, scale?: number) {
   const tpl = alterState.bustTemplate;
   if (!tpl) return;
   placedMarks.clear();
-  alterState.cfTemplateSide = null;
   const area = box ?? templateRoom();
   const side = tpl.waistSide.subtract(tpl.waistCenter).normalize();
   let down = new scope.Point(-side.y, side.x);
@@ -121,6 +120,8 @@ export function placePrincessTemplates(box?: paper.Rectangle, scale?: number) {
   alterState.waistCutEnd = tpl.waistSide.clone();
   alterState.cfSeamWaist = at(...cf.waist, side.multiply(-1));
   alterState.cfSeamTop = at(...cf.top, side.multiply(-1));
+  // Away from the side front, as on the body.
+  alterState.cfTemplateSide = alterState.cfSeamTop.subtract(alterState.cfSeamWaist).cross(side) > 0 ? -1 : 1;
 }
 
 /** The cutting line a mark goes on, as the piece was: the side front's, or the centre front's once it's chosen. Found once a drag. */
@@ -158,8 +159,6 @@ export function movePrincessMark(name: PrincessMark, pt: paper.Point) {
   placedMarks.add(name);
   if (name === "cfSeamWaist" || name === "cfSeamTop") {
     alterState[name] = at;
-    // Put on the piece, it's over the piece again, however it was turned.
-    if (centreFrontOnPiece()) alterState.cfTemplateSide = null;
     return;
   }
   if (name === "waistCenter" || name === "armholePoint5") {
@@ -217,26 +216,16 @@ function fitThrough(from: [paper.Point, paper.Point, paper.Point], to: [paper.Po
   return new scope.Matrix(m.a, m.b, m.c, m.d, shift.x, shift.y);
 }
 
-/** The centre front's own piece's box, once it's chosen and both its marks are on it, or near it. */
-function centreFrontOnPiece(): paper.Rectangle | null {
-  const { cfSeamWaist, cfSeamTop } = alterState;
-  const piece = Engine.paperScope!.project.layers.find((l) => l.name === alterState.cfOriginalLayerName)?.bounds;
-  return piece && [cfSeamWaist, cfSeamTop].every((mark) => mark && piece.expand(2 * ON_EDGE).contains(mark)) ? piece : null;
-}
-
 /**
- * Which side of its panel seam (waist to top) the centre front's template is on. Once its marks are on the piece
- * it's over the piece; until then it's away from the side front's side seam, as on the body. Turned over, it stays
- * the way it was put.
+ * Which side of its panel seam (waist to top) the centre front's template is on: as it was put, until its Flip button's
+ * pressed. Opened again, it starts over its piece.
  */
 function centreFrontSide(waist: paper.Point, top: paper.Point): number {
-  if (alterState.cfTemplateSide !== null) return alterState.cfTemplateSide;
-  const tpl = alterState.bustTemplate!;
-  const piece = centreFrontOnPiece();
-  const inward = piece
-    ? top.subtract(waist).cross(piece.center.subtract(waist))
-    : -tpl.armholePoint5.subtract(tpl.waistCenter).cross(tpl.waistSide.subtract(tpl.waistCenter));
-  return inward >= 0 ? 1 : -1;
+  if (alterState.cfTemplateSide === null) {
+    const piece = layerNamed(alterState.cfOriginalLayerName)?.bounds;
+    alterState.cfTemplateSide = piece && top.subtract(waist).cross(piece.center.subtract(waist)) < 0 ? -1 : 1;
+  }
+  return alterState.cfTemplateSide;
 }
 
 /** The centre front's template between its marks: turned and sized to them. */
@@ -262,18 +251,10 @@ export function princessShape(side: Side): paper.Path | null {
   return (alterState.helperGroup?.children.find((c) => c.data?.princessShape === side) as paper.Path | undefined) ?? null;
 }
 
-/** The side front's been turned over by itself: the centre front's template stays the way it was. */
-export function keepCentreFrontSide() {
-  const { cfSeamWaist, cfSeamTop } = alterState;
-  if (cfSeamWaist && cfSeamTop) alterState.cfTemplateSide = centreFrontSide(cfSeamWaist, cfSeamTop);
-}
-
 /** Moves the centre front's template, by where each of its marks goes. */
-function moveCentreFront(to: (p: paper.Point) => paper.Point, turnedOver = false) {
+function moveCentreFront(to: (p: paper.Point) => paper.Point) {
   const { cfSeamWaist, cfSeamTop } = alterState;
   if (!cfSeamWaist || !cfSeamTop) return;
-  keepCentreFrontSide();
-  if (turnedOver) alterState.cfTemplateSide! *= -1;
   alterState.cfSeamWaist = to(cfSeamWaist);
   alterState.cfSeamTop = to(cfSeamTop);
   drawPrincessTemplates(false);
@@ -286,7 +267,9 @@ export const centreFrontTemplate: Omit<TemplateOps, "settle"> = {
   turn: (degrees, centre) => moveCentreFront((p) => p.rotate(degrees, centre)),
   flip: (upAndDown) => {
     const centre = princessShape("centre")?.bounds.center;
-    if (centre) moveCentreFront(flippedAbout(centre, upAndDown), true);
+    if (!centre) return;
+    alterState.cfTemplateSide! *= -1;
+    moveCentreFront(flippedAbout(centre, upAndDown));
   },
 };
 
