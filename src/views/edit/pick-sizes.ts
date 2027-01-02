@@ -3,6 +3,9 @@
  * like it as one size, or lets it go, and Use sizes keeps them. For a pattern without size layers,
  * when its sizes weren't found or were found wrong. Once the sizes have layers, it's the ones that
  * were missed that are picked, and Add gives them layers too. A drag still pans.
+ *
+ * Two sizes drawn the same are picked as one. A tap on the other one's line, across from the first on
+ * the same piece, tells them apart everywhere (see `splitSizeStyle`).
  */
 import { el, showToast } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
@@ -19,6 +22,9 @@ interface PickActions {
 
 /** The line styles picked, one for each size; null when not picking. */
 let picked: string[] | null = null;
+/** The lines told apart by hand from others drawn like them, and the line last tapped to pick each style. */
+let splits: Engine.SplitLines = new Map();
+let tapped = new Map<string, paper.Item>();
 /** Whether they're sizes that were missed, to add to those with layers. */
 let isAdding = false;
 /** Lines highlighted to show sizes that weren't found; null when none are. */
@@ -35,6 +41,8 @@ export function startPickingSizes(): void {
   Engine.deselectEverything();
   isAdding = Engine.canAddMissedSizes();
   picked = isAdding ? [] : Engine.knownStyleSizes();
+  splits = isAdding ? new Map() : Engine.splitLines();
+  tapped = new Map();
   missed = null;
 }
 
@@ -53,18 +61,36 @@ export function cancelPickingSizes(): boolean {
   return true;
 }
 
-const linesPicked = (styles: readonly string[]) => (isAdding ? Engine.linesInStyles(styles, Engine.leftOverStyles()) : Engine.linesInStyles(styles));
+const stylesNow = () => (isAdding ? Engine.leftOverStyles() : Engine.sizeStyles(splits));
+const linesPicked = (styles: readonly string[]) => Engine.linesInStyles(styles, stylesNow());
 
-function toggle(style: string): void {
+function toggle(style: string, line?: paper.Item): void {
   if (!picked) return;
-  picked = picked.includes(style) ? picked.filter((s) => s !== style) : [...picked, style];
+  const before = tapped.get(style);
+  tapped.delete(style);
+  if (!picked.includes(style)) {
+    picked = [...picked, style];
+    if (line) tapped.set(style, line);
+    return;
+  }
+  // Another line drawn like the one picked can be another size.
+  const split = !isAdding && line && before && before !== line && before.isInserted() ? Engine.splitSizeStyle(before, line, splits) : null;
+  if (!split) {
+    picked = picked.filter((s) => s !== style);
+    splits = Engine.withoutUnpicked(splits, picked);
+    return;
+  }
+  splits = split.splits;
+  picked = [...picked, split.style];
+  tapped.set(style, before!).set(split.style, line!);
+  showToast(t("Edit.sizesToldApart"), 6000);
 }
 
 /** A tap while picking: the lines drawn like the one tapped are picked as a size, or let go. */
 export function handlePickSizesTap(pt: paper.Point, tolerance: number, cleanUp?: () => void): void {
   const line = Engine.findSizeLineAtPoint(pt, tolerance);
-  const style = line && (isAdding ? Engine.leftOverStyles() : Engine.sizeStyleKeyOf)(line);
-  if (style) toggle(style);
+  const style = line && stylesNow()(line);
+  if (style) toggle(style, line);
   // A line of a size there is can't be another's.
   else if (line) showToast(t("Edit.sizeHasLayer"));
   else if (Engine.isFilledDashAt(pt, tolerance, Engine.gradablePieces().filter((l) => l.visible))) {
@@ -105,7 +131,8 @@ function useSizes(actions: PickActions): void {
   if (!picked || picked.length < 2) return;
   const styles = picked;
   picked = null;
-  Engine.pushHistory(t("Edit.historyPickSizes"));
+  Engine.pushHistory();
+  Engine.keepSplitLines(splits);
   Engine.settings.styleSizes = styles;
   Engine.saveSettings();
   actions.refresh();
@@ -132,7 +159,7 @@ function addSizes(actions: PickActions): void {
     return;
   }
   picked = null;
-  Engine.pushHistory(t("Edit.historyAddMissedSizes"));
+  Engine.pushHistory();
   const { added, renumbered, notPlaced } = Engine.addMissedSizes(styles);
   Engine.syncLayoutCopies();
   Engine.saveSettings();
@@ -172,7 +199,7 @@ export function renderPickSizesToolbar(actions: PickActions): HTMLElement {
   });
   return renderPickingToolbar({
     name: "edit-pick-sizes",
-    hint: t(isAdding ? "Edit.pickMissedSizes" : "Blend.pickSizes"),
+    hint: t(isAdding ? "Edit.pickMissedSizes" : "Edit.pickSizes"),
     extra: samples.length > 0 ? [el("div", { class: "edit-size-picks" }, samples)] : [],
     apply: isAdding
       ? { icon: "add", text: styles.length > 0 ? tCount("Edit.addSizes", styles.length) : t("Edit.addMissedSize"), disabled: styles.length === 0, onclick: () => addSizes(actions) }

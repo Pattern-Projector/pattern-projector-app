@@ -88,6 +88,38 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         ]
     }
 
+    /// Puts back the extension the app asked for, if the saved file's name lost it. The file is already
+    /// saved, so if it can't be renamed it's left with the name it has.
+    private static func keepExtension(of asked: URL, on url: URL) -> URL {
+        let ext = asked.pathExtension
+        guard !ext.isEmpty, url.pathExtension.lowercased() != ext.lowercased() else { return url }
+        let isSecurityScoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if isSecurityScoped {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        var renamed = url
+        var coordinatorError: NSError?
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(
+            writingItemAt: url,
+            options: .forMoving,
+            writingItemAt: url.appendingPathExtension(ext),
+            options: [],
+            error: &coordinatorError
+        ) { from, to in
+            do {
+                try FileManager.default.moveItem(at: from, to: to)
+                coordinator.item(at: from, didMoveTo: to)
+                renamed = to
+            } catch {
+                CAPLog.print("NativeFilePicker: could not rename the saved file: \(error.localizedDescription)")
+            }
+        }
+        return renamed
+    }
+
     private static func saveBookmark(for url: URL) -> String? {
         let isSecurityScoped = url.startAccessingSecurityScopedResource()
         defer {
@@ -230,10 +262,11 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         if let temp = tempFileURL {
             try? FileManager.default.removeItem(at: temp)
             tempFileURL = nil
-            guard let destURL = urls.first else {
+            guard let pickedURL = urls.first else {
                 call.resolve(["name": temp.lastPathComponent])
                 return
             }
+            let destURL = NativeFilePicker.keepExtension(of: temp, on: pickedURL)
             var result: [String: Any] = ["name": destURL.lastPathComponent]
             if let ref = NativeFilePicker.saveBookmark(for: destURL) {
                 result["ref"] = ref

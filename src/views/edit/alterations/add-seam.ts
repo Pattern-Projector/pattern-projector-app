@@ -3,7 +3,7 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { iconButton } from "@/views/edit/toolbar-buttons";
+import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { renderStepper } from "@/components/stepper";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { Drag, ToolContext } from "@/views/edit/gestures/drag";
@@ -19,7 +19,7 @@ function seamDrag(ctx: ToolContext, follow: (pt: paper.Point, e: PointerEvent) =
       follow(pt, e);
       ctx.deps.renderDrawings();
       ctx.magnifier.updateMagnifier(e);
-      ctx.deps.refreshUI?.();
+      ctx.deps.refreshToolbar?.();
     },
     end: (_e, _pt, wasTap) => {
       AlterEngine.dropSeamPoint();
@@ -51,6 +51,17 @@ function seamLineDrag(ctx: ToolContext, curve: number, pressed: paper.Point): Dr
     (pt) => AlterEngine.bendSeamThrough(curve, pt),
     () => AlterEngine.addSeamPoint(pressed),
   );
+}
+
+/** A press on the points or line of whatever line is being shaped: a seam, or a line to cut on. Undefined if it wasn't on either. */
+export function shapePress(ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean): Drag | undefined {
+  const hit = AlterEngine.seamHitAt(pt, handleTolerance(e));
+  if (hit?.kind === "point") {
+    ctx.magnifier.updateMagnifier(e);
+    AlterEngine.readSeamPiece();
+    return seamPointDrag(ctx, hit.index, isSecondTap());
+  }
+  return hit?.kind === "line" ? seamLineDrag(ctx, hit.curve, pt.clone()) : undefined;
 }
 
 /** Puts the seam straight through the centre of the piece. It's shown as on while the seam's there. */
@@ -118,13 +129,32 @@ function distanceBoxes(actions: EditActions): HTMLElement[] {
   return [length, percent];
 }
 
+/** Marking a dart that wasn't found, for the seam to take in. While that's being done, it's all there is to do. */
+function markDartButton(actions: EditActions): HTMLElement {
+  const marking = AlterEngine.isMarkingSeamDart();
+  return textButton({
+    text: marking ? t("Common.done") : t("Edit.markDart"),
+    title: marking ? t("Edit.markDartDone") : t("Edit.markDartTitle"),
+    className: "edit-seam-mark-dart",
+    primary: marking,
+    onclick: () => {
+      if (marking) AlterEngine.finishSeamDart();
+      else AlterEngine.markSeamDart();
+      actions.refresh();
+      actions.refreshCanvas();
+    },
+  });
+}
+
 export const addSeamUi: AlterationUi = {
   label: () => t("Edit.addSeam"),
   menu: () => [
     { group: "cuts", icon: "add_seam", label: t("Edit.addSeam"), className: "edit-start-seam" },
     { group: "cuts", icon: "dart_seam", label: t("Edit.dartsIntoSeam"), className: "edit-start-dart-seam", preset: "darts" },
   ],
-  controls: (actions) => [
+  controls: (actions) => AlterEngine.isMarkingSeamDart() ? [markDartButton(actions)] : [
+    // First, so it's in sight on a narrow screen.
+    ...(AlterEngine.seamTakesDarts() ? [markDartButton(actions)] : []),
     ...centreButtons(actions),
     ...distanceBoxes(actions),
     // Adding a seam adds this much on each side of it.
@@ -146,13 +176,10 @@ export const addSeamUi: AlterationUi = {
     ...(AlterEngine.seamHasNoDarts() ? [el("span", { class: "edit-blend-problem" }, [t("Edit.noDartsForSeam")])] : []),
   ],
   press(ctx, e, pt, isSecondTap) {
+    if (AlterEngine.isMarkingSeamDart()) return undefined;
+    const onLine = shapePress(ctx, e, pt, isSecondTap);
+    if (onLine) return onLine;
     const hit = AlterEngine.seamHitAt(pt, handleTolerance(e));
-    if (hit?.kind === "point") {
-      ctx.magnifier.updateMagnifier(e);
-      AlterEngine.readSeamPiece();
-      return seamPointDrag(ctx, hit.index, isSecondTap());
-    }
-    if (hit?.kind === "line") return seamLineDrag(ctx, hit.curve, pt.clone());
     if (hit?.kind === "distance") {
       return panDrag(ctx, e, () => {
         AlterEngine.measureSeamFrom(hit.edge);

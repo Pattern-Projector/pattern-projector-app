@@ -38,6 +38,16 @@ export function amountUnit(onChange: () => void, redraw: () => void, seamAllowan
 }
 
 /**
+ * Apply is ready once there's something to do, and the step's row says how much. Set here, not by
+ * drawing the toolbar again, so the field being typed in stays as it is.
+ */
+export function showIfReady() {
+  const apply = document.querySelector<HTMLButtonElement>(".edit-alter-apply");
+  if (apply) apply.disabled = !AlterEngine.isAlterationReady();
+  showOpenStepAmount();
+}
+
+/**
  * How much to spread (or overlap), in its unit, to the nearest `parts` of an inch. With
  * `sharedUnit`, it has no unit of its own: `amountUnit` follows the boxes.
  */
@@ -49,11 +59,7 @@ export function alterAmount(onChange: () => void, redraw: () => void, parts?: nu
   const stepper = renderStepper(alter.spreadAmount, 0, 50, (val) => {
     alter.spreadAmount = val;
     onChange();
-    // Apply is ready once there's an amount. Set here, not by drawing the toolbar again, so the
-    // field being typed in stays as it is.
-    const apply = document.querySelector<HTMLButtonElement>(".edit-alter-apply");
-    if (apply) apply.disabled = !AlterEngine.isAlterationReady();
-    showOpenStepAmount();
+    showIfReady();
   }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit, parts), {
     ...(shave ? { prefix: t("Bust.takeIn") } : {}),
     ...(sharedUnit ? {} : { unit, onToggleUnit: () => toggleAmountUnit(onChange, redraw) }),

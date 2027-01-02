@@ -1,8 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { 
   renderCalibrateGrid, 
-  isPointInQuad, 
-  isNearCenter, 
   selectIndicesAt 
 } from "./index";
 import { updateSvgGrid } from "./render";
@@ -16,18 +14,6 @@ describe("calibrate-grid geometry & selection", () => {
     { x: 100, y: 400 },
   ];
 
-  it("identifies points inside the quad", () => {
-    expect(isPointInQuad({ x: 300, y: 250 }, quad)).toBe(true);
-    expect(isPointInQuad({ x: 50, y: 50 }, quad)).toBe(false);
-    expect(isPointInQuad({ x: 600, y: 250 }, quad)).toBe(false);
-  });
-
-  it("identifies points near the center of the quad", () => {
-    expect(isNearCenter({ x: 300, y: 250 }, quad, 96)).toBe(true);
-    expect(isNearCenter({ x: 350, y: 280 }, quad, 96)).toBe(true);
-    expect(isNearCenter({ x: 1000, y: 1000 }, quad, 96)).toBe(false);
-  });
-
   it("selects corner handle when close to a vertex", () => {
     expect(selectIndicesAt(105, 102, quad)).toEqual([0]);
     expect(selectIndicesAt(498, 103, quad)).toEqual([1]);
@@ -35,19 +21,10 @@ describe("calibrate-grid geometry & selection", () => {
     expect(selectIndicesAt(101, 395, quad)).toEqual([3]);
   });
 
-  it("doesn't grab an edge: near an edge it moves the whole grid, and outside the grid it selects nothing", () => {
-    expect(selectIndicesAt(300, 105, quad)).toEqual([0, 1, 2, 3]);
-    expect(selectIndicesAt(498, 250, quad)).toEqual([0, 1, 2, 3]);
-    expect(selectIndicesAt(10, 10, quad)).toEqual([]);
-  });
-
-  it("selects all corners for pan when clicking inside the quad", () => {
-    expect(selectIndicesAt(300, 250, quad)).toEqual([0, 1, 2, 3]);
-  });
-
-  it("returns empty when outside the quad and away from handles", () => {
-    expect(selectIndicesAt(10, 10, quad)).toEqual([]);
-    expect(selectIndicesAt(800, 800, quad)).toEqual([]);
+  it("selects the whole grid anywhere else: inside it, near an edge or outside", () => {
+    for (const [x, y] of [[300, 250], [300, 105], [498, 250], [10, 10], [800, 800]]) {
+      expect(selectIndicesAt(x, y, quad)).toEqual([0, 1, 2, 3]);
+    }
   });
 });
 
@@ -137,7 +114,7 @@ describe("renderCalibrateGrid interaction", () => {
     expect(container.querySelector(".calibrate-inset-point")).toBeNull();
   });
 
-  it("pans the entire grid when dragging inside the quad", () => {
+  it.each([["inside", 300, 250], ["outside", 700, 550]])("pans the entire grid when dragging %s it, once it's selected", (_where, x, y) => {
     const container = renderCalibrateGrid(settings, { onUpdate, onSave });
     container.getBoundingClientRect = () => ({
       left: 0,
@@ -153,8 +130,8 @@ describe("renderCalibrateGrid interaction", () => {
     container.setPointerCapture = vi.fn();
 
     const press = () => container.onpointerdown!({
-      clientX: 300,
-      clientY: 250,
+      clientX: x,
+      clientY: y,
       pointerId: 1,
       target: container,
       focus: vi.fn(),
@@ -164,7 +141,7 @@ describe("renderCalibrateGrid interaction", () => {
     // A tap inside the quad selects the whole grid without moving it.
     press();
     expect(container.getFocusIndices()).toEqual([0, 1, 2, 3]);
-    container.onpointermove!({ clientX: 350, clientY: 280 } as any);
+    container.onpointermove!({ clientX: x + 50, clientY: y + 30 } as any);
     expect(settings.points[0]).toEqual({ x: 100, y: 100 });
     container.onpointerup!({} as any);
 
@@ -173,8 +150,8 @@ describe("renderCalibrateGrid interaction", () => {
 
     // Move pointer by dx = 50, dy = 30
     container.onpointermove!({
-      clientX: 350,
-      clientY: 280,
+      clientX: x + 50,
+      clientY: y + 30,
     } as any);
 
     expect(settings.points[0]).toEqual({ x: 150, y: 130 });
@@ -212,10 +189,55 @@ describe("renderCalibrateGrid interaction", () => {
     container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(container.getFocusIndices()).toEqual([]);
   });
+
+  it("Tab goes round the corners until Escape or Enter lets go", () => {
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    document.body.append(container);
+    container.focus();
+    container.setFocusIndices([2]);
+    const press = (key: string, shiftKey = false) => {
+      const e = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    press("Tab");
+    expect(container.getFocusIndices()).toEqual([3]);
+    press("Tab");
+    expect(container.getFocusIndices()).toEqual([0]);
+    press("Tab", true);
+    expect(container.getFocusIndices()).toEqual([3]);
+    press("Enter");
+    expect(container.getFocusIndices()).toEqual([]);
+    // Left to the browser, which goes on to the next thing.
+    expect(press("Tab")).toBe(false);
+    container.remove();
+  });
+
+  it("Tab goes between the width and height until Escape or Enter lets go", () => {
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    document.body.append(container);
+    // Nothing has a size in jsdom, so the boxes may have been hidden.
+    const [width, height] = [".width-stepper", ".height-stepper"].map((box) => {
+      container.querySelector<HTMLElement>(box)!.style.visibility = "";
+      return container.querySelector<HTMLInputElement>(`${box} input`)!;
+    });
+    const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    width.focus();
+    press("Tab");
+    expect(document.activeElement).toBe(height);
+    press("Tab");
+    expect(document.activeElement).toBe(width);
+    press("Enter");
+    expect(document.activeElement).toBe(container);
+    expect([width.tabIndex, height.tabIndex]).toEqual([-1, -1]);
+    container.blur();
+    expect([width.tabIndex, height.tabIndex]).toEqual([0, 0]);
+    container.remove();
+  });
 });
 
 describe("updateSvgGrid SVG styles", () => {
-  it("renders dashed lines on hover and chevrons on active edges", () => {
+  it("draws the outline in purple when the whole grid is selected, with no chevrons", () => {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as SVGSVGElement;
     const settings: CalibrateSettings = {
       isCalibrating: true,
@@ -231,24 +253,12 @@ describe("updateSvgGrid SVG styles", () => {
       ],
     } as any;
 
-    // 1. When hovering the top edge ([0, 1])
-    updateSvgGrid(svg, settings, "light", false, -1, -1, [0, 1]);
-    expect(svg.innerHTML).toContain('stroke-dasharray="4,4"');
-
-    // 2. When focusing the top edge ([0, 1])
-    updateSvgGrid(svg, settings, "light", false, [0, 1], -1, -1);
-    // Should render active edge line
-    expect(svg.innerHTML).toContain('stroke="#7341a8" stroke-width="6"');
-    // Should render top chevron (angle 90)
-    expect(svg.innerHTML).toContain('rotate(90)');
-
-    // 3. When focusing all 4 corners (pan mode)
+    const purple = () => svg.querySelectorAll('line[stroke="#7341a8"]').length;
+    updateSvgGrid(svg, settings, "light", false, [0], -1, -1);
+    expect(purple()).toBe(0);
     updateSvgGrid(svg, settings, "light", false, [0, 1, 2, 3], -1, -1);
-    // Should render chevrons for all 4 edges
-    expect(svg.innerHTML).toContain('rotate(90)');
-    expect(svg.innerHTML).toContain('rotate(270)');
-    expect(svg.innerHTML).toContain('rotate(0)');
-    expect(svg.innerHTML).toContain('rotate(180)');
+    expect(purple()).toBe(4);
+    expect(svg.innerHTML).not.toContain("rotate(");
   });
 
   it("draws major (5-unit) interior grid lines thicker than minor lines", () => {

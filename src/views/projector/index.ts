@@ -10,11 +10,13 @@ import { forgetPieceBounds } from "@/views/project/piece-moves";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderButton } from "@/components/button";
-import { el, isFullscreen } from "@/lib/dom";
+import { el, isWindowFullscreen, BROWSER_FULLSCREEN_QUERY } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
 import { getCalibrationContext } from "@/lib/calibration-context";
-import { channelName, PROJECTOR_HEARTBEAT_MS, type CursorKind, type ToController, type ToProjector } from "@/lib/extend/protocol";
+import { PROJECTOR_HEARTBEAT_MS, PROJECTOR_SILENCE_MS, PROTOCOL_VERSION, type CursorKind, type ToController, type ToProjector } from "@/lib/extend/protocol";
+import { openLocalLink, type Link } from "@/lib/extend/link";
+import { safeDrawing } from "@/lib/svg-safe";
 import type { Point } from "@/lib/canvas-utils";
 import type { ProjectContext, ProjectViewState, ProjectDOM } from "@/views/project/types";
 import "@/views/project/style.css";
@@ -32,12 +34,19 @@ const CLOSE_GRACE_MS = 3000;
 /** Without an opener to watch, how long without a word from the controller before closing. */
 const SILENCE_LIMIT_MS = 60_000;
 
-/**
- * `native`: opened by the iOS or Android app in a second web view on the external display. That's
- * already full screen there and the app opens and closes it, so there's no display picker and it
- * never closes itself.
- */
+/** Another window or display on this device, opened by the website or (`native`) by the app. */
 export function startProjectorWindow(sessionId: string, { native = false }: { native?: boolean } = {}) {
+  startProjector((onMessage) => openLocalLink(sessionId, onMessage), native ? "native" : "window");
+}
+
+/**
+ * `kind`: a "window" the website opened, or "native", which the iOS or Android app opened in a
+ * second web view on the external display, or "cast", the page a Chromecast shows (src/cast).
+ * Those last two are already full screen, and are opened and closed from outside, so there's no
+ * display picker and they never close themselves.
+ */
+export function startProjector(openLink: (onMessage: (msg: ToProjector) => void) => Link<ToController>, kind: "window" | "native" | "cast") {
+  const native = kind !== "window";
   const appRoot = document.getElementById("app");
   if (!appRoot) return;
   document.title = `${t("Extend.projectorTitle")} – Pattern Projector`;
@@ -45,10 +54,10 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   // The app's theme from the start, before the controller has said anything.
   applyTheme();
 
-  const channel = new BroadcastChannel(channelName(sessionId));
+  const link = openLink((msg) => handleMessage(msg));
   const post = (msg: ToController) => {
     try {
-      channel.postMessage(msg);
+      link.send(msg);
     } catch {}
   };
 
@@ -146,7 +155,9 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
       pendingPattern = null;
       state.currentFileName = p.fileName;
       setStitchedDimensionsOverride({ totalW: p.totalW, totalH: p.totalH, isSVG: p.isSVG });
-      patternLayer.innerHTML = p.svg;
+      // From another device: only the drawing.
+      if (kind === "cast") patternLayer.replaceChildren(...safeDrawing(p.svg));
+      else patternLayer.innerHTML = p.svg;
       setSeamBaseWidths(patternLayer);
       mirroredLayer.innerHTML = "";
       // Pieces may have moved: how far the page reaches is measured again.
@@ -203,8 +214,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
     }
   };
 
-  channel.onmessage = (e: MessageEvent<ToProjector>) => {
-    const msg = e.data;
+  function handleMessage(msg: ToProjector) {
     if (!msg || typeof msg !== "object") return;
     switch (msg.type) {
       case "controller-hello":
@@ -229,6 +239,8 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
         heard();
         break;
       case "close":
+        // The phone's app closed or was put away. You may be cutting, so the picture stays.
+        if (kind === "cast") break;
         if (native) {
           // The app's own page reloading or going: wait for it, with nothing stale on the display.
           hasState = false;
@@ -239,7 +251,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
         }
         break;
     }
-  };
+  }
 
   // The controller's tab: closed (Chromium then drops the opener, others mark it closed), so close
   // too. Reloading keeps it. Without an opener from the start, go by how long it's been silent.
@@ -264,8 +276,9 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
     post({
       type,
       size: { width: workspace.clientWidth || window.innerWidth, height: workspace.clientHeight || window.innerHeight },
-      context: getCalibrationContext(isFullscreen()),
-    });
+      context: getCalibrationContext(isWindowFullscreen()),
+      ...(type === "hello" ? { protocol: PROTOCOL_VERSION } : {}),
+    } as ToController);
   };
   let sizeTimer: number | null = null;
   const onResize = () => {
@@ -280,10 +293,13 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   };
   window.addEventListener("resize", onResize);
   document.addEventListener("fullscreenchange", onResize);
+  // The browser's own full screen doesn't fire fullscreenchange, and can settle after the last resize.
+  window.matchMedia?.(BROWSER_FULLSCREEN_QUERY).addEventListener?.("change", onResize);
 
   // ---- Keys go to the controller; pointer input does nothing here. ----
   window.addEventListener("keydown", (e) => {
-    if (e.target instanceof HTMLInputElement) return;
+    // On a Chromecast the keys are the TV remote's, which has its own use for them.
+    if (e.target instanceof HTMLInputElement || kind === "cast") return;
     post({ type: "key", key: e.key, code: e.code, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, repeat: e.repeat });
     // Leave the browser's own keys alone (Escape leaves full screen, F11, reload...).
     if (e.key !== "Escape" && !/^F\d+$/.test(e.key) && !e.metaKey && !e.ctrlKey) e.preventDefault();
@@ -355,7 +371,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   }
 
   function updatePicker() {
-    const needFullscreen = !native && !isFullscreen();
+    const needFullscreen = !native && !isWindowFullscreen();
     const patternShowing = hasState && active;
     picker.style.display = needFullscreen && !patternShowing ? "flex" : "none";
     fullscreenBtn.style.display = needFullscreen && patternShowing ? "inline-flex" : "none";
@@ -382,5 +398,9 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   // "Still here", with the size: the controller ends extended mode when this stops (in the apps,
   // an unplugged display's web view is just freed, without saying bye), and starts it if it was
   // listening before this was.
-  window.setInterval(() => sendSize("size"), PROJECTOR_HEARTBEAT_MS);
+  window.setInterval(() => {
+    sendSize("size");
+    // The phone's asleep or out of reach: the pattern stays, but not its pointer.
+    if (kind === "cast" && Date.now() - lastHeard > PROJECTOR_SILENCE_MS) drawCursor(null, "arrow");
+  }, PROJECTOR_HEARTBEAT_MS);
 }

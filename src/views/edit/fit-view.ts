@@ -9,7 +9,8 @@ export function createFitToScreen(o: {
   canvas: ReturnType<typeof createEditCanvas>;
   strip: HTMLElement;
   drawerSlot: HTMLElement;
-  isDrawerOpen: () => boolean;
+  /** Ends the drawer's opening or closing, so it's measured as it'll be. */
+  settleDrawer: () => void;
 }) {
   const { canvas, strip, drawerSlot } = o;
   const railInset = () => {
@@ -43,17 +44,15 @@ export function createFitToScreen(o: {
     // Clear of the rail, the top toolbar and the drawer.
     const insetLeft = railInset();
     let insetTop = strip.getBoundingClientRect().height || 0;
-    let insetRight = 0;
-    if (o.isDrawerOpen()) {
-      const drawer = (drawerSlot.firstElementChild ?? drawerSlot).getBoundingClientRect();
-      insetRight = drawerSlot.getBoundingClientRect().width;
-      // On a phone there's next to no room beside the drawer, but there is under it.
-      const below = drawer.bottom - ws.getBoundingClientRect().top;
-      const room = (w: number, h: number) => Math.max(0, w) * Math.max(0, h);
-      if (room(vw - insetLeft, vh - below) > room(vw - insetLeft - insetRight, vh - insetTop)) {
-        insetRight = 0;
-        insetTop = below;
-      }
+    o.settleDrawer();
+    const drawer = (drawerSlot.firstElementChild ?? drawerSlot).getBoundingClientRect();
+    let insetRight = drawerSlot.getBoundingClientRect().width;
+    // On a phone, or with the drawer closed, there's more room under it than beside it.
+    const below = drawer.bottom - ws.getBoundingClientRect().top;
+    const room = (w: number, h: number) => Math.max(0, w) * Math.max(0, h);
+    if (room(vw - insetLeft, vh - below) > room(vw - insetLeft - insetRight, vh - insetTop)) {
+      insetRight = 0;
+      insetTop = below;
     }
     const availW = Math.max(100, vw - insetLeft - insetRight);
     const availH = Math.max(100, vh - insetTop);

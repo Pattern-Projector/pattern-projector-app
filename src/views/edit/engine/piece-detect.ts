@@ -2,8 +2,9 @@
  * Paper.js adapter for auto-detecting pattern pieces, their names, cutting notes, and grainlines,
  * and applying the split to create one Paper.js layer per piece.
  */
+import { isPaperColor } from "./paper-color";
 import { t } from "@/lib/i18n";
-import type { DetectedPiece, PieceItem } from "@/lib/pattern-geometry/pieces";
+import { assignItemsToPieces, detectPiecesByLayer, type DetectedPiece, type PieceItem } from "@/lib/pattern-geometry/pieces";
 import type { Loop } from "@/lib/pattern-geometry/loops";
 import type { GrainlineChoices, PatternTextItem } from "@/lib/pattern-geometry/annotations";
 import { bboxOf, pointInPolygon, polygonArea, polylineLength, samplePolyline } from "@/lib/pattern-geometry/polygon";
@@ -11,7 +12,9 @@ import type { Point2D, Polyline, Stroke } from "@/lib/pattern-geometry/types";
 import {
   buildPlanFromPieces,
   computePiecePlan,
+  EDIT_PIECE_OPTIONS,
   findStitchLine,
+  PX_SCALE,
   namePlanPieces,
   type DetectedPiecePlan,
   type PieceDetectionPlan,
@@ -27,7 +30,9 @@ import { isMadeByHand, paperSafeName, uniquePieceName } from "./io";
 import { dropOrphanedOriginals, dropPieceLayers, keepLayer } from "./layers";
 import { adoptPrintedSeamAllowance, forgetPrintedSeamAllowance } from "./seam";
 import { distanceToLines } from "@/lib/pattern-geometry/near-lines";
+import { guessSizes } from "@/lib/pattern-geometry/sizes";
 import { isSetAside } from "./original-lines";
+import { sizeOrderPieceAmong } from "./size-outlines";
 
 export type { PieceDetectionPlan } from "./piece-plan";
 
@@ -136,6 +141,12 @@ export function getTextStyleKeyAndSummary(item: paper.PointText): Omit<TextStyle
   return { key, color, fontFamily, fontSize };
 }
 
+/** The pattern layer an item is on (its own, or that of a group it's in), if it's on one. */
+function layerOf(item: paper.Item): string | undefined {
+  for (let at: paper.Item | null = item; at; at = at.parent) if (typeof at.data?.layer === "string") return at.data.layer;
+  return undefined;
+}
+
 function pathToPolyline(path: paper.Path, ancestorMatrix: paper.Matrix): Polyline | null {
   if (!path.segments || path.segments.length < 2) return null;
   const hasCurves = path.segments.some((s) => s.hasHandles());
@@ -241,13 +252,6 @@ export function hasVectorLineWork(): boolean {
 }
 
 
-/** A colour as light as paper: white or nearly, and not see-through. */
-function isPaperColor(color: paper.Color | null | undefined): boolean {
-  if (!color || (color.alpha ?? 1) < 0.95) return false;
-  const c = color.convert("rgb") as paper.Color;
-  return Math.min(c.red, c.green, c.blue) >= 0.9;
-}
-
 /**
  * A printed page's paper: a large shape filled white (a PDF draws one behind each page), with no
  * outline or only a light one. It isn't part of any piece. Moved into one, it would be painted over
@@ -263,7 +267,7 @@ function isPageSheet(item: paper.Item, box: { minX: number; minY: number; maxX: 
   return box.maxX - box.minX >= 192 && box.maxY - box.minY >= 192;
 }
 
-function extractScene(): PieceScene {
+function extractScene(withHiddenSizes = false): PieceScene {
   const strokes: Stroke[] = [];
   const texts: PatternTextItem[] = [];
   const pieceItems: PieceItem[] = [];
@@ -271,11 +275,12 @@ function extractScene(): PieceScene {
   const textStyleMap = new Map<string, TextStyleSummary>();
 
   const layers = getVisiblePatternLayers();
+  const lineItems: paper.Item[] = [];
   const svgB = settings.svgBounds;
 
   for (const layer of layers) {
     const leaves: paper.Item[] = [];
-    collectLeafItems(layer, leaves);
+    collectLeafItems(layer, leaves, withHiddenSizes);
 
     for (const item of leaves) {
       if (item.className === "PointText") {
@@ -360,6 +365,9 @@ function extractScene(): PieceScene {
             id: String(item.id),
             styleKey: st.key,
             polylines,
+            layer: layerOf(item),
+            // In the units the pattern was drawn in, which the lines here are scaled up from.
+            dashPeriod: st.dashPeriod * PX_SCALE,
           });
         } else if (isSmallFilledMark) {
           strokes.push({
@@ -370,6 +378,7 @@ function extractScene(): PieceScene {
         }
 
         if (polylines.length === 1 && polylines[0].closed && isPageSheet(item, firstBox)) continue;
+        lineItems.push(item);
 
         const sampled: Point2D[] = [];
         for (const pl of polylines) {
@@ -382,12 +391,16 @@ function extractScene(): PieceScene {
     }
   }
 
+  const sizeLayers = guessSizes(settings.patternLayers ?? []).map((l) => l.id);
   return {
     strokes,
     texts,
     pieceItems,
     strokeStyles: [...strokeStyleMap.values()].sort((a, b) => b.count - a.count),
     textStyles: [...textStyleMap.values()].sort((a, b) => b.fontSize - a.fontSize || b.count - a.count),
+    sizeLayers,
+    // Told apart by their layers, the sizes don't need their dashes matched, which takes a while.
+    sizeOrder: sizeLayers.length >= 2 ? null : { pieces: [sizeOrderPieceAmong(lineItems)], picked: settings.styleSizes ?? [] },
   };
 }
 
@@ -610,6 +623,53 @@ function hiddenLayerItems(layers: paper.Layer[]): paper.Item[] {
   return out;
 }
 
+/**
+ * Which piece (by its place in the list) each thing on a hidden size goes with, by item id. A hidden size can be bigger than the ones
+ * shown, so its lines aren't in the pieces found: they're found again with every size, and matched by the lines they share.
+ */
+function hiddenSizePieces(pieces: DetectedPiecePlan[]): Map<number, number> {
+  const homes = new Map<number, number>();
+  const scene = extractScene(true);
+  const found = detectPiecesByLayer(scene.strokes, scene.sizeLayers, { pieces: [], openChains: [] }, EDIT_PIECE_OPTIONS);
+  if (!found) return homes;
+  const pieceOf = new Map(pieces.flatMap((p, i) => p.itemIds.map((id) => [id, i] as const)));
+  const whole = new Map<string, number>();
+  for (const { id, outlines } of found.pieces) {
+    const shared = new Map<number, number>();
+    for (const strokeId of outlines.flatMap((o) => o.strokeIds)) {
+      const piece = pieceOf.get(Number(strokeId));
+      if (piece !== undefined) shared.set(piece, (shared.get(piece) ?? 0) + 1);
+    }
+    const [most] = [...shared].sort((a, b) => b[1] - a[1]);
+    if (most) whole.set(id, most[0]);
+  }
+  const matched = found.pieces.filter((p) => whole.has(p.id));
+  for (const [id, piece] of assignItemsToPieces(scene.pieceItems, matched)) if (piece) homes.set(Number(id), whole.get(piece)!);
+  // Its outline is the piece's, even where it's drawn along the edge.
+  for (const { id, outlines } of matched) for (const strokeId of outlines.flatMap((o) => o.strokeIds)) homes.set(Number(strokeId), whole.get(id)!);
+  return homes;
+}
+
+/** The piece something hidden goes with: that of the first of its lines that has one. */
+function homeIn(item: paper.Item, homes: ReadonlyMap<number, number>): number | undefined {
+  const leaves: paper.Item[] = [];
+  collectLeafItems(item, leaves, true);
+  return leaves.map((l) => homes.get(l.id)).find((home) => home !== undefined);
+}
+
+/** A hidden size can be one group with lines of several pieces in it: those lines on their own, still hidden. Anything else is as it is. */
+function partsByPiece(item: paper.Item, homes: ReadonlyMap<number, number>): paper.Item[] {
+  if (item.className !== "Group" || isAtomicGroup(item)) return [item];
+  const leaves: paper.Item[] = [];
+  collectLeafItems(item, leaves, true);
+  if (new Set(leaves.map((l) => homes.get(l.id))).size < 2) return [item];
+  for (const leaf of leaves) {
+    leaf.data = { ...leaf.data, layer: layerOf(leaf) };
+    leaf.visible = false;
+  }
+  return leaves;
+}
+
 /** The innermost piece a point is in (pieces can be inside pieces), or -1. */
 function smallestPieceAt(p: Point2D, pieces: DetectedPiecePlan[]): number {
   let best = -1;
@@ -675,7 +735,7 @@ function applyPlan(plan: PieceDetectionPlan): paper.Layer[] {
   const enabledPieces = plan.pieces.filter((p) => p.enabled);
   if (enabledPieces.length === 0) return [];
 
-  pushHistory(t("Edit.historyFindPieces"));
+  pushHistory();
 
   const project = paperScope.project;
   const sourceLayers = getVisiblePatternLayers();
@@ -687,6 +747,11 @@ function applyPlan(plan: PieceDetectionPlan): paper.Layer[] {
       itemById.set(item.id, item);
     }
   }
+
+  // Looked at before anything moves.
+  const hiddenItems = hiddenLayerItems(sourceLayers);
+  const hiddenHomes = hiddenItems.some((i) => !isSetAside(i)) ? hiddenSizePieces(enabledPieces) : new Map<number, number>();
+  const hiddenParts = hiddenItems.flatMap((item) => (isSetAside(item) ? [item] : partsByPiece(item, hiddenHomes)));
 
   const drawOrder = new Map([...itemById.keys()].map((id, i) => [id, i]));
   const movedIds = new Set<number>();
@@ -826,9 +891,9 @@ function applyPlan(plan: PieceDetectionPlan): paper.Layer[] {
   // What's on a hidden layer wasn't looked at: it goes to the piece it's in, so showing the
   // layer again shows it with its piece.
   const pieceLayers = createdLayers.slice(0, enabledPieces.length);
-  for (const item of hiddenLayerItems(sourceLayers)) {
+  for (const item of hiddenParts) {
     const c = getAncestorMatrixToLayer(item).transform(item.bounds.center);
-    const piece = isSetAside(item) ? pieceAlong(item, enabledPieces) : smallestPieceAt({ x: c.x, y: c.y }, enabledPieces);
+    const piece = isSetAside(item) ? pieceAlong(item, enabledPieces) : (homeIn(item, hiddenHomes) ?? smallestPieceAt({ x: c.x, y: c.y }, enabledPieces));
     if (piece >= 0) detachItemToLayer(item, pieceLayers[piece]);
     else remainingItems.push(item);
   }
@@ -1072,7 +1137,7 @@ export function unsplitPieces(): paper.Layer | null {
   const splitLayers = getSplitPieceLayers();
   if (!project || splitLayers.length === 0) return null;
 
-  pushHistory(t("Edit.undoSplit"));
+  pushHistory();
   const fallback = paperSafeName(splitLayers[0].data.splitFrom);
   const sources: Record<string, SplitSource> = {};
   for (const layer of splitLayers) Object.assign(sources, layer.data?.splitSources ?? {});

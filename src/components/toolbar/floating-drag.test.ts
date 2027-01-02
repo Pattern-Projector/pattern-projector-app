@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { renderUnitDropdown } from "@/components/dropdown/unit";
 import { el } from "@/lib/dom";
 import {
   makeFloatingDraggable,
@@ -278,6 +279,24 @@ describe("makeFloatingDraggable", () => {
     expect(onclick).toHaveBeenCalledTimes(2);
   });
 
+  it("a finger on the unit dropdown drags the bar", () => {
+    const dropdown = renderUnitDropdown(["in", "cm"], "in", vi.fn(), { label: "Unit" });
+    const bar = el("div", {}, [dropdown]);
+    bar.style.left = "8px";
+    bar.style.top = "8px";
+    Object.defineProperty(bar, "offsetWidth", { value: 1500, configurable: true });
+    document.body.appendChild(bar);
+    makeFloatingDraggable(bar, { id: "unit-drag", orientation: "horizontal" });
+
+    const trigger = dropdown.querySelector(".dropdown-trigger")!;
+    const send = (type: string, clientX: number) =>
+      trigger.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX, clientY: 20, pointerType: "touch" }));
+    send("pointerdown", 200);
+    send("pointermove", 150);
+    send("pointerup", 150);
+    expect(bar.style.left).toBe("-42px");
+  });
+
   it("a double tap on a handle runs onHandleDoubleTap, but a drag or a single tap doesn't", () => {
     const onHandleDoubleTap = vi.fn();
     const panel = el("div", {}, [el("span", {}, ["Content"])]);
@@ -384,6 +403,53 @@ describe("makeFloatingDraggable", () => {
 
       expect(getFloatingPosition("app-rail")).toBeDefined();
     });
+
+    it("stays where it was slid to when it's drawn again with both handles off screen", async () => {
+      resetFloatingPositions();
+      const draw = () => {
+        const { bar } = barAt({ left: -500, top: 8, width: 3000, height: 44 });
+        const chip = el("button");
+        chip.getBoundingClientRect = () => new DOMRect(100, 10, 80, 40);
+        bar.append(chip);
+        makeFloatingDraggable(bar, { id: "project-toolbar", orientation: "horizontal" });
+        const [start, end] = bar.querySelectorAll(".floating-drag-handle");
+        start.getBoundingClientRect = () => new DOMRect(-500, 10, 20, 40);
+        end.getBoundingClientRect = () => new DOMRect(2480, 10, 20, 40);
+        return { bar, chip };
+      };
+      const { bar, chip } = draw();
+      chip.click(); // keeps its place from then on
+      bar.remove();
+      const again = draw().bar;
+      await new Promise((done) => requestAnimationFrame(done));
+
+      expect(getFloatingPosition("project-toolbar")).toEqual({ left: -500, top: 8 });
+      expect(again.style.left).toBe("-500px");
+    });
+
+    it("stays where it was slid to when nothing on it fits whole on screen", async () => {
+      resetFloatingPositions();
+      const draw = () => {
+        const { bar } = barAt({ left: -500, top: 8, width: 3000, height: 44 });
+        // A size with a name wider than the screen.
+        const chip = el("button");
+        chip.getBoundingClientRect = () => new DOMRect(-20, 10, window.innerWidth + 40, 40);
+        bar.append(chip);
+        makeFloatingDraggable(bar, { id: "project-toolbar", orientation: "horizontal" });
+        const [start, end] = bar.querySelectorAll(".floating-drag-handle");
+        start.getBoundingClientRect = () => new DOMRect(-500, 10, 20, 40);
+        end.getBoundingClientRect = () => new DOMRect(2480, 10, 20, 40);
+        return { bar, chip };
+      };
+      const { bar, chip } = draw();
+      chip.click(); // keeps its place from then on
+      bar.remove();
+      const again = draw().bar;
+      await new Promise((done) => requestAnimationFrame(done));
+
+      expect(getFloatingPosition("project-toolbar")).toEqual({ left: -500, top: 8 });
+      expect(again.style.left).toBe("-500px");
+    });
   });
 
   it("keeps a scrolled bar out from under the system's insets", () => {
@@ -416,14 +482,14 @@ describe("makeFloatingDraggable", () => {
 
     // A bar that's scrolled up until only its end handle shows, then has its content swapped for
     // something shorter (the rail's calibrate tools, say).
-    const scrolledRail = (height: number) => {
+    const scrolledRail = (height: number, staysWhenShorter = false) => {
       const rail = el("header", { class: "app-rail" });
       rail.style.left = "8px";
       rail.style.top = "8px";
       const setHeight = (h: number) => Object.defineProperty(rail, "offsetHeight", { value: h, configurable: true });
       setHeight(height);
       document.body.appendChild(rail);
-      makeFloatingDraggable(rail, { id: "app-rail", orientation: "vertical" });
+      makeFloatingDraggable(rail, { id: "app-rail", orientation: "vertical", staysWhenShorter });
       notifyResize(); // the observer's first report, at the full height
       rail.dispatchEvent(new WheelEvent("wheel", { deltaY: 1500, bubbles: true, cancelable: true }));
       return { rail, shrinkTo: (h: number) => { setHeight(h); notifyResize(); } };
@@ -447,6 +513,13 @@ describe("makeFloatingDraggable", () => {
       expect(getFloatingPosition("app-rail")?.top).toBe(8);
     });
 
+    it("leaves it where it was slid to with staysWhenShorter", () => {
+      const { rail, shrinkTo } = scrolledRail(850, true);
+      expect(rail.style.top).toBe("-778px");
+      shrinkTo(845);
+      expect(rail.style.top).toBe("-773px"); // only as far as keeps its end on screen
+    });
+
     it("keeps as much of a bar that still doesn't fit as the scrolling allows", () => {
       const { rail, shrinkTo } = scrolledRail(850);
       shrinkTo(700);
@@ -458,6 +531,29 @@ describe("makeFloatingDraggable", () => {
       notifyResize();
       expect(rail.style.top).toBe("-778px");
     });
+  });
+
+  it("a long bar slid to its middle stays there when the keyboard closes", () => {
+    const rectOf = (left: number, width: number) =>
+      ({ left, top: 8, width, height: 46, right: left + width, bottom: 54, x: left, y: 8, toJSON: () => ({}) }) as DOMRect;
+    const button = el("button", {});
+    const bar = el("div", {}, [button]);
+    bar.style.left = "8px";
+    bar.style.top = "8px";
+    document.body.appendChild(bar);
+    const barLeft = () => parseFloat(bar.style.left);
+    bar.getBoundingClientRect = () => rectOf(barLeft(), 3000);
+    makeFloatingDraggable(bar, { id: "typed-in-bar", orientation: "horizontal" });
+    const [start, end] = bar.querySelectorAll<HTMLElement>(".floating-drag-handle");
+    start.getBoundingClientRect = () => rectOf(barLeft(), 16);
+    end.getBoundingClientRect = () => rectOf(barLeft() + 2984, 16);
+    button.getBoundingClientRect = () => rectOf(barLeft() + 1200, 44);
+
+    bar.dispatchEvent(new WheelEvent("wheel", { deltaX: 1000, bubbles: true, cancelable: true }));
+    expect(bar.style.left).toBe("-992px");
+    window.dispatchEvent(new Event("resize"));
+    expect(bar.style.left).toBe("-992px");
+    expect(getFloatingPosition("typed-in-bar")?.left).toBe(-992);
   });
 
   describe("a bar dropped with its handles out of reach", () => {

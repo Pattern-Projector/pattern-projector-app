@@ -3,12 +3,12 @@ import * as PrepEngine from "@/views/import/engine";
 import { state } from "@/state";
 import { renderGuidelinesOverlay } from "@/components/guideline/overlay";
 import { renderDraftingOverlay } from "@/components/drafting/overlay";
-import { Point, toMatrix3dString } from "@/lib/canvas-utils";
+import { flatMatrixAt, Point, toMatrix3dString, type Matrix3x3 } from "@/lib/canvas-utils";
 import type { ProjectContext } from "./types";
 import { getMirrorClipLine, pageStrokeMargin, type MirrorClipLine } from "./webgl-renderer";
-import { pageReach, patternReach } from "./piece-moves";
+import { isPieceHeld, pageReach, patternReach } from "./piece-moves";
 import { markExtendStateDirty } from "@/lib/extend/controller";
-import { readPages, type SvgPage } from "@/lib/svg-pages";
+import { onlyPageCss, readPages, type SvgPage } from "@/lib/svg-pages";
 import { getLineColour, type LineColour } from "@/lib/theme";
 
 const pagesBySvg = new WeakMap<Element, SvgPage[]>();
@@ -67,6 +67,26 @@ function shownPageRect(patternLayer: Element, picked: string | undefined, width:
   if (!page || !vb || !(vb.width > 0)) return null;
   const k = width / vb.width;
   return { x: (page.x - vb.x) * k, y: (page.y - vb.y) * k, w: page.width * k, h: page.height * k };
+}
+
+/** The fabric whose page is shown, or null for the pattern's page (or a pattern with no pages). */
+function shownFabric(patternLayer: Element, picked: string | undefined): string | null {
+  const id = shownPage(patternLayer, picked)?.id;
+  if (!id || id === "pattern") return null;
+  return patternLayer.querySelector(`g[data-fabric="${id.replace(/["\\]/g, "")}"]`) ? id : null;
+}
+
+/** Shows only a fabric (or the pattern without its fabrics) in the pattern and its copies: the magnifier, the mirror, and a piece being moved. */
+function showOnlyPage(container: HTMLElement, fabric: string | null) {
+  let style = container.querySelector<HTMLStyleElement>(":scope > style.only-page");
+  const css = onlyPageCss(".pattern-layer > svg", fabric);
+  if ((style?.textContent ?? "") === css) return;
+  if (!style) {
+    style = document.createElement("style");
+    style.className = "only-page";
+    container.append(style);
+  }
+  style.textContent = css;
 }
 
 /** How far past the pattern's edges to draw, so a piece that's gone over one still shows (to the next 48 units). */
@@ -197,10 +217,13 @@ export function setMagnifierView(
   local: { x: number; y: number },
   half: number,
 ) {
-  const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
-  if (finalMatrix === "none") return;
-  const prefix = `translate(${half}px, ${half}px) scale(4) translate(${-local.x}px, ${-local.y}px) `;
-  magContent.style.transform = prefix + finalMatrix;
+  // Flat, not in perspective: on a phone the whole screen flashes when a copy this big is warped a lot.
+  const pointAt = (el: HTMLElement, matrix: Matrix3x3) => {
+    const flat = flatMatrixAt(matrix, local, { x: half, y: half }, 4);
+    el.style.visibility = flat ? "" : "hidden";
+    if (flat) el.style.transform = flat;
+  };
+  pointAt(magContent, Engine.getProjectorMatrix3x3(s, totalW, totalH, true));
 
   const mirrorEl = magContent.parentElement?.querySelector<HTMLElement>(".magnifier-mirror");
   const mirror = Engine.getActiveMirror(s);
@@ -225,7 +248,7 @@ export function setMagnifierView(
   mirrorEl.style.width = `${w}px`;
   mirrorEl.style.height = `${h}px`;
   const flip = Engine.getFlipAlongLineMatrix(mirror.line.points);
-  mirrorEl.style.transform = prefix + toMatrix3dString(Engine.getProjectorMatrix3x3(s, totalW, totalH, true, flip));
+  pointAt(mirrorEl, Engine.getProjectorMatrix3x3(s, totalW, totalH, true, flip));
 }
 
 function getProjectionColour(dom: ProjectContext["dom"]): LineColour {
@@ -350,6 +373,11 @@ export function updateTransform(ctx: ProjectContext) {
   // Pieces that have gone past the page's edge are still drawn: the page's clip and the drawing grow to take them in.
   const page = ownPage && widenPage(ownPage, shownPage(dom.patternLayer, s.page)?.id ?? "pattern");
   const bleed = bleedPast(patternW_px, patternH_px);
+  // A piece moved off the fabric can lie over the pattern's page, so that's left out, not only cropped.
+  const fabric = shownFabric(dom.patternLayer, s.page);
+  showOnlyPage(dom.container, fabric);
+  // Pages made in another app aren't fabrics: they can only be cropped.
+  const hasFabrics = fabric !== null || (!!ownPage && shownPage(dom.patternLayer, s.page)?.id === "pattern");
   s.pageRect = ownPage && { x: ownPage.x / Engine.PDF_TO_CSS_UNITS, y: ownPage.y / Engine.PDF_TO_CSS_UNITS, w: ownPage.w / Engine.PDF_TO_CSS_UNITS, h: ownPage.h / Engine.PDF_TO_CSS_UNITS };
   
 
@@ -390,12 +418,13 @@ export function updateTransform(ctx: ProjectContext) {
 
   /** The SVG (non-WebGL) path's page: everything outside it clipped away. */
   const clipPad = pageStrokeMargin(s.lineWeight);
-  const pageClip = page
+  // Not while a piece is moved: it can go anywhere, and the other pages are hidden (see showOnlyPage).
+  const pageClip = page && !(isPieceHeld() && hasFabrics)
     ? `inset(${page.y - clipPad}px ${patternW_px - page.x - page.w - clipPad}px ${patternH_px - page.y - page.h - clipPad}px ${page.x - clipPad}px)`
     : "";
 
   /** The mirrored copy for the SVG (non-WebGL) path: clipped to the side being replaced. */
-  const syncMirroredLayer = (mirroredMatrix3x3: Engine.Matrix3x3 | null, webglActive: boolean) => {
+  const syncMirroredLayer = (mirroredMatrix3x3: Matrix3x3 | null, webglActive: boolean) => {
     if (!dom.mirroredLayer) {
       dom.patternLayer.style.clipPath = pageClip;
       return;
@@ -441,6 +470,7 @@ export function updateTransform(ctx: ProjectContext) {
       mirroredMatrix: mirrorFlip ? Engine.mmul(zoomOutMatrix, mirrorFlip) : null,
       clipLine,
       page,
+      fabric,
       bleed,
       theme: colour,
       lineWeight: s.lineWeight,
@@ -488,6 +518,7 @@ export function updateTransform(ctx: ProjectContext) {
     mirroredMatrix: mirroredMatrix3x3,
     clipLine,
     page,
+    fabric,
     bleed,
     theme: colour,
     lineWeight: s.lineWeight,

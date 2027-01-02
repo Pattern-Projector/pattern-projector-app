@@ -50,6 +50,15 @@ test.describe("Image import", () => {
     await expect(page.locator(".calibrate-stepper.width-stepper input")).toHaveValue("24", { timeout: 15000 });
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 
+    // Switching the unit keeps the numbers typed.
+    for (const unit of ["cm", "in"]) {
+      await page.locator(".calibrate-unit .dropdown-trigger").click();
+      await page.locator(".unit-menu .dropdown-item", { hasText: unit }).click();
+      await expect(page.locator(".width-stepper .calibrate-size-label")).toHaveText(`24${unit}`);
+      await expect(page.locator(".width-stepper input")).toHaveValue("24");
+      await expect(page.locator(".height-stepper input")).toHaveValue("18");
+    }
+
     await page.locator(".import-rail-done").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
     // Done opens the traced photo in Edit.

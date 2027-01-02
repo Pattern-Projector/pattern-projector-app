@@ -19,7 +19,7 @@ function selectedItems(): paper.Item[] {
 export function deletePieceLayer(piece: paper.Layer, opts?: { redraw?: () => void; undo?: () => void }): void {
   if (pieceWaitsForCleanUp(piece)) return;
   const name = piece.name;
-  Engine.pushHistory(t("Edit.historyDeletePiece"));
+  Engine.pushHistory();
   // The piece it was altered from goes too, unless another piece was altered from it.
   Engine.dropOrphanedOriginals(() => piece.remove());
   Engine.dropPieceLayers([name]);
@@ -69,7 +69,7 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
       const notch = Engine.getActiveNotch();
       if (!notch) break;
       return () => {
-        Engine.pushHistory(t("Edit.historyDeleteNotch"));
+        Engine.pushHistory();
         notch.remove();
         Engine.setActiveNotch(null);
       };
@@ -78,14 +78,17 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
       const stamp = Engine.getSelectedStampItem();
       if (!stamp) break;
       return () => {
-        Engine.pushHistory(t("Edit.historyStamp"));
+        Engine.pushHistory();
         stamp.remove();
         Engine.setActiveStampItem(null);
         Engine.clearLayoutSelectionBoxes();
       };
     }
     case "alter":
-      // Adding a seam: the point of it picked.
+      // Adding a seam: the point of it picked. A line drawn to cut on goes too, with none picked.
+      if (AlterEngine.isShapingCutLine()) return () => AlterEngine.deleteFromCutLine();
+      // Matching corners between sizes: the one picked.
+      if (AlterEngine.canRemoveCorner()) return () => AlterEngine.removeCorner();
       return AlterEngine.canRemoveSeamPoint() ? () => AlterEngine.removeSeamPoint() : null;
     case "rectangle":
       if (Engine.getSelectedRectangleItem()) return () => void Engine.deleteSelectedRectangle();
@@ -98,7 +101,7 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
       const waypoints = Engine.getSelectedWaypoints();
       if (waypoints.length > 0) {
         return () => {
-          Engine.pushHistory(t("Edit.historyDeletedWaypoint"));
+          Engine.pushHistory();
           // Last first, so taking one away doesn't move the places of the others.
           for (const ref of [...waypoints].sort((a, b) => b.index - a.index)) Engine.removeWaypoint(ref);
           Engine.setSelectedWaypoint(null);
@@ -112,7 +115,7 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
       const grainline = Engine.getActiveOrSelectedGrainline();
       if (grainline) {
         return () => {
-          Engine.pushHistory(t("Edit.historyGrain"));
+          Engine.pushHistory();
           grainline.remove();
           Engine.setActiveGrainlineItem(null);
         };

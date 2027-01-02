@@ -38,7 +38,7 @@ describe("edit view gestures: pen and points", () => {
   const shownLine = (...points: [number, number][]) => {
     const path = new scope.Path({ segments: points, strokeColor: "black", parent: layer });
     Engine.saveSettings();
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     Engine.updatePathHandles(path);
     return path;
   };
@@ -67,7 +67,7 @@ describe("edit view gestures: pen and points", () => {
     layer.activate();
     Engine.settings.activeLayerName = "Piece 1";
     state.currentFileName = "test.svg";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     wrapper = document.createElement("div");
     document.body.appendChild(wrapper);
     cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {} });

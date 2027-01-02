@@ -82,6 +82,7 @@ const ICONS = {
   layers: "stack",
   light_mode: "sun",
   link: "link-simple:regular",
+  break_line: "link-simple-break:regular",
   line: "line-segment:regular",
   mail: "envelope",
   menu: "list:regular",
@@ -177,6 +178,8 @@ const CUSTOM = {
   lengthen: { viewBox: "0 0 256 256", body: '<path d="M56 80H200V176H56Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M56 32H200V80H56ZM56 176H200V224H56ZM128 100V156M108 116L128 96L148 116M108 140L128 160L148 140"/>' },
   // A piece with a dart cut into its top edge (the tone), and a plus below it.
   add_dart: { viewBox: "0 0 256 256", body: '<path d="M96 40L128 124L160 40Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 40H216V216H40ZM96 40L128 124L160 40M104 170H152M128 146V194"/>' },
+  // A dart with a deeper, longer one dashed round it.
+  change_dart: { viewBox: "0 0 256 256", body: '<path d="M100 40L128 104L156 40Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 40H216V216H40ZM100 40L128 104L156 40"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="20 32" d="M72 64L128 180L184 64"/>' },
   // A dart moved from the top (dashed) to the side.
   move_dart: { viewBox: "0 0 256 256", body: '<path d="M216 104L124 132L216 168Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 40H216V216H40ZM216 104L124 132L216 168"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="20 32" d="M76 40L112 132L148 40"/>' },
   // A piece cut in two along a curve.

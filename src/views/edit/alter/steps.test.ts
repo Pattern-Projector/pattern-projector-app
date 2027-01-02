@@ -52,8 +52,8 @@ describe("A piece's slash and spread steps", () => {
   });
 
   it("Undo after Cancel goes back to before the alteration, not to its working copy", () => {
-    Engine.resetHistory("Initial");
-    Engine.pushHistory("Added");
+    Engine.resetHistory();
+    Engine.pushHistory();
     const before = names();
     AlterEngine.startAlteration("slash_spread");
     AlterEngine.applySpread(0.5);
@@ -126,6 +126,44 @@ describe("A piece's slash and spread steps", () => {
     expect(changed.visible).toBe(true);
   });
 
+  /** Changes a saved piece so it isn't what its steps would make now, as one made by an older version can be. */
+  function madeBefore(piece: paper.Layer) {
+    const line = piece.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper })[0] as paper.Path;
+    line.segments[0].point.x -= 30;
+    return () => (layerNamed("Skirt (Altered)").getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper }) as paper.Path[]).map((p) => p.pathData);
+  }
+
+  it("a step opened and applied with nothing changed leaves the piece as it was saved", () => {
+    const piece = twoSteps();
+    const lines = madeBefore(piece);
+    const before = lines();
+    const steps = JSON.stringify(piece.data.alterationSteps);
+    for (const index of [0, 1]) {
+      AlterEngine.changeStep(layerNamed("Skirt (Altered)"), index);
+      AlterEngine.commitAlteration();
+      expect(alter.mode).toBe("none");
+      expect(lines()).toEqual(before);
+      expect(JSON.stringify(layerNamed("Skirt (Altered)").data.alterationSteps)).toBe(steps);
+      expect(names()).toEqual(["Skirt", "Skirt (Altered)"]);
+      expect(layerNamed("Skirt (Altered)").visible).toBe(true);
+    }
+  });
+
+  it("a step changed and put back leaves the piece as it was; one that's changed is worked out again", () => {
+    const lines = madeBefore(twoSteps());
+    const before = lines();
+    AlterEngine.changeStep(layerNamed("Skirt (Altered)"), 1);
+    AlterEngine.applySpread(2);
+    AlterEngine.applySpread(1);
+    AlterEngine.commitAlteration();
+    expect(lines()).toEqual(before);
+    AlterEngine.changeStep(layerNamed("Skirt (Altered)"), 1);
+    AlterEngine.applySpread(2);
+    AlterEngine.commitAlteration();
+    expect(lines()).not.toEqual(before);
+    expect(settings(layerNamed("Skirt (Altered)").data.alterationSteps[1]).spreadAmount).toBe(2);
+  });
+
   it("changing the last step starts from the steps before it", () => {
     const piece = twoSteps();
     AlterEngine.changeStep(piece, 1);
@@ -136,7 +174,7 @@ describe("A piece's slash and spread steps", () => {
       // The piece before the step is kept as a layer of its own while it's changed, then goes.
       expect(scope.project.layers.some((l) => l.data?.isStepBase)).toBe(true);
     } finally {
-      AlterEngine.commitAlteration();
+      AlterEngine.commitAlteration({ again: true });
     }
     expect(scope.project.layers.some((l) => l.data?.isStepBase)).toBe(false);
     expect(names()).toEqual(["Skirt", "Skirt (Altered)"]);
@@ -380,7 +418,7 @@ describe("A piece's slash and spread steps", () => {
     Engine.settings.activeTool = "alter";
     AlterEngine.startAlteration("slash_spread");
     const noop = () => {};
-    const toolbar = renderEditToolbar({ setTool: noop, toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop } as never);
+    const toolbar = renderEditToolbar({ setTool: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop } as never);
     document.body.append(toolbar);
     try {
       const apply = toolbar.querySelector<HTMLButtonElement>(".edit-alter-apply")!;
@@ -407,7 +445,7 @@ describe("A piece's slash and spread steps", () => {
     const { renderEditToolbar } = await import("../toolbar");
     Engine.settings.activeTool = "alter";
     const noop = () => {};
-    const actions = { setTool: noop, toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop } as never;
+    const actions = { setTool: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop } as never;
     AlterEngine.startAlteration("slash_spread", "lengthen");
     expect(renderEditToolbar(actions).querySelector(".edit-alter-spread-type")).toBeNull();
     AlterEngine.cancelAlteration();

@@ -9,6 +9,7 @@ describe("two finger scrolling in project view", () => {
   let cleanup: () => void;
 
   beforeEach(() => {
+    Engine.settings.isCalibrating = false;
     workspace = document.createElement("div");
     workspace.style.width = "800px";
     workspace.style.height = "600px";

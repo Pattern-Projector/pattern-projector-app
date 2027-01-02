@@ -60,7 +60,7 @@ describe("edit view gestures: panning, picking and moving", () => {
     layer.activate();
     Engine.settings.activeLayerName = "Piece 1";
     state.currentFileName = "test.svg";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     wrapper = document.createElement("div");
     document.body.appendChild(wrapper);
     cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {} });
@@ -113,7 +113,7 @@ describe("edit view gestures: panning, picking and moving", () => {
 
     it("a second finger while a line's moved keeps the move, as a step", () => {
       const l = picked(line());
-      Engine.resetHistory("Picked");
+      Engine.resetHistory();
       touch("pointerdown", 1, 200, 200);
       touch("pointermove", 1, 200, 230);
       touch("pointerdown", 2, 400, 230);
@@ -161,6 +161,97 @@ describe("edit view gestures: panning, picking and moving", () => {
     expect(scope.project.selectedItems).toHaveLength(0);
   });
 
+  describe.each(["rect", "lasso"] as const)("Shift-click with the %s", (tool) => {
+    const shiftTap = (x: number, y: number) => {
+      for (const type of ["pointerdown", "pointerup"]) wrapper.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType: "mouse", shiftKey: true, bubbles: true }));
+    };
+
+    it("lets go of the line there, then picks it again, leaving the others", () => {
+      const [a, b] = [line(200), line(208)];
+      a.selected = b.selected = true;
+      Engine.settings.selectTool = tool;
+      shiftTap(150, 209);
+      expect([a.selected, b.selected]).toEqual([true, false]);
+      shiftTap(250, 209);
+      expect([a.selected, b.selected]).toEqual([true, true]);
+    });
+
+    it("leaves what's picked alone when nothing's there, even on a filled page", () => {
+      const page = new scope.Path.Rectangle({ point: [0, 0], size: [700, 500], fillColor: "white", parent: layer });
+      const l = line();
+      l.selected = true;
+      Engine.settings.selectTool = tool;
+      shiftTap(400, 400);
+      expect([l.selected, page.selected]).toEqual([true, false]);
+    });
+  });
+
+  describe("a box dragged to the edge", () => {
+    let frames: FrameRequestCallback[];
+    const frame = () => frames.splice(0).forEach((f) => f(performance.now() + 50));
+
+    beforeEach(() => {
+      frames = [];
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation((f) => frames.push(f));
+      vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => { frames = []; });
+      vi.spyOn(wrapper, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600));
+      Engine.settings.selectTool = "rect";
+    });
+
+    it("pans while it's held there, and stops when it's let go", () => {
+      send("pointerdown", 400, 300);
+      send("pointermove", 795, 300);
+      frame();
+      frame();
+      const [x, y] = pan();
+      expect(x).toBeLessThan(0);
+      expect(y).toBe(0);
+      send("pointerup", 795, 300);
+      frame();
+      expect(pan()).toEqual([x, y]);
+    });
+
+    it("doesn't pan away from the edge, nor for a box started beside it", () => {
+      send("pointerdown", 790, 300);
+      send("pointermove", 770, 340);
+      frame();
+      send("pointermove", 500, 340);
+      frame();
+      expect(pan()).toEqual([0, 0]);
+      send("pointerup", 500, 340);
+    });
+  });
+
+  describe("select all of a style", () => {
+    const dashed = (y: number, dashArray: number[], color = "#221f21") => {
+      const l = line(y);
+      l.set({ strokeColor: color, dashArray, strokeScaling: false });
+      return l;
+    };
+    beforeEach(() => {
+      Engine.settings.selectTool = "style";
+    });
+
+    it("tells dashes apart, but not the same ones stretched to fit", () => {
+      const [size8, size8Too, size10, solid] = [dashed(100, [15, 5]), dashed(200, [15.6, 5.2]), dashed(300, [4, 3]), line(400)];
+      tap(200, 100);
+      expect([size8, size8Too, size10, solid].map((l) => l.selected)).toEqual([true, true, false, false]);
+    });
+
+    it("picks the nearest line's, not the one drawn on top", () => {
+      const [under, over] = [dashed(200, [15, 5]), dashed(207, [4, 3])];
+      tap(200, 201);
+      expect([under.selected, over.selected]).toEqual([true, false]);
+    });
+
+    it("tells filled shapes from lines of the same colour", () => {
+      const l = line(100);
+      const fill = new scope.Path.Rectangle({ point: [400, 400], size: [20, 20], fillColor: "black", parent: layer });
+      tap(200, 100);
+      expect([l.selected, fill.selected]).toEqual([true, false]);
+    });
+  });
+
   describe("a drag pans and a tap picks", () => {
     it.each([
       ["select", () => line()],
@@ -204,7 +295,7 @@ describe("edit view gestures: panning, picking and moving", () => {
   describe("moving, turning and resizing", () => {
     it("each drag of a picked line is its own step", () => {
       picked(line());
-      Engine.resetHistory("Picked");
+      Engine.resetHistory();
       drag([200, 200], [200, 220]);
       Engine.commitHistory();
       drag([200, 220], [200, 250]);
@@ -270,7 +361,7 @@ describe("edit view gestures: panning, picking and moving", () => {
 
     it("drags the picked piece, and one undo puts it back", () => {
       new scope.Path.Rectangle({ point: [100, 200], size: [200, 100], strokeColor: "black", parent: layer });
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       tap(200, 250);
       const from = handle("isMoveHandle");
       drag([from.x, from.y], [from.x + 50, from.y + 20]);
@@ -291,7 +382,7 @@ describe("edit view gestures: panning, picking and moving", () => {
     item.name = "dragged";
     item.selected = true;
     if (tool === "rectangle") Engine.setActiveRectangleItem(item as paper.Path);
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const dragged = () => piece().children.find((c) => c.name === "dragged")!;
     const at = () => dragged().position.x;
     const start = at();

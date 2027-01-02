@@ -15,6 +15,7 @@ import {
   handleSaveStatusAction,
   isFileSystemAccessSupported,
   savePattern,
+  type SavePatternResult,
   subscribeSaveState,
 } from "@/lib/save";
 import { getProjectSaveStatus, isProjectInFile, isSaveProblem } from "@/lib/save-status";
@@ -50,7 +51,7 @@ export function createEditSaver(o: {
   isDestroyed: () => boolean;
   getActions: () => EditActions | undefined;
 }): EditSaver {
-  const fileName = o.fileName;
+  let fileName = o.fileName;
   const isDestroyed = o.isDestroyed;
   let isDirty = false;
   let autosaveTimer: number | null = null;
@@ -63,7 +64,7 @@ export function createEditSaver(o: {
   let firstUnsavedEditAt: number | null = null;
   /** The pattern's latest changes aren't in a file: the Save button shows its dot. */
   let notInFile = false;
-  const releaseProjectLock = acquireProjectLock(state.currentProjectId);
+  let releaseProjectLock = acquireProjectLock(state.currentProjectId);
   /** The dot on Save: there are changes that aren't in a file yet. */
   const syncSaveDot = () => {
     const show = isDirty || notInFile;
@@ -103,9 +104,11 @@ export function createEditSaver(o: {
         variant: "chip",
         onAction: async (action) => {
           if (!state.currentProjectId) return;
+          const projectId = state.currentProjectId;
           const svg = Engine.exportSVG();
-          const saved = await handleSaveStatusAction(state.currentProjectId, action, svg || undefined);
-          if (saved) markClean();
+          const res = await handleSaveStatusAction(projectId, action, svg || undefined);
+          if (svg && isOpenCopy(res, projectId)) await useSaved(res, svg);
+          if (res.fileSaved) markClean();
           void refreshSaveStatusChip();
         },
       }),
@@ -215,6 +218,32 @@ export function createEditSaver(o: {
     scheduleAutosave();
   };
 
+  /** Whether a save made a copy of the pattern that's still open, rather than of one since closed. */
+  const isOpenCopy = (res: SavePatternResult, savedId: string | null) =>
+    !!savedId && res.projectId !== savedId && state.currentProjectId === savedId;
+
+  /** Goes on with the pattern as it was just saved. After Save a copy, that's the copy and its file. */
+  const useSaved = async (res: SavePatternResult, svg: string) => {
+    if (state.currentProjectId !== res.projectId && !isDestroyed()) {
+      releaseProjectLock();
+      releaseProjectLock = acquireProjectLock(res.projectId);
+    }
+    fileName = res.record?.name || fileName;
+    state.currentProjectId = res.projectId;
+    state.currentSvg = svg;
+    state.thumbnail = res.record?.thumbnail || state.thumbnail;
+    state.fileData = new File([svg], fileName, {
+      type: "image/svg+xml",
+      lastModified: res.record?.lastOpenedAt || Date.now(),
+    });
+    state.currentFileName = fileName;
+    const { invalidateLoadViewCache } = await import("@/views/load");
+    invalidateLoadViewCache();
+    // The project view shows this version from now on, not what it had cached.
+    const { resetSession } = await import("@/views/import/engine");
+    resetSession(state.currentFileName);
+  };
+
   /** Whether the last save got as far as the app's own copy (the file may still be behind). */
   let lastSaveKept = false;
 
@@ -245,19 +274,10 @@ export function createEditSaver(o: {
         keptChanges = changesSaved;
         const { invalidateLoadViewCache } = await import("@/views/load");
         invalidateLoadViewCache();
-        if (state.currentFileName === capturedFileName && state.fileData === capturedFileData) {
-          state.currentProjectId = res.projectId;
-          state.currentSvg = svg;
-          state.thumbnail = res.record?.thumbnail || state.thumbnail;
-          state.fileData = new File([svg], res.record?.name || name, {
-            type: "image/svg+xml",
-            lastModified: res.record?.lastOpenedAt || Date.now(),
-          });
-          state.currentFileName = res.record?.name || name;
-          // The project view shows this version from now on, not what it had cached.
-          const { resetSession } = await import("@/views/import/engine");
-          resetSession(state.currentFileName);
-        }
+        // Choosing where a copy goes can take the app to the background, which saves the pattern
+        // quietly and changes its file data: a copy is known by its project instead.
+        const sameFile = state.currentFileName === capturedFileName && state.fileData === capturedFileData;
+        if (sameFile || isOpenCopy(res, capturedProjectId)) await useSaved(res, svg);
       }
 
       // Never report clean from the working-copy write alone; only when the file itself was written.

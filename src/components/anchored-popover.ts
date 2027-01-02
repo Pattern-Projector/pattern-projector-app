@@ -1,6 +1,12 @@
+import { focusPopup, isUsingKeys, popupKeys } from "@/lib/focus";
+
+/** Something drawn on the canvas that a popover opens beside, in window pixels. */
+type Place = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+
 /**
- * A popover that opens beside a rail button, or at a point (a tap on the canvas). Only one is
- * open at a time per instance, and it closes on Escape or a click outside it.
+ * A popover that opens beside a rail button, or something drawn on the canvas. Only one is
+ * open at a time per instance, and it closes on Escape or a click outside it. The keyboard goes into
+ * it as it opens, and back to the button as it closes.
  */
 export function anchoredPopover() {
   let active: HTMLElement | null = null;
@@ -23,11 +29,11 @@ export function anchoredPopover() {
   }
 
   /** Shows the popover next to the anchor. onClose runs after it's removed by any route. */
-  function show(popover: HTMLElement, anchor: HTMLElement | { x: number; y: number }, onClose: () => void) {
+  function show(popover: HTMLElement, anchor: HTMLElement | Place, onClose: () => void) {
     const anchorEl = anchor instanceof HTMLElement ? anchor : null;
-    const rect: Pick<DOMRect, "left" | "right" | "top"> = anchor instanceof HTMLElement
-      ? anchor.getBoundingClientRect()
-      : { left: anchor.x, right: anchor.x, top: anchor.y };
+    const hadFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener = () => (anchorEl?.isConnected ? anchorEl : hadFocus);
+    const rect: Place = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : anchor;
     let left = rect.right + 8;
     if (left + 240 > window.innerWidth) {
       left = Math.max(8, rect.left - 240 - 8);
@@ -52,26 +58,23 @@ export function anchoredPopover() {
     // Opened to the left, it ends beside the button by its real width.
     if (left < rect.left) popover.style.left = `${Math.max(8, rect.left - popover.offsetWidth - 8)}px`;
 
-    // On a narrow screen there's no room beside the button, and the menu would cover it (and the
-    // press that opened it would choose the first item). Open under the button, or above it.
-    if (anchorEl) {
-      const a = anchorEl.getBoundingClientRect();
-      const m = popover.getBoundingClientRect();
-      if (m.left < a.right && m.right > a.left && m.top < a.bottom && m.bottom > a.top) {
-        const below = a.bottom + 4;
-        const above = a.top - m.height - 4;
-        const roomBelow = window.innerHeight - 8 - below;
-        const fitsBelow = m.height <= roomBelow;
-        popover.style.top = `${fitsBelow ? below : Math.max(8, above)}px`;
-        // Too tall for either: it scrolls, on the side with more room.
-        if (!fitsBelow && above < 8) {
-          const roomAbove = a.top - 12;
-          popover.style.top = `${roomBelow >= roomAbove ? below : 8}px`;
-          popover.style.maxHeight = `${Math.max(roomBelow, roomAbove)}px`;
-          popover.style.overflowY = "auto";
-        }
-        popover.style.left = `${Math.max(8, Math.min(a.right - m.width, window.innerWidth - m.width - 8))}px`;
+    // On a narrow screen there's no room beside it, and the menu would cover it (and the
+    // press that opened it would choose the first item). Open under it, or above it.
+    const m = popover.getBoundingClientRect();
+    if (m.left < rect.right && m.right > rect.left && m.top < rect.bottom && m.bottom > rect.top) {
+      const below = rect.bottom + 4;
+      const above = rect.top - m.height - 4;
+      const roomBelow = window.innerHeight - 8 - below;
+      const fitsBelow = m.height <= roomBelow;
+      popover.style.top = `${fitsBelow ? below : Math.max(8, above)}px`;
+      // Too tall for either: it scrolls, on the side with more room.
+      if (!fitsBelow && above < 8) {
+        const roomAbove = rect.top - 12;
+        popover.style.top = `${roomBelow >= roomAbove ? below : 8}px`;
+        popover.style.maxHeight = `${Math.max(roomBelow, roomAbove)}px`;
+        popover.style.overflowY = "auto";
       }
+      popover.style.left = `${Math.max(8, Math.min(rect.right - m.width, window.innerWidth - m.width - 8))}px`;
     }
 
     // On a rail turned sideways along the bottom, it opens above the button instead.
@@ -90,9 +93,15 @@ export function anchoredPopover() {
       if (!popover.contains(e.target as Node) && !anchorEl?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // It closes this, and doesn't also drop what's picked behind it.
+      e.preventDefault();
+      e.stopPropagation();
+      close();
     };
     document.addEventListener("keydown", onKey);
+    popupKeys(popover, { close, opener });
+    if (isUsingKeys()) focusPopup(popover);
     queueMicrotask(() => {
       document.addEventListener("pointerdown", outsideClick);
     });

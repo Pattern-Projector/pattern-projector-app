@@ -21,6 +21,10 @@ export interface ProjectHome {
   fileLastModified: number;
   handle?: FileSystemFileHandle;
   nativeRef?: string;
+  /** The file as the app last read or wrote it, to tell when it's changed somewhere else (newest-version.ts). */
+  fileHash?: string;
+  /** A version of the file the person passed over to keep theirs, so they aren't asked about it each time. */
+  passedOverHash?: string;
 }
 
 export interface ProjectViewState {

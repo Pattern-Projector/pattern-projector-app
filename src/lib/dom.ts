@@ -356,6 +356,14 @@ export function isFullscreen(): boolean {
   );
 }
 
+/** The browser's own full screen (F11, or a Mac's green button), which has no full screen element. */
+export const BROWSER_FULLSCREEN_QUERY = "(display-mode: fullscreen)";
+
+/** Whether the window fills the screen, whichever way it got there: a button on the page or the browser's own full screen. */
+export function isWindowFullscreen(): boolean {
+  return isFullscreen() || (typeof window.matchMedia === "function" && window.matchMedia(BROWSER_FULLSCREEN_QUERY).matches);
+}
+
 export function requestFullscreen(element: Element = document.documentElement): Promise<void> {
   const el = element as HTMLElement & {
     webkitRequestFullscreen?: () => Promise<void> | void;

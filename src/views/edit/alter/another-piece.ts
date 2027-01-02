@@ -4,7 +4,6 @@
  * in more than one version, each a piece of its own.
  */
 import * as Engine from "@/views/edit/engine";
-import { t } from "@/lib/i18n";
 import { alterState } from "./state";
 import { layerNamed } from "./dart-geometry";
 import { commitAlteration, startAlteration } from "./lifecycle";
@@ -33,7 +32,7 @@ export function keepAsAnotherPiece(): { kept: string; next: string } | null {
   for (const key of CUTTING_DATA) if (kept.data?.[key] !== undefined) next.data[key] = structuredClone(kept.data[key]);
   // Looked over already, on the piece that's kept.
   if (Engine.getCutting(kept).confirmed) Engine.confirmPiece(next);
-  Engine.pushHistory(t("Edit.historyAddPiece"));
+  Engine.pushHistory();
   startAlteration(mode);
   return { kept: kept.name, next: next.name };
 }

@@ -1,7 +1,7 @@
 import * as Engine from "@/views/edit/engine";
 import { INK_KEY } from "@/views/edit/engine/ink";
 import { t } from "@/lib/i18n";
-import { alterState } from "./state";
+import { alterState, getHelperGroup } from "./state";
 import { formatFractionOrDecimal } from "./utils";
 
 /** The alteration guides' colours: lines and handles, and the text on them. */
@@ -113,6 +113,30 @@ export function addSpreadWedge(group: paper.Group, corners: paper.Point[], remov
   return wedge;
 }
 
+/**
+ * Says the piece's cutting line can't be found, in the middle of the piece, for the alterations that
+ * need one: with no line, their marks have nothing to go on. Returns whether it was said.
+ */
+export function sayNoCuttingLine(outline: paper.PathItem | null): boolean {
+  const piece = Engine.paperScope?.project.layers.find((l) => l.name === alterState.alteredLayerName);
+  if (outline || !piece) return false;
+  const { center } = Engine.getLayerContentBounds(piece) ?? Engine.paperScope!.view.bounds;
+  const line = new Engine.paperScope!.Point(0, 18 / (Engine.settings?.zoom || 1));
+  addHaloText(getHelperGroup(), center, t("Edit.noCuttingLine"), 13, GUIDE_WARN).data.noCuttingLine = true;
+  addHaloText(getHelperGroup(), center.add(line), t(canCleanUpFirst() ? "Edit.noCuttingLineCleanUp" : "Edit.noCuttingLineTry"), 11);
+  return true;
+}
+
+/** Whether the piece being altered could be cleaned up first: it has no other alterations, and hasn't been cleaned up. */
+export function canCleanUpFirst(): boolean {
+  const { originalLayerName, stepPieceName, reopenedPieces } = alterState;
+  const piece = Engine.paperScope?.project.layers.find((l) => l.name === originalLayerName);
+  return !!piece && !stepPieceName && reopenedPieces.length === 0 && Engine.pieceWorthCleaningUp(piece);
+}
+
+/** Whether the alteration open says it can't find the piece's cutting line. */
+export const lacksCuttingLine = () => !!alterState.helperGroup?.children.some((c) => c.data?.noCuttingLine);
+
 /** A mark to drag, a ring with its name above it (or `labelAt` away from it, in screen pixels). */
 export function addMark(group: paper.Group, at: paper.Point, name: string, label: string, color = GUIDE_BLUE, labelAt?: paper.Point) {
   const scope = Engine.paperScope!;
@@ -126,4 +150,41 @@ export function addMark(group: paper.Group, at: paper.Point, name: string, label
   group.addChild(ring);
   const offset = labelAt ?? new scope.Point(0, -14);
   addHaloText(group, at.add(offset.divide(zoom)), label, 10, color === GUIDE_BLUE ? LABEL_INK : color);
+}
+
+/** An arrow from the middle of a dart toward the leg it's pressed toward, halfway down it. */
+export function addPressArrow(group: paper.Group, dart: { legs: [paper.Point, paper.Point]; tip: paper.Point }, press: 0 | 1) {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
+  const { legs, tip: point } = dart;
+  const mid = legs[0].add(legs[1]).divide(2);
+  const from = point.add(mid.subtract(point).multiply(0.5));
+  const to = point.add(legs[press].subtract(point).multiply(0.5));
+  const along = to.subtract(from);
+  if (along.length <= 1e-6) return;
+  const tip = from.add(along.normalize(Math.max(along.length, 14 / zoom)));
+  const back = along.normalize(7 / zoom);
+  const arrow = new scope.Path({
+    segments: [from, tip, tip.subtract(back.rotate(30, new scope.Point(0, 0))), tip, tip.subtract(back.rotate(-30, new scope.Point(0, 0)))],
+    strokeColor: GUIDE_BLUE,
+    strokeWidth: 1.5,
+    strokeScaling: false,
+  });
+  arrow.data = { isHelper: true };
+  group.addChild(arrow);
+}
+
+/**
+ * Moves a mark that's drawn (the first whose data `is` it) to a place, with its name, and nothing
+ * else: it can keep up with a finger where working the piece out again can't. False if it isn't drawn.
+ */
+export function moveDrawnMark(is: (data: Record<string, unknown>) => boolean, to: paper.Point): boolean {
+  const children = alterState.helperGroup?.children ?? [];
+  const at = children.findIndex((c) => c.data && is(c.data));
+  if (at < 0) return false;
+  const by = to.subtract(children[at].bounds.center);
+  children[at].translate(by);
+  // Its name is drawn right after it (the halo, then the text).
+  for (let i = at + 1; i < children.length && children[i].className === "PointText"; i++) children[i].translate(by);
+  return true;
 }

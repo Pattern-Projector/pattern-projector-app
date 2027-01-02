@@ -211,6 +211,7 @@ export const settings: ToolbarState = {
   pageCount: 1,
   pageRotation: 0,
   lineOffsets: {},
+  lineOverlaps: {},
   deletedElementIds: [],
 }; 
 const initialSettings = { ...settings };
@@ -318,7 +319,7 @@ export async function renderHiddenPages(pages: number[]): Promise<void> {
   }
 }
 
-/** Asks how the current file's pages go together. Null when there's no telling. */
+/** Asks how the current file's pages go together. Marked `doubtful` when it needs checking, and null when there's no telling. */
 export async function detectStitch(mimeType: string): Promise<StitchGuess | null> {
   if (!currentPdfBuffer) return null;
   try {
@@ -340,6 +341,7 @@ export function applyStitchGuess(guess: StitchGuess) {
   settings.currentVerticalMargin = guess.verticalMargin;
   settings.currentOverlap = guess.horizontalMargin;
   settings.lineOffsets = {};
+  settings.lineOverlaps = { ...guess.lineOverlaps };
   // Show Horizontal and Vertical when they differ, and the order when it isn't the usual one.
   if (guess.horizontalMargin !== guess.verticalMargin || guess.lineDirection === "row" || guess.verticalAlignment === "bottom") {
     settings.showAdvancedStitch = true;
@@ -357,6 +359,7 @@ export function resetStitch() {
   settings.currentOverlap = initialSettings.currentOverlap;
   settings.pageRotation = initialSettings.pageRotation;
   settings.lineOffsets = {};
+  settings.lineOverlaps = {};
 }
 
 function prefetchPdfLibs() {
@@ -648,6 +651,7 @@ export function triggerExport(
     gridDimensions: cachedPrepData?.dimensions,
     pageRotation: settings.pageRotation || 0,
     lineOffsets: settings.lineOffsets || {},
+    lineOverlaps: settings.lineOverlaps || {},
   }, [bufferCopy]);
 }
 
@@ -658,6 +662,7 @@ export function resetSession(fileName: string) {
   currentPdfBuffer = null;
   Object.assign(settings, initialSettings);
   settings.lineOffsets = {};
+  settings.lineOverlaps = {};
   settings.deletedElementIds = [];
   settings.currentPageRange = "1-";
 }

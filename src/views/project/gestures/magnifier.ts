@@ -23,6 +23,43 @@ function placeLoupe(callout: MagnifierCallout | undefined, x: number, y: number,
     : getMagnifierPosition({ cursorX: x, cursorY: y, magWidth: size, magHeight: size });
 }
 
+/**
+ * The magnifier's shape while the magnify tool is on: all of it but where it lies over the tool's
+ * button, so the button that turns it off still shows, and the rest of the rail stays hidden.
+ * Null when it isn't over the button. Everything's in screen pixels; `radius` is the button's corners.
+ */
+export function clipAroundButton(
+  mag: { left: number; top: number; size: number },
+  button: { left: number; top: number; right: number; bottom: number },
+  radius: number,
+): string | null {
+  const left = button.left - mag.left, top = button.top - mag.top;
+  const right = button.right - mag.left, bottom = button.bottom - mag.top;
+  const width = right - left, height = bottom - top;
+  if (width <= 0 || height <= 0) return null;
+  // The magnifier's a circle: it's over the button once the button's nearest point is inside it.
+  const half = mag.size / 2;
+  const nearest = (from: number, to: number) => Math.max(from, Math.min(to, half));
+  if (Math.hypot(nearest(left, right) - half, nearest(top, bottom) - half) >= half) return null;
+  const r = Math.min(radius, width / 2, height / 2);
+  const corner = (dx: number, dy: number) => `a${r} ${r} 0 0 1 ${dx} ${dy}`;
+  const hole = `M${left + r} ${top}H${right - r}${corner(r, r)}V${bottom - r}${corner(-r, r)}H${left + r}${corner(-r, -r)}V${top + r}${corner(r, -r)}Z`;
+  return `path(evenodd, "M0 0H${mag.size}V${mag.size}H0Z${hole}")`;
+}
+
+/**
+ * Leaves the Magnify button showing through the magnifier, where it would cover it, and brings the
+ * cursor back (the magnify tool hides it) to aim for the button with.
+ */
+function keepMagnifyButtonInView(workspace: HTMLElement, magnifier: HTMLElement, pos: { left: number; top: number }, size: number) {
+  const button = document.querySelector<HTMLElement>(".app-rail .btn-magnify");
+  const clip = button && Engine.settings.isMagnifying
+    ? clipAroundButton({ ...pos, size }, button.getBoundingClientRect(), parseFloat(getComputedStyle(button).borderTopLeftRadius) || 0)
+    : null;
+  magnifier.style.clipPath = clip ?? "";
+  workspace.classList.toggle("over-magnify-button", !!clip);
+}
+
 export function updateProjectMagnifier(
   ctx: ProjectInteractionContext,
   clientX: number,
@@ -76,6 +113,7 @@ export function updateProjectMagnifier(
       : placeLoupe(elements.callout, clientX, clientY, isTouch ? "touch" : "mouse", magSize, magnifier);
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
+    keepMagnifyButtonInView(workspace, magnifier, magPos, magSize);
     magnifier.classList.toggle("magnifier-lens", kind === "lens");
     if (kind === "lens") {
       crosshair.style.display = "none";
@@ -129,6 +167,7 @@ export function createMagnifierControls(ctx: ProjectInteractionContext) {
     magnifier.style.height = `${size}px`;
     magnifier.style.left = `${pos.left}px`;
     magnifier.style.top = `${pos.top}px`;
+    magnifier.style.clipPath = "";
     magContent.style.width = `${totalW * Engine.PDF_TO_CSS_UNITS}px`;
     magContent.style.height = `${totalH * Engine.PDF_TO_CSS_UNITS}px`;
     const rect = workspace.getBoundingClientRect();

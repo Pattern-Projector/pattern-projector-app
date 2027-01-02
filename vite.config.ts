@@ -63,6 +63,8 @@ function swPrecachePlugin(): Plugin {
       const files = (fs.readdirSync(outDir, { recursive: true }) as string[])
         .map((f) => f.split(path.sep).join("/"))
         .filter((f) => fs.statSync(path.join(outDir, f)).isFile())
+        // The page for a Chromecast is never used offline.
+        .filter((f) => f !== "cast.html" && !/^assets\/cast-/.test(f))
         .filter((f) => f !== "sw.js" && !f.startsWith("pdfjs/cmaps/") && !f.endsWith(".map"))
         .sort();
       const hash = crypto.createHash("sha256");
@@ -102,6 +104,13 @@ export default defineConfig({
   },
   build: {
     target: ["safari16", "chrome100"],
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        // What a Chromecast opens (src/cast). Apart from the app, so only it loads Google's script.
+        cast: path.resolve(__dirname, "cast.html"),
+      },
+    },
   },
   server: {
     // Required for SharedArrayBuffer/WASM security

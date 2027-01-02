@@ -1,8 +1,10 @@
+import { focusPopup, isUsingKeys, popupKeys } from "@/lib/focus";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import { ToolbarActions } from "@/views/import/toolbar";
 import { getFlatRangeArray, compressRangeArray } from "@/lib/pagination";
+import { onViewportChange, safeArea } from "@/lib/reach";
 import type { ImportViewState } from "./view-state";
 import { renderStepper } from "@/components/stepper";
 import { icon } from "@/lib/icons";
@@ -35,6 +37,13 @@ export function handlePageAction(deps: PrepInteractionDeps, index: number, actio
     const beforeRect = targetItem?.getBoundingClientRect?.();
 
     flat.splice(0, index);
+    // Whole rows (or columns) taken off: what's set for each of the others goes with it.
+    const linesOff = index / Math.max(1, settings.currentLineCount || 1);
+    if (Number.isInteger(linesOff)) {
+      for (const key of ["lineOffsets", "lineOverlaps"] as const) {
+        settings[key] = Object.fromEntries(Object.entries(settings[key] ?? {}).map(([line, pt]) => [Number(line) - linesOff, pt]).filter(([line]) => line >= 0));
+      }
+    }
     if (Engine.currentPageSVGs && Engine.currentPageSVGs.length >= index) {
       Engine.currentPageSVGs.splice(0, index);
     }
@@ -125,31 +134,46 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
       ? "arrow_upward"
       : "arrow_downward";
 
+  const overlapText = !isColFlow
+    ? t("StitchMenu.overlapLeft")
+    : settings.currentVerticalAlignment === "bottom" ? t("StitchMenu.overlapBelow") : t("StitchMenu.overlapAbove");
+  const usualOverlap = (isColFlow ? settings.currentVerticalMargin : settings.currentHorizontalMargin) || 0;
+  const shownOverlap = (pt: number) => Number((pt / offsetConversion).toFixed(2));
+  const turned = settings.pageRotation === 90 || settings.pageRotation === 270;
+  const [pageWidth, pageHeight] = turned ? [settings.pageHeight, settings.pageWidth] : [settings.pageWidth, settings.pageHeight];
+
+  // Opened with the keyboard there's no pointer: it goes by the button.
+  const button = targetBtn?.getBoundingClientRect();
+  const at = e.detail === 0 && button ? { x: button.left, y: button.bottom } : { x: e.clientX, y: e.clientY };
+
   const menu = el("div", { 
     class: "page-context-menu",
-    style: `left: ${e.clientX}px; top: ${e.clientY}px;`
+    role: "menu",
+    "aria-label": t("Common.options"),
+    style: `left: ${at.x}px; top: ${at.y}px;`
   }, [
-    el("button", { class: "menu-item danger", onclick: () => handlePageAction(deps, index, "delete") }, [
+    el("button", { class: "menu-item danger", role: "menuitem", onclick: () => handlePageAction(deps, index, "delete") }, [
       icon("delete"), t("StitchMenu.deletePage")
     ]),
     el("button", {
+      role: "menuitem",
       class: `menu-item ${isCurrentFirst ? "disabled" : ""}`,
       disabled: isCurrentFirst,
       onclick: () => handlePageAction(deps, index, "setFirstPage"),
     }, [
       icon("first_page"), t("StitchMenu.setAsFirstPage")
     ]),
-    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
+    el("button", { class: "menu-item", role: "menuitem", onclick: () => handlePageAction(deps, index, "fillLine") }, [
       icon("last_page"),
       isColFlow ? t("StitchMenu.fillLine.row") : t("StitchMenu.fillLine.column")
     ]),
     el("div", { class: "page-divider" }),
-    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "insert", 0) }, [
+    el("button", { class: "menu-item", role: "menuitem", onclick: () => handlePageAction(deps, index, "insert", 0) }, [
       icon(moveIcon), moveText
     ]),
     el("div", { class: "page-divider" }),
     el("div", { 
-      class: "menu-item menu-item-static",
+      class: "menu-item-static",
       onclick: (e: MouseEvent) => e.stopPropagation()
     }, [
       el("span", { style: "flex-grow: 1;" }, [`${isColFlow ? t("Import.shiftRow") : t("Import.shiftCol")} (${offsetUnit})`]),
@@ -160,14 +184,24 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
         deps.actions.updateGridLayout(false);
       }, 1)
     ]),
+    // The first row has none before it.
+    ...(lineIndex > 0 ? [el("div", { class: "menu-item-static", onclick: (e: MouseEvent) => e.stopPropagation() }, [
+      el("span", { style: "flex-grow: 1;" }, [`${overlapText} (${offsetUnit})`]),
+      renderStepper(shownOverlap(settings.lineOverlaps?.[lineIndex] ?? usualOverlap), 0, shownOverlap((isColFlow ? pageHeight : pageWidth) * (72 / 96) - 1), (val) => {
+        const { [lineIndex]: _, ...others } = settings.lineOverlaps ?? {};
+        // The usual overlap again: it follows the toolbar's from here on.
+        settings.lineOverlaps = val === shownOverlap(usualOverlap) ? others : { ...others, [lineIndex]: val * offsetConversion };
+        deps.actions.updateGridLayout(false);
+      }, 1),
+    ])] : []),
   ]);
 
   document.body.appendChild(menu);
 
   // Adjust position to keep menu on screen
   const rect = menu.getBoundingClientRect();
-  let left = e.clientX;
-  let top = e.clientY;
+  let left = at.x;
+  let top = at.y;
   
   if (left + rect.width > window.innerWidth) {
     left = Math.max(0, left - rect.width);
@@ -179,12 +213,35 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
 
+  // While a number's typed, the menu moves up clear of the keyboard and the fraction bar on it.
+  const place = () => {
+    const area = safeArea();
+    menu.style.top = `${Math.max(area.top, Math.min(top, area.bottom - menu.offsetHeight))}px`;
+  };
+  const placeSoon = () => requestAnimationFrame(place);
+  menu.addEventListener("focusin", placeSoon);
+  menu.addEventListener("focusout", placeSoon);
+  const stopWatching = onViewportChange(placeSoon);
+
+  let pressedInMenu = false;
+  const notePress = (e: Event) => { pressedInMenu = menu.contains(e.target as Node); };
   const close = () => {
     targetBtn?.classList.remove("active");
     menu.remove();
-    document.removeEventListener("click", close);
+    stopWatching();
+    document.removeEventListener("pointerdown", notePress, true);
+    document.removeEventListener("click", closeOutside);
   };
-  setTimeout(() => document.addEventListener("click", close), 10);
+  const closeOutside = (e: Event) => {
+    const target = e.target as Element;
+    // The fraction bar belongs to the number being typed. It can also come up under the finger partway through a tap on the number.
+    if (!menu.contains(target) && (pressedInMenu || target.closest?.(".fraction-accessory-bar"))) return;
+    close();
+  };
+  document.addEventListener("pointerdown", notePress, true);
+  setTimeout(() => document.addEventListener("click", closeOutside), 10);
+  popupKeys(menu, { close, opener: () => (targetBtn as HTMLElement | null | undefined) ?? null });
+  if (isUsingKeys()) focusPopup(menu);
 }
 
 export function fitToScreen(deps: PrepInteractionDeps, saveToCache: boolean = true) {

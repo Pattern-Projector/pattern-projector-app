@@ -8,7 +8,37 @@ import type { Point2D } from "./types";
 
 export interface LoopOptions {
   /** Line ends this close are the same point. */
-  endpointTolerance: number;
+  sameEnd: number;
+  /** A line that stops on another this near the other's own end meets that end (or nearly: a gap), and doesn't cut the other there. */
+  nearEnd: number;
+  /** Points of the network of lines this close (ends, crossings, and where a line stops on another) are one point. */
+  samePoint: number;
+  /** A stretch of a line no longer than this, between two ends that are one point, is nothing. */
+  shortestStretch: number;
+  /** A longer one that comes back to its own point is an outline only if it's wider inside than this. A notch drawn out and back isn't. */
+  leastInside: number;
+  /** How far back from a line's end its direction is taken, to tell what it's heading at. */
+  lookBack: number;
+  /** How far along each line out of a point its direction is taken, to follow the outside edge round. */
+  lookAlong: number;
+  /** Two lines that, carried straight on, meet within this of both ends are the tip of a notch or dart. */
+  tipReach: number;
+  /** A gap isn't bridged over another line, which is one that comes this close to the bridge. Nor is this much at its two ends looked at. */
+  bridgeClearance: number;
+  /** A bridge this close to a point that's joined to both its ends is the long way round two shorter ones. */
+  bridgePastPoint: number;
+  /** A gap longer than this that's filled in is said to be one. A shorter one is two lines that meet. */
+  leastGap: number;
+  /** The next line round a dart's point starts ahead, not beside, unless it's this close. */
+  besideGap: number;
+  /** How far lines can miss each other by where they cross, or run on past a corner, and still close an outline there. */
+  crossingSlack: number;
+  /** An edge a size borrows carries on into another line that starts this close to its end. */
+  edgeJoin: number;
+  /** Outlines of one size whose boxes are this close on every side are one, found twice. */
+  sameOutline: number;
+  /** Upright outlines whose sides are this close to in line are pages in one row or column. */
+  pageLine: number;
   /** A gap this wide is bridged when the lines on both sides head at each other. */
   gapTolerance: number;
   /** How far off a line can be and still count as running along another (doubled page overlaps). */
@@ -17,7 +47,7 @@ export interface LoopOptions {
   perpTolerance: number;
   /** A gap this wide is bridged at a corner, where the lines on both sides turn toward each other. */
   cornerGapTolerance: number;
-  /** An outline whose two ends are at most this far apart is closed with a straight line. */
+  /** An outline whose two ends are at most this far apart is closed with a straight line, except across a dart's opening. */
   closeTolerance: number;
   /** ...as long as the gap is at most this much of the outline's length. */
   maxCloseGapRatio: number;
@@ -25,7 +55,22 @@ export interface LoopOptions {
 
 /** In points (1/72 in). */
 export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
-  endpointTolerance: 4,
+  sameEnd: 4,
+  nearEnd: 4,
+  samePoint: 4,
+  shortestStretch: 8,
+  leastInside: 4,
+  lookBack: 4,
+  lookAlong: 8,
+  tipReach: 8,
+  bridgeClearance: 4,
+  bridgePastPoint: 4,
+  leastGap: 4,
+  besideGap: 2,
+  crossingSlack: 4,
+  edgeJoin: 4,
+  sameOutline: 2,
+  pageLine: 4,
   gapTolerance: 18,
   overlapTolerance: 6,
   perpTolerance: 4,
@@ -35,15 +80,10 @@ export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
 };
 
 export function scaleLoopOptions(o: LoopOptions, k: number): LoopOptions {
-  return {
-    endpointTolerance: o.endpointTolerance * k,
-    gapTolerance: o.gapTolerance * k,
-    overlapTolerance: o.overlapTolerance * k,
-    perpTolerance: o.perpTolerance * k,
-    cornerGapTolerance: o.cornerGapTolerance * k,
-    closeTolerance: o.closeTolerance * k,
-    maxCloseGapRatio: o.maxCloseGapRatio,
-  };
+  const scaled = { ...o };
+  // All lengths, but for one share.
+  for (const key of Object.keys(o) as (keyof LoopOptions)[]) if (key !== "maxCloseGapRatio") scaled[key] = o[key] * k;
+  return scaled;
 }
 
 /** A gap that was filled in with a straight line. */

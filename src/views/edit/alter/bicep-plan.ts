@@ -8,8 +8,8 @@
  * - The sleeve below the bicep line is spread apart, evenly, by the amount. Each half of the cap
  *   turns on its underarm hinge to follow, the two halves meeting at the cap hinge, which comes
  *   down a little: the cap is lower, and its halves overlap the sleeve below them.
- * - To keep the cap's height instead (for more than 1 in), the cap as it was is laid over it
- *   (bicep.ts): the same at the top, coming out to the wider underarms.
+ * - To keep the cap's height instead (for more than 1 in), the cap isn't turned but stretched
+ *   sideways (`keepingCap`): as it was at the top, coming out to the wider underarms.
  */
 import paper from "paper";
 import type { PartsPlan } from "./parts";
@@ -47,14 +47,14 @@ export interface BicepPlan extends PartsPlan {
 }
 
 /**
- * The parts: the cap's two halves, the sleeve below the bicep line each side, and the centre line
- * above the cap hinge (the top notch), which moves with the hinge, not with either half.
+ * The parts: the cap's two halves and the sleeve below the bicep line each side. The top notch
+ * moves with the cap hinge, not with either half.
  */
 export const UPPER_LEFT = 0;
 export const UPPER_RIGHT = 1;
 export const LOWER_LEFT = 2;
 export const LOWER_RIGHT = 3;
-const CAP_TOP = 4;
+export const CAP_TOP = 4;
 
 function cross(a: paper.Point, b: paper.Point): number {
   return a.x * b.y - a.y * b.x;
@@ -120,6 +120,12 @@ export function bicepPlan(marks: BicepMarks, amountPx: number, seamAllowancePx: 
   moves[CAP_TOP] = new paper.Matrix().translate(movedHinges.cap.subtract(hinges.cap));
 
   const capSide = cross(bicep, cap.subtract(left));
+  // On the bicep line (an underarm corner, say) goes with the sleeve below.
+  const isUpper = (pt: paper.Point) => cross(bicep, pt.subtract(left)) * Math.sign(capSide) > bicep.length * 0.5;
+  const partAt = (pt: paper.Point) => {
+    const onLeft = cross(down, pt.subtract(cap)) * sideL > 0;
+    return isUpper(pt) ? (onLeft ? UPPER_LEFT : UPPER_RIGHT) : onLeft ? LOWER_LEFT : LOWER_RIGHT;
+  };
   return {
     hinges,
     movedHinges,
@@ -128,18 +134,96 @@ export function bicepPlan(marks: BicepMarks, amountPx: number, seamAllowancePx: 
     out,
     capDrop: movedHinges.cap.subtract(hinges.cap).dot(down),
     cuts: [
-      // From past the hem, so it opens there, up to the cap hinge.
-      { from: hem.add(down.multiply(Math.max(48, axis.length / 4))), to: hinges.cap },
-      { from: hinges.left, to: hinges.right },
+      // From past the hem up past the cap: its halves overlap a little above the hinge.
+      [hem.add(down.multiply(Math.max(48, axis.length / 4))), cap.subtract(down.multiply(24))],
+      [hinges.left, hinges.right],
     ],
     moves,
-    partAt: (pt) => {
-      const across = cross(down, pt.subtract(cap));
-      const onLeft = across * sideL > 0;
-      // On the bicep line (an underarm corner, say) goes with the sleeve below.
-      const upper = cross(bicep, pt.subtract(left)) * Math.sign(capSide) > bicep.length * 0.5;
-      if (upper && Math.abs(across) < 0.5) return CAP_TOP;
-      return upper ? (onLeft ? UPPER_LEFT : UPPER_RIGHT) : onLeft ? LOWER_LEFT : LOWER_RIGHT;
-    },
+    partAt,
+    partOfMark: (pt) => (isUpper(pt) && Math.abs(cross(down, pt.subtract(cap))) < 0.5 ? CAP_TOP : partAt(pt)),
   };
+}
+
+/** Eases from nought to one, flat at both ends. */
+const ease = (t: number) => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+};
+
+/** How many points a line gets down the height of the cap, so it bends smoothly as it's stretched. */
+const CAP_STEPS = 8;
+/** How far down the cap stays just as it was, when its height's kept. */
+const CAP_KEPT = 0.2;
+
+/**
+ * The same spread with the cap's height kept: everything above the bicep line only moves sideways,
+ * not at all at the top and middle of the cap, and as far as the sleeve below it at the underarms.
+ * It goes by where a point is, not which line it's on, so every size's cap and its notches keep
+ * their height however they're drawn. Null if a small bicep would bring the underarms past the middle.
+ */
+export function keepingCap(marks: BicepMarks, amountPx: number, seamAllowancePx: number): BicepPlan | null {
+  const plan = bicepPlan(marks, 0, seamAllowancePx);
+  if (!plan) return null;
+  const { cap, left, right } = marks;
+  const { centre, out, hinges } = plan;
+  const half = amountPx / 2;
+  const widths = [left.subtract(centre).dot(out), right.subtract(centre).dot(out) * -1];
+  if (-half >= Math.min(...widths) * 0.9) return null;
+
+  const across = right.subtract(left).normalize();
+  const capHeight = cross(across, cap.subtract(left));
+  const stretch = (pt: paper.Point) => {
+    const side = pt.subtract(centre).dot(out);
+    const fallen = 1 - cross(across, pt.subtract(left)) / capHeight;
+    const share = ease((fallen - CAP_KEPT) / (1 - CAP_KEPT)) * ease(Math.abs(side) / (widths[side > 0 ? 0 : 1] / 2));
+    return pt.add(out.multiply(Math.sign(side) * half * share));
+  };
+  const moves = [...plan.moves];
+  moves[LOWER_LEFT] = new paper.Matrix().translate(out.multiply(half));
+  moves[LOWER_RIGHT] = new paper.Matrix().translate(out.multiply(-half));
+  const beyond = across.multiply(left.getDistance(right));
+  return {
+    ...plan,
+    movedHinges: { cap: hinges.cap, left: hinges.left.add(out.multiply(half)), right: hinges.right.subtract(out.multiply(half)) },
+    // The cap stays in one piece. Across the bicep line, only its middle comes away from the sleeve below.
+    cuts: [[plan.cuts[0][0], centre], [centre.add(left).divide(2), centre.add(right).divide(2)]],
+    bends: [[left.subtract(beyond), right.add(beyond)]],
+    moves,
+    stretches: { [UPPER_LEFT]: stretch, [UPPER_RIGHT]: stretch },
+  };
+}
+
+/**
+ * Puts points along a line's long curves in the cap, without changing its shape, for `keepingCap` to stretch it by.
+ * Returns every point in the cap the line runs smoothly through, to keep smooth (`smoothPoints`).
+ */
+export function addCapPoints(line: paper.Path, marks: BicepMarks, plan: BicepPlan): paper.Segment[] {
+  const step = marks.cap.getDistance(plan.centre) / CAP_STEPS;
+  const isInCap = (pt: paper.Point) => [UPPER_LEFT, UPPER_RIGHT].includes(plan.partAt(pt));
+  for (const curve of [...line.curves]) {
+    const count = Math.ceil(curve.length / step);
+    if (count < 2) continue;
+    const places = Array.from({ length: count - 1 }, (_, i) => curve.getPointAt((curve.length * (i + 1)) / count)).filter(isInCap);
+    if (places.length === 0) continue;
+    if (curve.isStraight()) {
+      // With handles along it, so it bends smoothly too.
+      const third = curve.segment2.point.subtract(curve.segment1.point).divide(3);
+      curve.handle1 = third;
+      curve.handle2 = third.multiply(-1);
+    }
+    for (const pt of places) {
+      const at = line.getNearestLocation(pt);
+      if (at) line.divideAt(at);
+    }
+  }
+  return line.segments.filter(({ point, handleIn, handleOut }) => isInCap(point) && !handleIn.isZero() && !handleOut.isZero() && Math.abs(handleIn.multiply(-1).getDirectedAngle(handleOut)) < 1);
+}
+
+/** Lines up the handles each side of points that were smooth: stretched, the two can come out a few degrees apart. */
+export function smoothPoints(points: paper.Segment[]) {
+  for (const seg of points) {
+    const way = seg.handleOut.subtract(seg.handleIn).normalize();
+    seg.handleIn = way.multiply(-seg.handleIn.length);
+    seg.handleOut = way.multiply(seg.handleOut.length);
+  }
 }

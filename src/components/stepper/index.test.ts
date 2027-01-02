@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderStepper, evaluateMath } from "./index";
 
 describe("evaluateMath", () => {
@@ -160,6 +160,65 @@ describe("renderStepper", () => {
     expect(oninput).toHaveBeenLastCalledWith(5.25, false);
     layer.remove();
     vi.useRealTimers();
+  });
+
+  describe("with a finger", () => {
+    const setUp = () => {
+      vi.useFakeTimers();
+      const oninput = vi.fn();
+      const bar = document.createElement("div");
+      const stepper = renderStepper(5, 0, null, oninput, 1);
+      bar.appendChild(stepper);
+      document.body.appendChild(bar);
+      const addBtn = stepper.querySelectorAll("button")[1];
+      const send = (type: string, x = 10) =>
+        addBtn.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: 3, clientX: x, clientY: 10, bubbles: true }));
+      return { oninput, bar, send };
+    };
+    afterEach(() => {
+      document.body.replaceChildren();
+      vi.useRealTimers();
+    });
+
+    it("steps once when a tap is let go", () => {
+      const { oninput, send } = setUp();
+      send("pointerdown");
+      expect(oninput).not.toHaveBeenCalled();
+      send("pointerup", 13);
+      vi.advanceTimersByTime(2000);
+      expect(oninput).toHaveBeenCalledTimes(1);
+    });
+
+    it("doesn't step when the finger drags, or the browser takes the press to scroll", () => {
+      const { oninput, send } = setUp();
+      send("pointerdown");
+      send("pointermove", 40);
+      send("pointermove", 10);
+      vi.advanceTimersByTime(2000);
+      send("pointerup");
+      send("pointerdown");
+      send("pointercancel");
+      vi.advanceTimersByTime(2000);
+      expect(oninput).not.toHaveBeenCalled();
+    });
+
+    it("keeps stepping while held, without the drift of the finger reaching the toolbar", () => {
+      const { oninput, bar, send } = setUp();
+      const moved = vi.fn();
+      bar.addEventListener("pointermove", moved);
+      send("pointerdown");
+      vi.advanceTimersByTime(600);
+      const steps = oninput.mock.calls.length;
+      expect(steps).toBeGreaterThan(2);
+      send("pointermove", 40);
+      expect(moved).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(120);
+      expect(oninput.mock.calls.length).toBeGreaterThan(steps);
+      send("pointerup", 40);
+      const last = oninput.mock.calls.length;
+      vi.advanceTimersByTime(2000);
+      expect(oninput).toHaveBeenCalledTimes(last);
+    });
   });
 
   it("switches units from a dropdown, not a tap", () => {

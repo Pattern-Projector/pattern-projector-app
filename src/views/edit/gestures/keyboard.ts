@@ -1,13 +1,14 @@
 /**
  * The edit view's keys, and undo and redo (which a tap with two or three fingers does too).
  */
+import { pressesControl } from "@/lib/focus";
 import { findShortcut } from "@/lib/shortcuts";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes } from "@/views/edit/pick-sizes";
 import { deleteForTool } from "@/views/edit/delete";
-import { letGoOfOutline, stopLooking } from "@/views/edit/clean-up-panel";
+import { cancelLooking, letGoOfOutline } from "@/views/edit/clean-up-panel";
 import { closeFindPiecesWizard, isFindPiecesWizardActive, stopPicking } from "@/views/edit/find-pieces";
 import { cancelPickingLine } from "../cutting";
 import type { EditGestureDeps } from "./context";
@@ -43,7 +44,7 @@ export function createGestureKeyboard(
     if (AlterEngine.alterState.mode !== "none") {
       gesture.dropBustHandle();
       AlterEngine.cancelAlteration();
-    } else if (!stopLooking() && !Engine.undo()) {
+    } else if (!cancelLooking() && !Engine.undo()) {
       return;
     }
     redraw();
@@ -91,7 +92,7 @@ export function createGestureKeyboard(
       redraw();
       return true;
     }
-    if (cancelJoiningPieces() || cancelPickingSizes() || stopLooking()) {
+    if (cancelJoiningPieces() || cancelPickingSizes() || cancelLooking()) {
       redraw();
       return true;
     }
@@ -99,8 +100,8 @@ export function createGestureKeyboard(
       if (!stopPicking()) closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
       return true;
     }
-    // A copy or a fabric picked: let go.
-    if (Engine.getSelectedCopy() || Engine.getSelectedFabric()) {
+    // Copies or a fabric picked: let go.
+    if (Engine.getSelectedCopies().length > 0 || Engine.getSelectedFabric()) {
       Engine.setSelectedCopy(null);
       Engine.setSelectedFabric(null);
       Engine.updateLayoutSelectionBoxes();
@@ -129,6 +130,8 @@ export function createGestureKeyboard(
       }
       return;
     }
+    // The button, tab or grip that has the focus has used the key, or is about to.
+    if (e.defaultPrevented || pressesControl(e)) return;
 
     if (e.code === "Space") {
       if (!isSpacePressed) {

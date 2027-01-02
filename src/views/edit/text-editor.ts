@@ -85,8 +85,7 @@ export function editTextOnPattern(
     }
     if (!changed) {
       // A new text isn't in the history yet: it goes in with what's written, when it's finished.
-      if (opts.isNew) Engine.setPendingHistoryLabel(t("Edit.historyAddText"));
-      else Engine.pushHistory(t("Edit.historyText"));
+      if (!opts.isNew) Engine.pushHistory();
     }
     changed = true;
     text.content = input.value;
@@ -181,7 +180,7 @@ export function editTextOnPattern(
       text.content = before;
       if (changed && !dropped && typed.trim() && typed !== before) opts.commit(typed);
     } else if (!text.content.trim() && text.parent) {
-      if (!changed && !opts.isNew) Engine.pushHistory(t("Edit.historyText"));
+      if (!changed && !opts.isNew) Engine.pushHistory();
       text.remove();
     }
     Engine.saveSettings();

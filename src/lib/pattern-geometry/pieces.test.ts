@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assignItemsToPieces, DEFAULT_PIECE_OPTIONS, detectPieces, guessCutStyles, scalePieceOptions } from "./pieces";
+import { assignItemsToPieces, DEFAULT_PIECE_OPTIONS, detectPieces, detectPiecesByLayer, guessCutStyles, joinSizesOfOneLine, scalePieceOptions } from "./pieces";
 import {
   detectGrainlineForPiece,
   findGrainlineCandidates,
@@ -20,6 +20,39 @@ const rect = (id: string, styleKey: string, x: number, y: number, w: number, h: 
   open(`${id}b`, styleKey, [P(x + w, y + h), P(x, y + h), P(x, y)]),
 ];
 
+describe("detectPiecesByLayer", () => {
+  const NOTHING = { pieces: [], openChains: [] };
+  const on = (layer: string, strokes: Stroke[], dashPeriod = 0): Stroke[] => strokes.map((s) => ({ ...s, id: `${layer}-${s.id}`, layer, dashPeriod }));
+  /** A band and a cuff in three sizes, all in the same dashes. */
+  const sizes = ["s8", "s10", "s12"];
+  const pattern = sizes.flatMap((layer, i) => on(layer, [...rect("band", "dashed", 0, 0, 120, 600 + 20 * i), ...rect("cuff", "dashed", 300, 0, 200 + 10 * i, 200)]));
+
+  it("finds each piece with all its sizes, though they're drawn in one style", () => {
+    const { pieces } = detectPiecesByLayer(pattern, sizes, NOTHING)!;
+    expect(pieces.map((p) => p.outlines.length)).toEqual([3, 3]);
+    expect(pieces[0].boundary.styleKeys).toEqual(["dashed"]);
+  });
+
+  it("doesn't join a piece to its neighbour across a gap as wide as a long dash", () => {
+    const strokes = sizes.flatMap((layer, i) => on(layer, [...rect("a", "dashed", 0, 0, 120, 600 + 20 * i), ...rect("b", "dashed", 160, 0, 120, 600 + 20 * i)], 60));
+    const { pieces } = detectPiecesByLayer(strokes, sizes, NOTHING)!;
+    expect(pieces.map((p) => p.boundary.bbox.maxX - p.boundary.bbox.minX)).toEqual([120, 120]);
+  });
+
+  it("keeps a piece in one size that's on another layer, once", () => {
+    const strokes = [...pattern, ...rect("tab", "solid", 300, 400, 150, 150)];
+    const byStyle = detectPieces(strokes, ["solid", "dashed"]);
+    const { pieces } = detectPiecesByLayer(strokes, sizes, byStyle)!;
+    expect(pieces).toHaveLength(3);
+    expect(pieces.filter((p) => p.outlines.length === 1).map((p) => p.boundary.bbox.minY)).toEqual([400]);
+  });
+
+  it("is for patterns with more than one size layer", () => {
+    expect(detectPiecesByLayer(pattern, ["s8"], NOTHING)).toBeNull();
+    expect(detectPiecesByLayer(pattern, [], NOTHING)).toBeNull();
+  });
+});
+
 describe("detectPieces", () => {
   it("finds each piece and puts them in reading order", () => {
     const strokes = [...rect("b", "cut", 400, 0, 200, 300), ...rect("a", "cut", 0, 0, 300, 300), ...rect("c", "cut", 0, 500, 120, 120)];
@@ -35,6 +68,20 @@ describe("detectPieces", () => {
     const big = pieces.find((p) => p.outlines.length === 2)!;
     expect(big.boundary.styleKeys).toEqual(["sizeM"]);
     expect(big.outlines[1].styleKeys).toEqual(["sizeS"]);
+  });
+
+  it("leaves no size without its line, when sizes drawn in one style share one", () => {
+    // A collar: each size is a line of its own round it, and they all start along the same end and spread apart.
+    const collar = (id: string, out: number): Stroke => {
+      const edge = (radius: number) =>
+        Array.from({ length: 13 }, (_, i) => {
+          const angle = (i / 12) * 1.45;
+          return P(450 - radius * Math.cos(angle) + 0.3 * out * Math.sin(angle), 450 - (radius + out) * Math.sin(angle));
+        });
+      return { id, styleKey: "cut", polylines: [{ points: [...edge(450), ...edge(300).reverse()], closed: true }] };
+    };
+    const { pieces } = detectPieces([collar("s8", 0), collar("s10", 8), collar("s12", 16), ...rect("cuff", "cut", 600, 0, 200, 200)], ["cut"]);
+    expect(joinSizesOfOneLine(pieces).map((p) => p.outlines.length)).toEqual([3, 1]);
   });
 
   it("keeps a small piece drawn inside a larger one separate, and says where it is", () => {
@@ -306,12 +353,26 @@ describe("guessCutStyles", () => {
     ];
     const styles = [{ key: "solid", dashed: false }, ...sizes.flatMap((key) => [{ key, dashed: true }, { key: `${key}-thin`, dashed: true }])];
     expect(guessCutStyles(strokes, styles, undefined, true).styleKeys.sort()).toEqual([...sizes].sort());
-    // Not when a style draws several sizes: then they can't be told apart.
+    // A style with dashes of different lengths can still be one size's.
     const mixed = styles.map((s) => (s.key === "dots" ? { ...s, mixedDashes: true } : s)).filter((s) => !s.key.endsWith("-thin"));
-    expect(guessCutStyles(strokes.filter((s) => !s.styleKey.endsWith("-thin")), mixed, undefined, true).styleKeys).toEqual(["solid"]);
+    const big = strokes.filter((s) => !s.styleKey.endsWith("-thin"));
+    expect(guessCutStyles(big, mixed, undefined, true).styleKeys.sort()).toEqual([...sizes].sort());
+    // Not when it draws several sizes: then they can't be told apart.
+    expect(guessCutStyles([...big, ...rect("dots2", "dots", 30, 30, 240, 240)], mixed, undefined, true).styleKeys).toEqual(["solid"]);
     // Not when it's one cut line that's wanted, nor for two styles: those can be stitching lines.
     expect(guessCutStyles(strokes, styles).styleKeys).toEqual(["solid"]);
     expect(guessCutStyles(strokes.filter((s) => !s.styleKey.startsWith("long")), styles, undefined, true).styleKeys).toEqual(["solid"]);
+  });
+
+  it("takes the pattern's sizes, not those of a small picture of it that also draws the page's frame", () => {
+    const sizes = ["dots", "short", "long"];
+    const strokes = [
+      ...rect("frame", "dots-thin", 2000, 0, 1300, 1900),
+      ...sizes.flatMap((key, i) => rect(key, key, 1000 + 10 * i, 1000 + 10 * i, 900 - 20 * i, 1300 - 20 * i)),
+      ...sizes.flatMap((key, i) => rect(`${key}-small`, `${key}-thin`, 100 + 5 * i, 100 + 5 * i, 450 - 10 * i, 650 - 10 * i)),
+    ];
+    const styles = sizes.flatMap((key) => [{ key, dashed: true }, { key: `${key}-thin`, dashed: true }]);
+    expect(guessCutStyles(strokes, styles, undefined, true).styleKeys.sort()).toEqual([...sizes].sort());
   });
 
   it("takes the dashed styles that match each other for sizes, not the pages' edges in a solid and a dashed line", () => {
@@ -457,6 +518,23 @@ describe("naming and grainline detection", () => {
     expect(gl!.strokeId).toBe("grain");
     expect(gl!.arrows).toBe("both");
     expect(gl!.arrowStrokeIds.sort()).toEqual(["arrBot", "arrTop"]);
+  });
+
+  it("takes a line drawn once over a longer one drawn for each size, such as the lengths to cut at", () => {
+    const piece = pieces[0]; // 300x400
+    const arrowed = (id: string, a: Point2D, b: Point2D): Stroke[] => {
+      const along = Math.hypot(b.x - a.x, b.y - a.y);
+      const [ux, uy] = [(b.x - a.x) / along, (b.y - a.y) / along];
+      const head = (tip: Point2D, way: number) => [P(tip.x + way * 10 * ux - 6 * uy, tip.y + way * 10 * uy + 6 * ux), tip, P(tip.x + way * 10 * ux + 6 * uy, tip.y + way * 10 * uy - 6 * ux)];
+      return [open(id, "mark", [a, b]), open(`${id}-a`, "mark", head(a, 1)), open(`${id}-b`, "mark", head(b, -1))];
+    };
+    const grain = arrowed("grain", P(60, 80), P(60, 240));
+    const lengths = [270, 250, 230].flatMap((x, i) => arrowed(`size${i}`, P(30, 300), P(x, 300)));
+    expect(detectGrainlineForPiece(piece, [...lengths, ...grain])!.strokeId).toBe("grain");
+    // With nothing else to choose, it's still the best there is.
+    expect(detectGrainlineForPiece(piece, lengths)!.strokeId).toBe("size0");
+    // The same line drawn twice is one line, not two sizes.
+    expect(detectGrainlineForPiece(piece, [...arrowed("across", P(30, 300), P(270, 300)), ...arrowed("again", P(30, 300), P(270, 300)), ...grain])!.strokeId).toBe("across");
   });
 
   it("finds a sole interior line as the grainline even without arrowheads", () => {

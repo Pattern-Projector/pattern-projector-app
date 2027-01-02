@@ -13,11 +13,43 @@ export interface PatternSize {
 
 /** A size's name on its own: "12", "00", "XS", "3XL", "1X", "14D", "4T"... */
 const ONE_SIZE = String.raw`\d{1,2}|\d{1,2}[A-H]{1,2}|\d{1,2}T|[2-9]?X{0,4}[SL]|M|[1-9]X`;
-/** A layer named like a size: "12", "Size 6", "XS", or one size that fits two ("Size 0/2", "S/M"). */
-const SIZE_NAME = new RegExp(`^(size\\s*)?(${ONE_SIZE})(\\s*/\\s*(${ONE_SIZE}))?$`, "i");
+/** The same, or one size that fits two ("0/2", "S/M"). */
+const SIZE = String.raw`(?:${ONE_SIZE})(?:\s*/\s*(?:${ONE_SIZE}))?`;
+const IS_SIZE = new RegExp(`^${SIZE}$`, "i");
+/**
+ * "Size" in the languages patterns are often in, not just the app's own. It's only needed where the
+ * names can't tell: "Size A" from "Piece A", or "Size 1" from "Piece 1". Any other word is read by
+ * what comes after it (see `sharedWordSizes`).
+ */
+const SIZE_WORDS = ["size", "taille", "größe", "groesse", "gr", "talla", "tamanho", "taglia", "maat", "storlek", "størrelse", "koko", "rozmiar", "サイズ"];
+/** A name that starts with one of those: "Size 6", "Gr. 38", "Taille A". */
+const WITH_SIZE_WORD = new RegExp(`^((?:${SIZE_WORDS.join("|")})[\\s.:_]*)(${SIZE}|[A-Z]|AA)$`, "iu");
+/** A name that starts with any word: "EU32", "Fit XS". A letter size has to stand apart from it. */
+const WITH_ANY_WORD = new RegExp(`^(\\p{L}[\\p{L}\\p{M}\\s.:_]*?(?:(?=\\d)|(?<=[\\s.:_])))(${SIZE})$`, "iu");
 
 /** A layer's own name: a layer inside another is named "Parent / Child". */
 const ownName = (name: string) => name.split(" / ").pop()!.trim();
+
+/**
+ * Marks and spaces round a name that don't change what it says: "XS-", "- M -", "L_". Only at its
+ * ends, so "2-4" and "S-curve" stay as they are. Not a dot, a bracket or a number sign: "1." and "A)" number a list.
+ */
+const MARKS_AROUND = /^[\s\-–—_:;,*]+|[\s\-–—_:;,*]+$/g;
+
+/** A size's name to show, from its layer's full name: without the layer it's in, or marks round it ("Sizes / XS-" is "XS"). */
+export const sizeNameOf = (layerName: string) => ownName(layerName).replace(MARKS_AROUND, "");
+
+/** A size's name in two: the word before it, as it's written ("Size ", "EU"; often none), and the size. */
+function splitSize(name: string): { word: string; size: string } {
+  const parts = IS_SIZE.test(name) ? null : (name.match(WITH_SIZE_WORD) ?? name.match(WITH_ANY_WORD));
+  return parts ? { word: parts[1], size: parts[2] } : { word: "", size: name };
+}
+
+/** A size's name without a word for "size" before it, for a list of them: "Size 8" is "8". */
+export const shortSizeName = (name: string) => name.match(WITH_SIZE_WORD)?.[2] ?? name;
+
+/** A layer named like a size, on its own or after a word for "size": "12", "Size 6", "XS", "S/M". */
+const isSizeName = (name: string) => IS_SIZE.test(shortSizeName(name));
 
 /**
  * Where a size falls among sizes named the same way: by number ("00" before "0", "14C" before
@@ -25,7 +57,7 @@ const ownName = (name: string) => name.split(" / ").pop()!.trim();
  * 1X…6X). A size that fits two goes by the first.
  */
 function sizeOrder(name: string): { by: "number" | "letter"; at: number } {
-  const size = name.replace(/^size\s*/i, "").split("/")[0].trim().toUpperCase();
+  const size = splitSize(name).size.split("/")[0].trim().toUpperCase();
   if (/^00+$/.test(size)) return { by: "number", at: 1 - size.length };
   const toddler = size.match(/^(\d+)T$/);
   if (toddler) return { by: "number", at: Number(toddler[1]) - 0.5 };
@@ -47,23 +79,100 @@ function sizeOrder(name: string): { by: "number" | "letter"; at: number } {
 /** Sizes named A, B, C… (each one letter): there have to be this many, one after another, to take them for sizes. */
 const LETTER_RUN = 3;
 
+interface NamedLayer {
+  id: string;
+  name: string;
+}
+
 /**
- * The layers named like sizes, as sizes, smallest to largest. Sizes named in more than one way
- * (numbers and letters) have no one order, so they keep the layers' order. Without two of those,
- * layers named A, B, C… one after another are the sizes, in that order.
+ * The layers named A, B, C… when they go one after another with none left out, in that order, or
+ * none. S, M and L aren't a run, and nor are they with A and B. "AA" is the size below A, as "00"
+ * is below 0, but not when there's a "BB" too, or after Z: then it's the next in a longer list.
+ */
+function letterRun(named: readonly NamedLayer[]): NamedLayer[] {
+  const at = ({ name }: NamedLayer) => shortSizeName(name).charCodeAt(0);
+  const letters = named.filter((s) => /^[A-Z]$/.test(shortSizeName(s.name))).sort((a, b) => at(a) - at(b));
+  const inARun = letters.every((s, i) => i === 0 || at(s) - at(letters[i - 1]) === 1);
+  if (letters.length < LETTER_RUN || !inARun) return [];
+  const belowA = named.filter((s) => shortSizeName(s.name) === "AA");
+  const isBelow = belowA.length === 1 && at(letters[0]) === 65 && at(letters[letters.length - 1]) !== 90 && !named.some((s) => s.name === "BB");
+  return isBelow ? [...belowA, ...letters] : letters;
+}
+
+/** Whether these sizes are all named by number, or all by letter, so they have one order. */
+const isOneWay = (sizes: readonly NamedLayer[]) => new Set(sizes.map((s) => sizeOrder(s.name).by)).size <= 1;
+
+/**
+ * The layers named like ordinary sizes, in the layers' order. Those with marks round their name
+ * count when that leaves the sizes named in one way: beside two sizes without marks, or a run of
+ * letters, only those named by letter, as "1-" there is as likely a piece's number. One that's also
+ * there without marks is left out.
+ */
+function ordinarySizes(plain: readonly NamedLayer[], tidied: readonly NamedLayer[]): NamedLayer[] {
+  const isPlain = new Set(plain.filter((s) => isSizeName(s.name)).map((s) => s.id));
+  const sizes = tidied.filter((s) => isSizeName(s.name));
+  const names = new Set(sizes.filter((s) => isPlain.has(s.id)).map((s) => s.name.toUpperCase()));
+  const all = sizes.filter((s) => isPlain.has(s.id) || !names.has(s.name.toUpperCase()));
+  const byLetter = all.filter((s) => isPlain.has(s.id) || sizeOrder(s.name).by === "letter");
+  const ways = isPlain.size < 2 && letterRun(plain).length === 0 ? [all, byLetter] : [byLetter];
+  return ways.find(isOneWay) ?? sizes.filter((s) => isPlain.has(s.id));
+}
+
+/** Fewest numbers after a word that say it's a word for sizes: two could be any two of a pattern's pieces or pages. */
+const WORD_NUMBERS = 3;
+
+/**
+ * Sizes after a word that isn't known, in any language: the layers that share one, when what comes
+ * after it is how sizes go and pieces, pages and layers don't. That's two sizes by letter ("Fit XS",
+ * "Fit S"), but not a run of letters, or numbers that are all even or all odd ("EU32", "EU34",
+ * "EU36"), as pieces are numbered one by one. None when more than one word is like that ("Front 8",
+ * "Back 8"): those are pieces, each in every size.
+ */
+function sharedWordSizes(named: readonly NamedLayer[]): NamedLayer[] {
+  const byWord = new Map<string, NamedLayer[]>();
+  for (const s of named) {
+    const word = s.name.match(WITH_ANY_WORD)?.[1].trim().toLowerCase();
+    if (word) byWord.set(word, [...(byWord.get(word) ?? []), s]);
+  }
+  const isSizes = ([word, sizes]: [string, NamedLayer[]]) => {
+    if (!isOneWay(sizes)) return false;
+    if (sizeOrder(sizes[0].name).by === "letter") {
+      // "Piece L" and "Piece M" with "Piece K" are the pieces' letters.
+      const isOtherLetter = (s: NamedLayer) => !sizes.includes(s) && s.name.toLowerCase().startsWith(word) && /^[\s.:_]+[A-Z]$/i.test(s.name.slice(word.length));
+      return sizes.length >= 2 && !named.some(isOtherLetter);
+    }
+    const numbers = sizes.filter((s) => splitSize(s.name).size !== "00").map((s) => sizeOrder(s.name).at);
+    return new Set(numbers).size >= WORD_NUMBERS && numbers.every((n) => n % 2 === numbers[0] % 2);
+  };
+  const found = [...byWord].filter(isSizes);
+  return found.length === 1 ? found[0][1] : [];
+}
+
+/**
+ * The layers named like sizes, as sizes, smallest to largest, by their tidy names (`sizeNameOf`).
+ * Sizes named in more than one way (numbers and letters) have no one order, so they keep the
+ * layers' order. Without two of those, layers named A, B, C… one after another are the sizes, in
+ * that order. S, M and L in such a run are its letters, unless another size named by letter (XS,
+ * XL, 1X) says they're sizes, or there are two numbered sizes: then the run is as likely the pieces.
+ * With none of these, sizes after a word the layers share ("EU32") are looked for.
  */
 export function guessSizes(layers: readonly { id: string; name: string }[]): { id: string; name: string }[] {
-  const named = layers.filter((l) => !isSetAsideLayer(l.id)).map((l) => ({ id: l.id, name: ownName(l.name) }));
-  const sizes = named.filter((s) => SIZE_NAME.test(s.name));
-  if (sizes.length < 2) {
-    const letters = named.filter((s) => /^[A-Z]$/.test(s.name)).sort((a, b) => a.name.localeCompare(b.name));
-    const inARun = letters.every((s, i) => i === 0 || s.name.charCodeAt(0) - letters[i - 1].name.charCodeAt(0) === 1);
-    if (letters.length >= LETTER_RUN && inARun) return letters;
-  }
-  const orders = sizes.map((s) => sizeOrder(s.name));
-  if (new Set(orders.map((o) => o.by)).size > 1) return sizes;
+  const plain = layers.filter((l) => !isSetAsideLayer(l.id)).map((l) => ({ id: l.id, name: ownName(l.name) }));
+  const tidied = plain.map((s) => ({ id: s.id, name: sizeNameOf(s.name) }));
+  const ordinary = ordinarySizes(plain, tidied);
+  // Those after a word for "size" first, apart from the rest: "A" beside "Size A" is a piece. Then
+  // without the marked ones when they break the run, as a "P-" after A to K does.
+  const hasWord = (s: NamedLayer) => shortSizeName(s.name) !== s.name;
+  const isBare = (s: NamedLayer) => !hasWord(s);
+  const run = [tidied.filter(hasWord), tidied.filter(isBare), plain.filter(isBare)].map(letterRun).find((r) => r.length > 0) ?? [];
+  const sizes = ordinary.length < 2 && run.length === 0 ? [sharedWordSizes(tidied), ordinary].find((s) => s.length > 0) ?? [] : ordinary;
+  const inRun = new Set(run.map((s) => s.id));
+  const others = sizes.filter((s) => !inRun.has(s.id));
+  const besideOthers = others.length >= 2 || (sizes.length >= 2 && others.some((s) => sizeOrder(s.name).by === "letter"));
+  if (run.length > 0 && !besideOthers) return run;
+  if (!isOneWay(sizes)) return sizes;
   return sizes
-    .map((s, i) => ({ s, at: orders[i].at, i }))
+    .map((s, i) => ({ s, at: sizeOrder(s.name).at, i }))
     .sort((a, b) => a.at - b.at || a.i - b.i)
     .map(({ s }) => s);
 }
@@ -98,17 +207,18 @@ export function readMeasurementSizes(saved: unknown): MeasurementSizes | undefin
  * "36" gives "38"; below "0" is "00"), letter sizes by one ("XL" gives "XXL", or "2XL" in a
  * pattern that names them so), plus sizes ("4X" gives "5X"), toddler sizes ("5T"), sizes named A,
  * B, C… by one letter, and a size that fits two ("Size 28/30" gives "Size 32/34") by each half.
- * It keeps "Size" and the layer it's in ("Sizes / 38"). Null when there's no telling.
+ * It keeps the word before it ("Size 38", "EU38") and the layer it's in ("Sizes / 38"), but not marks round the name ("XL-" gives
+ * "XXL"). Null when there's no telling.
  */
 export function nextSizeName(names: readonly string[], dir: 1 | -1): string | null {
   if (names.length === 0) return null;
   const end = dir > 0 ? names[names.length - 1] : names[0];
-  const own = ownName(end);
-  const parent = end.slice(0, end.length - own.length);
-  const prefix = own.match(/^size\s*/i)?.[0] ?? "";
-  // The sizes inward from the end, nearest first, without "Size".
-  const cores = (dir > 0 ? [...names].reverse() : [...names]).map((n) => ownName(n).slice((ownName(n).match(/^size\s*/i)?.[0] ?? "").length).trim());
-  const next = nextCore(cores, names.map((n) => ownName(n)));
+  const own = sizeNameOf(end);
+  const parent = end.slice(0, end.length - end.split(" / ").pop()!.length);
+  const prefix = splitSize(own).word;
+  // The sizes inward from the end, nearest first, without the word before them.
+  const cores = (dir > 0 ? [...names].reverse() : [...names]).map((n) => splitSize(sizeNameOf(n)).size);
+  const next = nextCore(cores, cores);
   return next === null ? null : `${parent}${prefix}${next}`;
 
   /** `half` for one half of a size that fits two: its numbers don't go below 0 (there's no "00/0"). */
@@ -161,7 +271,7 @@ export function nextSizeName(names: readonly string[], dir: 1 | -1): string | nu
       if (away === 1) return side;
       if (away > 10) return null;
       // As the pattern writes them: "2XL" if any of its sizes are written that way, else "XXL", and "3XL" past that.
-      const digits = all.some((n) => /^\d+X[SL]$/i.test(n.replace(/^size\s*/i, "")));
+      const digits = all.some((n) => /^\d+X[SL]$/i.test(n));
       return digits || away > 3 ? `${away - 1}X${side}` : `${"X".repeat(away - 1)}${side}`;
     }
     if (/^[A-Z]$/.test(last)) {

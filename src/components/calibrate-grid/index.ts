@@ -1,3 +1,4 @@
+import { isUsingKeys } from "@/lib/focus";
 import { pacePenMoves } from "@/lib/pen-moves";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
@@ -74,43 +75,16 @@ export function renderCalibrateControls(
   return controls;
 }
 
-export function isPointInQuad(p: { x: number, y: number }, pts: { x: number, y: number }[]): boolean {
-  if (pts.length < 4) return false;
-  let positive = false;
-  let negative = false;
-  for (let i = 0; i < 4; i++) {
-    const p1 = pts[i];
-    const p2 = pts[(i + 1) % 4];
-    const cross = (p2.x - p1.x) * (p.y - p1.y) - (p2.y - p1.y) * (p.x - p1.x);
-    if (cross > 0) positive = true;
-    if (cross < 0) negative = true;
-    if (positive && negative) return false;
-  }
-  return true;
-}
-
-export function isNearCenter(p: { x: number, y: number }, pts: { x: number, y: number }[], cornerMargin = 96): boolean {
-  if (pts.length < 4) return false;
-  const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
-  const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
-  return Math.hypot(p.x - cx, p.y - cy) < 2 * cornerMargin;
-}
-
 /**
- * The handles under a point: a corner, the inset point (when there's one), or all four inside
- * the grid.
+ * The handles under a point: a corner, the inset point (when there's one), or anywhere else all
+ * four corners: the whole grid.
  */
 export function selectIndicesAt(x: number, y: number, pts: { x: number, y: number }[], inset: Point | null = null): number[] {
   if (pts.length === 0) return [];
   const cornerIdx = pts.findIndex(p => Math.hypot(p.x - x, p.y - y) < 24);
   if (cornerIdx !== -1) return [cornerIdx];
   if (inset && Math.hypot(inset.x - x, inset.y - y) < 24) return [INSET_INDEX];
-
-  if (pts.length >= 4 && (isPointInQuad({ x, y }, pts) || isNearCenter({ x, y }, pts))) {
-    return [0, 1, 2, 3];
-  }
-
-  return [];
+  return pts.length >= 4 ? [0, 1, 2, 3] : [];
 }
 
 /** How the pointer looks over the grid: what a press there would do. */
@@ -123,17 +97,10 @@ function gridCursor(dragging: number[], hovering: number[], focused: number[]): 
   return hovering.length === 1 ? "move" : "";
 }
 
-/** The handles picked after Tab (or Shift+Tab): the next one, or the whole grid turned a corner. */
-function nextFocusIndices(focused: number[], count: number, back: boolean): number[] {
-  if (focused.length <= 1) {
-    const current = focused[0] ?? -1;
-    const next = back
-      ? (current <= 0 ? count - 1 : current - 1)
-      : (current >= count - 1 || current === -1 ? 0 : current + 1);
-    return [next];
-  }
-  const inc = back ? 3 : 1;
-  return focused.map((c) => (c + inc) % 4);
+/** The handle Tab (or Shift+Tab) goes to: the next one round, or the first (or last) after the whole grid. */
+function nextHandle(focused: number[], count: number, back: boolean): number {
+  if (focused.length !== 1) return back ? count - 1 : 0;
+  return (focused[0] + (back ? -1 : 1) + count) % count;
 }
 
 /** What the grid's element can be asked, for the views that hold it. */
@@ -164,7 +131,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   onSaveAndProject?: () => void,
   /** Draws the grid's lines somewhere else (a canvas) instead of in the SVG. */
   onGridLines?: (lines: ScreenLine[]) => void,
-  /** False: only corners move, and a drag inside the grid is left to whoever holds it (to pan). */
+  /** False: only corners move, and a drag away from them is left to whoever holds it (to pan). */
   moveWholeGrid?: boolean,
   /** Shows the inset point (see inset-point.ts), which sets the width and height. */
   insetPoint?: boolean,
@@ -294,27 +261,40 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
   };
 
+  /** The handles Tab goes through: the corners, and the inset point (when there's one). */
+  const handleCount = () => Math.min(4, s.points.length) + (s.points.length >= 4 && insetPoint() ? 1 : 0);
+
   const container = el("div", { 
     class: `calibrate-workspace`,
     tabindex: "0",
+    // Coming to it with Tab starts from the first corner, or with Shift+Tab from the last. Not
+    // from a box on it: that's the way out of the boxes.
+    onfocus: (e: FocusEvent) => {
+      const from = e.relatedTarget;
+      if (!isUsingKeys() || !(from instanceof Element) || container.contains(from) || handleCount() === 0) return;
+      const isBack = !!(container.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING);
+      focusIndices = [isBack ? handleCount() - 1 : 0];
+      updateUI();
+      options.onUpdate?.();
+    },
+    // Tab stays with what's selected: round the corners, or between the width and height. Escape or
+    // Enter lets go of it (in full screen, Escape goes to the browser), and then Tab goes on.
     onkeydown: (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === "Escape") {
-        if (focusIndices.length > 0) {
-          focusIndices = [];
-          updateUI();
-          options.onDragHandle?.(0, 0, false);
+      if (e.target instanceof HTMLInputElement) {
+        if (e.key === "Tab" && steppers.switchBox(e.target)) e.preventDefault();
+        if (e.key === "Escape" || e.key === "Enter") {
+          steppers.passByTab();
+          container.focus({ preventScroll: true });
         }
+        return;
       }
-      if (e.key === "Tab") {
-        e.preventDefault();
-        const count = Math.min(4, s.points.length) + (s.points.length >= 4 && insetPoint() ? 1 : 0);
-        if (count === 0) return;
-        focusIndices = nextFocusIndices(focusIndices, count, e.shiftKey);
+      if ((e.key === "Escape" || e.key === "Enter") && focusIndices.length > 0) {
+        focusIndices = [];
         updateUI();
-        if (focusIndices.length === 1) showHandleAt(focusIndices[0]);
-        options.onUpdate?.();
+        options.onDragHandle?.(0, 0, false);
       }
+      // Only while it's on the grid itself, not a box or button on it.
+      if (e.key === "Tab" && e.target === container) handleTab(e);
       if (ARROW_DIRECTIONS[e.key]) handleArrowKey(e);
     }
   }, [
@@ -362,6 +342,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     container.classList.toggle("is-overlay", isOverlayVal);
+    // Only to look at while projecting, so Tab passes it by.
+    container.tabIndex = isOverlayVal ? -1 : 0;
   };
 
   ro.observe(container); // Start observing immediately
@@ -384,6 +366,18 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   };
   document.addEventListener("pointerdown", onDocPointerDown);
 
+  /** With a corner (or the whole grid) selected, Tab goes to the next corner, round and round. */
+  function handleTab(e: KeyboardEvent) {
+    if (options.isOverlay?.() || focusIndices.length === 0 || handleCount() === 0) return;
+    e.preventDefault();
+    const next = nextHandle(focusIndices, handleCount(), e.shiftKey);
+    container.focus({ preventScroll: true });
+    focusIndices = [next];
+    updateUI();
+    showHandleAt(next);
+    options.onUpdate?.();
+  }
+
   // Arrow keys nudge the selected corner (corner 1 if none) exactly like the nudge pad: 1px per
   // press, speeding up to 16px when held; Shift moves 10px. They work whenever the grid is showing,
   // not only after clicking it, unless you're typing in a box.
@@ -403,13 +397,19 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   }
 
   const onDocKeyDown = (e: KeyboardEvent) => {
-    if (!ARROW_DIRECTIONS[e.key] || e.metaKey || e.ctrlKey || e.altKey) return;
+    const isTab = e.key === "Tab";
+    if ((!ARROW_DIRECTIONS[e.key] && !isTab) || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!container.isConnected || container.offsetParent === null) return;
     if (options.isOverlay?.()) return;
     const target = e.target as HTMLElement | null;
     if (target && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable)) return;
     // Keys pressed with the grid focused are handled by its own listener.
     if (target && container.contains(target)) return;
+    if (isTab) {
+      // Calibration opens with a corner selected and the focus on the view round the grid, not on a control.
+      if (document.activeElement?.contains(container)) handleTab(e);
+      return;
+    }
     handleArrowKey(e);
   };
   document.addEventListener("keydown", onDocKeyDown);
@@ -445,6 +445,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   updateUI(); updateHandlesVisibility();
 
   container.onpointerdown = (e) => {
+    // A second finger leaves the first one's drag alone.
+    if (dragIndices.length > 0 && e.isPrimary === false) return;
     penMoves.flush();
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     if (isOverlayVal) return;
@@ -460,10 +462,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     const r = container.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     const selected = indicesAt(x, y);
-    // Inside the grid, the first tap selects the whole grid and the next press moves it, so a
-    // stray touch doesn't move it.
+    // Away from the corners, the first tap selects the whole grid and the next press moves it, so
+    // a stray touch doesn't move it. These presses aren't stopped: they close an open menu.
     if (selected.length === 4 && focusIndices.length !== 4) {
-      e.stopPropagation();
       focusIndices = [...selected];
       dragIndices = [];
       hoverIndices = [];
@@ -479,7 +480,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       startDragPos = { x, y };
       startPoints = s.points.map(p => ({ ...p }));
       startInset = insetPoint();
-      e.stopPropagation();
+      if (dragIndices.length === 1) e.stopPropagation();
       container.setPointerCapture(e.pointerId);
       updateUI();
       if (dragIndices.length === 1) showHandleAt(dragIndices[0]);
@@ -532,7 +533,10 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     updateUI();
     options.onUpdate?.();
   });
-  container.onpointermove = penMoves.move;
+  container.onpointermove = (e) => {
+    if (dragIndices.length > 0 && e.isPrimary === false) return;
+    penMoves.move(e);
+  };
 
   container.onpointerleave = () => {
     penMoves.flush();

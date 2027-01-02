@@ -1,7 +1,7 @@
 import type { CalibrateSettings } from "@/views/project/engine";
 import { getInsetPoint, insetDistance, insetGridPoint } from "./inset-point";
 import { matToScreenMatrix, screenToMatMatrix } from "@/lib/calibration-map";
-import { transformPoint, transformSimpleLine, getPointInQuad, transformPointSafe, isQuadConvex, type ScreenLine } from "@/lib/canvas-utils";
+import { transformPoint, transformSimpleLine, transformPointSafe, isQuadConvex, type ScreenLine } from "@/lib/canvas-utils";
 
 function clipLineAgainstHorizon(p1: { x: number, y: number }, p2: { x: number, y: number }, m: number[], minW = 0.1): [{ x: number, y: number }, { x: number, y: number }] | null {
   const w1 = m[6] * p1.x + m[7] * p1.y + m[8];
@@ -74,11 +74,6 @@ function renderPerspectiveLine(
 const lineSvg = (l: ScreenLine) =>
   `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="${l.color}" stroke-width="${l.width}" opacity="${l.opacity}" />`;
 
-function renderChevron(pQuad: { u: number, v: number }, angleDeg: number, pts: { x: number, y: number }[], color: string): string {
-  const ctr = getPointInQuad(pts, pQuad.u, pQuad.v);
-  return `<g transform="translate(${ctr.x}, ${ctr.y}) rotate(${angleDeg})"><path d="M20,-20 L10,0 L20,20" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></g>`;
-}
-
 export function updateSvgGrid(
   svgOverlay: SVGSVGElement,
   s: CalibrateSettings,
@@ -125,16 +120,7 @@ export function updateSvgGrid(
   } else {
     // The grid overlay comes with its border.
     if (sEng.isCalibrating || sEng.showGrid || (!isOverlay)) {
-      if (sEng.isCalibrating && !isOverlay) {
-        for (let i = 0; i < 4; i++) {
-          const j = (i + 1) % 4;
-          const isHovered = hoverList.includes(i) && hoverList.includes(j);
-          const dashAttr = isHovered ? ' stroke-dasharray="4,4"' : "";
-          paths += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}"${dashAttr} />`;
-        }
-      } else {
-        paths += `<path d="${quadD}" fill="none" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}" />`;
-      }
+      paths += `<path d="${quadD}" fill="none" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}" />`;
     }
 
     if (sEng.isCalibrating && !isOverlay && pts.length >= 4) {
@@ -144,17 +130,6 @@ export function updateSvgGrid(
           paths += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#7341a8" stroke-width="6" stroke-linecap="round" />`;
         }
       }
-
-      const hasTop = focusList.includes(0) && focusList.includes(1);
-      const hasRight = focusList.includes(1) && focusList.includes(2);
-      const hasBottom = focusList.includes(2) && focusList.includes(3);
-      const hasLeft = focusList.includes(0) && focusList.includes(3);
-      const chevronColor = theme === "green" ? "#00ff00" : "#7341a8";
-
-      if (hasTop) paths += renderChevron({ u: 0.5, v: 0 }, 90, pts, chevronColor);
-      if (hasBottom) paths += renderChevron({ u: 0.5, v: 1 }, 270, pts, chevronColor);
-      if (hasLeft) paths += renderChevron({ u: 0, v: 0.5 }, 0, pts, chevronColor);
-      if (hasRight) paths += renderChevron({ u: 1, v: 0.5 }, 180, pts, chevronColor);
 
       // The grid lines from the left and bottom edges to the inset point, as thick as the outline,
       // so it's easy to see which mark on the mat it goes on.

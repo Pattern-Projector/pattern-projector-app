@@ -7,6 +7,8 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  /* Hidden, the browser can still scroll the view to a box being typed in near the edge, moving the toolbars along. */
+  overflow: clip;
   overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
@@ -148,35 +150,6 @@
   align-items: center;
 }
 
-/* The button that opens the drawer floats on its own in the top right below the toolbar, where the drawer opens. */
-.view-edit .edit-drawer-toggle-slot {
-  display: contents;
-}
-
-.view-edit .edit-drawer-toggle {
-  position: absolute;
-  right: calc(8px + env(safe-area-inset-right, 0px));
-  top: calc(max(var(--toolbar-height, 46px), var(--edit-toolbar-height, 0px)) + 16px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
-  z-index: 21;
-  display: flex;
-  /* In a row, with grab handles at each end, to move it out of the way. */
-  flex-direction: row;
-  align-items: center;
-  padding: 0.4rem 0.2rem;
-  background: var(--bar-bg);
-  border: 2px solid var(--border-main);
-  border-radius: 12px;
-  box-sizing: border-box;
-}
-
-html[data-show-labels="true"] .view-edit .edit-drawer-toggle {
-  top: calc(max(64px, var(--edit-toolbar-height, 0px)) + 16px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
-}
-
-.view-edit .edit-drawer-toggle .ui-btn--ghost:not(.active) {
-  background: var(--bg-header);
-}
-
 /* Phosphor's sidebar has its panel on the left; turned round, it's on the right like the drawer. */
 .view-edit .btn-edit-drawer .icon {
   transform: rotate(180deg);
@@ -218,6 +191,13 @@ html[data-show-labels="true"] .view-edit .edit-drawer-slot {
   --drawer-default-top: calc(max(64px, var(--edit-toolbar-height, 0px)) + 2 * var(--drawer-margin) + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
 }
 
+/* Room for every button's label in the header, where zoom is in it. */
+@media (min-width: 720px) and (min-height: 501px) {
+  html[data-show-labels="true"] .view-edit .edit-drawer-slot {
+    width: 328px;
+  }
+}
+
 .view-edit .edit-drawer {
   --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 10%, var(--bar-bg));
   width: 100%;
@@ -239,16 +219,15 @@ html[data-show-labels="true"] .view-edit .edit-drawer-slot {
 /* The colours of the grainline, the fold line and the cutting dot, in the drawer and the toolbar. */
 .view-edit {
   --cutting-badge: #ea580c;
-  --grain-line-color: #2f5d8a;
+  --grain-line-color: var(--color-yellow);
   --fold-line-color: #7341a8;
 }
 html[data-theme="dark"] .view-edit {
   --cutting-badge: #fb923c;
-  --grain-line-color: #7ab3e0;
   --fold-line-color: #c09be8;
 }
 
-/* Rolled up with a tap on its top grip: only its header shows. */
+/* Closed, it's rolled up: only its header shows. */
 .view-edit .edit-drawer-slot:is(.is-collapsed, .is-folding) {
   min-height: 0;
 }
@@ -320,7 +299,7 @@ html[data-theme="dark"] .view-edit {
   cursor: grabbing;
 }
 
-/* Zoom out and in at the left (they act on the canvas), Undo, Redo and Save at the right. */
+/* Zoom out and in at the left (they act on the canvas), Undo, Redo, Save and Pieces at the right. */
 .view-edit .edit-drawer-header-zoom,
 .view-edit .edit-drawer-header-actions {
   display: flex;
@@ -343,6 +322,18 @@ html[data-theme="dark"] .view-edit {
   padding: 0;
   justify-content: center;
   cursor: pointer;
+}
+
+/* A phone is pinched to zoom, so its header has just the other buttons, spread along it. */
+@media (max-width: 719px), (max-height: 500px) and (orientation: landscape) {
+  .view-edit .edit-drawer-header-zoom {
+    display: none;
+  }
+
+  .view-edit .edit-drawer-header-actions {
+    flex: 1;
+    justify-content: space-around;
+  }
 }
 
 /* Only a grip moves the drawer: a small sideways one in each left corner, over the drawer's own
@@ -986,7 +977,8 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   background: #fff;
 }
 
-.view-edit .edit-blend-problem {
+.view-edit .edit-blend-problem,
+.view-edit .edit-wrong-line {
   font-size: 0.85rem;
   line-height: 1.3;
   color: var(--text-muted);
@@ -1296,7 +1288,7 @@ html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edi
 }
 
 /*
- * The drawer and its toggle bar, slim like the toolbars: every bar or row is 44px high (the
+ * The drawer, slim like the toolbars: every bar or row is 44px high (the
  * height of a touch target), icon buttons look 34 by 34 (square), and each one's touch area is
  * stretched out to 44x44 (the ::before): to the edge of its bar or row, and across to the next
  * icon, 44px away. With "Show Button Labels" on, buttons carry labels and keep their size.
@@ -1305,16 +1297,6 @@ html:not([data-show-labels="true"]) .view-edit .edit-drawer {
   --drawer-btn: 34px;
   --drawer-btn-gap: 10px;
   --drawer-edge: 5px;
-}
-
-/* The toggle bar, along the bottom: 44px inside its border. */
-html:not([data-show-labels="true"]) .view-edit .edit-drawer-toggle {
-  min-height: 48px;
-  padding: 0 2px;
-}
-
-html:not([data-show-labels="true"]) .view-edit .edit-drawer-toggle .ui-btn--ghost {
-  margin-inline: 5px;
 }
 
 /* The drawer's header: 44px inside its 2px line. */
@@ -1337,7 +1319,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-pieces {
   gap: 0;
 }
 
-html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-drawer) .ui-btn--ghost:is([data-icon-only="true"], .ui-btn--icon, .edit-row-btn) {
+html:not([data-show-labels="true"]) .view-edit .edit-drawer .ui-btn--ghost:is([data-icon-only="true"], .ui-btn--icon, .edit-row-btn) {
   position: relative;
   width: 34px !important;
   height: 34px !important;
@@ -1346,7 +1328,7 @@ html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-dr
   padding: 0 !important;
 }
 
-html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-drawer) .ui-btn--ghost:is([data-icon-only="true"], .ui-btn--icon, .edit-row-btn)::before {
+html:not([data-show-labels="true"]) .view-edit .edit-drawer .ui-btn--ghost:is([data-icon-only="true"], .ui-btn--icon, .edit-row-btn)::before {
   content: "";
   position: absolute;
   inset: -5px;
@@ -1442,6 +1424,13 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
   margin: 0;
   border-radius: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--border-main) 55%, transparent);
+}
+/* The row at the top of an open panel stays put when it's hovered: lifted, it would leave a gap at the panel's edge. */
+@media (hover: hover) {
+  .view-edit :is(.edit-piece-open, .edit-fabric-open) > .menu-item:hover {
+    transform: none;
+    border-color: transparent transparent color-mix(in srgb, var(--border-main) 55%, transparent);
+  }
 }
 .view-edit .edit-cutting { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem 0.5rem 0; }
 .view-edit .edit-cutting-row { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.15rem 0; }
@@ -1623,7 +1612,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
 .view-edit .edit-toolbar .edit-find-pieces-wizard .edit-drawer-note { margin: 0; }
 .view-edit .edit-toolbar .edit-remove-nested-check.menu-item { width: auto; }
 
-/* Split, along the top: Cancel and Cut lines on the left, Split on the right. */
+/* Picking a name or pieces to join, along the top: Cancel on the left, the button that uses them on the right. */
 .view-edit .edit-find-pieces-spacer { flex: 1; }
 .view-edit .edit-toolbar .edit-find-pieces-wizard { flex-wrap: nowrap; width: 100%; }
 /* Picking a line of each size: no wider than the screen, so the button that uses them stays on it. The lines picked wrap, and scroll past a few rows. */
@@ -1688,6 +1677,12 @@ html[data-show-labels="true"] .view-edit .edit-panel-strip :is(.ui-btn--ghost, .
 }
 html[data-show-labels="true"] .view-edit .edit-panel-strip .edit-piece-choice .dropdown-trigger {
   flex-direction: column-reverse;
+}
+/* The type of cut reads as a setting, like the choices beside it: on one line, at their size. */
+html[data-show-labels="true"] .view-edit .edit-panel-strip .edit-alter-cut .dropdown-trigger:has(> .icon) {
+  flex-direction: row;
+  gap: 0.35rem;
+  font-size: 0.85rem;
 }
 
 /* Cut lines: its label and the arrow that says it opens a menu, on one line under its icon. */

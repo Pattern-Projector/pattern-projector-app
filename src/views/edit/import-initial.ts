@@ -2,7 +2,6 @@
  * Bringing a pattern's SVG into the edit view the first time it's edited.
  */
 import * as Engine from "@/views/edit/engine";
-import { t } from "@/lib/i18n";
 
 /** Brings in the pattern's SVG the first time it's edited. */
 export async function importInitialSvg(
@@ -96,7 +95,7 @@ export async function importInitialSvg(
         Engine.syncLayoutCopies();
         // Saved first: the history starts from the pattern as it is (saveSettings keeps it in the settings).
         Engine.saveSettings();
-        Engine.resetHistory(t("Edit.historyOpened"));
+        Engine.resetHistory();
         o.onOpened();
         resolve();
       },
@@ -136,7 +135,7 @@ export async function openKeptPattern(
   Engine.showPatternLayers();
   Engine.syncLayoutCopies();
   Engine.saveSettings();
-  Engine.resetHistory(t("Edit.historyOpened"));
+  Engine.resetHistory();
   // For timing it (perf/).
   performance.mark("edit-opened-kept");
   o.onOpened();

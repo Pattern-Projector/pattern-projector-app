@@ -46,6 +46,14 @@ describe("Edit View: laying out on more than one fabric", () => {
     expect(Engine.getGuessedPieceNames("main")).toEqual([]);
   });
 
+  it("leaves hidden pieces out of the ones to review", () => {
+    const { lining } = setUp();
+    Engine.setLayerVisible(lining, false);
+    expect(Engine.getGuessedPieceNames("lining")).toEqual([]);
+    Engine.setLayerVisible(lining, true);
+    expect(Engine.getGuessedPieceNames("lining")).toEqual(["Lining"]);
+  });
+
   it("shows every fabric as a page beside the pattern, each with the copies its rows ask for", () => {
     setUp();
     Engine.syncLayoutCopies();

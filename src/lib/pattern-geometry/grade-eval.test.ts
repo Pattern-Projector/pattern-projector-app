@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { detectPieces } from "./pieces";
-import { bboxOf, signedArea } from "./polygon";
+import { bboxOf, distanceToPolygon, signedArea } from "./polygon";
 import type { Point2D, Stroke } from "./types";
+import { recordCounts } from "./corpus-counts";
 import {
+  betweenFiles,
   corpusSizes,
   pdfPages,
   readStrokes,
@@ -15,9 +17,12 @@ import {
   cornersOf,
   matchNotches,
   matchOutlines,
-  notchesOn,
+  notchHits,
+  pointAtPlace,
   sameInOrder,
+  type OutlineMatch,
 } from "./match-sizes";
+import { blendPiece } from "./blend-sizes";
 
 /**
  * Whether the sizes of each piece can be blended, on the pattern corpus: `npm run grade-eval`. The
@@ -52,6 +57,16 @@ interface PieceReport {
   notchesMatch: boolean;
   /** Why a size couldn't be matched to the next one down, for each pair that couldn't. */
   matchFailures: string[];
+}
+
+/** Whether giving the corners the app matched by hand blends the two sizes the same. */
+function sameByHand(a: SizeOutline, b: SizeOutline, match: OutlineMatch): boolean {
+  const corners = match.a.corners.map((_, i) => ({ 1: pointAtPlace(match, "a", i), 0: pointAtPlace(match, "b", i) }));
+  const sizes = [{ size: 1, loop: a.loop }, { size: 0, loop: b.loop }];
+  const [found, given] = [blendPiece(sizes, () => 0.5), blendPiece(sizes, () => 0.5, undefined, corners)];
+  if (!("outline" in found) || !("outline" in given)) return false;
+  // Where the outline starts can differ, so each point is looked for along the other.
+  return found.outline.every((p) => distanceToPolygon(p, given.outline) < 0.5);
 }
 
 /** The overlay: every line in grey, the outlines in black, corners in red, notches in blue, what stayed open in purple, and the pieces that don't match numbered. */
@@ -124,6 +139,9 @@ const totals = {
   matched: 0,
   pairs: 0,
   pairsMatched: 0,
+  /** Those with two corners or more, and those that come out the same with the same corners given by hand. */
+  byHand: 0,
+  sameByHand: 0,
 };
 /** How often each reason came up that two neighbouring sizes couldn't be matched, over the corpus. */
 const matchFailed = new Map<string, number>();
@@ -136,8 +154,27 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
   const report = [
     `${file}: ${strokes.length} lines, ${sizeKeys.length} sizes by ${by}`,
   ];
-  if (sizeKeys.length < 2)
+  const before = { ...totals };
+  const record = () =>
+    recordCounts("grade", file, {
+      more: {
+        "pieces with every size closed": totals.allClosed - before.allClosed,
+        "pieces with corners that match": totals.cornersMatch - before.cornersMatch,
+        "pieces with notches that match": totals.notchesMatch - before.notchesMatch,
+        "pieces with every size matched": totals.matched - before.matched,
+        "pairs of sizes that match": totals.pairsMatched - before.pairsMatched,
+      },
+      same: {
+        sizes: sizeKeys.length,
+        pieces: totals.pieces - before.pieces,
+        "pieces in one size only": totals.oneSize - before.oneSize,
+        "pieces with gaps bridged": totals.bridged - before.bridged,
+      },
+    });
+  if (sizeKeys.length < 2) {
+    record();
     return [...report, "  only one size: nothing to blend"];
+  }
   report.push(
     `  sizes: ${sizeKeys
       .map(
@@ -154,13 +191,14 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
         ...detectPieces(strokes, [key]).openChains.map((c) => c.points)
       );
   const { pieces, outlineStrokeIds } = sizeOutlines(strokes, sizeKeys);
-  const marks = sizeMarks(strokes, outlineStrokeIds, sizeKeys, (s) => !dashed.get(s.styleKey));
+  const marks = sizeMarks(strokes, { pieces, outlineStrokeIds }, sizeKeys, (s) => !dashed.get(s.styleKey));
 
   const reports: PieceReport[] = pieces.map(({ outlines: sized, missing }) => {
     const group = sized.map((o) => ({
       ...o,
       corners: cornersOf(o.loop.points),
-      notches: notchesOn(o.loop, o.size, marks),
+      // As the app does: the notches drawn in an outline are matched with it (see `withNotches`).
+      notches: notchHits(o.loop, o.size, marks).map((h) => h.p),
     }));
     // Each size against the next one down.
     let cornersMatch = true;
@@ -222,7 +260,12 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
     r.outlines.forEach((a, k) => {
       for (const b of r.outlines.slice(k + 1)) {
         totals.pairs++;
-        if (!("reason" in matchOutlines(a.loop, b.loop))) totals.pairsMatched++;
+        const match = matchOutlines(a.loop, b.loop);
+        if ("reason" in match) continue;
+        totals.pairsMatched++;
+        if (match.a.corners.length < 2) continue;
+        totals.byHand++;
+        if (sameByHand(a, b, match)) totals.sameByHand++;
       }
     });
     for (const why of new Set(r.matchFailures.map((w) => w.split(" ")[0])))
@@ -249,6 +292,7 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
           : "")
     );
   }
+  record();
   report.push(`  (${Date.now() - t0} ms)`);
   fs.writeFileSync(
     `${OVERLAY}/${file.replace(/\.(svg|pdf)$/i, "")}.svg`,
@@ -266,6 +310,7 @@ describe.runIf(process.env.GRADE_EVAL)(
       const files = fs.readdirSync(CORPUS).sort();
       const wanted = (f: string) => !ONLY || f.toLowerCase().includes(ONLY);
       for (const file of files.filter((f) => /\.svg$/i.test(f) && wanted(f))) {
+        await betweenFiles();
         const svg = fs.readFileSync(`${CORPUS}/${file}`, "utf8");
         const pages = svgPages(svg);
         report.push(
@@ -296,6 +341,7 @@ describe.runIf(process.env.GRADE_EVAL)(
         `  both match: ${t.both}`,
         `  matchOutlines pairs every size and its notches: ${t.matched}`,
         `  any two sizes whose outlines match: ${t.pairsMatched} of ${t.pairs}`,
+        `  the same with their corners matched by hand: ${t.sameByHand} of ${t.byHand}`,
         ...[...matchFailed].map(([why, n]) => `    ${why}: ${n} pieces`)
       );
       console.log(report.join("\n"));

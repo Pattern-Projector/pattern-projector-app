@@ -55,7 +55,7 @@ describe("edit view gestures: tools, cancelling, keys and the wheel", () => {
     layer = new scope.Layer({ name: "Piece 1" });
     layer.activate();
     Engine.settings.activeLayerName = "Piece 1";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     onShortcut.mockClear();
     onSave.mockClear();
     wrapper = document.createElement("div");
@@ -245,7 +245,7 @@ describe("edit view gestures: tools, cancelling, keys and the wheel", () => {
     it("cancelled, a drag of the picked piece leaves it where it got to, as one step", () => {
       state.currentFileName = "test.svg";
       const path = outline();
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       tap(200, 250);
       drag([200, 250], [230, 250], undefined, "pointercancel");
       expect(path.bounds.left).toBeCloseTo(130);
@@ -342,5 +342,18 @@ describe("edit view gestures: tools, cancelling, keys and the wheel", () => {
       expect(Engine.settings.panY).toBe(0);
       cleanup = () => {};
     });
+  });
+
+  it("keeps hearing from the pointer while an alteration's mark is dragged, but not while panning", () => {
+    outline();
+    AlterEngine.startAlteration("bicep_adjustment");
+    const capture = vi.fn();
+    wrapper.setPointerCapture = capture;
+    const cap = AlterEngine.openDefinition()!.handles!()[0].point;
+    drag([cap.x, cap.y], [cap.x + 30, cap.y + 30], { pointerType: "touch" });
+    expect(capture).toHaveBeenCalledTimes(1);
+    drag([790, 590], [760, 560], { pointerType: "touch" });
+    expect(capture).toHaveBeenCalledTimes(1);
+    AlterEngine.cancelAlteration();
   });
 });

@@ -14,7 +14,7 @@ describe("bust adjustment and the pattern's layers", () => {
     scope.setup(new paper.Size(1200, 2000));
     Engine.setPaperScope(scope);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     Engine.settings.patternLayers = [{ id: "S", name: "Size S", visible: true }, { id: "L", name: "Size L", visible: false }] as typeof Engine.settings.patternLayers;
     const layer = new scope.Layer({ name: "Bodice" });
     layer.activate();

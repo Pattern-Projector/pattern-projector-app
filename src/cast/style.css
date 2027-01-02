@@ -1,0 +1,65 @@
+/* The Chromecast's device test (device-test.ts): white on black, large enough to read on a mat. */
+.cast-test {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  gap: 3vw;
+  padding: 4vh 4vw;
+  color: #fff;
+  background: #000;
+  font-size: 2.2vh;
+}
+
+.cast-test h1 {
+  margin: 0 0 2vh;
+  font-size: 3.4vh;
+}
+
+.cast-test-numbers {
+  flex: 1.4;
+  min-width: 0;
+}
+
+.cast-test-rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.2vh 2vw;
+  margin: 0;
+}
+
+.cast-test-rows dt {
+  opacity: 0.75;
+}
+
+.cast-test-rows dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.cast-test-chart {
+  flex: 1;
+}
+
+.cast-test-chart p {
+  margin: 1vh 0 3vh;
+}
+
+.cast-test-row {
+  display: flex;
+  gap: 30px;
+  height: 18vh;
+}
+
+.cast-test-line {
+  background: #fff;
+}
+
+.cast-test-stripes {
+  flex: 1;
+}
+
+.cast-test-square {
+  background: #fff;
+}

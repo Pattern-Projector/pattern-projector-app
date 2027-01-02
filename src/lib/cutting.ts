@@ -51,6 +51,8 @@ export interface Fabric {
   /** In `unit` (inches or centimetres, as are the gap and the layout's numbers). 0 until set. */
   width: number;
   length: number;
+  /** The length was worked out from the layout, not typed, so it's kept up with the layout. */
+  autoLength?: boolean;
   unit: "in" | "cm";
   /** The units the width and length are typed in (in the same system as `unit`). */
   widthUnit?: FabricUnit;

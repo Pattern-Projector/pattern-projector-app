@@ -5,6 +5,8 @@ import { placeEditDrawer, type DrawerPlace } from "./drawer-place";
 describe("the edit drawer's grip", () => {
   let slot: HTMLElement;
   let drawer: DrawerPlace;
+  /** As the view keeps it. */
+  let open: boolean;
   const press = (grip: string, type: string, y = 10) =>
     slot.querySelector(grip)!.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 10, clientY: y }));
   const tap = (grip: string) => {
@@ -21,11 +23,11 @@ describe("the edit drawer's grip", () => {
       ]),
     ]);
     document.body.append(slot);
-    drawer = placeEditDrawer(slot);
+    open = true;
+    drawer = placeEditDrawer(slot, { open, onToggle: () => drawer.setOpen((open = !open)) });
   });
 
   afterEach(() => {
-    drawer.expand();
     drawer.destroy();
     slot.remove();
   });
@@ -57,9 +59,19 @@ describe("the edit drawer's grip", () => {
     expect(slot.style.getPropertyValue("--drawer-top")).toBe("130px");
   });
 
-  it("expands when something in it has to be shown", () => {
-    tap(".edit-drawer-grip-top");
-    drawer.expand();
-    expect(collapsed()).toBe(false);
+  it("draws what's in it once it's open, so a list can be scrolled, and says when that's hidden", () => {
+    drawer.setOpen(false);
+    expect(collapsed()).toBe(true);
+    expect(drawer.showsContent()).toBe(false);
+    let hiddenWhenDrawn: boolean | null = null;
+    drawer.setOpen(true, () => (hiddenWhenDrawn = collapsed()));
+    expect(hiddenWhenDrawn).toBe(false);
+    expect(drawer.showsContent()).toBe(true);
+  });
+
+  it("starts closed when the view says so", () => {
+    drawer.destroy();
+    drawer = placeEditDrawer(slot, { open: false, onToggle: () => {} });
+    expect(collapsed()).toBe(true);
   });
 });

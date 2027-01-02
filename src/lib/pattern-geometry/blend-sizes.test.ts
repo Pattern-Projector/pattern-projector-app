@@ -9,6 +9,7 @@ import {
 } from "./blend-sizes";
 import type { Loop } from "./loops";
 import { bboxOf, signedArea, selfCrosses } from "./polygon";
+import { cornersOnMore, startingCorners } from "./match-sizes";
 import type { Point2D } from "./types";
 
 const P = (x: number, y: number): Point2D => ({ x, y });
@@ -202,6 +203,22 @@ describe("blendOutline", () => {
     expect((out.notches[0].x + h) / (2 * h)).toBeCloseTo(want, 6);
   });
 
+  it("keeps a notch drawn in the outline whole, though it's at a different share of its stretch on each size", () => {
+    // Out 10, along 8 and back, further along the top on each size.
+    const drawnIn = sizes.map((o) => {
+      const [y, x] = [-half(o.size), 40 * o.size - 80];
+      const top = o.loop.points.filter((p) => p.y === y && (p.x < x || p.x > x + 8));
+      const tab = [P(x, y), P(x, y - 10), P(x + 8, y - 10), P(x + 8, y)];
+      return { ...o, loop: loopOf([...top.filter((p) => p.x < x), ...tab, ...top.filter((p) => p.x > x), ...o.loop.points.filter((p) => p.y !== y)]) };
+    });
+    const out = blendPiece(drawnIn, () => 1.5);
+    if (!("outline" in out)) throw new Error("no blend");
+    const above = out.outline.filter((p) => p.y < -half(1.5) - 1e-6);
+    expect(Math.min(...above.map((p) => p.y))).toBeCloseTo(-half(1.5) - 10, 6);
+    expect(Math.min(...above.map((p) => p.x))).toBeCloseTo(-20, 6);
+    expect(Math.max(...above.map((p) => p.x))).toBeCloseTo(-12, 6);
+  });
+
   it("still blends the outline when a size has a different number of notches, leaving the notches out", () => {
     const withNotch = sizes.map((o, i) => ({ ...o, notches: i === 0 ? [] : [P(0, -half(o.size))] }));
     const piece = blendPiece(withNotch, () => 2);
@@ -257,5 +274,81 @@ describe("guessLevels", () => {
     expect(levels.waist).toBeLessThan(380);
     expect(levels.hip).toBeGreaterThan(levels.waist);
     expect(levels.hip).toBeGreaterThan(430);
+  });
+});
+
+describe("blendPiece with corners matched by hand", () => {
+  /** The corners of each square, top left first, going round clockwise. */
+  const corner = (size: number, i: number) => {
+    const h = half(size);
+    return [P(-h, -h), P(h, -h), P(h, h), P(-h, h)][i];
+  };
+  const byHand = (order: number[], on = [1, 2, 3]) => order.map((i) => Object.fromEntries(on.map((size) => [size, corner(size, i)])));
+  const value = (p: Point2D) => levelValue([{ along: -100, size: 3 }, { along: 100, size: 1 }], p.y);
+
+  it("is the same as when the app found them, whatever order they're given in", () => {
+    expect(blendPiece(sizes, value, undefined, byHand([2, 0, 3, 1]))).toEqual(blendPiece(sizes, value));
+  });
+
+  it("goes the same way round a size drawn the other way", () => {
+    const turned = sizes.map((s) => (s.size === 1 ? { ...s, loop: loopOf([...square(260 + 40)].reverse()) } : s));
+    const piece = blendPiece(turned, () => 1, undefined, byHand([0, 1, 2, 3]));
+    if (!("outline" in piece)) throw new Error("no match");
+    for (const p of piece.outline) expect(onSquare(p, 1)).toBe(true);
+  });
+
+  it("matches sizes with a different number of corners, which can't be done by itself", () => {
+    // The smallest is a triangle: its point goes with the top left corner.
+    const triangle = loopOf([P(-150, -150), P(150, 150), P(-150, 150)]);
+    const mixed: SizedOutline[] = [{ size: 1, loop: triangle }, ...sizes.filter((s) => s.size === 3)];
+    expect(blendPiece(mixed, () => 1)).toHaveProperty("reason");
+    const corners = [0, 2, 3].map((i) => ({ 1: triangle.points[[0, -1, 1, 2][i]], 3: corner(3, i) }));
+    const piece = blendPiece(mixed, () => 3, undefined, corners);
+    if (!("outline" in piece)) throw new Error("no match");
+    for (const p of piece.outline) expect(onSquare(p, 3)).toBe(true);
+  });
+
+  it("takes a place near the line to the line", () => {
+    const near = byHand([0, 1, 2, 3]).map((c, i) => (i === 0 ? { ...c, 2: P(corner(2, 0).x - 4, corner(2, 0).y - 4) } : c));
+    expect(blendPiece(sizes, value, undefined, near)).toEqual(blendPiece(sizes, value));
+  });
+
+  it("says which corner is out of order, and on which size", () => {
+    const crossed = byHand([0, 1, 2, 3]);
+    crossed[1] = { ...crossed[1], 2: P(-half(2), 0) };
+    expect(blendPiece(sizes, value, undefined, crossed)).toEqual({ reason: "corner-order", corner: 1, size: 2 });
+  });
+
+  it("takes a corner given twice as one", () => {
+    expect(blendPiece(sizes, value, undefined, byHand([0, 1, 1, 2, 3]))).toEqual(blendPiece(sizes, value));
+    expect(blendPiece(sizes, value, undefined, byHand([0, 0]))).toMatchObject({ reason: "no-corners" });
+  });
+
+  it("starts from the corners the app finds, on every size", () => {
+    const corners = startingCorners(sizes);
+    expect(corners).toHaveLength(4);
+    expect(blendPiece(sizes, value, undefined, corners)).toEqual(blendPiece(sizes, value));
+  });
+
+  it("starts from the sizes that match, when one doesn't", () => {
+    const triangle = loopOf([P(-150, -150), P(150, 150), P(-150, 150)]);
+    const mixed = sizes.map((s) => (s.size === 3 ? { size: 3, loop: triangle } : s));
+    const corners = startingCorners(mixed);
+    expect(corners).toHaveLength(4);
+    for (const c of corners) expect(Object.keys(c)).toEqual(["1", "2"]);
+  });
+
+  it("puts corners matched on two sizes on another that matches one of them", () => {
+    const filled = cornersOnMore(byHand([0, 1, 2, 3], [1, 3]), sizes);
+    filled.forEach((c, i) => {
+      expect(c[2].x).toBeCloseTo(corner(2, i).x);
+      expect(c[2].y).toBeCloseTo(corner(2, i).y);
+    });
+  });
+
+  it("needs two corners that are on every size", () => {
+    expect(blendPiece(sizes, value, undefined, byHand([0]))).toMatchObject({ reason: "no-corners" });
+    expect(blendPiece(sizes, value, undefined, [...byHand([0]), ...byHand([1, 2], [1, 3])])).toMatchObject({ reason: "no-corners" });
+    expect(blendPiece(sizes, value, undefined, byHand([0, 2]))).toHaveProperty("outline");
   });
 });

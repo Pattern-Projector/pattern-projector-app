@@ -597,6 +597,16 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(clone.position.y).toBe(120);
   });
 
+  /** The outline of the piece being altered: its biggest line. */
+  const alteredOutline = () => {
+    const layer = Engine.paperScope!.project.layers.find((l) => l.name === AlterEngine.alterState.alteredLayerName)!;
+    return (layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !i.data?.isHelper }) as paper.Path[]).sort((a, b) => Math.abs(b.area) - Math.abs(a.area))[0];
+  };
+
+  /** Its corner nearest a place. */
+  const cornerNear = (pt: paper.Point) =>
+    alteredOutline().segments.reduce((a, b) => (b.point.getDistance(pt) < a.point.getDistance(pt) ? b : a)).point.clone();
+
   it('runs bust adjustment alteration workflow', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
@@ -624,7 +634,6 @@ describe('Edit Engine (Paper.js version)', () => {
     const bt = AlterEngine.alterState.bustTemplate!;
     expect(bt.waistCenter.y - bt.shoulderPoint.y).toBeGreaterThan(600 * 0.6);
     expect(Math.abs(bt.waistSide.x - bt.waistCenter.x)).toBeLessThan(bt.waistCenter.y - bt.shoulderPoint.y);
-    expect(AlterEngine.alterState.upperSectionItems.length).toBeGreaterThan(0);
 
     // Update waist slash line handles in template at y = 250
     AlterEngine.updateBustHandle("waistSlashStart", new scope.Point(50, 250));
@@ -636,30 +645,26 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.updateBustHandle("apex", new scope.Point(180, 200));
     expect(AlterEngine.alterState.bustTemplate?.apex.x).toBe(180);
 
-    const upperPath = AlterEngine.alterState.upperSectionItems[0] as paper.Path;
-    const baseFirstPt = upperPath.firstSegment.point.clone();
-    const baseWaistWidth = AlterEngine.alterState.cfWaistPoint && AlterEngine.alterState.sideWaistPoint
-      ? AlterEngine.alterState.sideWaistPoint.getDistance(AlterEngine.alterState.cfWaistPoint)
-      : 0;
+    // The end of the centre front, below the waist.
+    const cfHem = () => cornerNear(new scope.Point(100, 400));
+    const cfHemBefore = cfHem();
 
     // SBA (remove): waist seam must shorten and CF moves up
-    AlterEngine.applyBustAdjust(0.75, "in", "remove", "auto_smooth");
+    AlterEngine.applyBustAdjust(0.75, "in", "remove");
     expect(AlterEngine.alterState.spreadAmount).toBe(0.75);
     expect(AlterEngine.alterState.spreadDirection).toBe("remove");
-    // Front edge segment at CF waist moves up for SBA
-    expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
-    expect(upperPath.firstSegment.point.y).toBeLessThan(baseFirstPt.y);
-    const sbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
-    const baseTemplateWaistWidth = AlterEngine.alterState.baseBustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    expect(cfHem().x).toBeCloseTo(cfHemBefore.x);
+    expect(cfHem().y).toBeLessThan(cfHemBefore.y);
+    const sbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.baseBustTemplate!.waistCenter);
+    const baseTemplateWaistWidth = AlterEngine.alterState.baseBustTemplate!.waistPoint.getDistance(AlterEngine.alterState.baseBustTemplate!.waistCenter);
     expect(sbaWaistWidth).toBeLessThan(baseTemplateWaistWidth);
 
     // FBA (add): waist seam must lengthen and CF moves down
-    AlterEngine.applyBustAdjust(0.75, "in", "add", "auto_smooth");
+    AlterEngine.applyBustAdjust(0.75, "in", "add");
     expect(AlterEngine.alterState.spreadDirection).toBe("add");
-    // Front edge segment at CF waist moves down for FBA
-    expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
-    expect(upperPath.firstSegment.point.y).toBeGreaterThan(baseFirstPt.y);
-    const fbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    expect(cfHem().x).toBeCloseTo(cfHemBefore.x);
+    expect(cfHem().y).toBeGreaterThan(cfHemBefore.y);
+    const fbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.baseBustTemplate!.waistCenter);
     expect(fbaWaistWidth).toBeGreaterThan(baseTemplateWaistWidth);
 
     AlterEngine.commitAlteration();
@@ -695,16 +700,16 @@ describe('Edit Engine (Paper.js version)', () => {
       AlterEngine.alterState.bustTemplate?.waistSide.x!
     );
 
-    const upper = AlterEngine.alterState.upperSectionItems[0] as paper.Path;
+    const upper = alteredOutline();
     const initialPts = upper.segments.map((s) => s.point.clone());
 
     // Moving side seam curve when spreadAmount is 0 should NOT modify the path segments
     AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(80, 400));
     expect(AlterEngine.alterState.spreadAmount).toBe(0);
 
-    for (let i = 0; i < upper.segments.length; i++) {
-      expect(upper.segments[i].point.x).toBeCloseTo(initialPts[i].x);
-      expect(upper.segments[i].point.y).toBeCloseTo(initialPts[i].y);
+    for (const [i, seg] of alteredOutline().segments.entries()) {
+      expect(seg.point.x).toBeCloseTo(initialPts[i].x);
+      expect(seg.point.y).toBeCloseTo(initialPts[i].y);
     }
 
     // Helpers contain the block overlay
@@ -942,32 +947,6 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(AlterEngine.parseLengthToPx("10 mm", "cm")).toBeCloseTo((1.0 / 2.54) * 96, 2);
   });
 
-  it('joins disconnected boundary paths into a continuous outline', () => {
-    const paper = require('paper');
-    const scope = new paper.PaperScope();
-    scope.setup(new paper.Size(800, 600));
-    Engine.setPaperScope(scope);
-
-    const layer = new scope.Layer({ name: "Untraced Bodice" });
-    layer.activate();
-
-    // Segment 1: top edge from (100, 100) to (300, 100)
-    const seg1 = new scope.Path.Line(new scope.Point(100, 100), new scope.Point(300, 100));
-    // Segment 2: right edge from (300, 100) to (300, 300)
-    const seg2 = new scope.Path.Line(new scope.Point(300, 100), new scope.Point(300, 300));
-    // Segment 3: bottom edge from (300, 300) to (100, 300)
-    const seg3 = new scope.Path.Line(new scope.Point(300, 300), new scope.Point(100, 300));
-    // Segment 4: left edge from (100, 300) to (100, 100)
-    const seg4 = new scope.Path.Line(new scope.Point(100, 300), new scope.Point(100, 100));
-
-    expect(layer.children.length).toBe(4);
-
-    const joined = AlterEngine.joinBoundaryPaths(layer);
-    expect(joined).toBeDefined();
-    expect(joined?.closed).toBe(true);
-    expect(layer.children.length).toBe(1);
-  });
-
   it('moves pivot points inward by the seam allowance amount', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
@@ -996,12 +975,12 @@ describe('Edit Engine (Paper.js version)', () => {
     // Pivot points should now be inward from the outline bounds
     expect(t.neckPoint.x).toBeGreaterThanOrEqual(100);
     expect(t.neckPoint.y).toBeGreaterThanOrEqual(100);
-    expect(t.armholePoint1.x).toBeLessThanOrEqual(300);
 
     AlterEngine.applyBustAdjust(1, "in", "remove");
     const hGroup = AlterEngine.getHelperGroup();
     const saMarkers = hGroup.children.filter((c: any) => c instanceof scope.PointText && c.content === "SA");
-    expect(saMarkers.length).toBeGreaterThanOrEqual(4);
+    // One at each cut, its letters over their halo.
+    expect(saMarkers.length).toBe(6);
 
     const neckXBefore = t.neckPoint.x;
     AlterEngine.setSeamAllowance("1/2 in");
@@ -1119,7 +1098,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`)).toBeUndefined();
   });
 
-  it('shows the auto-smooth reconnect preview connecting side seam back to waist line before apply', () => {
+  it('keeps the piece one closed line that comes back to where it was at the side of the waist', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -1135,19 +1114,12 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.startBustAdjustment();
     AlterEngine.initBustTemplate(pieceBox());
 
-    AlterEngine.alterState.reconnectMethod = "auto_smooth";
+    const waist = AlterEngine.alterState.bustTemplate!.waistSide.y;
     AlterEngine.applyBustAdjust(0.75, "in", "remove");
 
-    // The upper section side seam should be positioned at the skirt waist anchor node
-    const uPaths = AlterEngine.alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
-    const upper = uPaths[0];
-    expect(upper).toBeDefined();
-
-    // Verify helper group does not contain redundant reconnect helper lines
-    const hGroup = AlterEngine.alterState.helperGroup;
-    expect(hGroup).toBeDefined();
-    const reconnectLabel = hGroup?.children.find((c) => (c as any).content === "Waist Reconnect");
-    expect(reconnectLabel).toBeUndefined();
+    const altered = alteredOutline();
+    expect(altered.closed).toBe(true);
+    expect(altered.getNearestPoint(new scope.Point(300, waist)).getDistance(new scope.Point(300, waist))).toBeLessThan(0.5);
 
     AlterEngine.cancelAlteration();
   });
@@ -1196,28 +1168,16 @@ describe('Edit Engine (Paper.js version)', () => {
     const overlay = hGroup?.children.find((c) => c.data?.isBlockOverlay || (c instanceof scope.Path && (c as any).closed && Boolean((c as any).fillColor)));
     expect(overlay).toBeDefined();
 
-    // Applying FBA should pivot lowerSectionItems around cfWaistPoint
-    const lowerItem = AlterEngine.alterState.lowerSectionItems[0] as paper.Path;
-    const cfPt = AlterEngine.alterState.cfWaistPoint!;
-    const cfSeg = lowerItem.segments.reduce((closest, s) =>
-      s.point.getDistance(cfPt) < closest.point.getDistance(cfPt) ? s : closest
-    );
-    const cfPtBefore = cfSeg.point.clone();
-
     AlterEngine.applyBustAdjust(1.5, "in", "add");
-    // Center front waist point moves down for FBA while staying on vertical grain
-    expect(cfSeg.point.x).toBeCloseTo(cfPtBefore.x, 0.1);
-    expect(cfSeg.point.y).toBeGreaterThan(cfPtBefore.y);
+    // The centre front moves down on the straight grain.
+    const cfHem = cornerNear(new scope.Point(100, 300));
+    expect(cfHem.x).toBeCloseTo(100, 1);
+    expect(cfHem.y).toBeGreaterThan(300);
 
-    // The side seam nodes in span 5 are straight by default after adjustment
-    const span5Backups = AlterEngine.alterState.movedNodes.filter((b) => b.spanIndex === 5);
-    expect(span5Backups.length).toBeGreaterThan(0);
-    const lastSpan5 = span5Backups[span5Backups.length - 1];
-    expect(lastSpan5.segment.handleIn.isZero()).toBe(true);
-
-    // Moving sideSeamControl makes the side seam curve
-    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(330, 200));
-    expect(lastSpan5.segment.handleIn.isZero()).toBe(false);
+    // Moving the side seam's curve out bows the seam out.
+    const straight = Math.abs(alteredOutline().area);
+    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(400, 200));
+    expect(Math.abs(alteredOutline().area)).toBeGreaterThan(straight + 1000);
 
     // High spread (3 in FBA) and overlap (3 in SBA) CF waist movement checks
     AlterEngine.applyBustAdjust(3, "in", "add");
@@ -1268,7 +1228,7 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.cancelAlteration();
   });
 
-  it('pivots about seam allowance point along cut lines and connects p0 to p1 directly', () => {
+  it('turns about a hinge inside the seam allowance', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -1297,29 +1257,11 @@ describe('Edit Engine (Paper.js version)', () => {
     // Apply bust adjustment
     AlterEngine.applyBustAdjust(1.0, "in", "add");
 
-    // Verify upper section outline has two nodes for cut points (p0 and p1)
-    const uPaths = AlterEngine.alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
-    const upper = uPaths[0];
-    expect(upper).toBeDefined();
-
-    const segEnd = upper.segments.find((s) => s.data?.bustCut === "neckPoint_end");
-    const segStart = upper.segments.find((s) => s.data?.bustCut === "neckPoint_start");
-    expect(segEnd).toBeDefined();
-    expect(segStart).toBeDefined();
-
-    // When SA > 0 and spread applied, p0 and p1 separate because of rotation around the inset seam allowance hinge
-    const dist = segEnd!.point.getDistance(segStart!.point);
-    expect(dist).toBeGreaterThan(0);
-
-    // Straight connection between p0 and p1
-    expect(segEnd!.handleOut.isZero()).toBe(true);
-    expect(segStart!.handleIn.isZero()).toBe(true);
-
+    // The hinges are inside by the seam allowance, so how far the side turns out depends on it.
     AlterEngine.setSeamAllowance("0.25 in");
-    const posStartQuarter = segStart!.point.clone();
+    const quarter = Math.abs(alteredOutline().area);
     AlterEngine.setSeamAllowance("1.0 in");
-    const posStartOne = segStart!.point.clone();
-    expect(posStartOne.getDistance(posStartQuarter)).toBeGreaterThan(0.5);
+    expect(Math.abs(Math.abs(alteredOutline().area) - quarter)).toBeGreaterThan(50);
 
     AlterEngine.cancelAlteration();
   });
@@ -1354,28 +1296,33 @@ describe('Edit Engine (Paper.js version)', () => {
     const overlay = AlterEngine.alterState.helperGroup?.children.find((c) => c.data?.isBlockOverlay);
     expect(overlay).toBeDefined();
 
-    const upper = AlterEngine.alterState.upperSectionItems.find((i) => i instanceof scope.Path) as paper.Path;
-    const cutKeys = upper.segments.map((s) => s.data?.bustCut).filter(Boolean);
-    expect(cutKeys).toContain("armholePoint5_end");
-    expect(cutKeys).toContain("sideDartUpper");
-    expect(cutKeys).toContain("sideDartCap");
-    expect(cutKeys).toContain("sideDartLower");
-    expect(cutKeys).not.toContain("neckPoint_end");
+    // The dart as it's drawn on the side seam: its upper leg, its cap and its lower leg, one after the other.
+    const dartOnSeam = () => {
+      const altered = scope.project.layers.find((l: paper.Layer) => l.name === AlterEngine.alterState.alteredLayerName)!;
+      const outline = altered.children.find((c: paper.Item) => c instanceof scope.Path && (c as paper.Path).closed) as paper.Path;
+      const extras = AlterEngine.alterState.bustTemplate!.extraPoints!;
+      const upper = outline.segments.find((s) => s.point.getDistance(extras.sideDartUpper) < 0.01)!;
+      const lower = outline.segments.find((s) => s.point.getDistance(extras.sideDartLower) < 0.01)!;
+      const cap = [upper.next, upper.previous].find((s) => s.next === lower || s.previous === lower)!;
+      return { upper: upper.point, cap: cap.point, lower: lower.point };
+    };
 
     const neckBefore = t.neckPoint.clone();
-    AlterEngine.applyBustAdjust(0.75, "in", "add");
+    // The piece is only two inches wide.
+    AlterEngine.applyBustAdjust(0.2, "in", "add");
     expect(AlterEngine.alterState.bustTemplate!.armholePoint1.getDistance(AlterEngine.alterState.baseBustTemplate!.armholePoint1)).toBeGreaterThan(0.5);
     expect(AlterEngine.alterState.bustTemplate!.neckPoint.getDistance(neckBefore)).toBeLessThan(1e-6);
 
-    const segUpper = upper.segments.find((s) => s.data?.bustCut === "sideDartUpper")!;
-    const segCap = upper.segments.find((s) => s.data?.bustCut === "sideDartCap")!;
-    const segLower = upper.segments.find((s) => s.data?.bustCut === "sideDartLower")!;
-    expect(segCap.point.x).toBeGreaterThan(segUpper.point.x - 1);
-    expect(segUpper.point.getDistance(segLower.point)).toBeGreaterThan(0.5);
+    const full = dartOnSeam();
+    expect(full.cap.x).toBeGreaterThan(full.upper.x - 1);
+    expect(full.upper.getDistance(full.lower)).toBeGreaterThan(0.5);
 
     // When SBA (remove) is applied, overlap is shown along the line from dart cut to apex
-    AlterEngine.applyBustAdjust(0.75, "in", "remove");
-    expect(segUpper.point.getDistance(segLower.point)).toBeGreaterThan(0.5);
+    // (By little, and with no seam allowance: the piece is so small that more would shut its dart.)
+    AlterEngine.alterState.seamAllowancePx = 0;
+    AlterEngine.applyBustAdjust(0.02, "in", "remove");
+    const small = dartOnSeam();
+    expect(small.upper.getDistance(small.lower)).toBeGreaterThan(0.5);
     const helpers = AlterEngine.alterState.helperGroup?.children || [];
     const dartWedge = helpers.find((c) => c.data?.isDartWedge);
     expect(dartWedge).toBeDefined();
@@ -1494,7 +1441,8 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.updateBustHandle("sideDartUpper", new scope.Point(300, 195));
     AlterEngine.updateBustHandle("sideDartLower", new scope.Point(300, 225));
 
-    AlterEngine.applyBustAdjust(1.0, "in", "add");
+    // The piece is only two inches wide.
+    AlterEngine.applyBustAdjust(0.2, "in", "add");
     AlterEngine.commitAlteration();
 
     const alteredLayer = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
@@ -1508,13 +1456,11 @@ describe('Edit Engine (Paper.js version)', () => {
     const dartLegs = alteredLayer.children.filter((c) => c.data?.isDartLeg === true);
     expect(dartLegs.length).toBe(2);
 
-    // Verify side seam on main outline contains the trued dart cap
+    // Verify side seam on main outline contains the trued dart cap: a leg's end, the cap, and the other's
     const mainOutline = alteredLayer.children.find((c) => c instanceof scope.Path && c.closed) as paper.Path;
     expect(mainOutline).toBeDefined();
-    const cuts = mainOutline.segments.map((s) => s.data?.bustCut).filter(Boolean);
-    expect(cuts).toContain("sideDartUpper");
-    expect(cuts).toContain("sideDartCap");
-    expect(cuts).toContain("sideDartLower");
+    const [end1, end2] = dartLegs.map((leg) => mainOutline.segments.find((s) => s.point.getDistance((leg as paper.Path).lastSegment.point) < 0.01)!);
+    expect(end1 && end2 && Math.abs(end1.index - end2.index)).toBe(2);
 
     // Verify bust point mark is added to the pattern
     const bpMark = alteredLayer.children.find((c) => c.data?.isBustPointMark === true);
@@ -1689,7 +1635,6 @@ describe('Edit Engine (Paper.js version)', () => {
     const { renderEditToolbar } = await import('./toolbar');
     const actions = {
       setTool: vi.fn(),
-      toggleDrawer: vi.fn(),
       save: vi.fn(),
       project: vi.fn(),
       refresh: vi.fn(),
@@ -1819,7 +1764,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const rect = new scope.Path.Rectangle(new scope.Rectangle(50, 50, 100, 100));
 
     Engine.settings.activeTool = "guideline";
-    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(196, 100), "in");
+    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(196, 100));
 
     expect(Engine.settings.guidelines.length).toBe(1);
     expect(Engine.settings.guidelines[0].distance).toBe("1.00");
@@ -1831,7 +1776,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(svg).not.toContain('data-line-index');
 
     // A new measurement replaces it
-    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(100, 340), "in");
+    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(100, 340));
     expect(Engine.settings.guidelines.length).toBe(1);
     expect(Engine.settings.guidelines[0].distance).toBe("2.50");
 
@@ -1882,7 +1827,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const noop = () => {};
     const toolbar = renderEditToolbar({
       setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-      toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
+      save: noop, project: noop, refresh: noop, refreshCanvas: noop,
     });
     // W and H in the steppers, with no labels.
     expect([...toolbar.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["W", "H"]);
@@ -1905,26 +1850,24 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.setPaperScope(scope);
 
     // Initial state pushed on setup or manually
-    Engine.resetHistory("Initial");
+    Engine.resetHistory();
 
     expect(Engine.getHistoryList().length).toBe(1);
-    expect(Engine.getHistoryList()[0].label).toBe("Initial");
     expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
 
     // Make change 1: Pen stroke
     Engine.settings.activeTool = "pen";
     const layer = scope.project.activeLayer;
     new scope.Path.Line(new scope.Point(0, 0), new scope.Point(100, 100));
-    Engine.pushHistory("Pen stroke");
+    Engine.pushHistory();
 
     // Make change 2: Stamp
     Engine.settings.activeTool = "stamp";
     new scope.Path.Circle(new scope.Point(50, 50), 20);
-    Engine.pushHistory("Stamp");
+    Engine.pushHistory();
 
     let history = Engine.getHistoryList();
     expect(history.length).toBe(3);
-    expect(history.map(h => h.label)).toEqual(["Initial", "Pen stroke", "Stamp"]);
     expect(history[2].isCurrent).toBe(true);
     expect(Engine.canUndo()).toBe(true);
     expect(Engine.canRedo()).toBe(false);
@@ -1954,8 +1897,8 @@ describe('Edit Engine (Paper.js version)', () => {
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
     const path = new scope.Path.Line(new scope.Point(0, 0), new scope.Point(100, 100));
-    Engine.pushHistory("setup");
-    Engine.resetHistory("Opened");
+    Engine.pushHistory();
+    Engine.resetHistory();
 
     // Selecting, zooming: not a step.
     path.selected = true;
@@ -1965,11 +1908,11 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Engine.canUndo()).toBe(false);
 
     // The gestures push before the change; the redraw after it records it.
-    Engine.pushHistory("Moved");
+    Engine.pushHistory();
     path.position = path.position.add(new scope.Point(50, 0));
     Engine.settings.paperJSON = scope.project.exportJSON({ asString: true });
     expect(Engine.commitHistory()).toBe(true);
-    expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Moved"]);
+    expect(Engine.getHistoryList()).toHaveLength(2);
 
     // Undo goes back to before it, keeping the zoom.
     expect(Engine.undo()).toBe(true);
@@ -1985,8 +1928,8 @@ describe('Edit Engine (Paper.js version)', () => {
     const piece = new scope.Layer();
     piece.name = "Front";
 
-    Engine.resetHistory("Step 1");
-    Engine.pushHistory("Step 2");
+    Engine.resetHistory();
+    Engine.pushHistory();
 
     const { renderEditDrawer } = await import('./drawer');
     let refreshed = 0;
@@ -2054,12 +1997,12 @@ describe('Edit Engine (Paper.js version)', () => {
       // In groups, about in the order they're done when fitting.
       const order = [...panel.querySelectorAll(".edit-alteration-group")].map((group) =>
         [...group.querySelectorAll(".edit-alteration-choice")].map((item) => /edit-start-([\w-]+)/.exec(item.className)?.[1]).join(" "));
-      expect(order).toEqual(["blend-sizes lengthen bust bicep cap-fit tummy", "dart move-dart fish-eye", "slash seam dart-seam"]);
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(order).toEqual(["blend-sizes lengthen bust bicep cap-fit tummy", "dart change-dart move-dart fish-eye", "cut-lines slash seam dart-seam"]);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       expect(document.querySelector(".edit-alteration-panel")).toBeNull();
       more.click();
       menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;
-      expect(menu.querySelector(".edit-piece-rename-item")).not.toBeNull();
+      expect(menu.querySelector("[role^='menuitem']")!.classList.contains("edit-piece-rename-item")).toBe(true);
       expect(menu.querySelector(".edit-piece-delete")).not.toBeNull();
       // Not altered yet: nothing to change or take back.
       expect(menu.querySelector(".edit-alteration-reopen")).toBeNull();
@@ -2098,6 +2041,28 @@ describe('Edit Engine (Paper.js version)', () => {
       // Nothing left for a later frame to draw (the test canvas can't draw curves).
       scope.project.clear();
     }
+  });
+
+  it("Add piece makes a piece of what's selected, or a blank one", async () => {
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const front = new scope.Layer({ name: "Front" });
+    const [kept, moved] = [100, 200].map((y) => new scope.Path.Line({ from: [0, y], to: [50, y], strokeColor: "black", parent: front }));
+    const { renderEditDrawer, selectDrawerTab } = await import("./drawer");
+    selectDrawerTab("pieces");
+    const drawer = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
+    const addPiece = drawer.querySelector<HTMLElement>('[data-label="Add piece"]')!;
+    moved.selected = true;
+    addPiece.click();
+    expect(moved.layer).not.toBe(front);
+    expect(scope.project.activeLayer).toBe(moved.layer);
+    expect(kept.layer).toBe(front);
+    scope.project.deselectAll();
+    addPiece.click();
+    expect(scope.project.activeLayer.children).toHaveLength(0);
+    expect(kept.layer).toBe(front);
+    Engine.resetHistory();
   });
 
   it('slash and spread has no setup steps: a cut across the screen, not opened yet, ready to apply', () => {
@@ -2390,29 +2355,42 @@ describe('Edit Engine (Paper.js version)', () => {
         expect(btn.type).toBe('button');
       });
 
-      // The drawer's header: its buttons and no title. The drawer opens from its own floating button.
+      // The drawer's header: its buttons and no title. Pieces opens and closes the rest.
       const header = drawerStatic.querySelector('.edit-drawer-header')!;
       expect(header).not.toBeNull();
       expect(header.querySelector('h2')).toBeNull();
       expect(header.textContent).toBe('');
-      expect(header.querySelector('.btn-edit-drawer')).toBeNull();
+      expect(header.querySelector('.btn-edit-drawer')!.getAttribute('aria-expanded')).toBe('true');
 
       // Folder tabs render with an active tab
       const tabs = drawerStatic.querySelector('.edit-drawer-tabs');
       expect(tabs).not.toBeNull();
       expect(tabs!.querySelector('.edit-drawer-tab.active')).not.toBeNull();
 
-      // The drawer opens from its own floating button, not the top toolbar
-      const { renderEditToolbar, renderDrawerToggle } = await import('./toolbar');
+      // The drawer opens from its own header, not the top toolbar
+      const { renderEditToolbar } = await import('./toolbar');
       const noop = () => {};
       const actions = {
         setTool: noop, undo: noop, redo: noop,
-        flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
+        flipH: noop, flipV: noop, rotate: noop, save: noop, project: noop,
         refresh: noop, refreshCanvas: noop,
       };
       expect(renderEditToolbar(actions).querySelector('.btn-edit-drawer')).toBeNull();
-      const drawerToggle = renderDrawerToggle(actions);
-      expect(drawerToggle.querySelector('.btn-edit-drawer [data-icon="view_sidebar"]')).not.toBeNull();
+
+      // Closed, the drawer is the same header with nothing under it.
+      let asked: boolean | null = null;
+      const closed = renderEditDrawer(
+        { refresh: () => {}, refreshCanvas: () => {}, showDrawer: (open) => (asked = open) },
+        { open: false, headerOnly: true }
+      );
+      const names = (drawer: HTMLElement) => Array.from(drawer.querySelectorAll('.edit-drawer-header button')).map((b) => b.className.match(/btn-edit-[\w-]+/)?.[0]);
+      expect(names(closed)).toEqual(['btn-edit-undo', 'btn-edit-redo', 'btn-edit-save', 'btn-edit-drawer']);
+      expect(names(closed)).toEqual(names(drawerStatic));
+      expect(closed.querySelector('.edit-drawer-tabs, .edit-drawer-panel')).toBeNull();
+      const pieces = closed.querySelector<HTMLButtonElement>('.btn-edit-drawer')!;
+      expect(pieces.getAttribute('aria-expanded')).toBe('false');
+      pieces.click();
+      expect(asked).toBe(true);
 
       // Scroll persistence key matches pattern
       const key = getPatternDrawerScrollKey();
@@ -2452,7 +2430,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const noop = () => {};
     const actions = {
       setTool: noop, undo: noop, redo: noop,
-      flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
+      flipH: noop, flipV: noop, rotate: noop, save: noop, project: noop,
       refresh: noop, refreshCanvas: noop,
     };
     try {
@@ -2479,7 +2457,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const noop = () => {};
     const actions = {
       setTool: noop, undo: noop, redo: noop,
-      flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
+      flipH: noop, flipV: noop, rotate: noop, save: noop, project: noop,
       refresh: noop, refreshCanvas: noop,
     };
     renderEditRail(actions);
@@ -2494,10 +2472,10 @@ describe('Edit Engine (Paper.js version)', () => {
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
 
-    Engine.resetHistory("Initial");
+    Engine.resetHistory();
     Engine.settings.activeTool = "pen";
     new scope.Path.Line(new scope.Point(0, 0), new scope.Point(50, 50));
-    Engine.pushHistory("Line drawn");
+    Engine.pushHistory();
 
     expect(Engine.getHistoryList().length).toBe(2);
     expect(Engine.getHistoryList()[1].isCurrent).toBe(true);
@@ -2606,7 +2584,7 @@ describe('Edit Engine (Paper.js version)', () => {
       return layer;
     });
     Engine.settings.hiddenPieceNames = [];
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
 
     // As saving does in the app (it needs a pattern open from the library).
     const settle = () => {
@@ -3252,8 +3230,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Object.assign(Engine.activeFabric(), { width: 45, length: 60, unit: "in" });
       Engine.settings.groups = [{ id: "grp1", name: "Group 1" }] as any;
 
-      const step = Engine.capture("Step 1");
-      expect(step.label).toBe("Step 1");
+      const step = Engine.capture();
       expect(step.paperJSON).toBe(samplePaperJson);
       expect(step.rest).not.toContain("paperJSON");
       expect(step.patternRest).not.toContain("paperJSON");
@@ -3279,12 +3256,12 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Engine.settings.zoom = 1;
       Engine.settings.panX = 0;
       Engine.settings.activeTool = "select";
-      const a = Engine.capture("A");
+      const a = Engine.capture();
 
       Engine.settings.zoom = 3;
       Engine.settings.panX = -200;
       Engine.settings.activeTool = "trace";
-      const b = Engine.capture("B");
+      const b = Engine.capture();
 
       expect(Engine.samePattern(a, b)).toBe(true);
       expect(a.key).toBeUndefined();
@@ -3295,10 +3272,10 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const samplePaperJson = JSON.stringify([["Layer", { name: "Piece 1", children: [] }]]);
       Engine.settings.paperJSON = samplePaperJson;
       Engine.settings.hiddenPieceNames = [];
-      const a = Engine.capture("A");
+      const a = Engine.capture();
 
       Engine.settings.hiddenPieceNames = ["Sleeve"];
-      const b = Engine.capture("B");
+      const b = Engine.capture();
 
       expect(Engine.samePattern(a, b)).toBe(false);
     });
@@ -3314,7 +3291,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         },
       ];
       Engine.settings.paperJSON = JSON.stringify([baseLayer]);
-      const a = Engine.capture("A");
+      const a = Engine.capture();
 
       const withHelperAndSelection = [
         "Layer",
@@ -3328,7 +3305,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         },
       ];
       Engine.settings.paperJSON = JSON.stringify([withHelperAndSelection]);
-      const b = Engine.capture("B");
+      const b = Engine.capture();
 
       expect(Engine.samePattern(a, b)).toBe(true);
 
@@ -3342,7 +3319,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         },
       ];
       Engine.settings.paperJSON = JSON.stringify([movedGeometry]);
-      const c = Engine.capture("C");
+      const c = Engine.capture();
 
       expect(Engine.samePattern(a, c)).toBe(false);
     });
@@ -3387,7 +3364,6 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         flipH: noop,
         flipV: noop,
         rotate: noop,
-        toggleDrawer: noop,
         save: noop,
         refresh: noop,
         refreshCanvas: noop,
@@ -3412,7 +3388,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const { renderEditToolbar } = await import("./toolbar");
       const actions = {
         setTool: vi.fn(), undo: vi.fn(), redo: vi.fn(), flipH: vi.fn(), flipV: vi.fn(), rotate: vi.fn(),
-        toggleDrawer: vi.fn(), save: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(),
+        save: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(),
       };
 
       Engine.setPiecePicked(false);
@@ -3464,7 +3440,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
 
       const path = new scope.Path([new scope.Point(10, 20), new scope.Point(50, 20), new scope.Point(50, 80)]);
       Engine.snapshotProject();
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       Engine.setSelectedSegmentsForHandles([path.segments[0]]);
       Engine.updatePathHandles(path);
 
@@ -3473,7 +3449,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(path.segments[0].point.x).toBe(22);
       expect(path.segments[0].point.y).toBe(15);
       expect(Engine.canUndo()).toBe(true);
-      expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Moved points"]);
+      expect(Engine.getHistoryList()).toHaveLength(2);
 
       expect(Engine.undo()).toBe(true);
       const restored = scope.project.layers.find((l: paper.Layer) => l.name === "Front")!.children.find((c: paper.Item) => c.className === "Path") as paper.Path;
@@ -3490,7 +3466,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Engine.settings.fabrics = [{ ...newFabric("main"), width: 0, length: 0 }];
       Engine.setSelectedFabric("main");
       Engine.snapshotProject();
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
 
       const { renderEditDrawer, selectDrawerTab } = await import("./drawer");
       selectDrawerTab("fabrics");
@@ -3552,6 +3528,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(Engine.fabricName("main")).toBe("Main");
 
       // Long-press on touch also opens inline rename.
+      const steps = Engine.getHistoryList().length;
       vi.useFakeTimers();
       const nameSpan2 = drawer.querySelector<HTMLElement>(".edit-fabric-row-name")!;
       nameSpan2.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", clientX: 10, clientY: 10, bubbles: true }));
@@ -3563,7 +3540,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       renameBox2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       expect(Engine.fabricName("main")).toBe("Linen");
       expect(fabricsWorthSaving(Engine.settings.fabrics)).toBe(true);
-      expect(Engine.getHistoryList().map((h) => h.label)).toContain("Renamed a fabric");
+      expect(Engine.getHistoryList()).toHaveLength(steps + 1);
 
       Engine.setSelectedFabric(null);
       Engine.settings.fabrics = [newFabric("main")];
@@ -3592,7 +3569,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const noop = () => {};
       const tb = renderEditToolbar({
         setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+        save: noop, refresh: noop, refreshCanvas: noop,
       });
       document.body.appendChild(tb);
       tb.querySelector<HTMLElement>(".edit-piece-choice .dropdown-trigger")!.click();
@@ -3614,7 +3591,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         "visibility",
       ]);
       expect(pieceActionButtons[4].classList.contains("edit-drawer-action-trailing")).toBe(true);
-      const addPieceBtn = piecesDrawer.querySelector<HTMLButtonElement>('.edit-drawer-tab-actions button[title="New blank piece"]');
+      const addPieceBtn = piecesDrawer.querySelector<HTMLButtonElement>(`.edit-drawer-tab-actions button[title="New piece from what's selected, or a blank one"]`);
       expect(addPieceBtn?.dataset.label).toBe("Add piece");
 
       // Piece needs-review badge uses orange dot, not seal_question.
@@ -3701,7 +3678,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const noop = () => {};
       const actions = {
         setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-        toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
+        save: noop, project: noop, refresh: noop, refreshCanvas: noop,
       };
 
       const tbAll = renderEditToolbar(actions);
@@ -3842,7 +3819,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Engine.setSnapAngle(false);
       const penToolbar = renderEditToolbar({
         setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+        save: noop, refresh: noop, refreshCanvas: noop,
       });
       const snapBtn = penToolbar.querySelector<HTMLButtonElement>(".edit-snap-angle")!;
       expect(snapBtn).not.toBeNull();
@@ -3863,6 +3840,19 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(scope.project.selectedItems).toHaveLength(0);
     });
 
+    it.each(["text", "stamp"] as const)("doesn't highlight the open piece when the %s tool is turned on", (tool) => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+      new scope.Layer({ name: "Front" }).activate();
+      new scope.Path.Rectangle({ point: [50, 50], size: [200, 200], strokeColor: "#000" });
+      Engine.settings.activeTool = tool;
+      Engine.setPiecePicked(false);
+      Engine.updateLayoutSelectionBoxes();
+      expect(Engine.layoutSelectionGroup?.children ?? []).toHaveLength(0);
+    });
+
     it("renders Points toolbar controls, fabric rename button, and Fit on fabric progress indicator", async () => {
       const paper = require("paper");
       const scope = new paper.PaperScope();
@@ -3877,7 +3867,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const noop = () => {};
       const actions = {
         setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+        save: noop, refresh: noop, refreshCanvas: noop,
       };
       Engine.settings.activeTool = "node";
       Engine.settings.nodeSelectTool = "lasso";

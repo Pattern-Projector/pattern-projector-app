@@ -2,6 +2,7 @@ import {
   computeStrokeComponents,
   DEFAULT_CONNECTIVITY_OPTIONS,
 } from "@/lib/pattern-geometry/connectivity";
+import { pagePlaces } from "@/lib/svg-stitching";
 import { findLinesLike } from "@/lib/pattern-geometry/similar-lines";
 import { multiplyMatrix, parsePathSubpaths, parseSvgTransformAttr } from "@/lib/pattern-geometry/svg-path";
 import { IDENTITY_MATRIX, type Matrix2D, type Polyline, type Stroke } from "@/lib/pattern-geometry/types";
@@ -18,6 +19,7 @@ interface ConnectivityGridSettings {
   currentLineCount: number;
   currentVerticalAlignment: "top" | "center" | "bottom";
   lineOffsets?: Record<number, number>;
+  lineOverlaps?: Record<number, number>;
 }
 
 function getElementTransformToSvg(el: Element, svgRoot: Element): Matrix2D {
@@ -64,26 +66,17 @@ function readPageGridStrokes(pageGrid: HTMLElement, settings: ConnectivityGridSe
     if (defaultPageHeightPt <= 0) defaultPageHeightPt = 792;
   }
 
-  const marginX = settings.currentHorizontalMargin || 0;
-  const marginY = settings.currentVerticalMargin || 0;
-  const stepX = defaultPageWidthPt - marginX;
-  const stepY = defaultPageHeightPt - marginY;
-  const lineCount = Math.max(1, settings.currentLineCount || 1);
-  const isCol = settings.currentLineDirection !== "row";
-  const totalRows = isCol ? Math.ceil(totalPages / lineCount) : lineCount;
+  const places = pagePlaces({
+    count: totalPages, lineCount: settings.currentLineCount || 1, lineDirection: settings.currentLineDirection,
+    pageWidth: defaultPageWidthPt, pageHeight: defaultPageHeightPt,
+    marginX: settings.currentHorizontalMargin || 0, marginY: settings.currentVerticalMargin || 0, lineOverlaps: settings.lineOverlaps,
+  }, settings.currentVerticalAlignment, settings.lineOffsets);
 
   pageItems.forEach((pageItem, pageIdx) => {
     const svgEl = pageItem.querySelector("svg");
     if (!svgEl) return;
 
-    const col = isCol ? pageIdx % lineCount : Math.floor(pageIdx / lineCount);
-    const row = isCol ? Math.floor(pageIdx / lineCount) : pageIdx % lineCount;
-    const visualRow = settings.currentVerticalAlignment === "bottom" ? totalRows - 1 - row : row;
-    const lineIndex = isCol ? row : col;
-    const offset = settings.lineOffsets?.[lineIndex] || 0;
-
-    const pageOffsetX = col * stepX + (isCol ? offset : 0);
-    const pageOffsetY = visualRow * stepY + (!isCol ? offset : 0);
+    const { x: pageOffsetX, y: pageOffsetY } = places[pageIdx];
 
     let vbMinX = 0;
     let vbMinY = 0;

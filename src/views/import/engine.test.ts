@@ -44,16 +44,27 @@ describe("Auto stitch", () => {
 
   it("sets the stitch settings from a guess and clears line nudges", () => {
     Engine.settings.lineOffsets = { 1: 20 };
+    Engine.settings.lineOverlaps = { 2: 90 };
     Engine.applyStitchGuess({
       pageRange: "2,13,15-21", lineCount: 5, lineDirection: "column", verticalAlignment: "top",
       horizontalMargin: 54, verticalMargin: 123, confidence: 0.8,
     });
     expect(Engine.settings).toMatchObject({
       currentPageRange: "2,13,15-21", currentLineCount: 5, currentLineDirection: "column", currentVerticalAlignment: "top",
-      currentHorizontalMargin: 54, currentVerticalMargin: 123, currentOverlap: 54, lineOffsets: {},
+      currentHorizontalMargin: 54, currentVerticalMargin: 123, currentOverlap: 54, lineOffsets: {}, lineOverlaps: {},
       // Horizontal and Vertical differ, so they're shown.
       showAdvancedStitch: true,
     });
+  });
+
+  it("sets the rows' own overlaps from a guess, and Reset clears them", () => {
+    Engine.applyStitchGuess({
+      pageRange: "0,1-3", lineCount: 2, lineDirection: "column", verticalAlignment: "top",
+      horizontalMargin: 60, verticalMargin: 60, lineOverlaps: { 1: 130 }, confidence: 1,
+    });
+    expect(Engine.settings.lineOverlaps).toEqual({ 1: 130 });
+    Engine.resetStitch();
+    expect(Engine.settings.lineOverlaps).toEqual({});
   });
 
   it("keeps the advanced options closed for a plain layout", () => {

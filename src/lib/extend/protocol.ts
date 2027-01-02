@@ -1,6 +1,6 @@
 /**
  * Extended mode: the pattern projected from a second window, on the projector's display, while
- * this one stays on the main display as the controller. The two talk over a BroadcastChannel.
+ * this one stays on the main display as the controller. How they're connected is in link.ts.
  *
  * Calibration belongs to the projector window: its corners are stored in the projector window's
  * pixels. The controller shows that window as a rectangle scaled to fit its own workspace (the
@@ -12,6 +12,13 @@ import { transformPointSafe, type Point } from "@/lib/canvas-utils";
 import { matToScreenMatrix } from "@/lib/calibration-map";
 import type { CalibrationContext } from "@/lib/calibration-context";
 import type { LineColour } from "@/lib/theme";
+
+/**
+ * The version of these messages. A Chromecast gets its page from the website and the phone's app
+ * carries its own, so they can be different versions. The page has to keep understanding apps
+ * people already have: only raise this when it can't.
+ */
+export const PROTOCOL_VERSION = 1;
 
 export const PROJECTOR_PARAM = "projector";
 export const PROJECTOR_WINDOW_NAME = "pattern-projector-projector";
@@ -61,7 +68,8 @@ export type CursorKind = "arrow" | "pen";
 
 /** Projector → controller. */
 export type ToController =
-  | { type: "hello"; size: Size; context: CalibrationContext }
+  /** `protocol` is missing from versions before it was added, which are 1. */
+  | { type: "hello"; size: Size; context: CalibrationContext; protocol?: number }
   | { type: "size"; size: Size; context: CalibrationContext }
   | { type: "need-pattern" }
   /** A key pressed while the projector window had focus, to act on in the controller. */
@@ -144,6 +152,11 @@ export interface StoredExtendedCalibration {
   points: Point[];
   width: number;
   height: number;
+}
+
+/** Where a projector's calibration is saved. The first one is for a window or a plugged-in display. */
+export function calibrationKey(projector: string): string {
+  return projector === "display" ? "extended-calibration" : `extended-calibration:${projector}`;
 }
 
 /** A saved calibration fits a projector window of the same size (the same display, full screen). */

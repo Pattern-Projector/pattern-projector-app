@@ -23,6 +23,16 @@ export interface SvgPage {
   height: number;
 }
 
+/**
+ * CSS that shows only one page: a fabric's copies and its outline, or the pattern (null) without its fabrics.
+ * `svg` is a selector for the pattern's SVG. The pieces are hidden by what they inherit, not by
+ * hiding each one: a copy is a <use> of a piece, and would be hidden with it.
+ */
+export function onlyPageCss(svg: string, fabric: string | null): string {
+  if (fabric === null) return `${svg} g[data-fabric] { visibility: hidden; }`;
+  return `${svg} { visibility: hidden; }\n${svg} g[data-fabric="${fabric.replace(/["\\]/g, "")}"] { visibility: visible; }`;
+}
+
 const rectText = (p: SvgPage) => [p.x, p.y, p.width, p.height].map((n) => +n.toFixed(3)).join(" ");
 
 /**
@@ -84,14 +94,11 @@ export function readPages(svg: Element): SvgPage[] {
   });
 }
 
-/**
- * Shows every page at once: the viewBox grows to take in all of them, and the width and height
- * with it, at the same scale. For the projector, until it can show one page at a time.
- */
-export function showAllPages(svg: Element) {
+/** The box round every page (the viewBox is one of them), or null for an SVG with no pages. */
+export function allPagesBox(svg: Element): { x: number; y: number; width: number; height: number } | null {
   const pages = readPages(svg);
   const vb = viewBoxOf(svg);
-  if (!pages.length || !vb) return;
+  if (!pages.length || !vb) return null;
   let { x, y } = vb;
   let right = vb.x + vb.width;
   let bottom = vb.y + vb.height;
@@ -101,7 +108,22 @@ export function showAllPages(svg: Element) {
     right = Math.max(right, p.x + p.width);
     bottom = Math.max(bottom, p.y + p.height);
   }
-  setViewBox(svg, { id: "", title: "", x, y, width: right - x, height: bottom - y });
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/**
+ * Shows every page at once: the viewBox grows to take in all of them, and the width and height
+ * with it, at the same scale. For the projector, until it can show one page at a time.
+ */
+export function showAllPages(svg: Element) {
+  const box = allPagesBox(svg);
+  if (box) setViewBox(svg, { id: "", title: "", ...box });
+}
+
+/** Back from every page (see showAllPages) to only the pattern's, as Edit saves it: the viewBox is where the pattern is. */
+export function showPatternPage(svg: Element) {
+  const pattern = readPages(svg).find((p) => p.id === "pattern");
+  if (pattern) setViewBox(svg, pattern);
 }
 
 function viewBoxOf(svg: Element): SvgPage | null {

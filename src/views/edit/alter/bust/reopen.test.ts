@@ -32,7 +32,7 @@ beforeEach(() => {
   Engine.setPaperScope(scope);
   Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
   Engine.settings.zoom = 1;
-  Engine.resetHistory("Opened");
+  Engine.resetHistory();
   const layer = new scope.Layer({ name: "Bodice" });
   const outline: [number, number][] = [[0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 17.5], [4.3, 17.5], [3.75, 11.5], [3.2, 17.5], [0, 17.5]];
   new scope.Path({ segments: outline.map(([x, y]) => at(x, y)), closed: true, strokeColor: "black", parent: layer });
@@ -79,7 +79,8 @@ describe("a bust adjustment with its marks put on by hand", () => {
     AlterEngine.startBustAdjustment();
     AlterEngine.setBustPatternType("waist_dart");
     AlterEngine.initBustTemplate(new scope.Rectangle(160, 160, 8 * IN, (15 * IN) / 0.85));
-    const names = ["waistCenter", "cfNeck", "waistSide", "armscyeSide", "armholePoint5", "apex", "waistDartPoint", "waistDartLeft", "waistDartRight"];
+    // The waist dart's go on the pattern's own dart once they're near it.
+    const names = ["waistCenter", "cfNeck", "waistSide", "armscyeSide", "armholePoint5", "apex"];
     const all = () => names.map((n) => mark(n));
     const targets: [string, paper.Point][] = [["waistCenter", at(0, 17.5)], ["cfNeck", at(0, 3.5)], ["waistSide", at(10, 17.5)], ["armscyeSide", at(10, 8.5)]];
     for (const [n, to] of targets) {

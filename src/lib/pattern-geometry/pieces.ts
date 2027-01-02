@@ -32,6 +32,11 @@ export interface PieceOptions {
   sizeAreaRatio: number;
   /** ...or their boxes overlap at least this much (intersection over union). */
   sizeOverlapRatio: number;
+  /**
+   * Close a dashed line's outlines across the usual gaps first, and across wide ones only in what's left: a gap as
+   * wide as a long dash can reach the next piece. For lines that are all one size's.
+   */
+  smallGapsFirst?: boolean;
 }
 
 /**
@@ -70,7 +75,7 @@ export interface DetectedPiece {
   stitchLine?: Loop;
 }
 
-interface PieceDetection {
+export interface PieceDetection {
   pieces: DetectedPiece[];
   /** Cut lines that never closed into an outline. */
   openChains: OpenChain[];
@@ -153,7 +158,7 @@ function closeAtCrossings(
 ): { loops: Loop[]; open: OpenChain[] } {
   const loops: Loop[] = [];
   const used = new Set<number>();
-  for (const { loop, lengths } of loopsAtCrossings(chains, options.loop.endpointTolerance)) {
+  for (const { loop, lengths } of loopsAtCrossings(chains, options.loop.crossingSlack)) {
     if (!isPieceSized(loop, options) || isWithinFound(loop, found) || !keep(loop, lengths)) continue;
     loops.push(loop);
     for (const c of lengths.keys()) used.add(c);
@@ -186,14 +191,16 @@ function dashOptions(options: PieceOptions, style: StyleInfo | undefined): Piece
  */
 function loopsForStyle(strokes: readonly Stroke[], options: PieceOptions, style?: StyleInfo) {
   const wide = dashOptions(options, style);
-  const { loops, openChains } = findOutlines(strokes, (wide ?? options).loop);
+  const near = wide && options.smallGapsFirst ? withoutPages(findOutlines(strokes, options.loop).loops.filter((l) => isPieceSized(l, options)), options) : [];
+  const closed = new Set(near.flatMap((l) => l.strokeIds));
+  const { loops, openChains } = findOutlines(closed.size > 0 ? strokes.filter((s) => !closed.has(s.id)) : strokes, (wide ?? options).loop);
   const usual = options.loop.cornerGapTolerance;
   const isSliver = (l: Loop) => {
     const width = (2 * l.area) / polylineLength(l.points, true);
     return l.bridgedGaps.some((g) => g.length > usual && g.length >= MAX_GAP_SHARE_OF_WIDTH * width);
   };
   // Nor are pages.
-  return { loops: withoutPages(loops.filter((l) => isPieceSized(l, options) && !(wide && isSliver(l))), options), openChains };
+  return { loops: [...near, ...withoutPages(loops.filter((l) => isPieceSized(l, options) && !(wide && isSliver(l))), options)], openChains };
 }
 
 /**
@@ -300,8 +307,12 @@ export function detectPieces(
     if (g) g.push(l);
     else groups.set(r, [l]);
   });
+  return { pieces: piecesOfGroups([...groups.values()], strokes, options), openChains: leftover };
+}
 
-  const pieces: DetectedPiece[] = [...groups.values()].map((outlines, i) => ({
+/** The pieces, in reading order, from each one's outlines in every size, largest first: with the ones inside others, and without what's left over between them. */
+function piecesOfGroups(groups: readonly Loop[][], strokes: readonly Stroke[], options: PieceOptions): DetectedPiece[] {
+  const pieces: DetectedPiece[] = groups.map((outlines, i) => ({
     id: `piece${i + 1}`,
     boundary: outlines[0],
     outlines,
@@ -339,7 +350,110 @@ export function detectPieces(
     return a.boundary.bbox.minX - b.boundary.bbox.minX;
   });
 
-  return { pieces, openChains: leftover };
+  return pieces;
+}
+
+/**
+ * The pieces, with one that's another in a different size joined to it when every line of one is in the other: sizes in one
+ * style that run along the same line. A line goes to one piece, so as two pieces one would be left with no outline. Only
+ * pieces with one outline each: otherwise their styles have told the sizes apart. Not for looking for one size's outlines.
+ */
+export function joinSizesOfOneLine(pieces: readonly DetectedPiece[], options: PieceOptions = DEFAULT_PIECE_OPTIONS): DetectedPiece[] {
+  const hasLinesOf = (a: Loop, b: Loop) => b.strokeIds.every((id) => a.strokeIds.includes(id));
+  // Each joined piece's outlines, by the id of the largest, and which one each of the others went to.
+  const outlinesOf = new Map<string, Loop[]>();
+  const joinedTo = new Map<string, string>();
+  for (const { id, boundary } of pieces.filter((p) => p.outlines.length === 1).sort((a, b) => b.boundary.area - a.boundary.area)) {
+    const isSize = (l: Loop) => (hasLinesOf(l, boundary) || hasLinesOf(boundary, l)) && isSamePieceOtherSize(l, boundary, options);
+    const larger = [...outlinesOf].find(([, outlines]) => outlines.some(isSize));
+    if (larger) {
+      larger[1].push(boundary);
+      joinedTo.set(id, larger[0]);
+    } else outlinesOf.set(id, [boundary]);
+  }
+  return pieces
+    .filter((p) => !joinedTo.has(p.id))
+    .map((p) => ({ ...p, outlines: outlinesOf.get(p.id) ?? p.outlines, ...(p.parentId ? { parentId: joinedTo.get(p.parentId) ?? p.parentId } : {}) }));
+}
+
+/** At least this share of the pieces come in two or more sizes, or what they were told apart by isn't sizes. */
+const IN_SIZES_SHARE = 0.5;
+
+/**
+ * The pieces from outlines found one size at a time and grouped (see `sizeOutlines`), with those found by line style that
+ * aren't one of them. A size that was found apart joins the piece it's over. Null when most have only one size.
+ */
+export function piecesInSizes(
+  found: readonly { outlines: readonly { size: number; loop: Loop }[] }[],
+  strokes: readonly Stroke[],
+  sizeLines: ReadonlySet<string>,
+  byStyle: PieceDetection,
+  options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+): PieceDetection | null {
+  let groups = found.map((p) => [...p.outlines]).sort((a, b) => b.length - a.length);
+  for (let before = 0; before !== groups.length; ) {
+    before = groups.length;
+    const joined: typeof groups = [];
+    for (const own of groups) {
+      const piece = joined.find((g) => !g.some((o) => own.some((q) => q.size === o.size)) && g.some((o) => own.some((q) => isSamePieceOtherSize(o.loop, q.loop, options))));
+      if (piece) piece.push(...own);
+      else joined.push(own);
+    }
+    groups = joined;
+  }
+  const loops = groups.map((g) => g.map((o) => o.loop).sort((a, b) => b.area - a.area));
+  const pieces = piecesOfGroups(loops, strokes, options);
+  if (pieces.length === 0 || pieces.filter((p) => p.outlines.length > 1).length < IN_SIZES_SHARE * pieces.length) return null;
+  return { pieces: withPiecesByStyle(pieces, byStyle, sizeLines, options), openChains: byStyle.openChains };
+}
+
+/**
+ * The pieces of a pattern with a layer for each size: each size's lines are put together on their
+ * own, whatever they're drawn in, so sizes in much the same dashes don't run into each other.
+ * `byStyle` is what was found by line style: a piece drawn in one size, on some other layer, is
+ * kept from it. Null when fewer than two of the layers have lines.
+ */
+export function detectPiecesByLayer(
+  strokes: readonly Stroke[],
+  sizeLayers: readonly string[],
+  byStyle: PieceDetection,
+  options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+): PieceDetection | null {
+  const sizes = new Set(sizeLayers);
+  const sized = strokes.filter((s) => s.layer !== undefined && sizes.has(s.layer));
+  const layers = new Map<string, StyleInfo>();
+  for (const { layer, dashPeriod = 0 } of sized) {
+    const longest = Math.max(dashPeriod, layers.get(layer!)?.dashPeriod ?? 0);
+    layers.set(layer!, { key: layer!, dashed: longest > 0, dashPeriod: longest });
+  }
+  if (layers.size < 2) return null;
+  const found = detectPieces(sized.map((s) => ({ ...s, styleKey: s.layer! })), [...layers.keys()], { ...options, smallGapsFirst: true }, [...layers.values()]);
+  if (found.pieces.length === 0) return null;
+
+  // Back to the styles the lines are drawn in.
+  const styleOf = new Map(sized.map((s) => [s.id, s.styleKey]));
+  const drawnIn = (l: Loop): Loop => ({ ...l, styleKeys: [...new Set(l.strokeIds.map((id) => styleOf.get(id)!))] });
+  const pieces = found.pieces.map((p): DetectedPiece => {
+    const outlines = p.outlines.map(drawnIn);
+    return { ...p, outlines, boundary: outlines[p.outlines.indexOf(p.boundary)] };
+  });
+  return { pieces: withPiecesByStyle(pieces, byStyle, new Set(styleOf.keys()), options), openChains: found.openChains };
+}
+
+/** Pieces found by their sizes, whose lines are `sizeLines`, with those found by line style that aren't one of them. */
+function withPiecesByStyle(pieces: readonly DetectedPiece[], byStyle: PieceDetection, sizeLines: ReadonlySet<string>, options: PieceOptions): DetectedPiece[] {
+  // The rest: not one in the sizes' own lines, which has been looked for better here, unless it's somewhere nothing was found.
+  const outlines = pieces.flatMap((p) => p.outlines);
+  const isOfSizes = (p: DetectedPiece) => p.boundary.strokeIds.filter((id) => sizeLines.has(id)).length * 2 >= p.boundary.strokeIds.length;
+  const isFound = (p: DetectedPiece) => outlines.some((l) => isSamePieceOtherSize(l, p.boundary, options)) || (isOfSizes(p) && isWithinFound(p.boundary, outlines));
+  const rest = byStyle.pieces.filter((p) => !isFound(p));
+  const kept = new Set(rest.map((p) => p.id));
+  const restId = (id: string) => `${id}-by-style`;
+  const parentOf = (p: DetectedPiece) =>
+    p.parentId && kept.has(p.parentId)
+      ? restId(p.parentId)
+      : pieces.filter((q) => isInside(p.boundary, q.boundary, options.loop.overlapTolerance)).sort((a, b) => a.boundary.area - b.boundary.area)[0]?.id;
+  return [...pieces, ...rest.map((p) => ({ ...p, id: restId(p.id), parentId: parentOf(p) }))];
 }
 
 interface CutStyleGuess {
@@ -399,7 +513,7 @@ function withoutPages(loops: readonly Loop[], options: PieceOptions): Loop[] {
   const near = (a: number, b: number) => Math.abs(a - b) <= SAME_SIZE * Math.max(a, b);
   const isPageSized = (l: Loop) => Math.min(w(l), h(l)) >= options.minPageSide;
   const isPageShaped = (l: Loop) => isPageSized(l) && Math.max(w(l), h(l)) <= MAX_PAGE_RATIO * Math.min(w(l), h(l));
-  const same = (a: number, b: number) => Math.abs(a - b) <= options.loop.endpointTolerance;
+  const same = (a: number, b: number) => Math.abs(a - b) <= options.loop.pageLine;
   const linesUp = (a: BBox, b: BBox) => (same(a.minY, b.minY) && same(a.maxY, b.maxY)) || (same(a.minX, b.minX) && same(a.maxX, b.maxX));
   const pages = new Set<Loop>();
   for (const a of upright) {
@@ -424,8 +538,8 @@ const DASHED_SIZES_AT_LEAST = 3;
  * a pattern can draw its sizes in solid, long dashes, dots and so on, and it's one piece's, so one
  * matching outline is enough. The style with the most outlines can then be one the pieces with no
  * sizes are drawn in, or the edges of the pages (in two styles, one of them dashed), so when it has
- * no more than those the sizes are the styles that match each other, if each is one size's (not
- * `mixedDashes`).
+ * no more than those the sizes are the styles that match each other, if each is one size's: a style
+ * whose dashes aren't all as long (`mixedDashes`) that draws a piece more than once has several.
  */
 export function guessCutStyles(
   strokes: readonly Stroke[],
@@ -489,6 +603,21 @@ export function guessCutStyles(
   };
   if (main && dashedSizes) keys.push(...alikeFrom(main, scored).slice(1).map((s) => s.key));
   else keys.push(...scored.slice(1).filter((o) => (mainDashed || !dashed.get(o.key)) && isSizeOf(mainLoops, o)).map((o) => o.key));
+  const areaOf = (family: readonly Scored[]) => family.reduce((sum, s) => sum + s.loops.reduce((a, l) => a + l.area, 0), 0);
+  const hasSeveralSizes = ({ key, loops }: Scored) => infoOf.get(key)?.mixedDashes && loops.some((a, i) => loops.slice(i + 1).some((b) => isSamePieceOtherSize(a, b, options)));
+  if (main && dashedSizes && keys.length >= DASHED_SIZES_AT_LEAST && keys.some((k) => dashed.get(k))) {
+    // A small picture of the pattern can have its sizes too, in thinner lines, and score more for a frame drawn in one of them. The
+    // sizes are the ones that draw the most of what they share.
+    const sharedArea = (family: readonly Scored[]) =>
+      areaOf(family.map((s) => ({ ...s, loops: s.loops.filter((l) => family.some((o) => o !== s && o.loops.some((m) => isSamePieceOtherSize(l, m, options)))) })));
+    const rest = scored.filter((s) => !keys.includes(s.key));
+    const own = scored.filter((s) => keys.includes(s.key));
+    const [other] = rest
+      .map((s) => alikeFrom(s, rest))
+      .filter((f) => f.length >= keys.length && f.some((s) => dashed.get(s.key)) && !f.some(hasSeveralSizes))
+      .sort((a, b) => sharedArea(b) - sharedArea(a));
+    if (other && sharedArea(other) > sharedArea(own)) return { styleKeys: other.map((s) => s.key), confidence: Math.max(...other.map((s) => s.closedShare)) };
+  }
   if (dashedSizes && (keys.length < DASHED_SIZES_AT_LEAST || !keys.some((k) => dashed.get(k)))) {
     // Each dashed style's outlines, with those its lines close by crossing.
     const others = [...ownChains].flatMap(([key, chains]): Scored[] => {
@@ -497,9 +626,8 @@ export function guessCutStyles(
       const loops = [...closed.loops, ...closeAtCrossings(chains, closed.loops, options).loops];
       return loops.length > 0 ? [{ ...closed, loops }] : [];
     });
-    const areaOf = (family: readonly Scored[]) => family.reduce((sum, s) => sum + s.loops.reduce((a, l) => a + l.area, 0), 0);
     // The one that draws the most: a small picture of the pattern can have its sizes too.
-    const alike = others.map((s) => alikeFrom(s, others)).filter((f) => f.length >= Math.max(DASHED_SIZES_AT_LEAST, keys.length + 1) && !f.some((s) => infoOf.get(s.key)?.mixedDashes)).sort((a, b) => areaOf(b) - areaOf(a))[0];
+    const alike = others.map((s) => alikeFrom(s, others)).filter((f) => f.length >= Math.max(DASHED_SIZES_AT_LEAST, keys.length + 1) && !f.some(hasSeveralSizes)).sort((a, b) => areaOf(b) - areaOf(a))[0];
     if (alike) return { styleKeys: alike.map((s) => s.key), confidence: Math.max(...alike.map((s) => s.closedShare)) };
   }
   // Pieces drawn in lines that cross instead of meeting, often in more than one style (a solid

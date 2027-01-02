@@ -9,7 +9,6 @@ import { createMagnifierCallout } from "@/lib/magnifier";
 import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
-import { setCalibrationUnit } from "@/components/calibrate-grid/unit";
 import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project/toolbar";
 import { createValueToolbars } from "./value-toolbars";
@@ -67,7 +66,7 @@ export function renderProjectView(): ViewResult {
     calibratingWhenLastDrawn = s.isCalibrating;
   };
 
-  // Calibration comes first once a session; after that, straight to projecting.
+  // Calibration comes first each time a pattern is opened; after that, straight to projecting.
   Engine.settings.isCalibrating = !getSessionCalibration();
   Engine.resetPatternState();
   Engine.settings.showGuideline = false;
@@ -114,7 +113,7 @@ export function renderProjectView(): ViewResult {
   if (padPutAway && Engine.settings.showMovement) {
     requestAnimationFrame(() => (movementPad as any).putAway?.(true));
   }
-  const workspace = el("div", { class: "project-workspace", tabindex: "0" });
+  const workspace = el("div", { class: "project-workspace", tabindex: "-1" });
   const loader = createProjectLoader({
     vs,
     gridOverlay,
@@ -132,16 +131,34 @@ export function renderProjectView(): ViewResult {
   // Always says when the pattern is mirrored, and turns it off in one tap.
   const mirrorChip = el("button", {
     type: "button",
-    class: "mirror-chip",
+    class: "view-chip mirror-chip",
     title: t("Project.turnOffMirror"),
     "aria-label": t("Project.turnOffMirror"),
     style: "display: none;",
     onclick: () => interactions.turnOffMirror(),
   }, [
-    el("span", { class: "mirror-chip-label" }, [t("Project.mirrored")]),
-    icon("close", { class: "mirror-chip-close" }),
+    el("span", { class: "view-chip-label" }, [t("Project.mirrored")]),
+    icon("close", { class: "view-chip-close" }),
   ]);
-  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad, mirrorChip, projectLoader]);
+  // Extended mode: says when this screen is zoomed (the projector never is), and goes back to
+  // where the pattern was before zooming in one tap.
+  const zoomChip = el("button", {
+    type: "button",
+    class: "view-chip zoom-chip",
+    title: t("Project.goBackFromZoom"),
+    "aria-label": t("Project.goBackFromZoom"),
+    style: "display: none;",
+    onclick: () => {
+      if (!Extend.resetView(true)) return;
+      Engine.saveSettings();
+      updateTransform(ctx);
+    },
+  }, [
+    el("span", { class: "view-chip-label" }, [t("Project.zoomed")]),
+    icon("close", { class: "view-chip-close" }),
+  ]);
+  const viewChips = el("div", { class: "view-chips" }, [zoomChip, mirrorChip]);
+  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad, viewChips, projectLoader]);
   document.body.appendChild(magnifier);
 
   let toolbar: HTMLElement = el("div");
@@ -253,6 +270,7 @@ export function renderProjectView(): ViewResult {
       patternLayer.style.display = s.isCalibrating ? "none" : "block";
     }
     mirrorChip.style.display = Engine.getActiveMirror(s) ? "flex" : "none";
+    zoomChip.style.display = Extend.isViewZoomed() && !s.isCalibrating ? "flex" : "none";
     dom.calibrateGridNode.updateHandlesVisibility?.();
     cornerTracker.update(s.isCalibrating, s.points);
     updateTransform(ctx);
@@ -382,6 +400,8 @@ export function renderProjectView(): ViewResult {
 
     // Let the loader show before the pattern is drawn, which can keep the page busy for a while.
     requestAnimationFrame(() => setTimeout(() => {
+      // Closed meanwhile: saving now would count as the next pattern's check.
+      if (!container.isConnected) return;
       try {
         // The nudge pad comes along if it was left out while calibrating; otherwise it's put away
         // in the bottom right, a tap away.
@@ -455,9 +475,20 @@ export function renderProjectView(): ViewResult {
       }
       ctx.refreshView();
     },
-    resetSession: () => { Engine.resetSession(); cornerTracker.forget(); ctx.refreshView(); }, 
+    resetSession: () => {
+      Engine.resetSession();
+      cornerTracker.forget();
+      // Extended mode puts the projector's corners back whenever this window's are cleared, so
+      // those are the ones to reset.
+      if (Extend.isExtended()) {
+        Extend.resetCalibrationPoints(Engine.settings);
+        calibrateGridNode.updateUI();
+      }
+      ctx.refreshView();
+    },
     setCalibrationUnit: (unit: "in" | "cm") => {
-      setCalibrationUnit(Engine.settings, unit);
+      // Says what the width and height typed are in, so the numbers stay as they are.
+      Engine.settings.unit = unit;
       Engine.saveSettings();
       ctx.refreshView();
       calibrateGridNode.updateUI();
@@ -608,7 +639,8 @@ export function renderProjectView(): ViewResult {
 
   requestAnimationFrame(() => {
     if (workspace.isConnected) {
-      container.focus();
+      // Unless the keyboard is somewhere already: on the button that opened this view, say.
+      if (!document.activeElement || document.activeElement === document.body) container.focus();
       if (Engine.settings.isCalibrating) {
         showAutoFullScreenModal();
       }

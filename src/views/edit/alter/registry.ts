@@ -1,9 +1,13 @@
 /**
  * Every alteration: slash and spread (and lengthen or shorten), adding a seam, the bust
- * adjustment, the bicep adjustment, the tummy or seat adjustment, fitting the sleeve cap, blending between sizes, darts and choosing cut lines. Each is made on a copy of a piece, worked out again from
+ * adjustment, the bicep adjustment, the tummy or seat adjustment, fitting the sleeve cap, blending between sizes, darts, choosing cut lines and setting the cutting line. Each is made on a copy of a piece, worked out again from
  * the piece as it was whenever something changes, and saved with what it was made from (its
  * settings), so it can be opened and changed later. lifecycle.ts starts, applies, cancels and
  * reopens them all the same way.
+ *
+ * Finding things on a pattern (a dart, a seam, the cutting line) only saves time: it doesn't work on
+ * every pattern. So what an alteration finds is where its marks start, and they can all be dragged
+ * somewhere else. With nothing found, it shows marks to place or says what to do (nothing-found.test.ts).
  *
  * To add one:
  * - its id in AlterationId (types.ts), and its definition in its own file, listed below;
@@ -32,7 +36,7 @@ import { dart } from "./dart";
 import { cutLines } from "./cut-lines";
 
 /** A template shown to put on the piece, with Move, Turn and Flip buttons (template-buttons.ts). */
-interface TemplateOps {
+export interface TemplateOps {
   /** Its shape, to turn it about the middle of. Null when it isn't shown (once applied, say). */
   area(): paper.PathItem | null;
   move(delta: paper.Point): void;
@@ -57,6 +61,8 @@ export interface AlterationDef<Settings = unknown> {
   stepFor?(settings: Settings): boolean;
   /** Whether a step made with these settings is offered to repeat on another piece (repeat.ts). Without this, it isn't. */
   repeats?(settings: Settings): boolean;
+  /** Its settings without what's only for the piece it was made on, to repeat it on another. */
+  forAnotherPiece?(settings: Settings): Settings;
   /**
    * Starts on the copy of the piece (alterState.alteredLayerName). With settings, it's opened
    * as it was saved, to change. `preset` is how it was offered (slash and spread as Lengthen).
@@ -85,6 +91,8 @@ export interface AlterationDef<Settings = unknown> {
   placeControls?(): void;
   /** A template to put on the piece, if it has one. */
   template?: TemplateOps;
+  /** A second template, for the other piece when two are altered together (a princess seam's centre front). */
+  secondTemplate?: TemplateOps;
   /** Points on the piece to drag, if it has any. Dragging one calls moveHandle, then dropHandle once it's let go of. */
   handles?(): AlterHandle[];
   /** Gives the handle's new key when the move changed it (a line dragged past another). */

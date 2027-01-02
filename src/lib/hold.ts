@@ -5,11 +5,16 @@ const HOLD_SLOP_PX = 10;
 /** How long after a hold ends its click can still come. */
 const CLICK_WAIT_MS = 400;
 
-/** Drops the click that ends a hold, wherever it lands: the button may have been drawn again by then. */
-function dropNextClick() {
+/**
+ * Drops the click that ends a hold, or a tap on a touch screen, wherever it lands: what's under the
+ * finger may have been drawn again by then, or something may have opened there. It still counts `within`.
+ */
+export function dropNextClick(within?: HTMLElement) {
   const drop = (e: Event) => {
-    e.stopPropagation();
-    e.preventDefault();
+    if (!(within && e.target instanceof Node && within.contains(e.target))) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
     stop();
   };
   const stop = () => {

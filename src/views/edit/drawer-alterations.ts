@@ -50,13 +50,15 @@ function currentStep(): SavedAlteration | null {
 }
 
 /**
- * Shows the open step's amount in the drawer as it's typed in the toolbar, without drawing the
- * drawer again under the field being typed in.
+ * Shows the open step's name and amount in the drawer as it's typed in the toolbar, without
+ * drawing the drawer again under the field being typed in.
  */
 export function showOpenStepAmount() {
-  const amount = document.querySelector(".edit-alter-step.is-editing .edit-alter-step-amount");
+  const row = document.querySelector(".edit-alter-step.is-editing");
   const step = currentStep();
-  if (amount && step) amount.textContent = stepAmount(step);
+  if (!row || !step) return;
+  row.querySelector(".edit-alter-step-name")?.replaceChildren(stepName(step));
+  row.querySelector(".edit-alter-step-amount")?.replaceChildren(stepAmount(step));
 }
 
 /** One line of the list: a name and an amount, to select; a button to repeat it on another piece, and an × to delete it, if it can be. */
@@ -80,7 +82,8 @@ function alterationRow(o: {
     ...(o.disabled ? { "aria-disabled": "true" } : {}),
     onclick: select,
     onkeydown: (e: KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") {
+      // Not on a button in the row: that's pressed instead.
+      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
         select();
       }
@@ -178,7 +181,6 @@ export function renderAlterations(
     if (stepOpen && AlterEngine.isAlterationReady()) AlterEngine.commitAlteration();
     const piece = Engine.paperScope?.project.layers.find((l) => l.name === pieceName) ?? layer;
     AlterEngine.changeStep(piece, index);
-    Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
     redraw();
   };
 
@@ -192,7 +194,6 @@ export function renderAlterations(
     onSelect: () => change(index),
     onDelete: !stepOpen && index === steps.length - 1
       ? () => {
-          Engine.setPendingHistoryLabel(t(steps.length > 1 ? "Edit.deletedAlterationStep" : "Edit.revertedAlteration"));
           AlterEngine.deleteAlterationStep(layer, index);
           redraw();
         }
@@ -211,11 +212,9 @@ export function renderAlterations(
         layer.activate();
         Engine.settings.activeLayerName = layer.name;
         AlterEngine.reopenAlteration(layer);
-        Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
         redraw();
       },
       onDelete: () => {
-        Engine.setPendingHistoryLabel(t("Edit.revertedAlteration"));
         AlterEngine.revertAlteration(layer);
         redraw();
       },

@@ -1,28 +1,46 @@
 import * as Engine from "@/views/edit/engine";
+import { workedFrom } from "./own-dart";
 import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
-import { getUpperMainOutline, renderOriginalGhost } from "../utils";
-import { isOnOutline } from "./cut";
-import { bustFrame, getBustVariant, hasBustCut, trueDart, trueWaistDart } from "./variants";
+import { renderOriginalGhost } from "../utils";
+import { layerNamed, outlineOf } from "../dart-geometry";
+import { heldOutline } from "../held-piece";
+import { armholeTurn, isOnOutline, SHUT, turnToMove } from "./in-parts";
+import { throughToCentre, waistDartLegs, waistSwing } from "./waist-swing";
+import { bustFrame, getBustVariant, hasBustCut, isPrincess, trueDart, trueWaistDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, guideTint, insetHinge, LABEL_INK } from "../draw";
 import { drawTemplateButtons } from "../template-buttons";
+import { princessShape } from "./princess-template";
 
-/** The bust template's area on the canvas (null when not a non-princess bust alteration). */
+/** The altered piece's cutting line, running from the waist at the centre front. */
+function bodiceOutline(): paper.Path | null {
+  if (isPrincess(alterState.bustPatternType)) return null;
+  const layer = layerNamed(alterState.alteredLayerName);
+  // With no amount yet the piece is as it was, however its marks are dragged.
+  const isAsItWas = Math.abs(alterState.spreadAmount) < 1e-4;
+  const line = layer && (isAsItWas ? heldOutline(layer, outlineOf) : outlineOf(layer));
+  const outline = line?.clone({ insert: false }) as paper.Path | undefined;
+  const centre = alterState.bustTemplate?.waistCenter;
+  if (outline?.closed && centre) outline.splitAt(outline.getNearestLocation(centre));
+  return outline ?? null;
+}
+
+/** The bust template's area on the canvas (a princess seam's side front), or null when it isn't shown. */
 export function bustTemplateArea(): paper.Path | null {
   const scope = Engine.paperScope;
   const t = alterState.bustTemplate;
   if (!scope || alterState.mode !== "bust_adjustment" || !t) return null;
   const variant = getBustVariant(alterState.bustPatternType);
-  if (variant.id === "princess" || variant.id === "princess_shoulder") return null;
+  if (isPrincess(variant.id)) return princessShape("side");
   const overlay = alterState.helperGroup?.children.find((c) => c.data?.isBlockOverlay);
   if (overlay && overlay.className === "Path") return overlay as paper.Path;
   const pts = [
     t.waistCenter || t.waistSlashStart,
     t.waistSide || t.waistSlashEnd,
     t.armscyeSide || t.armholePoint1,
-    t.armholePoint4,
+    t.armholePoint5,
     t.shoulderPoint,
     t.neckPoint,
     t.cfNeck,
@@ -37,7 +55,7 @@ export function bustTemplateArea(): paper.Path | null {
  */
 function pieceTop(cfNeck: paper.Point, armhole: paper.Point, cfDown: paper.Point): paper.Segment[] | null {
   const scope = Engine.paperScope!;
-  const outline = getUpperMainOutline();
+  const outline = bodiceOutline();
   if (!outline || !isOnOutline(outline, cfNeck) || !isOnOutline(outline, armhole)) return null;
   const path = outline.clone({ insert: false }) as paper.Path;
   const nodeAt = (pt: paper.Point) => {
@@ -92,6 +110,31 @@ function helperLine(
   return line;
 }
 
+/** Shades what opens and what overlaps when a front with only a waist dart is cut and moved by hand: what it's spread by, and the side taken in. */
+function addWaistSwing(group: paper.Group, base: BustTemplate, hinge: paper.Point, amount: number) {
+  const turn = turnToMove(base.apex, [hinge], bustFrame(base).uSide.multiply(amount));
+  const swing = waistSwing(base, hinge, turn, amount);
+  const legs = waistDartLegs(base);
+  if (!swing || !legs) return;
+  const { waistCenter, apex } = base;
+  const { out, drop, seam, widen, pivot, sideCut } = swing;
+  // At the waist it goes only as far as the dart changes.
+  const withSide = (pt: paper.Point) => pt.rotate(swing.waistTurn ?? turn, hinge);
+  const withCentre = (pt: paper.Point) => pt.add(out).add(drop);
+  const [cut, middle, bust] = [throughToCentre(base), legs[0].add(legs[1]).multiply(0.5), withCentre(apex)];
+  const isRemove = amount < 0;
+  const shade = (corners: paper.Point[], overlaps: boolean, labelled = false) => {
+    const wedge = addSpreadWedge(group, corners, overlaps, labelled);
+    // A spread is white elsewhere, which wouldn't show on the paper.
+    if (!overlaps) wedge.fillColor = guideTint(0.15);
+  };
+  shade([hinge, apex, cut, cut.add(drop), withCentre(cut), bust], isRemove);
+  shade([cut.add(drop), withCentre(cut), withCentre(waistCenter), waistCenter.add(drop)], isRemove, true);
+  shade([bust, withSide(middle), withCentre(middle)], isRemove);
+  // The side's taken in where the rest is spread, and the other way round.
+  shade([pivot.rotate(turn, hinge).add(widen), withSide(sideCut), seam.transform(sideCut)], !isRemove);
+}
+
 export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (!Engine.paperScope || !Engine.paperScope.project || !alterState.bustTemplate) return;
   const scope = Engine.paperScope;
@@ -133,10 +176,10 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (!t.armholePoint1) t.armholePoint1 = armscyePt.clone();
   if (!t.sideSeamControl) t.sideSeamControl = armscyePt.add(wSide).multiply(0.5);
 
-  const upperPaths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
+  const variant = getBustVariant(alterState.bustPatternType);
+  const pieceOutline = bodiceOutline();
   const isAdjusted = alterState.spreadAmount > 0;
   const isRemove = alterState.spreadDirection === "remove";
-  const variant = getBustVariant(alterState.bustPatternType);
 
   if (!isAdjusted) {
     t.waistPoint = computeWaistPointFromCf(t.apex, cfNeck, wCenter, wSide);
@@ -203,9 +246,9 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   // A princess seam's side front has no neckline or shoulder: its centre edge is the panel seam,
   // from the armhole corner, curving out over the bust, to the waist.
-  const isPrincess = variant.id === "princess" || variant.id === "princess_shoulder";
+  const princess = isPrincess(variant.id);
   let panelSeam: paper.Path | null = null;
-  if (isPrincess) {
+  if (princess) {
     const bulge = t.apex.subtract(uSide.multiply(wSide.subtract(wCenter).length * 0.22));
     panelSeam = new scope.Path({ segments: [wCenter, bulge, t.armholePoint5], insert: false });
     panelSeam.smooth({ type: "catmull-rom", factor: 0.5 });
@@ -226,10 +269,13 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     addOverlay(templateOverlay);
   } else if (!isAdjusted) {
     const shoulderDir = uSide.add(cfVec.multiply(0.38)).normalize();
-    const arm4SideDist = t.armholePoint4.subtract(t.shoulderPoint).dot(uSide);
+    // Where the armhole is about level, on its way down from the shoulder to its middle.
+    const downArmhole = t.armholePoint5.subtract(t.shoulderPoint);
+    const upperArmhole = t.shoulderPoint.add(uSide.multiply(downArmhole.dot(uSide) * 0.87)).add(cfVec.multiply(downArmhole.dot(cfVec) * 0.51));
+    const upperSideDist = upperArmhole.subtract(t.shoulderPoint).dot(uSide);
     const armLen = Math.max(
-      t.shoulderPoint.getDistance(t.armholePoint4) * 0.75,
-      (arm4SideDist + Math.max(20 / zoom, t.shoulderPoint.getDistance(t.armholePoint4) * 0.12)) / Math.max(0.1, shoulderDir.dot(uSide))
+      t.shoulderPoint.getDistance(upperArmhole) * 0.75,
+      (upperSideDist + Math.max(20 / zoom, t.shoulderPoint.getDistance(upperArmhole) * 0.12)) / Math.max(0.1, shoulderDir.dot(uSide))
     );
     // The neck point (high point of the shoulder): along the shoulder line, about as far in from
     // its middle as the neckline's landmark is.
@@ -259,11 +305,11 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     templateOverlay.lineTo(shoulderArmholePt);
 
     // The armhole leaves the shoulder square to it, and curves out to meet the side seam level.
-    const armholeCurve = new scope.Path([shoulderArmholePt, t.armholePoint4, t.armholePoint5, armscyePt]);
+    const armholeCurve = new scope.Path([shoulderArmholePt, upperArmhole, t.armholePoint5, armscyePt]);
     armholeCurve.smooth({ type: "catmull-rom", factor: 0.5 });
     let offShoulder = new scope.Point(-shoulderDir.y, shoulderDir.x);
     if (offShoulder.dot(cfVec) < 0) offShoulder = offShoulder.multiply(-1);
-    armholeCurve.firstSegment.handleOut = offShoulder.multiply(shoulderArmholePt.getDistance(t.armholePoint4) * 0.4);
+    armholeCurve.firstSegment.handleOut = offShoulder.multiply(shoulderArmholePt.getDistance(upperArmhole) * 0.4);
     armholeCurve.lastSegment.handleIn = uSide.multiply(-t.armholePoint5.getDistance(armscyePt) * 0.5);
     for (let i = 1; i < armholeCurve.segments.length; i++) {
       templateOverlay.segments.push(armholeCurve.segments[i].clone());
@@ -339,15 +385,16 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       lowerLine.data = { isHelper: true };
       hGroup.addChild(lowerLine);
     } else {
-      const sideSeamLine = new scope.Path();
-      sideSeamLine.add(armscyePt);
-      if (alterState.customSideSeamControl) {
-        sideSeamLine.quadraticCurveTo(sideSeamCtrl, wSide);
+      // With no dart the seam curves out over the bust: the piece's own edge shows it, until it's shaped toward the mark.
+      const shaped = alterState.customSideSeamControl;
+      const curves = variant.id === "dartless" && alterState.spreadAmount > 0;
+      if (shaped || curves) {
         addLine(armscyePt, sideSeamCtrl, guideTint(0.4), [2, 2]);
         addLine(wSide, sideSeamCtrl, guideTint(0.4), [2, 2]);
-      } else {
-        sideSeamLine.lineTo(wSide);
       }
+      const sideSeamLine = new scope.Path({ segments: [armscyePt], visible: !!shaped || !curves });
+      if (shaped) sideSeamLine.quadraticCurveTo(sideSeamCtrl, wSide);
+      else sideSeamLine.lineTo(wSide);
       sideSeamLine.strokeColor = new scope.Color(blue);
       sideSeamLine.strokeWidth = 1.2;
       sideSeamLine.dashArray = [4, 4];
@@ -362,8 +409,13 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const dartWidth = waistDartLeft && waistDartRight ? waistDartLeft.getDistance(waistDartRight) : 0;
   const sideAllowance = alterState.seamAllowancePx;
   const without = [...(sideAllowance > 0 ? ["-SA"] : []), ...(dartWidth > 0.5 ? [i18n("Bust.lessDart")] : [])];
-  const waistLabel = (len: number) => {
-    const length = formatLength(Math.max(0, len - sideAllowance - dartWidth));
+  // Along the waist to each of the dart's legs: it isn't always straight across there.
+  const sewn = dartWidth > 0 ? Math.min(
+    wCenter.getDistance(waistDartLeft) + waistDartRight.getDistance(wSide),
+    wCenter.getDistance(waistDartRight) + waistDartLeft.getDistance(wSide),
+  ) : wCenter.getDistance(wSide);
+  const waistLabel = () => {
+    const length = formatLength(Math.max(0, sewn - sideAllowance));
     return i18n("Bust.waistLength").replace("{length}", length) + (without.length ? ` (${without.join(", ")})` : "");
   };
   addLineWithInfo(wCenter, wSide, blue, [4, 4], true, 0.5, waistLabel);
@@ -428,16 +480,13 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (hasBustCut(variant, "shoulderPoint")) addLineWithInfo(t.apex, t.shoulderPoint, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
   if (hasBustCut(variant, "neckPoint")) addLineWithInfo(t.apex, t.neckPoint, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
 
-  const slice4Start = t.apex.add(t.shoulderPoint).multiply(0.5);
-  if (hasBustCut(variant, "armholePoint4")) addLineWithInfo(slice4Start, t.armholePoint4, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
-
   addLineWithInfo(t.apex, t.armholePoint5, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
 
   const saPx = alterState.seamAllowancePx;
 
   // Shoulder to bust point measurement line (a princess side front has no shoulder)
-  if (!isPrincess && upperPaths.length > 0 && t.neckPoint && t.shoulderPoint) {
-    const outline = upperPaths[0];
+  if (pieceOutline && t.neckPoint && t.shoulderPoint) {
+    const outline = pieceOutline;
     const ray = new scope.Path.Line(
       new scope.Point(t.apex.x, t.apex.y),
       new scope.Point(t.apex.x, outline.bounds.top - 100)
@@ -503,9 +552,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   }
   const getHingeInfo = (pt: paper.Point, targetPt: paper.Point) => {
     let edgePt = pt.clone();
-    if (upperPaths.length > 0) {
-      const outline = upperPaths[0];
-      const loc = outline.getNearestLocation(pt);
+    if (pieceOutline) {
+      const loc = pieceOutline.getNearestLocation(pt);
       if (loc && loc.point.getDistance(pt) < 80) {
         edgePt = loc.point.clone();
       }
@@ -515,18 +563,16 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   const { edgePt: edgeNeck, hingePt: neckHinge } = getHingeInfo(t.neckPoint, t.apex);
   const { edgePt: edgeShoulder, hingePt: shoulderHinge } = getHingeInfo(t.shoulderPoint, t.apex);
-  const { edgePt: edgeArm4, hingePt: arm4Hinge } = getHingeInfo(t.armholePoint4, slice4Start);
   const { edgePt: edgeArm5, hingePt: arm5Hinge } = getHingeInfo(t.armholePoint5, t.apex);
 
   if (saPx > 0) {
     if (hasBustCut(variant, "neckPoint")) addHingeMarker(hGroup, neckHinge, edgeNeck, t.apex);
     if (hasBustCut(variant, "shoulderPoint")) addHingeMarker(hGroup, shoulderHinge, edgeShoulder, t.apex);
-    if (hasBustCut(variant, "armholePoint4")) addHingeMarker(hGroup, arm4Hinge, edgeArm4, slice4Start);
     addHingeMarker(hGroup, arm5Hinge, edgeArm5, t.apex);
   }
 
   if (isAdjusted && alterState.baseBustTemplate) {
-    const baseT = alterState.baseBustTemplate;
+    const baseT = workedFrom(alterState.baseBustTemplate);
 
     if (hasBustCut(variant, "neckPoint") && baseT.apex.getDistance(t.apex) > 1) {
       addSpreadWedge(hGroup, [neckHinge, baseT.apex, t.apex], isRemove, false);
@@ -536,51 +582,49 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       addSpreadWedge(hGroup, [shoulderHinge, baseT.apex, t.apex], isRemove, false);
     }
 
-    const baseSlice4Start = baseT.apex.add(baseT.shoulderPoint).multiply(0.5);
-    if (hasBustCut(variant, "armholePoint4") && baseSlice4Start.getDistance(slice4Start) > 0.5) {
-      addSpreadWedge(hGroup, [arm4Hinge, baseSlice4Start, slice4Start], isRemove, false);
-    }
-
     if (baseT.apex.getDistance(t.apex) > 0.5) {
       addSpreadWedge(hGroup, [arm5Hinge, baseT.apex, t.apex], isRemove, false).data = { isHelper: true, isArmscyeWedge: true };
     }
 
     const amountPx = alterState.spreadUnit === "cm" ? (alterState.spreadAmount / 2.54) * 96 : alterState.spreadAmount * 96;
-    const sideWaistPtHelper = alterState.sideWaistPoint || baseT.waistSide || baseT.waistSlashEnd;
-    const { uSide: waistDirHelper } = bustFrame(baseT);
-    const waistDeltaHelper = isRemove ? waistDirHelper.multiply(-amountPx) : waistDirHelper.multiply(amountPx);
-    const vHingeToWaistHelper = sideWaistPtHelper.subtract(baseT[variant.lengthRef]);
-    const crossHelper = vHingeToWaistHelper.x * waistDeltaHelper.y - vHingeToWaistHelper.y * waistDeltaHelper.x;
-    const rotSignHelper = crossHelper >= 0 ? 1 : -1;
-    const armLengthHelper = Math.max(vHingeToWaistHelper.length, 50);
-    const totalAngleDegHelper = (amountPx / armLengthHelper) * (180 / Math.PI) * rotSignHelper;
+    const { uSide: waistDir } = bustFrame(baseT);
+    const out = waistDir.multiply(isRemove ? -amountPx : amountPx);
+    const armHinge = insetHinge(baseT.armholePoint5, baseT.apex, saPx);
+    const turned = armholeTurn(baseT, t, armHinge);
+    const [upperLeg, lowerLeg] = [t.extraPoints?.sideDartUpper, t.extraPoints?.sideDartLower];
+    const baseLegs = [baseT.extraPoints?.sideDartUpper, baseT.extraPoints?.sideDartLower].map((pt) => pt?.subtract(baseT.apex));
+    /** A shut dart's width as an angle at the bust point: its two sides overlap by that and no more. */
+    const shutBy = upperLeg && lowerLeg && baseLegs[0] && baseLegs[1] && upperLeg.getDistance(lowerLeg) < SHUT ? baseLegs[0].getDirectedAngle(baseLegs[1]) : null;
+    const cfShift = wCenter.subtract(baseT.waistCenter || baseT.waistSlashStart);
 
     for (const def of variant.extras) {
       if (def.key !== "sideDartCentre" && def.key !== "sideSeamCut") continue;
       const basePt = baseT.extraPoints?.[def.key];
       if (!basePt || def.rides !== "side") continue;
-      const upperDartPt = basePt.rotate(totalAngleDegHelper, arm5Hinge);
-      const sideShiftHelper = (t.waistSide || sideWaistPtHelper).subtract(baseT.waistSide || baseT.waistSlashEnd);
-      const lowerDartPt = basePt.add(sideShiftHelper);
+      const lowerDartPt = basePt.add(out).add(cfShift);
+      const upperDartPt = shutBy === null ? basePt.rotate(turned, armHinge) : lowerDartPt.rotate(shutBy, t.apex);
 
       if (upperDartPt.getDistance(lowerDartPt) > 0.5) {
         addSpreadWedge(hGroup, [t.apex, upperDartPt, lowerDartPt], isRemove, false).data = { isHelper: true, isDartWedge: true };
       }
     }
 
-    const cfShift = wCenter.subtract(baseT.waistCenter || baseT.waistSlashStart);
+    if (variant.rigidSide) addWaistSwing(hGroup, baseT, armHinge, isRemove ? -amountPx : amountPx);
     const cfApex = baseT.apex.add(cfShift);
     if (!variant.rigidSide && (baseT.waistPoint.getDistance(t.waistPoint) > 1 || baseT.apex.getDistance(t.apex) > 1)) {
       const cfWaist = baseT.waistPoint.add(cfShift);
       addSpreadWedge(hGroup, [baseT.apex, t.apex, t.waistPoint, cfWaist], isRemove);
     }
 
-    if (cfShift.length > 0.5) {
+    if (!variant.rigidSide && cfShift.length > 0.5) {
+      // Level with the bust point as it was.
+      const moved = t.apex.subtract(baseT.apex);
+      const cfBust = cfApexPt.subtract(moved.subtract(waistDir.multiply(moved.dot(waistDir))));
       addSpreadWedge(hGroup, [
-        cfApexPt,
+        cfBust,
         baseT.apex,
         cfApex,
-        cfApexPt.add(cfShift),
+        cfBust.add(cfShift),
       ], isRemove, false);
     }
   }
@@ -676,10 +720,9 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   };
 
   addHandle(t.apex, "apex", i18n("Bust.marks.apex"), blue, 8.5, new scope.Point(0, -14 / zoom));
-  if (!isPrincess) addHandle(cfNeck, "cfNeck", i18n("Bust.marks.cfNeck"), blue, 6.5, new scope.Point(0, -14 / zoom));
+  if (!princess) addHandle(cfNeck, "cfNeck", i18n("Bust.marks.cfNeck"), blue, 6.5, new scope.Point(0, -14 / zoom));
   if (hasBustCut(variant, "shoulderPoint")) addHandle(t.shoulderPoint, "shoulderPoint", i18n("Bust.marks.shoulderPoint"), blue, 6.5, new scope.Point(0, -14 / zoom));
   if (hasBustCut(variant, "neckPoint")) addHandle(t.neckPoint, "neckPoint", i18n("Bust.marks.neckPoint"), blue, 6.5, new scope.Point(0, -14 / zoom));
-  if (hasBustCut(variant, "armholePoint4")) addHandle(t.armholePoint4, "armholePoint4", i18n("Bust.marks.armholePoint4"), blue, 6.5, new scope.Point(0, -14 / zoom));
   addHandle(t.armholePoint5, "armholePoint5", variant.id === "dartless" ? i18n("Bust.marks.armscyeCentre") : i18n("Bust.marks.armholePoint5"), blue, 6.5, new scope.Point(0, -14 / zoom));
 
   // Measurement between dart point and bust point
@@ -691,7 +734,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   }
 
   // Draw side dart legs & auto-trued cap if present
-  if (extras.sideDartPoint && extras.sideDartUpper && extras.sideDartLower) {
+  if (extras.sideDartPoint && extras.sideDartUpper && extras.sideDartLower && extras.sideDartUpper.getDistance(extras.sideDartLower) > SHUT) {
     const dPt = extras.sideDartPoint;
     let uLeg = extras.sideDartUpper;
     let lLeg = extras.sideDartLower;
@@ -786,10 +829,10 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
   }
   addHandle(wSide, "waistSide", i18n("Bust.marks.waistSide"), blue, 6.5, new scope.Point(0, -14 / zoom));
-  addHandle(wCenter, "waistCenter", i18n(isPrincess ? "Bust.marks.waistPanel" : "Bust.marks.waistCenter"), blue, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(wCenter, "waistCenter", i18n(princess ? "Bust.marks.waistPanel" : "Bust.marks.waistCenter"), blue, 6.5, new scope.Point(0, -14 / zoom));
 
   // Move, Turn and the two Flips, above the template while it's being put on the piece.
-  if (!isAdjusted && !isPrincess) {
+  if (!isAdjusted && !princess) {
     const area = bustTemplateArea();
     if (area) drawTemplateButtons(hGroup, area.bounds);
   }
@@ -849,7 +892,6 @@ function getBustLandmarkLocations() {
     cfNeck: calcRel(t.cfNeck),
     neckPoint: calcRel(t.neckPoint),
     shoulderPoint: calcRel(t.shoulderPoint),
-    armholePoint4: calcRel(t.armholePoint4),
     armholePoint5: calcRel(t.armholePoint5),
     armscyeSide: calcRel(t.armscyeSide || t.armholePoint1),
     waistSide: calcRel(t.waistSide || t.waistSlashEnd),

@@ -1,3 +1,4 @@
+import { holdFocus } from "@/lib/focus";
 import { renderButton } from "@/components/button";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { renderStepper } from "@/components/stepper";
@@ -59,7 +60,7 @@ export function askSvgPerInch(svg: string, guess: PerInchGuess): Promise<number>
     const stage = el("div", { class: "svg-scale-stage" }, [picture, mark]);
     stage.style.setProperty("--origin-x", `${ORIGIN.x}px`);
     stage.style.setProperty("--origin-y", `${ORIGIN.y}px`);
-    const overlay = el("div", { class: "svg-scale-overlay" }, [stage]);
+    const overlay = el("div", { class: "svg-scale-overlay", role: "dialog", "aria-modal": "true", "aria-label": t("SvgScale.title") }, [stage]);
 
     const updateTransform = () => {
       picture.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.zoomScale})`;
@@ -133,16 +134,11 @@ export function askSvgPerInch(svg: string, guess: PerInchGuess): Promise<number>
       if (settled) return;
       settled = true;
       stopGestures();
-      document.removeEventListener("keydown", onKeyDown);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       overlay.remove();
+      letGo();
       resolve(value);
     };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") finish(guess.perInch);
-    };
-    document.addEventListener("keydown", onKeyDown);
 
     // ---- The panel, which can be moved out of the way. ----
     const inChoices = (n: number) => DPI_CHOICES.includes(n);
@@ -224,6 +220,7 @@ export function askSvgPerInch(svg: string, guess: PerInchGuess): Promise<number>
     });
 
     document.body.appendChild(overlay);
+    const letGo = holdFocus(() => overlay, { onEscape: () => finish(guess.perInch), first: done });
     panel.style.left = `${Math.max(8, window.innerWidth - panel.offsetWidth - 16)}px`;
     panel.style.top = "16px";
     showAt(perInch);

@@ -12,8 +12,8 @@ import { DEFAULT_MATCH_OPTIONS, notchHits, scaleMatchOptions } from "@/lib/patte
 import { missedBetween } from "@/lib/pattern-geometry/missed-sizes";
 import type { Loop } from "@/lib/pattern-geometry/loops";
 import { detectPieces, type StyleInfo } from "@/lib/pattern-geometry/pieces";
-import { stylesByPlace } from "@/lib/pattern-geometry/style-places";
-import { polylineLength } from "@/lib/pattern-geometry/polygon";
+import { splitByHand, stylesByPlace } from "@/lib/pattern-geometry/style-places";
+import { bboxOf, polygonArea, polylineLength } from "@/lib/pattern-geometry/polygon";
 import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
 import { sizeMarks, sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
 import { chainsOf, LONGEST_STRETCH, stretchStyles, type DashedStretch } from "@/lib/pattern-geometry/solid-stretches";
@@ -33,7 +33,7 @@ const numbered = (n: number) => t("Edit.sizeNumbered").replace("{n}", String(n))
 const sizeKeyOf = (size: PatternSize) => `size:${sizeIdOf(size)}`;
 
 /**
- * What a line is drawn like, for telling sizes apart: its colour, width and dashes. The select tool
+ * What a line is drawn like, for telling sizes apart: its colour, width and dashes. `styleKeyOf`
  * counts every dashed line of a colour and width as one style, because the dashes of one printed
  * line come out a little different on each path. Sizes drawn with different dashes (long dashes,
  * dots, dash and dot) need telling apart, so a dashed line also has how many dashes and gaps
@@ -68,6 +68,22 @@ function dashedLineOf(item: paper.Item, style: string): DashedLine | null {
   const { length } = item as paper.Path;
   if (!item.dashArray?.length || !style.includes(":dashed") || !(length > 0)) return null;
   return { style, paint: paintOf(style), dashes: item.dashArray.map((n) => n * PX_SCALE), length };
+}
+
+/**
+ * Gives a dashed line's style among `items`, by what it's drawn in and its dashes: one style however the dashes are
+ * stretched to fit each line. Null for anything that isn't a dashed line.
+ */
+export function dashStyles(items: readonly paper.Item[]): (item: paper.Item) => string | null {
+  const lineOf = (item: paper.Item) => {
+    const own = ownStyleKeyOf(item);
+    return own ? dashedLineOf(item, own) : null;
+  };
+  const styleOf = dashedStyles(items.flatMap((item) => lineOf(item) ?? []));
+  return (item) => {
+    const line = lineOf(item);
+    return line && styleOf(line).style;
+  };
 }
 
 /** The styles of the pattern's lines that aren't just what they're drawn like, by the item's id, until its lines change. */
@@ -133,10 +149,69 @@ function matchStyles(items: readonly paper.Item[]): Map<number, string> {
 /**
  * Gives a line's style, for telling sizes apart: what it's drawn like (see `ownStyleKeyOf`) and how
  * long its dashes are or, for a corner piece, the style of the line it's part of. For several lines,
- * get this once. A pattern with size layers doesn't need its lines matched.
+ * get this once. A pattern with size layers doesn't need its lines matched. Lines split by hand have
+ * their own style: those kept as split or, while picking, those in `splits`.
  */
-export function sizeStyles(): (item: paper.Item) => string | null {
-  return guessSizes(settings.patternLayers ?? []).length >= 2 ? ownStyleKeyOf : stylesAmong("all", () => true);
+export function sizeStyles(splits?: SplitLines): (item: paper.Item) => string | null {
+  if (guessSizes(settings.patternLayers ?? []).length >= 2) return ownStyleKeyOf;
+  const styleOf = stylesAmong("all", () => true);
+  return (item) => (splits ? splits.get(item) : (item.data?.[SPLIT_STYLE] as string | undefined)) ?? styleOf(item);
+}
+
+/** The lines whose style was split by hand into two sizes, and the style each has instead (see `splitSizeStyle`). */
+export type SplitLines = ReadonlyMap<paper.Item, string>;
+
+/** Where a line split by hand keeps its style. It's saved with the pattern. */
+const SPLIT_STYLE = "sizeStyle";
+
+/** The pattern's pieces. Not the background: the copies on the fabrics are in it, and they're the same lines again. */
+const piecesWithSizes = () => paperScope?.project.layers.filter((l) => l.name !== "Background" && !isLayoutCopy(l) && !l.data?.isHelper) ?? [];
+
+/** Every line of theirs that a size can be drawn in. */
+function allSizeLines(): paper.Item[] {
+  const leaves: paper.Item[] = [];
+  for (const piece of piecesWithSizes()) collectLeafItems(piece, leaves, true);
+  return leaves.filter(isSizeLine);
+}
+
+/** The lines split by hand so far. */
+export const splitLines = (): SplitLines => new Map(allSizeLines().flatMap((i) => (i.data?.[SPLIT_STYLE] ? [[i, i.data[SPLIT_STYLE] as string] as const] : [])));
+
+/** Keeps these lines as the ones split by hand, and no others. */
+export function keepSplitLines(splits: SplitLines): void {
+  for (const item of allSizeLines()) {
+    const style = splits.get(item);
+    if (item.data?.[SPLIT_STYLE] === style) continue;
+    const { [SPLIT_STYLE]: _, ...rest } = item.data ?? {};
+    item.data = style ? { ...rest, [SPLIT_STYLE]: style } : rest;
+  }
+}
+
+/** What a style split by hand has after the style it was split from. */
+const BY_HAND = "@by-hand";
+
+/** The lines split by hand, without those of sizes where neither half is picked any more: picked again, they're one. */
+export const withoutUnpicked = (splits: SplitLines, picked: readonly string[]): SplitLines =>
+  new Map([...splits].filter(([, style]) => picked.some((p) => p.split(BY_HAND)[0] === style.split(BY_HAND)[0])));
+
+/**
+ * Splits the style of two lines tapped on a piece, when they're two sizes drawn the same: gives `splits` with the lines
+ * of the second's size added, and their new style. Null when they aren't two sizes.
+ */
+export function splitSizeStyle(first: paper.Item, second: paper.Item, splits: SplitLines): { splits: SplitLines; style: string } | null {
+  const styleOf = sizeStyles(splits);
+  const items = allSizeLines().filter((i) => i === first || i === second || ((i as paper.Path).length ?? 0) >= LONG_ENOUGH_TO_PLACE);
+  const own = styleOf(second)!;
+  const ids = splitByHand(
+    items.flatMap((item) => itemToPolylines(item).map(({ points, closed }) => ({ id: String(item.id), points, closed: !!closed, style: styleOf(item)!, paint: "", dashed: !!item.dashArray?.length }))),
+    String(first.id),
+    String(second.id),
+  );
+  if (!ids) return null;
+  const used = new Set(splits.values());
+  let style = `${own}${BY_HAND}`;
+  while (used.has(style)) style += BY_HAND;
+  return { style, splits: new Map([...splits, ...items.flatMap((i) => (ids.has(String(i.id)) ? [[i, style] as const] : []))]) };
 }
 
 /**
@@ -152,14 +227,10 @@ export function leftOverStyles(): (item: paper.Item) => string | null {
 
 /** The styles of the lines that `isIn`, matched with each other. `which` tells them from other lines asked for. */
 function stylesAmong(which: string, isIn: (item: paper.Item) => boolean): (item: paper.Item) => string | null {
-  const pieces = paperScope?.project.layers.filter((l) => !isLayoutCopy(l) && !l.data?.isHelper) ?? [];
+  const pieces = piecesWithSizes();
   // A piece that's worked out again has as many lines as before, but they're new ones.
   const stamp = `${which}:${historyStamp()}:${pieces.map((l) => `${l.id}.${l.children.length}.${l.firstChild?.id}.${l.lastChild?.id}`).join(",")}`;
-  if (matched?.stamp !== stamp) {
-    const leaves: paper.Item[] = [];
-    for (const piece of pieces) collectLeafItems(piece, leaves, true);
-    matched = { stamp, styles: matchStyles(leaves.filter((i) => isSizeLine(i) && isIn(i))) };
-  }
+  if (matched?.stamp !== stamp) matched = { stamp, styles: matchStyles(allSizeLines().filter(isIn)) };
   const { styles } = matched;
   return (item) => styles.get(item.id) ?? ownStyleKeyOf(item);
 }
@@ -224,6 +295,11 @@ const DASHES_TO_TELL = 4;
 function linesOf(layer: paper.Layer) {
   const leaves: paper.Item[] = [];
   collectLeafItems(layer, leaves, true);
+  return linesAmong(leaves);
+}
+
+/** The lines among a pattern's items, the same way. */
+function linesAmong(leaves: readonly paper.Item[]) {
   const strokes: Stroke[] = [];
   const items = new Map<string, paper.Item>();
   const styles = new Map<string, StyleInfo>();
@@ -275,6 +351,12 @@ export function sizeOrderPieceOf(layer: paper.Layer): SizeOrderPiece {
   return { strokes, styles: [...styles.values()] };
 }
 
+/** The same, for the lines among the items of a whole pattern. */
+export function sizeOrderPieceAmong(leaves: readonly paper.Item[]): SizeOrderPiece {
+  const { strokes, styles } = linesAmong(leaves);
+  return { strokes, styles: [...styles.values()] };
+}
+
 /** The strokes with each size's lines in a line style of their own (see `sizeOutlines`), and the sizes. */
 function sizedStrokes(layer: paper.Layer) {
   const { strokes: lines, items, styles, looks } = linesOf(layer);
@@ -302,6 +384,19 @@ function sizedStrokes(layer: paper.Layer) {
 export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
   const { keys, strokes } = sizedStrokes(layer);
   return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
+}
+
+/** The line marked as the piece's cutting line (keepCuttingLine in alter/dart-geometry.ts), as an outline: the biggest closed line isn't always it. */
+function lineSet(strokes: readonly Stroke[], items: ReadonlyMap<string, paper.Item>): Loop | null {
+  const stroke = strokes.find((s) => items.get(s.id)?.data?.isCuttingLine);
+  const points = stroke?.polylines[0]?.points ?? [];
+  if (!stroke || points.length < 3) return null;
+  return { points: [...points], strokeIds: [stroke.id], styleKeys: [stroke.styleKey], bridgedGaps: [], area: Math.abs(polygonArea(points)), bbox: bboxOf(points) };
+}
+
+/** A piece's outlines, with the line set in place of the one found for its size. */
+function withLineSet(piece: SizedPiece, keys: readonly string[], set: Loop | null): SizedPiece {
+  return { ...piece, outlines: piece.outlines.map((o) => (set && keys[o.size] === set.styleKeys[0] ? { ...o, loop: set } : o)) };
 }
 
 /** One of a piece's sizes, and its outline. */
@@ -335,10 +430,10 @@ export function pieceSizesOf(layer: paper.Layer): PieceSizes | null {
   const sized = keys.length < 2 ? [] : sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces.filter((p) => p.outlines.length >= 2);
   if (sized.length === 0) {
     const { pieces } = detectPieces(strokes, [...new Set(strokes.map((s) => s.styleKey))], EDIT_PIECE_OPTIONS);
-    const loop = pieces.map((p) => p.boundary).sort((a, b) => b.area - a.area)[0];
+    const loop = lineSet(strokes, items) ?? pieces.map((p) => p.boundary).sort((a, b) => b.area - a.area)[0];
     return loop ? { sizes: [{ id: null, name: "", loop }], unclosed: [], strokes, items, sizeOf: () => null } : null;
   }
-  const { outlines } = sized.sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)[0];
+  const { outlines } = withLineSet(sized.sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)[0], keys, lineSet(strokes, items));
   const placeOf = new Map(outlines.map((o, i) => [keys[o.size], i]));
   const styleOf = new Map(strokes.map((s) => [s.id, s.styleKey]));
   const byLayer = new Map(sizes.flatMap((s, i) => (s.layer ? [[s.layer, keys[i]] as const] : [])));
@@ -459,11 +554,11 @@ export function sizedPiecesOf(layer: paper.Layer): BlendablePiece[] {
   if (keys.length < 2) return [];
   const { pieces, outlineStrokeIds } = sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS);
   const options = scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72);
-  const marks = sizeMarks(strokes, outlineStrokeIds, keys, (s) => !items.get(s.id)?.dashArray?.length, options);
+  const marks = sizeMarks(strokes, { pieces, outlineStrokeIds }, keys, (s) => !items.get(s.id)?.dashArray?.length, options);
   return pieces
     .filter((p) => p.outlines.length >= 2)
     .sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)
-    .map((piece) => readyToBlend(piece, { sizes, keys, strokes, items, looks }, outlineStrokeIds, marks, options));
+    .map((piece, i) => readyToBlend(i === 0 ? withLineSet(piece, keys, lineSet(strokes, items)) : piece, { sizes, keys, strokes, items, looks }, outlineStrokeIds, marks, options));
 }
 
 /** A piece with its sizes in order, its notches and its markings. */

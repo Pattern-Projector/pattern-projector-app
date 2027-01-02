@@ -56,7 +56,7 @@ describe("Fit the sleeve cap", () => {
   /** Folds half an inch out of the front's armhole, into a dart at the side. */
   function moveWedge() {
     pick("Front");
-    AlterEngine.startAlteration("dart", "move");
+    AlterEngine.startAlteration("dart", "wedge");
     const on = outlineOf(layer("Front"))!;
     // The apex square to the armhole from the wedge, so it closes without a step.
     const at = on.getNearestLocation(P(2330, 500));
@@ -69,12 +69,18 @@ describe("Fit the sleeve cap", () => {
     AlterEngine.commitAlteration();
     return scope.project.layers.find((l) => AlterEngine.alterationSteps(l).length > 0)!;
   }
-  function fit(amount: number, direction: "add" | "remove" = "remove") {
+  /** Starts it, with its marks still off the piece. */
+  function begin(amount: number, direction: "add" | "remove" = "remove") {
     pick("Sleeve");
     AlterEngine.startAlteration("cap_fit");
     alter.spreadAmount = amount;
     alter.spreadDirection = direction;
     AlterEngine.refreshAlteration();
+  }
+  /** Starts it, and drags its marks onto the sleeve. */
+  function fit(amount: number, direction: "add" | "remove" = "remove") {
+    begin(amount, direction);
+    for (const [key, at] of [["cap", P(600, 0)], ["left", P(0, 500)], ["right", P(1200, 500)], ["hem", P(600, 2000)]] as const) def().moveHandle!(key, at);
   }
   const mark = (key: string) => def().handles!().find((h) => h.key === key)!.point;
   const corner = (near: paper.Point) => outlineOf(shown())!.segments.map((s) => s.point).sort((a, b) => a.getDistance(near) - b.getDistance(near))[0];
@@ -93,10 +99,13 @@ describe("Fit the sleeve cap", () => {
     scope.project.clear();
   });
 
-  it("finds the cap and underarms, and does nothing until there's an amount", () => {
+  it("starts as a template on any sleeve, and does nothing until its marks are on and there's an amount", () => {
     sleeve();
+    begin(0.5);
+    expect(def().template!.area()).not.toBeNull();
+    expect(AlterEngine.isAlterationReady()).toBe(false);
     fit(0);
-    for (const [key, at] of [["cap", P(600, 0)], ["left", P(0, 500)], ["right", P(1200, 500)]] as const) expect(mark(key).getDistance(at)).toBeLessThan(0.01);
+    expect(def().template!.area()).toBeNull();
     expect(AlterEngine.isAlterationReady()).toBe(false);
   });
 
@@ -139,10 +148,105 @@ describe("Fit the sleeve cap", () => {
     expect(capLength(shown(), corner(P(1200, 500))) - capLength(piece, P(1200, 500))).toBeCloseTo(-48, 1);
   });
 
-  it("can't be done when the cap can't change that much", () => {
-    sleeve();
-    fit(20);
-    expect(AlterEngine.isAlterationReady()).toBe(false);
+  describe("marked by hand", () => {
+    const drop = (key: string, at: paper.Point) => def().moveHandle!(key, at);
+    /** The same size of sleeve, with underarms that curve from the cap into the seams. */
+    function rounded() {
+      const piece = new scope.Layer({ name: "Sleeve" });
+      new scope.Path({
+        segments: [
+          new scope.Segment(P(0, 560), P(0, 60), P(0, -40)),
+          new scope.Segment(P(240, 300), P(-70, 90), P(70, -90)),
+          new scope.Segment(P(600, 0), P(-220, 0), P(220, 0)),
+          new scope.Segment(P(960, 300), P(-70, -90), P(70, 90)),
+          new scope.Segment(P(1200, 560), P(0, -40), P(0, 60)),
+          P(1000, 2000),
+          P(200, 2000),
+        ],
+        closed: true, strokeColor: "black", parent: piece,
+      });
+      return piece;
+    }
+
+    it("starts as a sleeve to drag onto one with rounded underarms, and fits its cap", () => {
+      const piece = rounded();
+      begin(0.5);
+      expect(def().template!.area()).not.toBeNull();
+      expect(alter.helperGroup!.children.some((c) => c.data?.isTemplateMove)).toBe(true);
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      for (const [key, at] of [["cap", P(600, -10)], ["left", P(-8, 560)], ["right", P(1210, 560)], ["hem", P(600, 2010)]] as const) drop(key, at);
+      expect(def().template!.area()).toBeNull();
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const on = outlineOf(shown())!;
+      const underarm = on.segments.map((s) => s.point).filter((p) => p.x > 1000 && Math.abs(p.y - 560) < 1)[0];
+      expect(underarm.x).toBeLessThan(1190);
+      expect(capLength(shown(), underarm, P(0, 560)) - capLength(piece, P(1200, 560), P(0, 560))).toBeCloseTo(-48, 1);
+      for (const pt of [P(0, 560), P(600, 0), P(1000, 2000), P(200, 2000)]) expect(corner(pt).getDistance(pt)).toBeLessThan(0.01);
+      const before = underarm.x;
+      AlterEngine.commitAlteration();
+      const made = scope.project.layers.find((l) => AlterEngine.alterationSteps(l).length > 0)!;
+      AlterEngine.reopenAlteration(made);
+      expect(mark("hem").getDistance(P(600, 2000))).toBeLessThan(0.5);
+      expect(outlineOf(shown())!.segments.some((s) => Math.abs(s.point.x - before) < 0.01)).toBe(true);
+    });
+
+    it("eases back to as it was at the hem mark, wherever that's put", () => {
+      sleeve();
+      fit(0.5);
+      const hem = () => outlineOf(shown())!.getNearestPoint(P(1100, 1250)).getDistance(P(1100, 1250));
+      const low = hem();
+      drop("hem", P(1100, 1250));
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(low).toBeGreaterThan(10);
+      expect(hem()).toBeLessThan(0.1);
+      drop("hem", P(20, 490));
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+    });
+
+    it("goes back to the shape when a mark's dragged off, and turns and flips with it", () => {
+      sleeve();
+      fit(0.5);
+      drop("hem", P(600, 1500));
+      expect(AlterEngine.isAlterationReady()).toBe(false);
+      const { template } = def();
+      expect(template!.area()).not.toBeNull();
+      const cap = mark("cap").clone();
+      template!.flip(true);
+      expect(mark("cap").y).toBeGreaterThan(cap.y);
+      template!.flip(true);
+      expect(mark("cap").getDistance(cap)).toBeLessThan(0.01);
+    });
+
+    it("opens one saved before the hem had a mark just as it was made", () => {
+      sleeve();
+      fit(0.5);
+      const want = outlineOf(shown())!.segments.map((s) => s.point.round().toString());
+      const saved = def().current() as { marks: { hem?: unknown } };
+      delete saved.marks.hem;
+      def().start(saved);
+      expect(outlineOf(shown())!.segments.map((s) => s.point.round().toString())).toEqual(want);
+    });
+  });
+
+  it("changes the cap by a lot when asked, and by as much as it can when that's less", () => {
+    const layer = sleeve();
+    const was = capLength(layer, P(1200, 500));
+    fit(20, "add");
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    const said = () => alter.helperGroup!.children.filter((c) => c.className === "PointText").map((c) => (c as paper.PointText).content);
+    expect(said().some((s) => s.includes("this half gets"))).toBe(false);
+    // Well past half as wide again, which used to be the most.
+    const wide = outlineOf(shown())!;
+    const underarm = wide.segments.map((s) => s.point).sort((a, b) => a.x - b.x || a.y - b.y);
+    expect(Math.max(underarm[underarm.length - 1].x - 1200, -underarm[0].x)).toBeGreaterThan(600);
+    expect(wide.getCrossings(wide)).toHaveLength(0);
+    alter.spreadDirection = "remove";
+    AlterEngine.refreshAlteration();
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    expect(said().some((s) => s.includes("as short as this half gets"))).toBe(true);
+    expect(outlineOf(shown())!.getCrossings(outlineOf(shown())!)).toHaveLength(0);
+    // Shorter than it was, with the other half as it was.
+    expect(Math.min(capLength(shown(), corner(P(1200, 500)), corner(P(0, 500))), was)).toBeLessThan(was);
   });
 
   it("takes the amount from an armhole a wedge has been folded out of", () => {
@@ -203,7 +307,8 @@ describe("Fit the sleeve cap", () => {
     const piece = bodice();
     new scope.Path({ segments: [P(2450, 870), P(2200, 900), P(2450, 930)], strokeColor: "black", parent: piece });
     pick("Front");
-    AlterEngine.startAlteration("dart", "move");
+    AlterEngine.startAlteration("dart", "change");
+    AlterEngine.setMovePart(1);
     const armhole = outlineOf(layer("Front"))!.getNearestLocation(P(2330, 500)).point;
     def().moveHandle!("apex", P(2180, 850));
     def().moveHandle!("source", P(2420, 900));
@@ -231,7 +336,7 @@ describe("Fit the sleeve cap", () => {
   it("compares a bodice after a bust adjustment and a dart in its armhole", () => {
     const at = (x: number, y: number) => P(60 + x * 96, 60 + y * 96);
     Engine.settings.zoom = 1;
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     const piece = new scope.Layer({ name: "Bodice" });
     const outline = new scope.Path({ closed: true, strokeColor: "black", parent: piece });
     outline.add(at(0, 3.5), at(2.1, 2.5), at(5.35, 0.9));
@@ -247,7 +352,8 @@ describe("Fit the sleeve cap", () => {
     const altered = () => scope.project.layers.find((l) => AlterEngine.alterationSteps(l).length > 0)!;
     const change = () => seamChange(altered(), layer(AlterEngine.originalOf(altered())!), null)!.change;
     const before = change();
-    expect(before).toBeCloseTo(0, 0);
+    // The armhole's trued where the bust adjustment opened it, which takes out a little of the seam allowance's edge.
+    expect(Math.abs(before)).toBeLessThan(12);
     pick(altered().name);
     AlterEngine.startAlteration("dart");
     def().moveHandle!("seam", outlineOf(altered())!.getNearestPoint(at(7.45, 5.2)));

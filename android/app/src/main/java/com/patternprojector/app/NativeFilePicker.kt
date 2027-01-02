@@ -3,6 +3,7 @@ package com.patternprojector.app
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.util.Log
@@ -133,10 +134,10 @@ class NativeFilePicker : Plugin() {
                 copyStagedTo(uri)
             }
             clearPendingCreate()
-            val displayName = queryDisplayName(uri) ?: "pattern.svg"
+            val (savedUri, savedName) = keepExtension(uri, call.getString("name") ?: "pattern.svg")
             call.resolve(JSObject().apply {
-                put("ref", uri.toString())
-                put("name", displayName)
+                put("ref", savedUri.toString())
+                put("name", savedName)
             })
         } catch (e: Throwable) {
             clearPendingCreate()
@@ -216,6 +217,37 @@ class NativeFilePicker : Plugin() {
             it.write(bytes)
             it.flush()
         }
+    }
+
+    /**
+     * The name can be changed on the save screen, and Google Drive keeps it without its extension if
+     * that was removed. Puts back the extension of the name the app asked for. The file is already
+     * saved, so if it can't be renamed it's left with the name it has.
+     */
+    private fun keepExtension(uri: Uri, askedName: String): Pair<Uri, String> {
+        val name = try {
+            queryDisplayName(uri)
+        } catch (e: Exception) {
+            Log.w("NativeFilePicker", "Could not read the saved file's name: ${e.message}")
+            null
+        } ?: return Pair(uri, askedName)
+        val extension = askedName.substringAfterLast('.', "")
+        if (extension.isEmpty() || name.endsWith(".$extension", ignoreCase = true)) return Pair(uri, name)
+        val fullName = "${name.trimEnd('.', ' ')}.$extension"
+        val renamed = try {
+            DocumentsContract.renameDocument(context.contentResolver, uri, fullName)
+        } catch (e: Exception) {
+            Log.w("NativeFilePicker", "Could not rename the saved file: ${e.message}")
+            null
+        } ?: return Pair(uri, name)
+        // Some places give a renamed file a new address, which needs its own lasting permission.
+        if (renamed != uri) takePersistablePermission(renamed, 0)
+        val newName = try {
+            queryDisplayName(renamed)
+        } catch (e: Exception) {
+            null
+        }
+        return Pair(renamed, newName ?: fullName)
     }
 
     private fun clearPendingCreate() {

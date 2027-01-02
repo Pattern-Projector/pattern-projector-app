@@ -1,7 +1,10 @@
 import { paperScope, settings, activeFabric, layoutCopies, type FabricUnit, type GrainlineArrowMode } from "./state";
-import { pushHistory } from "./history";
+import { historyStamp, pushHistory } from "./history";
+import { partMemo } from "./pattern-snapshot";
+import { silhouetteOf } from "./layout-silhouette";
 import type { CutRow, Fabric } from "@/lib/cutting";
 import { isSetAside } from "./original-lines";
+import { isPaperColor } from "./paper-color";
 
 interface LayoutHooks {
   /** How a piece is cut from the fabric being laid out (null: not at all), and its fold line (layout-copies.ts, which uses this module). */
@@ -37,12 +40,33 @@ export function savedPoint(value: paper.Point | [string, number, number] | undef
   return Array.isArray(value) ? new paperScope!.Point(value[1], value[2]) : value;
 }
 
+/**
+ * A grainline's own line. A saved pattern can open with it in a group inside the grainline, among its arrows: then it's the
+ * one as long as the grainline's kept ends are apart. Those ends aren't moved with a copy, so its line is what says which way it runs.
+ */
+function grainlineLine(grain: paper.Item): paper.Path | null {
+  const isLine = (i: paper.Item) => i.className === "Path" && (i as paper.Path).segments.length >= 2;
+  const own = grain.children?.find((c) => c.className === "Path");
+  if (own) return isLine(own) ? (own as paper.Path) : null;
+  const lines = grain.getItems({ match: (i: paper.Item) => isLine(i) && !i.data?.isArrowHead && !i.data?.isHelper }) as paper.Path[];
+  const start = savedPoint(grain.data?.startPt);
+  const end = savedPoint(grain.data?.endPt);
+  if (!start || !end) return lines[0] ?? null;
+  const length = start.getDistance(end);
+  const off = (l: paper.Path) => Math.abs(l.firstSegment.point.getDistance(l.lastSegment.point) - length);
+  const nearest = lines.reduce<paper.Path | null>((best, l) => (!best || off(l) < off(best) - 1e-6 ? l : best), null);
+  return nearest && off(nearest) <= Math.max(1, length * 0.01) ? nearest : null;
+}
+
 export function getLayerGrainInfo(layer: paper.Group): LayerGrainInfo {
   if (!paperScope) return { glGroup: null, arrows: "both", oneWayVector: null, axisAngle: null };
 
-  const gls = layer.getItems({
+  const all = layer.getItems({
     match: (i: paper.Item) => !!i.data?.isGrainline
   }) as paper.Group[];
+  // One that's showing, before one on a layer that's turned off.
+  const showing = all.filter((g) => isShownIn(g, layer));
+  const gls = showing.length > 0 ? showing : all;
 
   const singleArrowItems = layer.getItems({
     match: (i: paper.Item) => i.data?.grainlineArrows === "start" || i.data?.grainlineArrows === "end"
@@ -53,9 +77,9 @@ export function getLayerGrainInfo(layer: paper.Group): LayerGrainInfo {
   }
 
   const primaryGl = gls.find(g => g.data?.grainlineArrows === "start" || g.data?.grainlineArrows === "end") || gls[0] || singleArrowItems[0];
-  const line = primaryGl.children.find(c => c.className === 'Path') as paper.Path;
-  const startPt: paper.Point | undefined = (line && line.segments.length >= 2) ? line.firstSegment.point : savedPoint(primaryGl.data?.startPt);
-  const endPt: paper.Point | undefined = (line && line.segments.length >= 2) ? line.lastSegment.point : savedPoint(primaryGl.data?.endPt);
+  const line = grainlineLine(primaryGl);
+  const startPt: paper.Point | undefined = line ? line.firstSegment.point : savedPoint(primaryGl.data?.startPt);
+  const endPt: paper.Point | undefined = line ? line.lastSegment.point : savedPoint(primaryGl.data?.endPt);
 
   if (!startPt || !endPt) {
     return { glGroup: primaryGl, arrows: "both", oneWayVector: null, axisAngle: null };
@@ -70,9 +94,9 @@ export function getLayerGrainInfo(layer: paper.Group): LayerGrainInfo {
   let oneWayVector: paper.Point | null = null;
   const oneWayItem = singleArrowItems[0] || ((arrows === "start" || arrows === "end") ? primaryGl : null);
   if (oneWayItem) {
-    const owLine = oneWayItem.children.find(c => c.className === 'Path') as paper.Path;
-    const sPt: paper.Point | undefined = (owLine && owLine.segments.length >= 2) ? owLine.firstSegment.point : savedPoint(oneWayItem.data?.startPt);
-    const ePt: paper.Point | undefined = (owLine && owLine.segments.length >= 2) ? owLine.lastSegment.point : savedPoint(oneWayItem.data?.endPt);
+    const owLine = grainlineLine(oneWayItem);
+    const sPt: paper.Point | undefined = owLine ? owLine.firstSegment.point : savedPoint(oneWayItem.data?.startPt);
+    const ePt: paper.Point | undefined = owLine ? owLine.lastSegment.point : savedPoint(oneWayItem.data?.endPt);
     if (sPt && ePt) {
       oneWayVector = oneWayItem.data?.grainlineArrows === "start" ? sPt.subtract(ePt) : ePt.subtract(sPt);
     }
@@ -146,9 +170,19 @@ function isShut(path: paper.Path): boolean {
   return path.firstSegment.point.getDistance(path.lastSegment.point) <= Math.max(12, path.length * 0.05);
 }
 
+/**
+ * Lines with the longest first. Ones as long as each other (a piece's two halves) stay in the order they're drawn in:
+ * their lengths differ by a hair that changes as the piece is moved, and its outline would change with it.
+ */
+function longestFirst(lines: paper.Path[]): paper.Path[] {
+  // Lengths are often whole or half units, so what's added keeps them clear of where rounding goes up or down.
+  const about = lines.map((line) => ({ line, length: Math.round(line.length * 10 + 0.137) }));
+  return about.sort((a, b) => b.length - a.length).map(({ line }) => line);
+}
+
 /** Open lines joined where their ends meet, longest first: a piece drawn as separate lines. */
 function joinLines(lines: paper.Path[]): paper.Path[] {
-  const left = lines.map((l) => l.clone({ insert: false }) as paper.Path).sort((a, b) => b.length - a.length);
+  const left = longestFirst(lines).map((l) => l.clone({ insert: false }) as paper.Path);
   const joined: paper.Path[] = [];
   while (left.length > 0) {
     const chain = left.shift()!;
@@ -164,6 +198,29 @@ function joinLines(lines: paper.Path[]): paper.Path[] {
     joined.push(chain);
   }
   return joined;
+}
+
+/** The most open lines an outline is put together from: trying every pair of more is slow. */
+const MOST_LINES = 200;
+
+/**
+ * The longest open lines, each once: a piece can have hundreds of little ones (its letters), and lines drawn over again for
+ * another size, which would join back on themselves.
+ */
+function longestOnce(lines: paper.Path[]): paper.Path[] {
+  const kept: paper.Path[] = [];
+  for (const line of longestFirst(lines)) {
+    const [from, to] = [line.firstSegment.point, line.lastSegment.point];
+    const isAgain = kept.some((k) => {
+      if (Math.abs(k.length - line.length) > 0.5) return false;
+      const [a, b] = [k.firstSegment.point, k.lastSegment.point];
+      const sameEnds = (a.isClose(from, 0.5) && b.isClose(to, 0.5)) || (a.isClose(to, 0.5) && b.isClose(from, 0.5));
+      return sameEnds && k.getPointAt(k.length / 2).isClose(line.getPointAt(line.length / 2), 0.5);
+    });
+    if (!isAgain) kept.push(line);
+    if (kept.length >= MOST_LINES) break;
+  }
+  return kept;
 }
 
 /** How near a line's end must be to a shape, or to another line's end, to meet it. */
@@ -206,6 +263,16 @@ function between(regions: paper.Path[], middle: paper.Point): paper.Path | null 
 }
 
 /**
+ * Whether shapes united still go round all the ones they were made from. Uniting two that share an edge can lose one or
+ * both, in some places on the fabric and not in others.
+ */
+function goesRoundAll(united: paper.Path[], from: paper.Path[]): boolean {
+  if (united.length === 0) return false;
+  const all = united.reduce((box, path) => box.unite(path.bounds), united[0].bounds).expand(2);
+  return from.every((path) => all.contains(path.bounds));
+}
+
+/**
  * Closed shapes joined into one by lines: two shapes with two lines across between them (a piece
  * traced in parts). The lines and the bits of the shapes between their ends close off a region,
  * the smallest they can, and it's united with the shapes. Other lines are left as they were.
@@ -221,7 +288,8 @@ function bridgeShapes(shut: { item: paper.Item | null; path: paper.Path }[], ope
     shut.forEach(({ path }, i) => {
       if (!reachBoxes[i].contains(pt)) return;
       const d = path.getNearestPoint(pt).getDistance(pt);
-      if (d <= bestDist) {
+      // As near to one as to another, by the edge they share (a label on the fold): always the first, not whichever rounding makes nearer.
+      if (best < 0 ? d <= bestDist : d < bestDist - 0.01) {
         best = i;
         bestDist = d;
       }
@@ -274,11 +342,18 @@ function bridgeShapes(shut: { item: paper.Item | null; path: paper.Path }[], ope
   const group = shut.map((_, i) => i);
   const top = (i: number): number => (group[i] === i ? i : (group[i] = top(group[i])));
   for (const { shapes } of patches) for (const i of shapes) group[top(i)] = top(shapes[0]);
+  // Sorted into groups all at once: some pieces have tens of thousands of little shapes.
+  const groups = new Map<number, number[]>();
+  shut.forEach((_, i) => {
+    const members = groups.get(top(i));
+    if (members) members.push(i);
+    else groups.set(top(i), [i]);
+  });
   const joined: { item: paper.Item | null; path: paper.Path }[] = [];
   const done = new Set<number>();
   shut.forEach(({ item, path }, i) => {
     const root = top(i);
-    const members = shut.map((_, j) => j).filter((j) => top(j) === root);
+    const members = groups.get(root)!;
     if (members.length === 1 && !patches.some(({ shapes }) => shapes.includes(i))) {
       joined.push({ item, path });
       return;
@@ -289,7 +364,10 @@ function bridgeShapes(shut: { item: paper.Item | null; path: paper.Path }[], ope
     for (const j of members.slice(1)) united = united.unite(shut[j].path, { insert: false });
     for (const { shapes, region } of patches) if (top(shapes[0]) === root) united = united.unite(region, { insert: false });
     const parts = united.className === "CompoundPath" ? (united.children as paper.Path[]) : [united as paper.Path];
-    for (const part of parts) joined.push({ item: null, path: part });
+    // Uniting can leave an empty one, which says it's at 0,0.
+    const real = parts.filter((part) => part.segments.length > 2);
+    if (goesRoundAll(real, members.map((j) => shut[j].path))) joined.push(...real.map((part) => ({ item: null, path: part })));
+    else joined.push(...members.map((j) => shut[j]));
   });
   return { shut: joined, open: leftover };
 }
@@ -308,11 +386,14 @@ export function getPieceOutlines(root: paper.Item, skip?: (item: paper.Item) => 
     if (item.data?.isNotch || skip?.(item)) continue;
     const parts = path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path];
     for (const part of parts) {
+      // An empty one (some PDFs have them) says it's at 0,0, however far from there the piece is.
+      if (part.segments.length < 2) continue;
       if (isShut(part)) shut.push({ item: path.className === "CompoundPath" ? part : item, path: part });
       else if (part.length > 20 && part.segments.length >= 2) open.push(part);
     }
   }
-  if (open.length === 0 || open.length > 200) return shut;
+  open = longestOnce(open);
+  if (open.length === 0) return shut;
   ({ shut, open } = bridgeShapes(shut, open));
   if (open.length === 0) return shut;
   // Only when the lines could go round more than the closed shapes do (dots and circles drawn
@@ -329,11 +410,139 @@ export function getPieceOutlines(root: paper.Item, skip?: (item: paper.Item) => 
   return [...shut, ...joined];
 }
 
-/** A piece's shapes that are cut out: its outlines (an outline, a pocket), not the marks, lines
- * or labels drawn beside them (a "place on fold" bracket). */
-function cutShapes(root: paper.Item): paper.Path[] {
+/** Outlines that take up less than this much of the space a piece's lines do aren't the piece, but something drawn in it. */
+const LEAST_OF_PIECE = 0.5;
+
+/** The same, of the shape the lines make together, which is closer to the piece than the space they're in. */
+const LEAST_OF_SILHOUETTE = 0.85;
+
+/**
+ * A piece's shapes that are cut out: its outlines (an outline, a pocket), not the marks, lines
+ * or labels drawn beside them (a "place on fold" bracket). When they don't go round most of the piece (its own
+ * can't be put together, and what's found is a circle, a letter or bits of several sizes), it's the shape all its lines
+ * make together, so nothing's laid on top of it.
+ */
+export function cutShapes(root: paper.Item): paper.Path[] {
   // A hidden layer (a size that's turned off) takes up no fabric.
-  return getPieceOutlines(root, (item) => !isShown(item)).map(({ path }) => path);
+  const outlines = withoutEdgeMarks(getCutOutlines(root, (item) => !isShown(item)).map(({ path }) => path));
+  const shapes = getPieceShapes(root).filter(({ item }) => isShown(item));
+  if (shapes.some(({ item }) => item.data?.isCuttingLine)) return outlines;
+  const all = shapes
+    .filter(({ item }) => !item.data?.isNotch)
+    .flatMap(({ path }) => (path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path]))
+    .filter((path) => path.segments.length > 1 && !isPageFrame(path));
+  const lines = all.filter((path) => path.length >= 96);
+  if (lines.length === 0) return outlines;
+  // The short ones too: an edge can be drawn as separate dashes.
+  const silhouette = silhouetteOf(all, (bounds, cell) => (outlines.length > 0 ? rasterizePiece(outlines, bounds, cell, 0).mask.rows : []));
+  if (silhouette) return silhouette.share >= LEAST_OF_SILHOUETTE ? outlines : silhouette.paths;
+  const { width, height } = lines.reduce((all, p) => all.unite(p.bounds), lines[0].bounds);
+  // Added up, not the space round them all: a few stars and page numbers are spread as far as the piece.
+  const covered = outlines.reduce((sum, p) => sum + p.bounds.width * p.bounds.height, 0);
+  if (covered >= width * height * LEAST_OF_PIECE) return outlines;
+  const round = shapeRound(lines);
+  return round ? [round] : outlines;
+}
+
+/** A closed shape that takes up less than this much of the space a piece's outline does is small enough to be a mark. */
+const MOST_OF_MARK = 0.02;
+
+/**
+ * Outlines without the marks drawn across the edge of the biggest one (a star or moon to line pages up by): they
+ * aren't cut, and what sticks out would keep the piece off the fabric's fold.
+ */
+function withoutEdgeMarks(outlines: paper.Path[]): paper.Path[] {
+  if (outlines.length < 2) return outlines;
+  const room = (path: paper.Path) => path.bounds.width * path.bounds.height;
+  const biggest = outlines.reduce((a, b) => (room(b) > room(a) ? b : a));
+  const most = room(biggest) * MOST_OF_MARK;
+  return outlines.filter((path) => path === biggest || room(path) > most || biggest.bounds.contains(path.bounds) || !biggest.intersects(path));
+}
+
+/** The shape a string pulled tight round some lines makes, or null when they're all along one line. */
+function shapeRound(lines: paper.Path[]): paper.Path | null {
+  const points = lines
+    .flatMap((l) => l.curves.flatMap((c) => (c.hasHandles() ? [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1] : [0, 1]).map((t) => c.getPointAtTime(t))))
+    .sort((a, b) => a.x - b.x || a.y - b.y);
+  const half = (pts: paper.Point[]) => {
+    const side: paper.Point[] = [];
+    for (const pt of pts) {
+      while (side.length >= 2 && side[side.length - 1].subtract(side[side.length - 2]).cross(pt.subtract(side[side.length - 2])) <= 0) side.pop();
+      side.push(pt);
+    }
+    return side.slice(0, -1);
+  };
+  const round = [...half(points), ...half([...points].reverse())];
+  if (round.length < 3) return null;
+  return new paperScope!.Path({ segments: round, closed: true, insert: false });
+}
+
+/** A rectangle's sides, the shorter first, whichever way it's turned. Null for any other path. */
+function rectangleSides(path: paper.Path): [number, number] | null {
+  if (path.segments.length < 4 || path.segments.length > 5 || path.hasHandles()) return null;
+  const corners = path.segments.map((s) => s.point).filter((p, i, all) => i === 0 || !p.isClose(all[i - 1], 0.5));
+  if (corners.length === 5 && corners[4].isClose(corners[0], 0.5)) corners.pop();
+  if (corners.length !== 4) return null;
+  const [a, b, c, d] = corners;
+  const square = Math.abs(a.getDistance(c) - b.getDistance(d)) < 1 && a.add(c).isClose(b.add(d), 2);
+  if (!square) return null;
+  const sides = [a.getDistance(b), b.getDistance(c)];
+  return [Math.min(...sides), Math.max(...sides)];
+}
+
+/** A printed page is at least this wide, in pattern units, and at most this many times as long as it's wide. */
+const LEAST_PAGE_WIDTH = 6.5 * 96;
+const MOST_PAGE_LENGTH = 3;
+
+let pageSizesKept: { key: string; project: paper.Project; sizes: [number, number][] } | null = null;
+
+/**
+ * The sizes of the borders printed round the pages a pattern came on, found by two of a size side by side. Split leaves
+ * the ones that cross a piece in it. Kept until the pattern changes.
+ */
+function pageSizes(): [number, number][] {
+  const project = paperScope!.project;
+  const layers = project.layers.filter((l) => l.name !== "Background" && !l.data?.isHelper);
+  const key = `${historyStamp()}|${layers.map((l) => `${l.name}:${l.children.length}`).join()}`;
+  if (pageSizesKept?.key === key && pageSizesKept.project === project) return pageSizesKept.sizes;
+  const boxes = (layers.flatMap((l) => l.getItems({ match: (i: paper.Item) => i.className === "Path" })) as paper.Path[]).flatMap((path) => {
+    const sides = rectangleSides(path);
+    return sides && sides[0] >= LEAST_PAGE_WIDTH && sides[1] <= sides[0] * MOST_PAGE_LENGTH ? [{ sides, box: path.bounds }] : [];
+  });
+  const sizes: [number, number][] = [];
+  boxes.forEach((a, i) => {
+    if (sizes.some((s) => isSameSize(s, a.sides))) return;
+    const isBeside = (b: paper.Rectangle) => {
+      const [x, y] = [Math.abs(a.box.x - b.x), Math.abs(a.box.y - b.y)];
+      return (y < 2 && Math.abs(x - a.box.width) < 2) || (x < 2 && Math.abs(y - a.box.height) < 2);
+    };
+    if (boxes.slice(i + 1).some((b) => isSameSize(a.sides, b.sides) && isBeside(b.box))) sizes.push(a.sides);
+  });
+  pageSizesKept = { key, project, sizes };
+  return sizes;
+}
+
+/** The page borders' sizes as text: what's worked out from a piece's outline can be kept while they're the same. */
+export const pageSizesKey = (): string => JSON.stringify(pageSizes());
+
+const isSameSize = (a: [number, number], b: [number, number]) => Math.abs(a[0] - b[0]) < 2 && Math.abs(a[1] - b[1]) < 2;
+
+/** Whether a path is the border printed round a page. */
+export function isPageFrame(path: paper.Path): boolean {
+  const sides = rectangleSides(path);
+  return !!sides && sides[0] >= LEAST_PAGE_WIDTH - 2 && pageSizes().some((s) => isSameSize(s, sides));
+}
+
+/**
+ * The outlines of a piece that it's cut on. When its cutting line is marked
+ * (keepCuttingLine in alter/dart-geometry.ts), that's the only one, with a seam allowance added round it. Not the borders of the
+ * pages the pattern was printed on, unless there's nothing else.
+ */
+export function getCutOutlines(root: paper.Item, skip?: (item: paper.Item) => boolean): ReturnType<typeof getPieceOutlines> {
+  const isSet = getPieceShapes(root).some(({ item }) => item.data?.isCuttingLine && !skip?.(item));
+  const outlines = getPieceOutlines(root, (item) => !!skip?.(item) || (isSet && !item.data?.isCuttingLine && !item.data?.isSeamAllowance));
+  const ownOutlines = outlines.filter(({ path }) => !isPageFrame(path));
+  return ownOutlines.length > 0 ? ownOutlines : outlines;
 }
 
 /** Whether an item is showing: it and everything it's in. */
@@ -343,17 +552,58 @@ function isShown(item: paper.Item): boolean {
 }
 
 /**
+ * Whether an item in a piece is showing: not on a layer that's turned off, nor hidden on its own. The
+ * piece itself doesn't count, as one that's being altered is hidden behind its copy.
+ */
+export function isShownIn(item: paper.Item, piece: paper.Item): boolean {
+  for (let cur: paper.Item | null = item; cur && cur !== piece; cur = cur.parent) if (cur.visible === false) return false;
+  return true;
+}
+
+/**
+ * Whether there's anything to see of a line that's showing. A PDF can have lines drawn see-through, or in
+ * white on its white paper.
+ */
+export function isDrawn(item: paper.Item, piece: paper.Item): boolean {
+  for (let cur: paper.Item | null = item; cur && cur !== piece; cur = cur.parent) if (cur.opacity === 0) return false;
+  const inked = (color: paper.Color | null) => !!color && color.alpha !== 0 && !isPaperColor(color);
+  return (inked(item.strokeColor) && item.strokeWidth > 0) || inked(item.fillColor);
+}
+
+/**
  * Where a piece's cut shapes are (its outline, without the labels and fold arrows drawn outside
  * it), or all of it when it has none.
  */
-function getCutBounds(layer: paper.Group): paper.Rectangle | null {
+function getCutBounds(layer: paper.Group, shapes = cutShapes(layer)): paper.Rectangle | null {
   if (layer.visible === false) return null;
   let bounds: paper.Rectangle | null = null;
-  for (const path of cutShapes(layer)) {
+  for (const path of shapes) {
     if (path.visible === false) continue;
     bounds = bounds ? bounds.unite(path.bounds) : path.bounds.clone();
   }
   return bounds && bounds.width > 0 && bounds.height > 0 ? bounds : getLayerContentBounds(layer);
+}
+
+/** Nothing in a copy counts as showing while what it's in is hidden. */
+const cutBoundsKey = (copy: paper.Group) => `cut ${isShown(copy)} ${pageSizesKey()}`;
+
+/**
+ * The same for a copy on a fabric, kept until the copy changes: finding its outline looks at every
+ * line in it, and how much of the fabric's used is asked for each time the fabric's drawn.
+ */
+function getCopyCutBounds(copy: paper.Group): paper.Rectangle | null {
+  const memo = partMemo(copy.project, copy);
+  const key = cutBoundsKey(copy);
+  if (!memo.has(key)) memo.set(key, getCutBounds(copy));
+  return (memo.get(key) as paper.Rectangle | null)?.clone() ?? null;
+}
+
+/** Moves a copy along with its fabric. Where its outline is moves with it, rather than being found again. */
+export function shiftCopy(copy: paper.Group, by: paper.Point) {
+  const key = cutBoundsKey(copy);
+  const bounds = partMemo(copy.project, copy).get(key) as paper.Rectangle | null | undefined;
+  copy.translate(by);
+  if (bounds) partMemo(copy.project, copy).set(key, new paperScope!.Rectangle(bounds.point.add(by), bounds.size));
 }
 
 /** A straight stretch of a path: one or more straight lines in a row, the same way. `first` and
@@ -436,9 +686,18 @@ export function getLayerContentBounds(layer: paper.Group, includeHidden = false)
   return bounds;
 }
 
+/** The box round some copies, or null when there's nothing in them. */
+export function boundsOfCopies(copies: paper.Group[]): paper.Rectangle | null {
+  return copies.reduce<paper.Rectangle | null>((all, copy) => {
+    const b = getLayerContentBounds(copy);
+    return b && all ? all.unite(b) : b ?? all;
+  }, null);
+}
+
 /**
  * Turns a piece so its grainline runs down the fabric's length. With a nap or one-way print, its
- * one-way arrow (or the grainline's start to end) points down; otherwise whichever way is nearer.
+ * one-way arrow points down. One with an arrow at each end goes the way up the pattern has the piece, so
+ * all the pieces, and both of a pair, run the same way. Otherwise it's whichever way is nearer.
  */
 export function snapLayerToGrain(layer: paper.Group): void {
   const info = getLayerGrainInfo(layer);
@@ -456,6 +715,12 @@ export function snapLayerToGrain(layer: paper.Group): void {
   }
 
   let delta = 90 - info.axisAngle;
+  // Which end of the grainline is first says nothing, so go by which is lower on the pattern (the right one, when it's level).
+  if (isDirectional) {
+    const drawn = getLayerGrainInfo(pieceOf(layer) ?? layer).axisAngle ?? info.axisAngle;
+    const down = Math.sin((drawn * Math.PI) / 180);
+    if (Math.abs(down) > 1e-3 ? down < 0 : Math.cos((drawn * Math.PI) / 180) < 0) delta += 180;
+  }
   while (delta > 180) delta -= 360;
   while (delta < -180) delta += 360;
 
@@ -496,26 +761,25 @@ export function fromFabricUnit(value: number, unit: FabricUnit): number {
 }
 
 /**
- * Makes the width or length typed in `unit`. In the other system, the fabric changes to it: its
- * sizes and gap are converted, and the other field takes the same unit in that system.
+ * Makes the width or length typed in `unit`. In the other system, the fabric changes to it, and the
+ * other field takes the same unit in that system. The numbers typed (the gap's too) stay as they are.
  */
 export function setFabricUnit(field: "width" | "length", unit: FabricUnit) {
   const fab = activeFabric();
   const units = getFabricUnits();
+  const typed = { width: toFabricUnit(fab.width, units.width), length: toFabricUnit(fab.length, units.length) };
   const system = isMetric(unit) ? "cm" : "in";
   if (system !== fab.unit) {
-    const factor = system === "cm" ? 2.54 : 1 / 2.54;
-    const round = (v: number) => Math.round(v * factor * 10000) / 10000;
-    fab.width = round(fab.width);
-    fab.length = round(fab.length);
-    if (fab.gap) fab.gap = round(fab.gap);
     fab.unit = system;
     units.width = OTHER_SYSTEM[units.width];
     units.length = OTHER_SYSTEM[units.length];
   }
   units[field] = unit;
+  fab.width = fromFabricUnit(typed.width, units.width);
+  fab.length = fromFabricUnit(typed.length, units.length);
   fab.widthUnit = units.width;
   fab.lengthUnit = units.length;
+  fitFabricLength(fab);
 }
 
 /** A width or length in eighths where it is one (5 1/8), otherwise in decimals. */
@@ -549,8 +813,8 @@ export function formatFabricLength(value: number, round: "up" | "down", fab: Fab
 }
 
 /** A length in the fabric's unit, rounded up as fabric's sold: to ⅛ yd, 10 cm, or a whole inch or centimetre. */
-function roundUpLength(value: number): number {
-  const unit = getFabricUnits().length;
+function roundUpLength(value: number, fab: Fabric = activeFabric()): number {
+  const unit = getFabricUnits(fab).length;
   const step = unit === "yd" ? FABRIC_UNIT_SIZE.yd / 8 : unit === "m" ? FABRIC_UNIT_SIZE.m / 10 : 1;
   return Math.ceil(value / step - 1e-6) * step;
 }
@@ -580,8 +844,13 @@ export function getFabricArea(fab: Fabric = activeFabric()): { width: number; le
   };
 }
 
+/** Whether a layer is what was drawn over the pattern in Project, not a piece. */
+export function isMarkingsLayer(layer: paper.Item): boolean {
+  return !!layer.data?.isMarkings || layer.name === "Markings";
+}
+
 /** Room between the pattern and the fabric beside it, and between fabrics: two inches. */
-const PAGE_GAP_PX = 192;
+export const PAGE_GAP_PX = 192;
 
 /** The fabrics shown as pages beside the pattern: those with a width. */
 export function pageFabrics(): Fabric[] {
@@ -597,14 +866,15 @@ function pageWidth(fab: Fabric): number {
 /**
  * Where a fabric is (the one being laid out when none is given): its top-left corner. The fabrics
  * are pages in a row to the right of the pattern, level with its top. The pieces stay where the
- * pattern has them; each fabric holds their copies, placed from its corner.
+ * pattern has them; each fabric holds their copies, placed from its corner. Markings don't count:
+ * they can be drawn on a fabric, which would then be moved out from under them.
  */
 export function fabricOrigin(fab: Fabric = activeFabric()): paper.Point {
   const sb = settings.svgBounds;
   let bounds: paper.Rectangle | null =
     sb && sb.width > 0 && sb.height > 0 ? new paperScope!.Rectangle(sb.x, sb.y, sb.width, sb.height) : null;
   for (const layer of paperScope?.project?.layers ?? []) {
-    if (layer.name === "Background" || layer.data?.isHelper || layer.data?.isLayoutFabric) continue;
+    if (layer.name === "Background" || layer.data?.isHelper || layer.data?.isLayoutFabric || isMarkingsLayer(layer)) continue;
     const b = getLayerContentBounds(layer, true);
     if (b) bounds = bounds ? bounds.unite(b) : b;
   }
@@ -656,13 +926,17 @@ function layoutName(layer: paper.Group): string {
   return several ? layer.name : of;
 }
 
+/** The piece a copy is of, or the piece itself. */
+function pieceOf(layer: paper.Group): paper.Layer | undefined {
+  if (!layer.data?.isLayoutCopy) return layer as paper.Layer;
+  return paperScope!.project.layers.find((l) => l.name === layer.data.layoutCopyOf && l.name !== "Background");
+}
+
 /** The row a piece (or a copy of it) has on the fabric being laid out; one on the main fabric when there's no way to tell. */
 function cutRowOf(layer: paper.Group): CutRow | null {
   const fabric = (layer.data?.layoutFabric as string | undefined) ?? activeFabric().id;
-  const piece = layer.data?.isLayoutCopy
-    ? paperScope!.project.layers.find((l) => l.name === layer.data.layoutCopyOf && l.name !== "Background")
-    : layer;
-  return piece && layoutHooks.getCutRow ? layoutHooks.getCutRow(piece as paper.Layer, fabric) : { fabric, count: 1, onFold: false };
+  const piece = pieceOf(layer);
+  return piece && layoutHooks.getCutRow ? layoutHooks.getCutRow(piece, fabric) : { fabric, count: 1, onFold: false };
 }
 
 /**
@@ -682,8 +956,8 @@ export function getLayoutSummary(fab: Fabric = activeFabric()): { usedLength: nu
   const offNames: string[] = [];
   for (const layer of layoutLayers(fab)) {
     if (!cutRowOf(layer)) continue;
-    const onPage = getCutBounds(layer);
-    if (!onPage) continue;
+    const onPage = getCopyCutBounds(layer);
+    if (!onPage || onPage.width <= 0 || onPage.height <= 0) continue;
     // From the fabric's corner.
     const b = new paperScope!.Rectangle(onPage.point.subtract(corner), onPage.size);
     if (fabric.contains(b)) {
@@ -704,10 +978,17 @@ export function getLayoutSummary(fab: Fabric = activeFabric()): { usedLength: nu
   };
 }
 
+/** Makes a fabric as long as its layout needs, unless its length was typed. */
+export function fitFabricLength(fab: Fabric): void {
+  if (!fab.autoLength) return;
+  const used = getLayoutSummary(fab)?.usedLength ?? 0;
+  if (used > 0) fab.length = roundUpLength(used, fab);
+}
+
 interface AutofitResult {
   placedCount: number;
   unplacedNames: string[];
-  /** Pieces cut on the fold that couldn't be turned to lie against the fabric's fold. */
+  /** Pieces cut on the fold with no fold to put against the fabric's. */
   notOnFoldNames?: string[];
   usedWidthPx: number;
   usedLengthPx: number;
@@ -716,7 +997,8 @@ interface AutofitResult {
 /**
  * Turns a piece cut on the fold so its fold line lies along the fabric's fold (the left side)
  * with the piece beside it. A quarter turn at most to line it up, and a half turn to bring the
- * piece to the right side if `allow180`. Returns false when it can't.
+ * piece to the right side if `allow180`. Without that it's turned over instead: cut through both
+ * layers, a piece on the fold comes out the same. Returns false when it has no fold.
  */
 function turnFoldToSide(layer: paper.Group, allow180: boolean): boolean {
   const fold = () => layoutHooks.getFoldEdge?.(layer) ?? null;
@@ -731,16 +1013,16 @@ function turnFoldToSide(layer: paper.Group, allow180: boolean): boolean {
   const bounds = getCutBounds(layer);
   if (!lined || !bounds) return false;
   if (bounds.center.x < lined.a.x) {
-    if (!allow180) return false;
-    rotateLayerItems(layer, 180, bounds.center);
+    if (allow180) rotateLayerItems(layer, 180, bounds.center);
+    else layer.scale(-1, 1, bounds.center);
   }
   return true;
 }
 
 /**
  * Lays the pieces out on the fabric. Pieces that don't fit in its length go on past its end (see
- * getLayoutSummary for how much more that needs). With no length yet, the length is set to what
- * the layout uses (rounded up to a whole unit).
+ * getLayoutSummary for how much more that needs). Unless the length was typed, it's set to what
+ * the layout uses (rounded up as fabric's sold), each time.
  */
 export function autofitPieces(): AutofitResult {
   if (!paperScope || !paperScope.project) {
@@ -767,19 +1049,23 @@ export function autofitPieces(): AutofitResult {
     const b = getLayerContentBounds(l);
     return sum + (b ? Math.hypot(b.width, b.height) : 0) + (fab.gap ?? 0) * fabricPpi();
   }, 0);
-  const fillLength = !(fab.length > 0);
-  const length = fab.length;
+  const fillLength = !!fab.autoLength || !(fab.length > 0);
+  const length = fillLength ? 0 : fab.length;
   fab.length = Math.max(length || 0, Math.ceil(stacked / fabricPpi()) + 1);
   // The grid's as fine as for the fabric there is (or as wide as it is long, with no length).
   const result = placePieces(layers, getFabricArea()!, (length || fab.width) * fabricPpi());
   layers.forEach((l) => translateLayerItems(l, corner));
   fab.length = !fillLength ? length : result.placedCount > 0 ? roundUpLength(result.usedLengthPx / fabricPpi()) : 0;
+  if (fillLength) fab.autoLength = true;
   layoutHooks.saveSettings?.();
   return result;
 }
 
 /** The most cells the layout grid may have: a few million is quick, and a few hundred million is a crash. */
 const MAX_GRID_CELLS = 4_000_000;
+
+/** How far a piece's edge can be from its fold line, in pattern units, and still be the same edge: an eighth of an inch. */
+const FOLD_REACH = 12;
 
 /** The most cells one piece's own grid may have. */
 const MAX_PIECE_CELLS = 500_000;
@@ -819,11 +1105,15 @@ function placePieces(layers: paper.Group[], area: NonNullable<ReturnType<typeof 
   interface Piece {
     layer: paper.Group;
     onFold: boolean;
+    /** What goes on the fabric's fold, for a piece cut on it. */
+    foldX: number;
     /** The grid's corner (in pattern units) the masks are from: centred on the piece, so turning
      * the mask is turning the piece about its centre. */
     origin: paper.Point;
     bounds: paper.Rectangle;
     masks: Mask[];
+    /** As good as the fabric's width: it goes across the middle of it, with nothing beside it. */
+    isFullWidth: boolean;
     area: number;
   }
 
@@ -840,13 +1130,25 @@ function placePieces(layers: paper.Group[], area: NonNullable<ReturnType<typeof 
     const wantsFold = folded && row.onFold;
     const onFold = wantsFold && turnFoldToSide(layer, allow180);
     if (wantsFold && !onFold) notOnFoldNames.push(layoutName(layer));
-    const bounds = getCutBounds(layer);
-    if (!bounds || bounds.width <= 0 || bounds.height <= 0) continue;
-    const { mask, origin } = rasterizePiece(layer, bounds, cellPx, padCells);
+    // Once for the whole fit: finding them is most of the work on a piece with a lot of lines.
+    const shapes = cutShapes(layer);
+    const bounds = getCutBounds(layer, shapes);
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0) {
+      // A stray line, with nothing to cut.
+      skipped.push(layer);
+      continue;
+    }
+    const { mask, origin } = rasterizePiece(shapes, bounds, cellPx, padCells);
     // A piece on the fold has no gap on the fold's side.
-    const masks = [onFold ? trimLeft(mask, padCells) : mask];
+    let masks = [onFold ? trimLeft(mask, padCells) : mask];
     if (allow180 && !onFold) masks.push(turnMask(mask));
-    pieces.push({ layer, onFold, origin, bounds, masks, area: bounds.width * bounds.height });
+    // One that fits across the fabric, but not with a gap at the edges or rounded up to whole cells: the gap's only between pieces.
+    const isFullWidth = masks[0].w > gridW && bounds.width <= usableW + 0.5;
+    if (isFullWidth) masks = masks.map((m) => trimToWidth(m, gridW, onFold));
+    // Its fold line, not a line that sticks out a little past it.
+    const fold = onFold ? layoutHooks.getFoldEdge?.(layer) : null;
+    const foldX = fold && Math.abs(fold.a.x - bounds.left) < FOLD_REACH ? fold.a.x : bounds.left;
+    pieces.push({ layer, onFold, foldX, origin, bounds, masks, isFullWidth, area: bounds.width * bounds.height });
   }
 
   // Tries orders of the pieces, each one placed in the first spot it fits (top first, then
@@ -888,21 +1190,19 @@ function placePieces(layers: paper.Group[], area: NonNullable<ReturnType<typeof 
   for (const piece of best?.order ?? []) {
     const spot = best!.spots.get(piece);
     if (spot) {
-      if (spot.turned) rotateLayerItems(piece.layer, 180, piece.origin.add(new scope.Point(piece.masks[0].w, piece.masks[0].h).multiply(cellPx / 2)));
-      if (piece.onFold) {
-        // The piece's fold line right on the fabric's fold.
-        const b = getCutBounds(piece.layer)!;
-        translateLayerItems(piece.layer, new scope.Point(-b.left, (spot.gy + padCells) * cellPx - piece.origin.y));
-      } else {
-        translateLayerItems(piece.layer, new scope.Point((spot.gx + padCells) * cellPx - piece.origin.x, (spot.gy + padCells) * cellPx - piece.origin.y));
-      }
-      const placed = getCutBounds(piece.layer)!;
+      // Turned about the middle of its box, which leaves the box as it was.
+      if (spot.turned) rotateLayerItems(piece.layer, 180, piece.bounds.center);
+      const by = new scope.Point(spot.gx * cellPx - piece.origin.x, spot.gy * cellPx - piece.origin.y);
+      // The piece's fold line right on the fabric's fold.
+      if (piece.onFold) by.x = -piece.foldX;
+      else if (piece.isFullWidth) by.x = usableW / 2 - piece.bounds.center.x;
+      translateLayerItems(piece.layer, by);
       placedCount++;
-      maxRightPx = Math.max(maxRightPx, placed.right);
-      maxBottomPx = Math.max(maxBottomPx, placed.bottom);
+      maxRightPx = Math.max(maxRightPx, piece.bounds.right + by.x);
+      maxBottomPx = Math.max(maxBottomPx, piece.bounds.bottom + by.y);
     } else {
       unplacedNames.push(layoutName(piece.layer) || "Piece");
-      const b = getCutBounds(piece.layer)!;
+      const b = piece.bounds;
       translateLayerItems(piece.layer, new scope.Point(fabricW + gapPx + 24 - b.left, overflowCursorY - b.top));
       overflowCursorY += b.height + gapPx + 16;
     }
@@ -961,7 +1261,7 @@ function seededRandom(seed: number): () => number {
  * A piece on a grid of `cell`-sized squares centred on it, with `pad` cells round it for the gap:
  * a cell's filled if its centre is inside the piece or its outline crosses it.
  */
-function rasterizePiece(layer: paper.Group, bounds: paper.Rectangle, cell: number, pad: number): { mask: Mask; origin: paper.Point } {
+function rasterizePiece(shapes: paper.Path[], bounds: paper.Rectangle, cell: number, pad: number): { mask: Mask; origin: paper.Point } {
   const scope = paperScope!;
   const rawW = Math.max(1, Math.ceil(bounds.width / cell));
   const rawH = Math.max(1, Math.ceil(bounds.height / cell));
@@ -1009,7 +1309,6 @@ function rasterizePiece(layer: paper.Group, bounds: paper.Rectangle, cell: numbe
       }
     }
   };
-  const shapes = cutShapes(layer);
   if (shapes.length === 0) {
     for (let r = pad; r < h - pad; r++) for (let c = pad; c < w - pad; c++) grid[r * w + c] = 1;
   } else {
@@ -1067,29 +1366,39 @@ function trimLeft(mask: Mask, pad: number): Mask {
   return { w: mask.w - pad, h: mask.h, rows };
 }
 
+/** The mask made as wide as the fabric, by taking off what's over at each side (only the right, for a piece on the fold). */
+function trimToWidth(mask: Mask, width: number, onFold: boolean): Mask {
+  const left = onFold ? 0 : Math.floor((mask.w - width) / 2);
+  const rows = mask.rows.map((runs) =>
+    runs.map(([a, b]) => [Math.max(0, a - left), Math.min(width - 1, b - left)] as [number, number]).filter(([a, b]) => a <= b),
+  );
+  return { w: width, h: mask.h, rows };
+}
+
 /** Places the pieces in order, each in the first spot it fits, top first then left. */
 function pack<P extends { onFold: boolean; masks: Mask[] }>(order: P[], gridW: number, gridH: number): Packing<P> {
   const filled = new Uint8Array(gridW * gridH);
-  // Per row, how many cells are filled up to each column, to check a run at once.
-  const counts = new Int32Array((gridW + 1) * gridH);
-  const isFree = (row: number, from: number, to: number) => {
-    const base = row * (gridW + 1);
-    return counts[base + to + 1] - counts[base + from] === 0;
-  };
-  const fits = (mask: Mask, gx: number, gy: number) => {
+  // For each cell, the last filled column at or before it in its row (-1 for none), to check a run at once.
+  const lastFilled = new Int32Array(gridW * gridH).fill(-1);
+  /** The next column worth trying: `gx` when the mask fits there, or the first past what's in its way. */
+  const nextTry = (mask: Mask, gx: number, gy: number) => {
     for (let r = 0; r < mask.h; r++) {
+      const base = (gy + r) * gridW;
       for (const [a, b] of mask.rows[r]) {
-        if (!isFree(gy + r, gx + a, gx + b)) return false;
+        const last = lastFilled[base + gx + b];
+        if (last >= gx + a) return last - a + 1;
       }
     }
-    return true;
+    return gx;
   };
   const firstSpot = (mask: Mask, onFold: boolean): { gx: number; gy: number } | null => {
     if (mask.w > gridW || mask.h > gridH) return null;
     const lastGx = onFold ? 0 : gridW - mask.w;
     for (let gy = 0; gy <= gridH - mask.h; gy++) {
-      for (let gx = 0; gx <= lastGx; gx++) {
-        if (fits(mask, gx, gy)) return { gx, gy };
+      for (let gx = 0; gx <= lastGx; ) {
+        const next = nextTry(mask, gx, gy);
+        if (next === gx) return { gx, gy };
+        gx = next;
       }
     }
     return null;
@@ -1098,8 +1407,11 @@ function pack<P extends { onFold: boolean; masks: Mask[] }>(order: P[], gridW: n
     for (let r = 0; r < mask.h; r++) {
       const row = gy + r;
       for (const [a, b] of mask.rows[r]) filled.fill(1, row * gridW + gx + a, row * gridW + gx + b + 1);
-      const base = row * (gridW + 1);
-      for (let c = 0; c < gridW; c++) counts[base + c + 1] = counts[base + c] + filled[row * gridW + c];
+      let last = -1;
+      for (let c = 0; c < gridW; c++) {
+        if (filled[row * gridW + c]) last = c;
+        lastFilled[row * gridW + c] = last;
+      }
     }
   };
 

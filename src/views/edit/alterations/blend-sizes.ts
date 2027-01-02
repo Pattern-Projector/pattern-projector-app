@@ -5,11 +5,15 @@ import { renderButton } from "@/components/button";
 import { renderDropdown } from "@/components/dropdown";
 import type { LineLook } from "@/views/edit/engine/size-outlines";
 import { lineSample } from "@/views/edit/line-sample";
-import { iconButton } from "@/views/edit/toolbar-buttons";
+import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import * as Engine from "@/views/edit/engine";
+import { frameDrag } from "@/views/edit/gestures/tools/frame-drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
-import { handleTolerance } from "@/views/edit/gestures/hit-test";
+import { handleTolerance, snapTolerance } from "@/views/edit/gestures/hit-test";
 import * as AlterEngine from "@/views/edit/alter-engine";
+import { withShortcut } from "@/lib/shortcuts";
+import type { Press, ToolContext } from "@/views/edit/gestures/drag";
+import { cleanUpFirst } from "./clean-up-first";
 import type { AlterationUi } from "./index";
 
 /** A size's name, with a sample of how its lines are drawn when it's told apart by line style. */
@@ -99,6 +103,73 @@ function placePickers(spots: AlterEngine.PickerSpot[] | null) {
 
 AlterEngine.setBlendPickerHook(placePickers);
 
+/** While the sizes' corners are being matched by hand: which to select next, what's left, and Done. */
+function matchingControls(): HTMLElement[] {
+  const next = AlterEngine.nextToMatch();
+  const left = AlterEngine.cornersLeft();
+  const size = next ? AlterEngine.blendSizeName(next.id) : "";
+  const said = [
+    ...(next ? [t(next.same ? "Blend.selectSameCorner" : "Blend.selectCorner").replace("{size}", size)] : []),
+    ...(AlterEngine.hasWrongCorner() ? [t("Blend.cornerWrong")] : left > 0 && !next?.same ? [tCount("Blend.cornersLeft", left)] : []),
+  ];
+  return [
+    textButton({
+      icon: "check",
+      text: t("Common.done"),
+      primary: true,
+      className: "edit-corners-done",
+      onclick: () => {
+        AlterEngine.doneMatchingCorners();
+        changed();
+      },
+    }),
+    iconButton({
+      icon: "delete",
+      title: withShortcut(t("Blend.deleteCorner"), "delete"),
+      label: t("Common.delete"),
+      className: "edit-corners-delete",
+      disabled: !AlterEngine.canRemoveCorner(),
+      onclick: () => {
+        AlterEngine.removeCorner();
+        changed();
+      },
+    }),
+    iconButton({
+      icon: "reset",
+      title: t("Blend.resetCorners"),
+      label: t("Common.reset"),
+      className: "edit-corners-reset",
+      onclick: () => {
+        AlterEngine.startCornersAgain();
+        changed();
+      },
+    }),
+    el("span", { class: "edit-blend-problem edit-corners-next", role: "status" }, [said.join(" ")]),
+  ];
+}
+
+/** A press while matching corners: drags a matched one along its line, or selects a corner. */
+function matchingPress(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
+  const reach = handleTolerance(e);
+  const tap = (at: paper.Point) => {
+    if (AlterEngine.tapCorner(at, reach)) ctx.redraw();
+  };
+  const corner = AlterEngine.cornerAt(pt, reach);
+  if (!corner) return panDrag(ctx, e, tap);
+  ctx.magnifier.updateMagnifier(e);
+  const drag = frameDrag(ctx, (at) => AlterEngine.moveCorner(corner.index, corner.size, at, snapTolerance(e)));
+  return {
+    ...drag,
+    end: (ev, at, wasTap) => {
+      if (wasTap) {
+        drag.cancel();
+        ctx.magnifier.hideMagnifier();
+        tap(at);
+      } else drag.end(ev, at, wasTap);
+    },
+  };
+}
+
 export const blendSizesUi: AlterationUi = {
   label: () => t("Edit.blendSizes"),
   menu: () => [{ group: "fit", icon: "blend_sizes", label: t("Edit.blendSizes"), className: "edit-start-blend-sizes" }],
@@ -126,9 +197,11 @@ export const blendSizesUi: AlterationUi = {
           : []),
       ];
     }
+    viewActions = actions;
+    if (AlterEngine.isMatchingCorners()) return matchingControls();
     const problem = AlterEngine.blendProblem();
     const note = AlterEngine.blendNote();
-    viewActions = actions;
+    const cleanUp = cleanUpFirst(actions);
     return [
       iconButton({
         icon: "add",
@@ -141,15 +214,30 @@ export const blendSizesUi: AlterationUi = {
         },
       }),
       ...(problem ? [el("span", { class: "edit-blend-problem", role: "alert" }, [problem])] : []),
+      ...(AlterEngine.canMatchCorners()
+        ? [
+            textButton({
+              text: t("Blend.matchCorners"),
+              title: t("Blend.matchCornersTitle"),
+              primary: !!problem,
+              className: "edit-match-corners",
+              onclick: () => {
+                AlterEngine.startMatchingCorners();
+                changed();
+              },
+            }),
+          ]
+        : []),
       // Outlines drawn again as one line each often match up after all.
-      ...(problem && actions.cleanUp && Engine.worthCleaningUp()
-        ? [iconButton({ icon: "cleaning_services", title: t("Edit.cleanUpOffer"), label: t("Edit.cleanUp"), className: "edit-blend-clean-up", onclick: () => actions.cleanUp?.() })]
+      ...(problem && cleanUp
+        ? [iconButton({ icon: "cleaning_services", title: t("Edit.cleanUpOffer"), label: t("Edit.cleanUp"), className: "edit-blend-clean-up", onclick: cleanUp })]
         : []),
       ...(note && !problem ? [el("span", { class: "edit-blend-problem" }, [note])] : []),
     ];
   },
   // When the sizes weren't found, a tap on a line picks (or unpicks) its style as one of them.
   press(ctx, e, pt) {
+    if (AlterEngine.isMatchingCorners()) return matchingPress(ctx, e, pt);
     if (!AlterEngine.blendNeedsSizes()) return undefined;
     return panDrag(ctx, e, (at) => {
       const item = Engine.findPatternStrokeAtPoint(at, handleTolerance(e));

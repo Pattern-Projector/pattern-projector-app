@@ -1,12 +1,11 @@
 import fs from "node:fs";
 import { describe, it, expect } from "vitest";
 import { detectGrainlineForPiece } from "./annotations";
-import { corpusSizes, pdfPages, readStrokes, savedSvgStrokes, svgPages } from "./corpus-strokes";
+import { recordCounts } from "./corpus-counts";
+import { betweenFiles, pdfPages, readStrokes, savedSvgStrokes, sizedPieces, svgPages } from "./corpus-strokes";
 import { findCutOptions, groupCutOptions } from "./cut-options";
 import { cutsOnSizes } from "./cut-sizes";
-import { guessCutStyles } from "./pieces";
 import { bboxOf } from "./polygon";
-import { sizeOutlines } from "./size-outlines";
 import type { Point2D } from "./types";
 
 /**
@@ -36,6 +35,7 @@ describe.runIf(process.env.CUT_OPTIONS_EVAL)("lines to cut on, on the pattern co
     let pieceCount = 0;
     let withLines = 0;
     for (const file of files) {
+      await betweenFiles();
       const path = `${CORPUS}/${file}`;
       const svg = /\.svg$/i.test(file) ? fs.readFileSync(path, "utf8") : null;
       const pages = svg === null ? await pdfPages(path).catch(() => null) : svgPages(svg);
@@ -44,12 +44,9 @@ describe.runIf(process.env.CUT_OPTIONS_EVAL)("lines to cut on, on the pattern co
         continue;
       }
       const read = pages.length > 0 || svg === null ? readStrokes(pages) : savedSvgStrokes(svg);
-      const { strokes, sizeKeys: named, by } = corpusSizes(read);
-      // Sizes can be told apart by their dashes, as the edit view does with one piece.
-      const dashed = named.length < 2 ? guessCutStyles(strokes, [...read.dashed].map(([key, d]) => ({ key, dashed: d })), undefined, true).styleKeys : [];
-      const sizeKeys = dashed.length > 1 ? dashed : named;
       const started = Date.now();
-      const { pieces } = sizeOutlines(strokes, sizeKeys);
+      const { strokes, sizeKeys, by, pieces } = sizedPieces(read);
+      let offered = 0;
       const layers: string[] = [];
       const lines: string[] = [];
       for (const [i, piece] of pieces.entries()) {
@@ -63,6 +60,7 @@ describe.runIf(process.env.CUT_OPTIONS_EVAL)("lines to cut on, on the pattern co
           groups.forEach((g, n) => layers.push(drawn(g.map((o) => pathOf(options[o].points, false)).join(""), COLOURS[n % COLOURS.length], 5)));
           return { size, loop, options, groups: groups.map((g) => g.map((o) => `${Math.round(options[o].share * 100)}%${options[o].asOutline ? "" : "*"}`).join("+")) };
         });
+        offered += each.reduce((n, { options }) => n + options.length, 0);
         layers.unshift(drawn(piece.outlines.map((o) => pathOf(o.loop.points, true)).join(""), "#000", 1.5));
         if (each.every((e) => e.groups.length === 0)) continue;
         const { bbox } = piece.outlines[0].loop;
@@ -76,7 +74,9 @@ describe.runIf(process.env.CUT_OPTIONS_EVAL)("lines to cut on, on the pattern co
         lines.push(`  piece ${i}: ${each.map((e) => `size ${e.size + 1} (${e.groups.join(" | ")})`).join(", ")}`);
       }
       pieceCount += pieces.length;
-      withLines += lines.filter((l) => !l.includes("on its sizes")).length;
+      const pieceLines = lines.filter((l) => !l.includes("on its sizes")).length;
+      recordCounts("cut-options", file, { same: { pieces: pieces.length, "pieces with lines to cut on": pieceLines, "lines to cut on": offered } });
+      withLines += pieceLines;
       console.log(`${file}: ${sizeKeys.length} sizes by ${by}, ${pieces.length} pieces, ${lines.length} with lines (${Date.now() - started} ms)\n${lines.join("\n")}`);
       if (lines.length === 0) continue;
       const box = bboxOf(strokes.flatMap((s) => s.polylines.flatMap((l) => l.points)));

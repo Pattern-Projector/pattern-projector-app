@@ -1,5 +1,4 @@
 export * from "./variants";
-export * from "./cut";
 export * from "./init";
 export * from "./helpers";
 export * from "./adjust";

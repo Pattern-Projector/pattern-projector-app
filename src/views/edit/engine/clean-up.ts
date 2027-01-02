@@ -280,9 +280,24 @@ export function alteredPieces(): paper.Layer[] {
   return getLayoutPieces().filter((l) => !canClean.has(l));
 }
 
+/** Whether a piece has lines, none of them cleaned up yet. */
+const hasLinesToClean = (l: paper.Layer) => (!!l.getItem({ match: isSizeLine }) || filledLinesIn(l).length > 0) && !l.getItem({ match: (i: paper.Item) => !!i.data?.cleanedUp && !isSetAside(i) });
+
 /** Whether any piece could still be cleaned up, to offer it when the sizes don't match up. */
 export function worthCleaningUp(): boolean {
-  return gradablePieces().some((l) => (l.getItem({ match: isSizeLine }) || filledLinesIn(l).length > 0) && !l.getItem({ match: (i: paper.Item) => !!i.data?.cleanedUp && !isSetAside(i) }));
+  return gradablePieces().some(hasLinesToClean);
+}
+
+/** Pieces a clean-up was done for that are still as they were, so it isn't offered for them again. */
+const noHelpFor = new WeakSet<paper.Layer>();
+
+/** Remembers that cleaning up didn't help a piece. */
+export const noteNoHelp = (piece: paper.Layer) => void noHelpFor.add(piece);
+
+/** Whether one piece, not altered yet, could still be cleaned up. */
+export function pieceWorthCleaningUp(piece: paper.Layer): boolean {
+  if (piece.data?.isAlteredLayer || piece.data?.alterationRecord || piece.data?.isStepBase || noHelpFor.has(piece)) return false;
+  return hasLinesToClean(piece);
 }
 
 /** The lines in each piece whose dashes are filled shapes. */

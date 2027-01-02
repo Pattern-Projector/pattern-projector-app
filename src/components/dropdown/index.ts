@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { focusPopup, isUsingKeys, popupKeys } from "@/lib/focus";
 import { icon, type IconName } from "@/lib/icons";
 import "@/components/dropdown/index.css";
 
@@ -22,13 +23,6 @@ export function renderDropdown(
   /** Another class for the menu, which is put on the page's body. */
   menuClass = "",
 ) {
-  /** Enter or Space presses it, as for a button. */
-  const pressOnKey = (e: KeyboardEvent) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();
-    e.stopPropagation();
-    (e.currentTarget as HTMLElement).click();
-  };
   const currentOption = options.find((o) => o.value === currentValue);
   const currentLabelNode = currentOption 
     ? (typeof currentOption.label === "function" ? currentOption.label() : currentOption.label)
@@ -38,7 +32,27 @@ export function renderDropdown(
 
   const triggerNode = el(
     "div",
-    { class: "dropdown-trigger", "aria-haspopup": "listbox", role: "button", tabindex: "0", onkeydown: pressOnKey },
+    {
+      class: "dropdown-trigger",
+      "aria-haspopup": "listbox",
+      "aria-expanded": "false",
+      role: "button",
+      tabindex: "0",
+      onkeydown: (e: KeyboardEvent) => {
+        const isOpen = dropdownNode.classList.contains("open");
+        const opens = ["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key);
+        if (!opens && !(isOpen && (e.key === "Escape" || e.key === "Tab"))) return;
+        if (e.key === "Tab") {
+          close();
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "Escape") close();
+        else if (isOpen) focusPopup(menuNode);
+        else triggerNode.click();
+      },
+    },
     [
       ...(triggerPrefix ? [triggerPrefix] : []),
       el("span", { class: "dropdown-label", style: "display: flex; align-items: center; gap: 0.5rem;" }, [currentLabelNode]),
@@ -48,7 +62,7 @@ export function renderDropdown(
 
   const menuNode = el(
     "div",
-    { class: `dropdown-menu ${menuClass}`.trim(), style: menuStyle || "" },
+    { class: `dropdown-menu ${menuClass}`.trim(), style: menuStyle || "", role: "listbox" },
     options.map((o) => {
       const isActive = o.value === currentValue;
       const labelNode = typeof o.label === "function" ? o.label() : o.label;
@@ -58,21 +72,33 @@ export function renderDropdown(
           class: `dropdown-item ${isActive ? "active" : ""} ${o.disabled ? "disabled" : ""}`,
           style: "display: flex; align-items: center; gap: 0.5rem;",
           title: o.title || "",
-          tabindex: "0",
-          onkeydown: pressOnKey,
+          role: "option",
+          "aria-selected": String(isActive),
+          ...(o.disabled ? { "aria-disabled": "true" } : {}),
+          // The arrow keys go to it.
+          tabindex: "-1",
+          onkeydown: (e: KeyboardEvent) => {
+            if (e.key !== "Enter" && e.key !== " ") return;
+            e.preventDefault();
+            e.stopPropagation();
+            (e.currentTarget as HTMLElement).click();
+          },
           onclick: (e: Event) => {
             e.stopPropagation();
             if (o.disabled) return;
+            // Back on the trigger first: the change can draw it again.
+            const hadFocus = menuNode.contains(document.activeElement);
+            close();
+            if (hadFocus) triggerNode.focus({ preventScroll: true });
             onchange(o.value);
-            dropdownNode.classList.remove("open");
-            menuNode.remove();
-            cleanup();
           },
         },
         [labelNode],
       );
     })
   );
+
+  popupKeys(menuNode, { close: () => close(), opener: () => triggerNode });
 
   const updatePosition = () => {
     if (!triggerNode.isConnected) {
@@ -107,8 +133,7 @@ export function renderDropdown(
 
   const closeHandler = (e: Event) => {
     if (!triggerNode.contains(e.target as Node) && !menuNode.contains(e.target as Node)) {
-      dropdownNode.classList.remove("open");
-      cleanup();
+      close();
     }
   };
 
@@ -123,17 +148,25 @@ export function renderDropdown(
     window.removeEventListener("scroll", scrollHandler, true);
   };
 
+  const close = () => {
+    dropdownNode.classList.remove("open");
+    triggerNode.setAttribute("aria-expanded", "false");
+    cleanup();
+  };
+
   triggerNode.onclick = (e) => {
     e.stopPropagation();
-    const isOpen = dropdownNode.classList.toggle("open");
-    if (isOpen) {
+    if (!dropdownNode.classList.contains("open")) {
+      dropdownNode.classList.add("open");
+      triggerNode.setAttribute("aria-expanded", "true");
       document.body.appendChild(menuNode);
       updatePosition();
       document.addEventListener("pointerdown", closeHandler);
       window.addEventListener("resize", updatePosition);
       window.addEventListener("scroll", scrollHandler, true);
+      if (isUsingKeys()) focusPopup(menuNode);
     } else {
-      cleanup();
+      close();
     }
   };
 

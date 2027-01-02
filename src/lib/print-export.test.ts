@@ -76,4 +76,18 @@ describe("Print", () => {
     });
     expect(print.svgs).toHaveLength(2);
   });
+
+  it("exports a row with the overlap it has of its own", async () => {
+    const pdfBuffer = new Uint8Array(fs.readFileSync("tests/fixtures/multipage-grid-pattern.pdf"));
+    const stitched = (lineOverlaps: Record<number, number>) => exportMessage({
+      type: "EXPORT", pdfBuffer: pdfBuffer.slice(), cols: 1, marginPtX: 0, marginPtY: 20, pageRange: "1,2", lineOverlaps,
+      lineDirection: "column", verticalAlignment: "top", enabledLayers: null, pageRotation: 0, stitch: true,
+      format: "pdf", fileName: "x-print", disabledStyleIds: [], deletedElementIds: [],
+    });
+    const usual = await stitched({}), own = await stitched({ 1: 92 });
+    // 72 points further up is 96 pixels shorter.
+    expect(usual.dimensions.height - own.dimensions.height).toBeCloseTo(96);
+    const top = (svg: string) => Number([...svg.matchAll(/data-y="([^"]+)"/g)][1][1]);
+    expect(top(usual.svg) - top(own.svg)).toBeCloseTo(72);
+  });
 });

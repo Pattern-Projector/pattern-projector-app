@@ -14,6 +14,8 @@
  * Lines can be picked to match another piece's (match-cut-lines.ts): the ones that end at the same place
  * on a seam the two share. Where several do, they're shown bolder and none is picked.
  *
+ * A line that wasn't found can be drawn (drawn-cuts.ts). The one drawn or picked last has points to shape it by.
+ *
  * The piece is left whole while lines are picked, with what's cut off faded, and is trimmed on Apply.
  */
 import * as Engine from "@/views/edit/engine";
@@ -30,7 +32,9 @@ import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { layerNamed, PX_PER_IN, toPoint } from "./dart-geometry";
-import { guideTint } from "./draw";
+import { guideTint, sayNoCuttingLine } from "./draw";
+import { drawShapedLine, drawShapeHint, straightPoints, removeSeamPoint, resetShapedLine, shapeLine } from "./add-seam";
+import { cutsDrawn, followDrawn, drawnCut, asPatternLine, loadDrawn, saveDrawn, type DrawnCut, type SavedDrawnCut } from "./drawn-cuts";
 import { isLengthenLine } from "./printed-lines";
 import { isGrainPart, isHiddenSize, piecesOf } from "./utils";
 
@@ -43,6 +47,8 @@ interface SavedLine {
 interface CutLinesSettings {
   /** The lines picked for each size. A piece with one size has one, with no size named. */
   sizes: { size: string | null; lines: SavedLine[] }[];
+  /** The lines drawn by hand. */
+  drawn?: SavedDrawnCut[];
 }
 
 /** How far a saved line can be from where it was (after an earlier step changed) and still be it. */
@@ -61,6 +67,8 @@ interface Line {
   cuts: SizedCut;
   /** The lines with the same number turn over together. */
   set: number;
+  /** How it was drawn, if it wasn't on the pattern. It's only among the lines picked, not those found. */
+  drawn?: DrawnCut;
 }
 
 /** The lines a piece was cut on, to match on another. */
@@ -83,8 +91,12 @@ let sizes: SizeToCut[] = [];
 let lines: Line[] = [];
 /** The lines picked, the last one last. */
 let chosen: Line[] = [];
+/** The line drawn that's being shaped. */
+let shaping: Line | null = null;
 /** Lines that match another piece's equally well, in groups: one of each is for the person to pick. */
 let tied: Line[][] = [];
+/** Whether Apply can leave the piece whole: it's a second version, and the first one is cut already. */
+let canStayWhole = false;
 
 const outlineOf = (size: number) => sizes[size].loop.points;
 
@@ -98,17 +110,8 @@ function cutFinder(layer: paper.Layer, found: PieceSizes): (size: number) => Cut
   };
 }
 
-/** Whether a piece has lines to choose from. */
-export function hasCutLines(layer: paper.Layer): boolean {
-  // A hidden piece's lines aren't looked at.
-  const { visible } = layer;
-  layer.visible = true;
-  const found = Engine.pieceSizesOf(layer);
-  const cutsOf = found && cutFinder(layer, found);
-  const has = !!cutsOf && found.sizes.some((_, size) => cutsOf(size).length > 0);
-  layer.visible = visible;
-  return has;
-}
+/** Whether any lines to choose from were found on the piece that's open. */
+export const foundCutLines = () => lines.length > 0;
 
 /** What patterns print beside another line to cut on: "Cut here for view A", "Short-length cut line". */
 const CUT_HERE_WORDS = /\bcut here\b|length cut line\b|\bcut line for\b|\bcoup(?:er|ez) ici\b|\bhier (?:ab|zu)?schneiden\b|\bcort(?:ar|e) aqu[ií]|\btagliare qui\b|\bhier (?:af)?knippen\b/i;
@@ -140,7 +143,59 @@ function readLines(layer: paper.Layer) {
 }
 
 function choose(line: Line) {
-  chosen = [...chosen.filter((l) => l !== line && !replaces(l, line)), line];
+  // One that's drawn stays when another is moved over it, as it can be moved off again.
+  chosen = [...chosen.filter((l) => l !== line && !(replaces(l, line) && !line.drawn)), line];
+  if (shaping && !chosen.includes(shaping)) shape(null);
+}
+
+/** The lines the piece is cut on: those picked, without one that a line picked or drawn after it takes the place of. */
+const cutOn = (): Line[] => chosen.filter((line, i) => !chosen.slice(i + 1).some((after) => replaces(line, after)));
+
+/** Puts the points on a line that's drawn, to shape it, or on none. */
+function shape(line: Line | null) {
+  shaping = line;
+  shapeLine(line?.drawn?.points ?? []);
+}
+
+/** Works out where the line being shaped cuts each size now. */
+function followShape() {
+  if (!shaping?.drawn) return;
+  shaping.drawn.points = alterState.seamPoints;
+  shaping.cuts = followDrawn(shaping.drawn, sizes);
+}
+
+function addDrawn(drawn: DrawnCut): Line {
+  const line: Line = { cuts: followDrawn(drawn, sizes), set: -1, drawn };
+  chosen = [...chosen, line];
+  return line;
+}
+
+/** How far in from the piece's sides a new line's ends are, as a share of its width. */
+const INSET = 0.15;
+
+/** Draws a line across the piece, to shape. */
+export function drawCutLine() {
+  const layer = layerNamed(alterState.alteredLayerName);
+  if (!piece || !layer) return;
+  const box = Engine.getLayerContentBounds(layer);
+  if (!box) return;
+  // Within the piece, as it carries on to the edges, and where it can be seen.
+  const view = Engine.paperScope!.view.bounds.intersect(box);
+  const y = view.height > 0 ? view.center.y : box.center.y;
+  const drawn = drawnCut(straightPoints([box.left + box.width * INSET, y], [box.right - box.width * INSET, y]));
+  shape(addDrawn(drawn));
+  drawGuides();
+}
+
+export const isShapingCutLine = () => !!shaping;
+
+/** Deletes the point picked on the line being shaped, or, with none picked, the line. */
+export function deleteFromCutLine() {
+  if (!shaping) return;
+  if (alterState.selectedSeamPoint !== null && alterState.seamPoints.length > 2) return removeSeamPoint();
+  chosen = chosen.filter((l) => l !== shaping);
+  shape(null);
+  drawGuides();
 }
 
 /** Turns over a line, and those that go the same way. */
@@ -149,9 +204,13 @@ function turnOver({ set }: Line) {
 }
 
 export function swapCutSide() {
-  const last = chosen[chosen.length - 1];
+  const last = shaping ?? chosen[chosen.length - 1];
   if (!last) return;
-  turnOver(last);
+  if (last.drawn) {
+    last.drawn.isTurned = !last.drawn.isTurned;
+    last.drawn.isSideChosen = true;
+    last.cuts = cutsDrawn(last.drawn, sizes);
+  } else turnOver(last);
   choose(last);
   drawGuides();
 }
@@ -188,7 +247,7 @@ function matching({ sizes: from, cuts }: CutsMade): { line: Line; isTurned: bool
 /** The lines picked, to match on another piece. */
 export const cutsMade = (): CutsMade => ({
   sizes: (piece?.sizes ?? []).map(({ id }, size) => ({ id, outline: outlineOf(size), strokes: strokesOfSize(piece!, size) })),
-  cuts: chosen.map((l) => l.cuts),
+  cuts: cutOn().map((l) => l.cuts),
 });
 
 /** How many of the lines another piece was cut on have a match on this one. */
@@ -231,7 +290,7 @@ function shareInPart(cut: CutOption, size: number, other: CutOption, otherSize: 
  */
 function joinPicked(line: Line): boolean {
   for (const picked of [...chosen].reverse()) {
-    if (picked === line || picked.cuts.some((cut, i) => cut && line.cuts[i])) continue;
+    if (picked === line || picked.drawn || picked.cuts.some((cut, i) => cut && line.cuts[i])) continue;
     const at = line.cuts.findIndex(Boolean);
     // Judged by the nearest size that has the picked one.
     const by = picked.cuts.flatMap((cut, i) => (cut ? [i] : [])).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0];
@@ -259,29 +318,40 @@ export function pickCutLine(pt: Point2D, tolerance: number): boolean {
   if (!piece) return false;
   const shown = shownSizes();
   const edge = shown.map((size) => ({ size, ...positionOn(lineOf(outlineOf(size), true), pt) })).sort((a, b) => a.distance - b.distance)[0];
-  const nearest = lines
+  const drawn = chosen.filter((l) => l.drawn);
+  const nearest = [...lines, ...drawn]
     .flatMap((line) => shown.flatMap((size) => (line.cuts[size] ? [{ line, off: offLine(pt, line.cuts[size].points) }] : [])))
     .sort((a, b) => a.off - b.off)[0];
   if (nearest && nearest.off <= Math.min(tolerance, edge.distance)) {
-    if (chosen.includes(nearest.line)) chosen = chosen.filter((l) => l !== nearest.line);
+    if (nearest.line.drawn) shape(nearest.line);
+    else if (chosen.includes(nearest.line)) chosen = chosen.filter((l) => l !== nearest.line);
     else if (!joinPicked(nearest.line)) choose(nearest.line);
   } else {
     const { total } = lineOf(outlineOf(edge.size), true);
     const isCutOff = (cut: CutOption | null) => !!cut && [0, total].some((k) => edge.at + k >= cut.from && edge.at + k <= cut.to);
-    const cutThere = edge.distance <= tolerance ? chosen.find((l) => isCutOff(l.cuts[edge.size])) : undefined;
+    const cutThere = edge.distance <= tolerance ? cutOn().find((l) => isCutOff(l.cuts[edge.size])) : undefined;
     if (!cutThere) return false;
     chosen = chosen.filter((l) => l !== cutThere);
+    if (cutThere === shaping) shape(null);
   }
   drawGuides();
   return true;
 }
 
-export const hasCutLinePicked = () => chosen.length > 0;
+export const hasCutLinePicked = () => chosen.some((l) => l.cuts.some(Boolean));
+
+/** Lets the piece that's open be kept whole. Lasts until it's applied or cancelled. */
+export function allowWholePiece() {
+  canStayWhole = true;
+}
+
+/** Whether Apply would keep the whole piece: nothing's picked, and nothing has to be. */
+export const isKeptWhole = () => canStayWhole && chosen.length === 0;
 
 /** The names of the sizes, smallest first, that a line picked wasn't found on, or that can't be trimmed at all. */
 export function sizesNotCut(): string[] {
   if (!piece || chosen.length === 0) return [];
-  const without = piece.sizes.filter((_, i) => chosen.some((l) => !l.cuts[i])).map((s) => s.name);
+  const without = piece.sizes.filter((_, i) => cutOn().some((l) => !l.cuts[i])).map((s) => s.name);
   return [...without.reverse(), ...piece.unclosed];
 }
 
@@ -334,7 +404,8 @@ const pathOf = (points: readonly Point2D[], closed = false) => new Engine.paperS
 /** The lines to choose from, the edges they'd replace, and the part that's cut off, faded. */
 function drawGuides() {
   clearHelpers();
-  if (!piece || alterState.mode !== "cut_lines") return;
+  if (alterState.mode !== "cut_lines") return;
+  if (!piece) return void sayNoCuttingLine(null);
   const group = getHelperGroup();
   const shown = shownSizes();
   const add = (path: paper.Path) => {
@@ -352,7 +423,7 @@ function drawGuides() {
   };
   // Several sizes' lines are close together, so each is drawn thinner.
   const width = shown.length > 1 ? 5 : 9;
-  for (const { cuts } of chosen) {
+  for (const { cuts } of cutOn()) {
     // The largest size's part has the others' in it.
     const size = shown.find((i) => cuts[i]);
     if (size !== undefined) add(pathOf(cutOffPart(cuts[size]!, outlineOf(size)), true)).fillColor = guideTint(0.8, "#ffffff");
@@ -378,6 +449,9 @@ function drawGuides() {
   };
   for (const line of lines) if (!chosen.includes(line)) strokeLine(line, width, isMatchTied() && tied.flat().includes(line) ? 0.75 : 0.4);
   for (const line of chosen) strokeLine(line, shown.length > 1 ? 3 : 5, 1);
+  if (!shaping) return;
+  drawShapedLine(group);
+  drawShapeHint(group);
 }
 
 /** The points that say where an item is: along its lines, or the corners of anything else. */
@@ -487,7 +561,10 @@ function closeGaps(path: paper.Path, cuts: readonly CutOption[], outline: readon
 
 /** A size's new outline, drawn like the longest line of the one it replaces and on its layer. Null if it can't be made. */
 function newOutline(size: number, cuts: readonly CutOption[]): paper.Path | null {
-  const { strokes, items, sizeOf, sizes: named } = piece!;
+  const { sizeOf, sizes: named } = piece!;
+  const byHand = chosen.flatMap((l) => (l.drawn ? asPatternLine(l.drawn, sizes) : []));
+  const strokes = [...piece!.strokes, ...byHand.map((d) => d.stroke)];
+  const items = new Map([...piece!.items, ...byHand.map((d) => [d.stroke.id, d.item] as const)]);
   const { loop } = sizes[size];
   const lineIds = new Set([...loop.strokeIds, ...cuts.flatMap((c) => c.strokeIds)]);
   const drawnWith = strokes.filter((s) => lineIds.has(s.id));
@@ -503,18 +580,19 @@ function newOutline(size: number, cuts: readonly CutOption[]): paper.Path | null
   path.opacity = like.opacity;
   path.visible = like.visible;
   const layerId = named[size].layer ?? like.data?.layer;
-  path.data = { ...(layerId ? { layer: layerId } : {}), ...(like.data?.splitSource ? { splitSource: like.data.splitSource } : {}) };
+  path.data = { ...(loop.strokeIds.some((id) => items.get(id)!.data?.isCuttingLine) ? { isCuttingLine: true } : {}), ...(layerId ? { layer: layerId } : {}), ...(like.data?.splitSource ? { splitSource: like.data.splitSource } : {}) };
   return path;
 }
 
 /** Trims every size of the piece to the lines picked. False if none can be. */
 function trimPiece(layer: paper.Layer): boolean {
-  if (!piece || chosen.length === 0) return false;
+  const picked = cutOn();
+  if (!piece || picked.length === 0) return false;
   const { strokes, items } = piece;
   const styleOf = new Map(strokes.map((s) => [s.id, s.styleKey]));
   const isAlike = (a: CutOption, b: CutOption) => styleOf.get(a.strokeIds[0]) === styleOf.get(b.strokeIds[0]);
   const trimmed = sizes.map(({ loop }, size) => {
-    const cuts = chosen.flatMap((l) => l.cuts[size] ?? []);
+    const cuts = picked.flatMap((l) => l.cuts[size] ?? []);
     const path = cuts.length > 0 ? newOutline(size, cuts) : null;
     const others = lines.flatMap((l) => l.cuts[size] ?? []);
     // The lines picked go into the new outline, and those they were picked over go.
@@ -557,7 +635,13 @@ function trimPiece(layer: paper.Layer): boolean {
   return true;
 }
 
-const settings = (): CutLinesSettings => ({ sizes: (piece?.sizes ?? []).map(({ id }, size) => ({ size: id, lines: chosen.flatMap((l) => saveLine(l, size)) })) });
+function settings(): CutLinesSettings {
+  const [drawn, found] = [chosen.flatMap((l) => (l.drawn ? saveDrawn(l.drawn) : [])), chosen.filter((l) => !l.drawn)];
+  return {
+    sizes: (piece?.sizes ?? []).map(({ id }, size) => ({ size: id, lines: found.flatMap((l) => saveLine(l, size)) })),
+    ...(drawn.length > 0 ? { drawn } : {}),
+  };
+}
 
 function reset() {
   piece = null;
@@ -565,6 +649,9 @@ function reset() {
   lines = [];
   chosen = [];
   tied = [];
+  shaping = null;
+  canStayWhole = false;
+  resetShapedLine();
 }
 
 export const cutLines: AlterationDef<CutLinesSettings> = {
@@ -573,12 +660,19 @@ export const cutLines: AlterationDef<CutLinesSettings> = {
     reset();
     const layer = layerNamed(alterState.alteredLayerName);
     if (layer) readLines(layer);
-    if (piece && saved) pickAllSaved(saved);
+    if (piece && saved) {
+      pickAllSaved(saved);
+      const drawn = (saved.drawn ?? []).map((d) => addDrawn(loadDrawn(d)));
+      shape(drawn[drawn.length - 1] ?? null);
+    }
     drawGuides();
   },
-  refresh: drawGuides,
+  refresh() {
+    followShape();
+    drawGuides();
+  },
   drawGuides,
-  isReady: hasCutLinePicked,
+  isReady: () => hasCutLinePicked() || isKeptWhole(),
   current: settings,
   finish() {
     const layer = layerNamed(alterState.alteredLayerName);

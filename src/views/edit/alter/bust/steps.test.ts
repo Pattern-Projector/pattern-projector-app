@@ -19,7 +19,7 @@ beforeEach(() => {
   Engine.setPaperScope(scope);
   Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
   Engine.settings.zoom = 1;
-  Engine.resetHistory("Opened");
+  Engine.resetHistory();
   const layer = new scope.Layer({ name: "Bodice" });
   const at = (x: number, y: number) => new paper.Point(60 + x * IN, 60 + y * IN);
   const pts: [number, number][] = [[0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 17.5], [4.3, 17.5], [3.75, 11.5], [3.2, 17.5], [0, 17.5]];
@@ -78,7 +78,9 @@ describe("a bust adjustment among a piece's steps", () => {
     expect(types(piece)).toEqual(["bust_adjustment", "slash_spread"]);
     // A bigger FBA: wider still, and still lengthened.
     expect(outline(piece).width).toBeGreaterThan(before.width);
-    expect(outline(piece).height).toBeGreaterThan(before.height);
+    const { height } = outline(piece);
+    AlterEngine.deleteAlterationStep(piece, 1);
+    expect(height - outline(layerNamed("Bodice (Altered)")!).height).toBeGreaterThan(0.8 * IN);
   });
 
   it("taking off the lengthen leaves the bust adjustment", () => {

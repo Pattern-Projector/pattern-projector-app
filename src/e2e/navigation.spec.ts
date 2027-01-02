@@ -83,7 +83,9 @@ test.describe("Navigation & Sidebar", () => {
     await expect(page.locator(".view-load")).toBeVisible();
     await expect(page.locator(".app-rail")).toHaveCount(0);
 
+    // Opened again, it starts with calibration again.
     await openPattern(page, SVG_FIXTURE);
+    await expect(page.locator(".btn-save-project-calibrate")).toBeVisible();
     await page.locator(".app-rail .ui-btn--menu").click();
     await page.locator(".sidebar-overlay .btn-nav-patterns").click();
     await expect(page.locator(".view-load")).toBeVisible();

@@ -10,14 +10,15 @@
  * so the layout comes back the same after undo or reopening.
  */
 import { t } from "@/lib/i18n";
-import { putAwayPieceNames } from "./layers";
+import { hiddenLayersOn, putAwayPieceNames } from "./layers";
 import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
 import { MAIN_FABRIC_ID, clampCutCount, isLaidOut, fabricsFromSaved, guessCutting, rightWayUp, rowsFromLegacyChoice, turnedOver, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
-import { paperScope, settings, activeFabric, isLayoutCopy, layoutCopies, layoutCopiesGroup, detachLayoutCopies } from "./state";
+import { paperScope, settings, activeFabric, isLayoutCopy, layoutCopies, layoutCopiesGroup, copyKey } from "./state";
 import { fabricName } from "./fabrics";
-import { fabricOrigin, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
+import { PAGE_GAP_PX, isMarkingsLayer, boundsOfCopies, fabricOrigin, fitFabricLength, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getCutOutlines, getPieceShapes, isDrawn, isShownIn, pageSizesKey, shiftCopy, straightRuns, type StraightRun } from "./layout";
 import { resolveSeamSourcePath } from "./seam";
-import { historyStamp, pushHistory } from "./history";
+import { pushHistory } from "./history";
+import { layerStamp, partMemo } from "./pattern-snapshot";
 
 /** How a piece was cut before cutting rows. */
 type CutChoice = LegacyCutChoice;
@@ -52,7 +53,7 @@ export function pieceOfCopy(copy: paper.Item): paper.Layer | null {
  */
 /** Whether a layer is a piece that's cut out: not Markings, and not what Split left over (the printed sheet around the pieces). */
 export function isCutPiece(layer: paper.Layer): boolean {
-  if (layer.data?.isMarkings || layer.name === "Markings") return false;
+  if (isMarkingsLayer(layer)) return false;
   return !(layer.data?.isLeftovers || layer.name === t("Edit.leftovers"));
 }
 
@@ -65,9 +66,10 @@ export function getCutting(layer: paper.Layer): PieceCutting {
   return guessCutting(layer.data?.cutInfo, settings.fabrics);
 }
 
-/** Keeps how a piece is cut. Its copies start afresh, on every fabric. */
+/** Keeps how a piece is cut. Its copies start afresh, on every fabric, but those shown that are still right stay where they are. */
 export function setCutting(layer: paper.Layer, cutting: PieceCutting) {
   const rows = cutting.rows.map((row) => ({ ...row, count: clampCutCount(row.count) }));
+  for (const { id, folded } of settings.fabrics) takeWrongWayCopies(layer, id, layoutNeeds(getCutRow(layer, id), !!folded), layoutNeeds(rows.find((row) => row.fabric === id) ?? null, !!folded));
   const data = { ...layer.data };
   delete data.layout;
   layer.data = { ...data, cutting: { ...cutting, rows } };
@@ -124,12 +126,38 @@ export function layoutNeeds(row: CutRow | null, folded: boolean): LayoutNeeds {
   return { half: false, copies: turns };
 }
 
+/**
+ * What a piece needs on a fabric has changed: takes away its copies from the first that has to be the other way over now, so
+ * they're placed again. Left where they were, they'd stay the way over they are, and a pair could come out as two of the same.
+ */
+function takeWrongWayCopies(piece: paper.Layer, fabricId: string, was: LayoutNeeds, now: LayoutNeeds) {
+  const from = now.copies.findIndex((over, i) => over !== was.copies[i]);
+  if (from < 0) return;
+  for (const copy of layoutCopies()) {
+    if (copy.data.layoutCopyOf === piece.name && copy.data.layoutFabric === fabricId && copy.data.layoutCopyIndex >= from) copy.remove();
+  }
+  const fabric = settings.fabrics.find((f) => f.id === fabricId);
+  const places = fabric?.placements[piece.name];
+  if (fabric && places) fabric.placements[piece.name] = places.slice(0, from);
+}
+
+/** Folds a fabric along the grain, or opens it out. */
+export function setFabricFolded(fabric: Fabric, folded: boolean) {
+  recordLayoutCopyPlacements();
+  for (const piece of getLayoutPieces()) {
+    const row = getCutRow(piece, fabric.id);
+    takeWrongWayCopies(piece, fabric.id, layoutNeeds(row, !!fabric.folded), layoutNeeds(row, folded));
+  }
+  fabric.folded = folded;
+  syncLayoutCopies();
+}
+
 // ---- The fold edge: a straight side of the piece's outline ----
 
-/** The piece's outline: its largest outline (a pattern with several sizes: the biggest). */
+/** The piece's outline: its largest outline that it's cut on (a pattern with several sizes: the biggest of those shown). */
 function findOutline(root: paper.Item): paper.Path | null {
   let best: paper.Path | null = null;
-  for (const { path } of getPieceOutlines(root, (item) => isInHalf(item, root))) {
+  for (const { path } of getCutOutlines(root, (item) => isInHalf(item, root) || !isShownIn(item, root))) {
     if (!best || Math.abs(path.area) > Math.abs(best.area)) best = path;
   }
   return best;
@@ -159,22 +187,22 @@ function sideHas(side: StraightRun, index: number): boolean {
 }
 
 /** How far a point is from a side. */
-function distanceToSide(side: StraightRun, pt: paper.Point): number {
+function distanceToSide(side: { from: paper.Point; to: paper.Point }, pt: paper.Point): number {
   const along = side.to.subtract(side.from);
   const t = Math.max(0, Math.min(1, pt.subtract(side.from).dot(along) / Math.max(1e-9, along.dot(along))));
   return side.from.add(along.multiply(t)).getDistance(pt);
 }
 
-/** Whether all of the outline is on one side of the line a side runs along, as it is of a fold (not of a dart). */
-function isEdge(outline: paper.Path, side: StraightRun): boolean {
+/** Whether all of the outline (give or take `slack`) is on one side of the line a side runs along, as it is of a fold (not of a dart). */
+function isEdge(outline: paper.Path, side: StraightRun, slack = 2): boolean {
   const dir = side.to.subtract(side.from).normalize();
   let below = false;
   let above = false;
   const count = 120;
   for (let i = 0; i < count; i++) {
     const off = outline.getPointAt((outline.length * i) / count).subtract(side.from).cross(dir);
-    if (off < -2) below = true;
-    if (off > 2) above = true;
+    if (off < -slack) below = true;
+    if (off > slack) above = true;
   }
   return !(below && above);
 }
@@ -197,29 +225,33 @@ function hasNoAllowance(outline: paper.Path, side: StraightRun): boolean {
 /** How far in from a side a "place on fold" bracket is drawn, at most: two inches. */
 const BRACKET_INSET_PX = 192;
 
-/** The open lines drawn on a piece, not its grainline: where a "place on fold" bracket would be. */
+/**
+ * The open lines drawn on a piece that could be a "place on fold" bracket. One in the grainline counts: Split can take
+ * a bracket as the grainline, as it runs the same way.
+ */
 function openLines(layer: paper.Layer): paper.Path[] {
   return (layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed }) as paper.Path[]).filter((path) => {
-    if (path.segments.length < 3 || isInHalf(path, layer)) return false;
+    if (path.segments.length < 3 || isInHalf(path, layer) || !isShownIn(path, layer)) return false;
     for (let cur: paper.Item | null = path; cur && cur !== layer; cur = cur.parent) {
-      if (cur.data?.isGrainline || cur.data?.isHelper || isSetAside(cur)) return false;
+      if (cur.data?.isHelper || isSetAside(cur)) return false;
     }
     return true;
   });
 }
 
 /**
- * Whether a "place on fold" bracket is drawn beside a side: an open line with a long stretch
- * running along the side, a little in from it, and ends that turn out to reach it (the bracket's
- * legs, often with arrowheads).
+ * The "place on fold" bracket drawn beside a side: an open line with a long stretch running along the
+ * side, a little in from it, and ends that turn out to reach it (the bracket's legs, often with
+ * arrowheads). Given as that stretch, or null when there's none.
  */
-function hasFoldBracket(side: StraightRun, lines: paper.Path[]): boolean {
+function foldBracketBeside(side: { from: paper.Point; to: paper.Point }, lines: paper.Path[]): StraightRun | null {
   const along = side.to.subtract(side.from);
   const dir = along.normalize();
   const span = along.length;
   const offLine = (pt: paper.Point) => Math.abs(pt.subtract(side.from).cross(dir));
-  return lines.some((line) => {
-    const beside = straightRuns(line).some((run) => {
+  for (const line of lines) {
+    if (![line.firstSegment.point, line.lastSegment.point].every((end) => distanceToSide(side, end) <= 16)) continue;
+    const beside = straightRuns(line).find((run) => {
       if (run.length < 48) return false;
       const runDir = run.to.subtract(run.from).normalize();
       if (Math.abs(runDir.cross(dir)) > Math.sin((5 * Math.PI) / 180)) return false;
@@ -228,18 +260,30 @@ function hasFoldBracket(side: StraightRun, lines: paper.Path[]): boolean {
       const inset = offLine(mid);
       return t > 0 && t < span && inset >= 16 && inset <= BRACKET_INSET_PX;
     });
-    return beside && [line.firstSegment.point, line.lastSegment.point].every((end) => distanceToSide(side, end) <= 16);
-  });
+    if (beside) return beside;
+  }
+  return null;
+}
+
+/** The long side of the "place on fold" bracket the pattern has drawn by a piece's fold, or null when it has none. */
+export function getFoldBracket(layer: paper.Layer, fold: { a: paper.Point; b: paper.Point }): { a: paper.Point; b: paper.Point } | null {
+  const run = foldBracketBeside({ from: fold.a, to: fold.b }, openLines(layer));
+  return run && { a: run.from.clone(), b: run.to.clone() };
 }
 
 /**
  * Guesses the fold: the straight side with a "place on fold" bracket drawn beside it, or nearest
  * a "fold" label beside it (not the cutting note in the middle of the piece); otherwise a side
  * with no seam allowance, then one running the same way as the grainline; otherwise the longest
- * straight side.
+ * straight side. One that cuts through the piece is unlikely: the whole piece is to one side of its fold.
  */
 function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | null {
-  const sides = straightSides(outline);
+  const edges = edgeLines(layer, pieceLines(layer).map(({ side }) => side));
+  // When the piece's own outline can't be put together, the largest there is can be the box round its name.
+  const whole = getLayerContentBounds(layer, true);
+  const isInnerBox = edges.length > 0 && !!whole && outline.bounds.width * outline.bounds.height < whole.width * whole.height * 0.25;
+  const ofOutline = isInnerBox ? [] : straightSides(outline);
+  const sides = [...ofOutline, ...edges];
   if (sides.length === 0) return null;
   const foldTexts = (layer.getItems({ match: (i: paper.Item) => i.className === "PointText" }) as paper.PointText[])
     .filter((txt) => isFoldLabel(txt.content))
@@ -259,23 +303,26 @@ function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | n
       along = diff <= 5;
     }
     // A fold has no seam allowance, so a side without any is likely it.
-    const bare = hasNoAllowance(outline, side) ? 1.5 : 0;
-    const bracket = hasFoldBracket(side, lines) ? 3 : 0;
-    return near + bracket + bare + (along ? 1 : 0) + (side.length / longest) * 0.5;
+    const bare = ofOutline.includes(side) && hasNoAllowance(outline, side) ? 1.5 : 0;
+    const bracket = foldBracketBeside(side, lines) ? 3 : 0;
+    const through = ofOutline.includes(side) && !isEdge(outline, side, PAST_EDGE) ? 1 : 0;
+    return near + bracket + bare + (along ? 1 : 0) - through + (side.length / longest) * 0.5;
   };
   return sides.reduce((a, b) => (score(b) > score(a) ? b : a));
 }
 
 /**
  * The straight lines of a piece, each with the item it's on: its outline's sides and any other
- * straight line drawn on it (not its grainline). Any of them can be its fold.
+ * straight line drawn on it (not its grainline). Any of them can be its fold. Only the ones that can be
+ * seen, unless `withHidden` asks for those on layers that are turned off too.
  */
-function pieceLines(layer: paper.Layer): { item: paper.Item; side: StraightRun }[] {
+function pieceLines(layer: paper.Layer, withHidden = false): { item: paper.Item; side: StraightRun }[] {
   const lines: { item: paper.Item; side: StraightRun }[] = [];
   const outline = findOutline(layer);
   const onOutline = (pt: paper.Point) => !!outline && outline.getNearestPoint(pt).getDistance(pt) < 0.5;
   for (const { item, path } of getPieceShapes(layer)) {
     if (item.data?.isNotch || isInHalf(item, layer)) continue;
+    if (!withHidden && !(isShownIn(item, layer) && isDrawn(item, layer))) continue;
     const parts = path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path];
     for (const part of parts) {
       const owner = path.className === "CompoundPath" ? part : item;
@@ -301,24 +348,70 @@ function openSide(path: paper.Path): StraightRun | null {
   return { length, from: from.clone(), to: to.clone(), first: index, last: index };
 }
 
-/** The fold picked for a piece (a line tapped on it), or null. */
-function pickedFold(layer: paper.Layer): StraightRun | null {
-  for (const { item, side } of pieceLines(layer)) {
-    const picked = item.data?.foldSide;
-    if (typeof picked === "number" && sideHas(side, picked)) return side;
-  }
-  return null;
+/** How far past a piece's edge something drawn on it can reach, in pattern units: an arrowhead, or the width of a line. */
+const PAST_EDGE = 6;
+
+/**
+ * The lines that are an edge of the piece: an inch long or more, with everything drawn on it to one side. A fold
+ * drawn on its own, with gaps where the other lines stop short of it, isn't in the outline that's put together.
+ * None when the cutting line has been set: only its own sides are the piece's edges then.
+ */
+function edgeLines(layer: paper.Layer, lines: readonly StraightRun[]): StraightRun[] {
+  const long = lines.filter((l) => l.from.getDistance(l.to) >= 96);
+  const shapes = getPieceShapes(layer).filter(({ item }) => isShownIn(item, layer));
+  if (long.length === 0 || shapes.some(({ item }) => item.data?.isCuttingLine)) return [];
+  const points = shapes
+    .filter(({ item }) => !item.data?.isNotch && !isInHalf(item, layer))
+    .flatMap(({ path }) => (path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path]))
+    .flatMap((path) => path.curves.flatMap((c) => (c.isStraight() ? [c.point1, c.point2] : [0, 0.25, 0.5, 0.75, 1].map((t) => c.getPointAtTime(t)))));
+  return long.filter(({ from, to }) => {
+    const dir = to.subtract(from).normalize();
+    let least = 0;
+    let most = 0;
+    for (const pt of points) {
+      const off = (pt.x - from.x) * dir.y - (pt.y - from.y) * dir.x;
+      least = Math.min(least, off);
+      most = Math.max(most, off);
+      if (least < -PAST_EDGE && most > PAST_EDGE) return false;
+    }
+    // Not when there's nothing on either side of it.
+    return most - least > 2 * PAST_EDGE;
+  });
 }
 
 /**
- * Each piece's fold, kept until the piece or the history changes: working it out looks at every
+ * The fold picked for a piece (a line tapped on it), or null. When it was picked on a size that's turned
+ * off since, it's the same side of a size that's shown.
+ */
+function pickedFold(layer: paper.Layer): StraightRun | null {
+  const picked = pieceLines(layer, true).find(({ item, side }) => typeof item.data?.foldSide === "number" && sideHas(side, item.data.foldSide));
+  if (!picked) return null;
+  const { item, side } = picked;
+  if (isShownIn(item, layer)) return side;
+  const dir = side.to.subtract(side.from).normalize();
+  let best = side;
+  let bestDist = Infinity;
+  for (const { side: other } of pieceLines(layer)) {
+    // Another size's side can be much shorter, but not a scrap of a line.
+    if (other.length < side.length / 2 || Math.abs(other.to.subtract(other.from).normalize().cross(dir)) > Math.sin((5 * Math.PI) / 180)) continue;
+    const dist = distanceToSide(side, other.from) + distanceToSide(side, other.to);
+    if (dist < bestDist) {
+      best = other;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+/**
+ * Each piece's fold, kept until the piece or the layers it shows change: working it out looks at every
  * line of the piece, and laying out asks for it again for every copy.
  */
 const foldMemo = new WeakMap<paper.Item, { key: string; fold: { a: paper.Point; b: paper.Point } | null }>();
 
-function foldKey(layer: paper.Layer): string {
-  const b = layer.bounds;
-  return `${historyStamp()}|${layer.children.length}|${b.x},${b.y},${b.width},${b.height}`;
+/** Stands for a piece as it is: its fold and its copies are right for as long as this is the same. */
+function pieceStamp(layer: paper.Layer): string {
+  return `${[...hiddenLayersOn(layer)].join()}|${pageSizesKey()}|${layerStamp(layer)}`;
 }
 
 /** The piece's fold line (the line picked, or a guess), or null when it has no straight side. */
@@ -331,7 +424,7 @@ export function getFoldEdge(layer: paper.Group): { a: paper.Point; b: paper.Poin
     return fold && matrix ? { a: matrix.transform(fold.a), b: matrix.transform(fold.b) } : null;
   }
   if (!(layer instanceof paperScope!.Layer)) return null;
-  const key = foldKey(layer);
+  const key = pieceStamp(layer);
   const kept = foldMemo.get(layer);
   if (kept && kept.key === key) return kept.fold && { a: kept.fold.a.clone(), b: kept.fold.b.clone() };
   let side = pickedFold(layer);
@@ -367,14 +460,36 @@ export function isFoldPicked(layer: paper.Layer): boolean {
 
 /**
  * The straight lines of a piece an inch long or more, with whether each is a side of its outline
- * (it can be the fold) or a line inside it (it can be the grainline).
+ * (it can be the fold) or a line inside it (it can be the grainline). Not ones that are hidden.
  */
 export function getStraightLines(layer: paper.Layer): { a: paper.Point; b: paper.Point; outline: boolean }[] {
   const outline = findOutline(layer);
   const onOutline = (pt: paper.Point) => !!outline && outline.getNearestPoint(pt).getDistance(pt) < 0.5;
-  const lines = pieceLines(layer).map(({ side }) => ({ a: side.from.clone(), b: side.to.clone(), outline: onOutline(side.from) && onOutline(side.to) }));
-  const inside = joinInLine(lines.filter((l) => !l.outline && l.a.getDistance(l.b) >= 32));
+  const sides = pieceLines(layer).map(({ side }) => side);
+  const edges = new Set(edgeLines(layer, sides));
+  const lines = sides.map((side) => ({ a: side.from.clone(), b: side.to.clone(), outline: edges.has(side) || (onOutline(side.from) && onOutline(side.to)) }));
+  const inside = joinInLine(lines.filter((l) => !l.outline && l.a.getDistance(l.b) >= SHORTEST_PART));
   return [...lines.filter((l) => l.outline), ...inside].filter((l) => l.a.getDistance(l.b) >= 96);
+}
+
+/** Lines shorter than this aren't joined to others in line with them. */
+const SHORTEST_PART = 32;
+
+/** Whether a side is a line from `getStraightLines`. */
+function isSameLine(side: StraightRun, { a, b }: { a: paper.Point; b: paper.Point }): boolean {
+  return side.from.isClose(a, 1e-6) && side.to.isClose(b, 1e-6);
+}
+
+/** Whether a side is one of the parts a line from `getStraightLines` was joined from. */
+function isPartOf(side: StraightRun, line: { a: paper.Point; b: paper.Point }): boolean {
+  const { a, b } = line;
+  const dir = b.subtract(a).normalize();
+  const length = a.getDistance(b);
+  if (side.from.getDistance(side.to) < SHORTEST_PART) return false;
+  return [side.from, side.to].every((pt) => {
+    const along = pt.subtract(a).dot(dir);
+    return Math.abs(pt.subtract(a).cross(dir)) <= 12 && along >= -1 && along <= length + 1;
+  });
 }
 
 /**
@@ -412,7 +527,7 @@ function joinInLine<T extends { a: paper.Point; b: paper.Point }>(lines: T[]): T
 /** Clears any picked fold edge on `layer`. */
 export function clearFoldEdge(layer: paper.Layer): void {
   foldMemo.delete(layer);
-  for (const { item } of pieceLines(layer)) {
+  for (const { item } of pieceLines(layer, true)) {
     if (item.data?.foldSide !== undefined) {
       const data = { ...item.data };
       delete data.foldSide;
@@ -423,13 +538,19 @@ export function clearFoldEdge(layer: paper.Layer): void {
 
 /**
  * Makes the straight line of the piece nearest `pt` (within `tolerance`) its fold: a side of its
- * outline, or a fold line drawn on it. Returns false when there's no straight line there.
+ * outline, or a fold line drawn on it. Returns false when there's no straight line there. With `on`, a line
+ * from `getStraightLines`, it's that line however far away it is (or the nearest part of one drawn in parts).
  */
-export function setFoldEdgeAt(layer: paper.Layer, pt: paper.Point, tolerance: number): boolean {
+export function setFoldEdgeAt(layer: paper.Layer, pt: paper.Point, tolerance: number, on?: { a: paper.Point; b: paper.Point }): boolean {
   foldMemo.delete(layer);
-  const lines = pieceLines(layer);
+  let lines = pieceLines(layer);
+  if (on) {
+    // The line itself, or its parts when it was joined from some.
+    const whole = lines.filter(({ side }) => isSameLine(side, on));
+    lines = whole.length > 0 ? whole : lines.filter(({ side }) => isPartOf(side, on));
+  }
   let best: { item: paper.Item; side: StraightRun } | null = null;
-  let bestDist = tolerance;
+  let bestDist = on ? Infinity : tolerance;
   for (const line of lines) {
     const d = distanceToSide(line.side, pt);
     if (d <= bestDist) {
@@ -478,14 +599,46 @@ function defaultCopyMatrix(bounds: paper.Rectangle, index: number, mirrored: boo
     .append(mirrored ? new paperScope!.Matrix().scale(-1, 1, bounds.center) : new paperScope!.Matrix());
 }
 
+/** What a copy was made from, to tell whether it's still right (see isStillRight). */
+interface CopySource {
+  /** Its piece then (see pieceStamp). */
+  piece: string;
+  /** Whether it was opened out. */
+  half: boolean;
+  /** Where the fabric said it goes, or null when it wasn't placed yet. */
+  placement: number[] | null;
+  /** What paper.js lets go of once anything in the copy changes: another one, and the copy's been moved or changed since. */
+  untouched: unknown;
+}
+const copySources = new WeakMap<paper.Item, CopySource>();
+
+/** What a copy was made from, if it's just as it was made. */
+function untouchedSource(copy: paper.Group): CopySource | null {
+  const source = copySources.get(copy);
+  return source && source.untouched === partMemo(copy.project, copy) ? source : null;
+}
+
+/** A placement as it's kept. */
+const roundedPlacement = (values: readonly number[]) => values.map((v) => Math.round(v * 1e6) / 1e6);
+
+/** Each piece's stamp, worked out once while the pieces stay as they are. */
+function pieceStamps(): (piece: paper.Layer) => string {
+  const stamps = new Map<paper.Layer, string>();
+  return (piece) => {
+    let stamp = stamps.get(piece);
+    if (stamp === undefined) stamps.set(piece, (stamp = pieceStamp(piece)));
+    return stamp;
+  };
+}
+
 /**
  * A copy of a piece on a fabric: the piece's items (and its other half, opened out) where the
- * fabric's placement says, or at `top` in a row along the fabric. Put in `into`; returns the room
- * it takes down the row (none when it's placed already).
+ * fabric's placement says, or at `top` in a row along the fabric. Put in `into`, at `at`; returns the
+ * copy, and the room it takes down the row (none when it's placed already).
  */
-function addCopy(layer: paper.Layer, fabric: Fabric, corner: paper.Point, into: paper.Group, index: number, mirrored: boolean, half: boolean, top: number): number {
+function addCopy(layer: paper.Layer, fabric: Fabric, corner: paper.Point, into: paper.Group, at: number, index: number, mirrored: boolean, half: boolean, top: number): { copy: paper.Group; height: number } | null {
   const pieceBounds = getLayerContentBounds(layer);
-  if (!pieceBounds) return 0;
+  if (!pieceBounds) return null;
   const other = half ? makeHalf(layer) : null;
   // Opened out, the copy takes the room of both halves.
   const bounds = other ? pieceBounds.unite(other.bounds) : pieceBounds;
@@ -505,8 +658,8 @@ function addCopy(layer: paper.Layer, fabric: Fabric, corner: paper.Point, into: 
     copy.addChild(other);
   }
   copy.transform(matrix);
-  into.addChild(copy);
-  return stored ? 0 : bounds.height;
+  into.insertChild(at, copy);
+  return { copy, height: stored ? 0 : bounds.height };
 }
 
 /** A piece's place: the first point of its outline (in global coordinates). */
@@ -524,13 +677,6 @@ export function layoutCopiesVersion(): number {
   return copiesVersion;
 }
 
-/** Takes the copies away, keeping where they were. */
-function removeLayoutCopies() {
-  if (!paperScope?.project) return;
-  recordLayoutCopyPlacements();
-  layoutCopiesGroup()?.removeChildren();
-}
-
 /** Makes another fabric the one laid out: its settings in the top bar, and Fit on fabric fits its copies. */
 export function setActiveFabric(id: string) {
   if (!paperScope?.project || id === settings.activeFabricId) return;
@@ -538,13 +684,15 @@ export function setActiveFabric(id: string) {
   settings.activeFabricId = id;
 }
 
-/** Turns a copy over (left to right) or a quarter turn clockwise, about its middle, as one step. */
-export function turnCopy(copy: paper.Group, how: "over" | "quarter") {
-  const bounds = getLayerContentBounds(copy);
-  if (!bounds) return;
-  pushHistory(t("Edit.historyLaidOut"));
-  if (how === "over") copy.scale(-1, 1, bounds.center);
-  else copy.rotate(90, bounds.center);
+/** Turns copies over (left to right, or top to bottom) or a quarter turn clockwise, about the middle of them all, as one step. */
+export function turnCopies(copies: paper.Group[], how: "over" | "upsideDown" | "quarter") {
+  const center = boundsOfCopies(copies)?.center;
+  if (!center) return;
+  pushHistory();
+  for (const copy of copies) {
+    if (how === "quarter") copy.rotate(90, center);
+    else copy.scale(how === "over" ? -1 : 1, how === "over" ? 1 : -1, center);
+  }
   recordLayoutCopyPlacements();
 }
 
@@ -554,16 +702,50 @@ function fabricsShown(): boolean {
 }
 
 /**
- * Shows the copies each fabric laid out needs, made afresh from the pieces (so changes to them
- * carry over), unless the fabrics are hidden.
+ * Shows the copies each fabric laid out needs, unless the fabrics are hidden. Those whose piece has
+ * changed are made afresh from it (so changes to it carry over); the rest stay. Where the copies
+ * are now is kept first, unless the fabrics say where they go (after going back a step).
  */
-export function syncLayoutCopies() {
+export function syncLayoutCopies({ recordFirst = true } = {}) {
   if (!paperScope?.project) return;
   moveLegacyLayoutData();
-  removeLayoutCopies();
+  if (recordFirst) recordLayoutCopyPlacements();
   copyEveryPiece();
-  if (fabricsShown()) addLayoutCopies();
-  copiesVersion++;
+  moveMarkingsWithFabrics();
+  if (showLayoutCopies()) copiesVersion++;
+}
+
+/** The fabric a marking was drawn on, and where that fabric's corner was when the marking was last put in its place. */
+interface MarkingFabric {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/** What's drawn over the pattern in Project, item by item. */
+function markings(): paper.Item[] {
+  return (paperScope?.project?.layers ?? []).filter(isMarkingsLayer).flatMap((l) => l.children);
+}
+
+/**
+ * Keeps what was drawn on a fabric in Project in its place on it, when the fabric's moved over
+ * because the pattern's changed size.
+ */
+function moveMarkingsWithFabrics() {
+  for (const item of markings()) {
+    const on = item.data?.onFabric as MarkingFabric | undefined;
+    const fabric = on && pageFabrics().find((f) => f.id === on.id);
+    if (!on || !fabric) continue;
+    const corner = fabricOrigin(fabric);
+    if (corner.x === on.x && corner.y === on.y) continue;
+    // Moved off the fabric by hand, onto the pattern: it's the pattern's now.
+    if (item.bounds.center.x < on.x - PAGE_GAP_PX / 2) {
+      item.data = { ...item.data, onFabric: undefined };
+      continue;
+    }
+    item.translate(corner.subtract([on.x, on.y]));
+    item.data = { ...item.data, onFabric: { id: on.id, x: corner.x, y: corner.y } };
+  }
 }
 
 /** Fit on fabric is starting: the fabric is laid out from now on, with the copies it needs (pieces added since too). */
@@ -572,26 +754,84 @@ export function startLayingOut() {
   syncLayoutCopies();
 }
 
-/** The copies of every fabric laid out (with a page), into the Background layer. */
-function addLayoutCopies() {
-  const fabrics = pageFabrics().filter(isLaidOut);
-  // The group (and the Background layer) only when there's something to put in it.
-  const into = fabrics.length > 0 ? layoutCopiesGroup(true) : null;
-  if (!into) return;
-  for (const fabric of fabrics) addFabricCopies(fabric, into);
+/** Whether a copy is as it would be made now: its piece hasn't changed, and it's where its fabric says. */
+function isStillRight(copy: paper.Group, fabrics: readonly Fabric[], stampOf: (piece: paper.Layer) => string): boolean {
+  const source = untouchedSource(copy);
+  const fabric = fabrics.find((f) => f.id === copy.data.layoutFabric);
+  const piece = pieceOfCopy(copy);
+  if (!source || !fabric || !piece || piece.visible === false) return false;
+  const index = copy.data.layoutCopyIndex as number;
+  const needs = layoutNeeds(getCutRow(piece, fabric.id), !!fabric.folded);
+  const placement = fabric.placements[piece.name]?.[index];
+  if (index >= needs.copies.length || source.half !== needs.half || !placement || !source.placement) return false;
+  return JSON.stringify(roundedPlacement(placement)) === JSON.stringify(source.placement) && source.piece === stampOf(piece);
 }
 
-/** A fabric's copies, into `into`. Copies not placed yet go in a row for each piece, down the fabric. */
-function addFabricCopies(fabric: Fabric, into: paper.Group) {
-  const corner = fabricOrigin(fabric);
+/** Puts the copies of every fabric laid out (with a page) in the Background layer, and takes out any others. True when that changed something. */
+function showLayoutCopies(): boolean {
+  const fabrics = fabricsShown() ? pageFabrics().filter(isLaidOut) : [];
+  // The group (and the Background layer) only when there's something to put in it.
+  const into = layoutCopiesGroup(fabrics.length > 0);
+  if (!into) return false;
+  const stampOf = pieceStamps();
+  let changed = false;
+  const kept = new Map<string, paper.Group>();
+  for (const copy of layoutCopies()) {
+    if (isStillRight(copy, fabrics, stampOf)) kept.set(copyKey(copy), copy);
+    else {
+      copy.remove();
+      changed = true;
+    }
+  }
+  let at = 0;
+  for (const fabric of fabrics) {
+    const corner = fabricOrigin(fabric);
+    at = addFabricCopies(fabric, corner, into, at, stampOf, (key) => {
+      const copy = kept.get(key);
+      if (!copy) {
+        changed = true;
+        return null;
+      }
+      // The fabric's further over, or nearer, now the pattern's changed size.
+      const [x, y] = copy.data.layoutCorner as [number, number];
+      if (x !== corner.x || y !== corner.y) {
+        shiftCopy(copy, corner.subtract([x, y]));
+        copy.data.layoutCorner = [corner.x, corner.y];
+        changed = true;
+      }
+      return copy;
+    });
+  }
+  return changed;
+}
+
+/**
+ * A fabric's copies, into `into` from `at` on; returns where the next goes. Copies not placed yet go
+ * in a row for each piece, down the fabric. `keptCopy` gives one that's there already and still right.
+ */
+function addFabricCopies(fabric: Fabric, corner: paper.Point, into: paper.Group, at: number, stampOf: (piece: paper.Layer) => string, keptCopy: (key: string) => paper.Group | null): number {
   const folded = !!fabric.folded;
   let top = 0;
   for (const layer of getLayoutPieces()) {
     if (layer.visible === false) continue;
     const needs = layoutNeeds(getCutRow(layer, fabric.id), folded);
-    const heights = needs.copies.map((mirrored, i) => addCopy(layer, fabric, corner, into, i, mirrored, needs.half, top));
-    top += Math.max(0, ...heights) + (heights.length ? COPY_GAP_PX : 0);
+    let height = 0;
+    needs.copies.forEach((mirrored, index) => {
+      let copy = keptCopy(copyKey({ data: { layoutFabric: fabric.id, layoutCopyOf: layer.name, layoutCopyIndex: index } }));
+      if (copy && into.children[at] !== copy) into.insertChild(at, copy);
+      const placement = fabric.placements[layer.name]?.[index];
+      if (!copy) {
+        const added = addCopy(layer, fabric, corner, into, at, index, mirrored, needs.half, top);
+        if (!added) return;
+        copy = added.copy;
+        height = Math.max(height, added.height);
+      }
+      copySources.set(copy, { piece: stampOf(layer), half: needs.half, placement: placement ? roundedPlacement(placement) : null, untouched: partMemo(copy.project, copy) });
+      at++;
+    });
+    top += height + (needs.copies.length ? COPY_GAP_PX : 0);
   }
+  return at;
 }
 
 // ---- The layout in the saved pattern ----
@@ -610,7 +850,8 @@ export function addLayoutForSaving(): () => void {
   if (!paperScope?.project) return () => {};
   const project = paperScope.project;
   const scope = paperScope;
-  removeLayoutCopies();
+  recordLayoutCopyPlacements();
+  const stampOf = pieceStamps();
   const layers: paper.Layer[] = [];
   for (const fab of pageFabrics()) {
     const area = getFabricArea(fab);
@@ -632,24 +873,23 @@ export function addLayoutForSaving(): () => void {
       fabric.addChild(fold);
     }
     const copies = new scope.Group({ insert: false });
-    addFabricCopies(fab, copies);
+    addFabricCopies(fab, corner, copies, 0, stampOf, () => null);
     if (copies.children.length === 0) continue;
     for (const copy of copies.children) {
       const piece = pieceOfCopy(copy);
       const matrix = piece && copyMatrix(piece, copy as paper.Group);
       if (!piece || !matrix) continue;
-      const fold = getFoldEdge(piece);
-      const half = fold && copy.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutHalf }).length > 0;
-      copy.data = { ...copy.data, useMatrix: matrix.values, ...(half ? { halfMatrix: matrix.appended(reflectionAcross(fold.a, fold.b)).values } : {}) };
+      const half = copy.children.some((i) => i.data?.isLayoutHalf);
+      // Finding the fold is slow, and only one that's opened out needs it.
+      const fold = half ? getFoldEdge(piece) : null;
+      copy.data = { ...copy.data, useMatrix: matrix.values, ...(fold ? { halfMatrix: matrix.appended(reflectionAcross(fold.a, fold.b)).values } : {}) };
     }
     fabric.addChildren(copies.removeChildren());
     project.insertLayer(layers.length, fabric);
     layers.push(fabric);
   }
-  const reattach = detachLayoutCopies();
   return () => {
     layers.forEach((l) => l.remove());
-    reattach();
     syncLayoutCopies();
   };
 }
@@ -664,7 +904,7 @@ export function readLayoutMetadata(svg: string): { fabrics: Fabric[] } | null {
 }
 
 /** The copies a pattern opened with, on each fabric's page, till the pieces are in (see takeImportedPlacements). */
-let importedCopies: { fabric: string; corner: paper.Point; copies: { of: string; index: number; entries: ReferenceEntry[] }[] }[] = [];
+let importedCopies: { fabric: string; page: paper.Rectangle; copies: { of: string; index: number; entries: ReferenceEntry[] }[] }[] = [];
 
 /**
  * Takes a saved layout out of a pattern being opened: its fabrics and copies aren't pieces (they're
@@ -684,7 +924,7 @@ export function takeLayoutFromImport(root: paper.Item): paper.Point | null {
       const copies = fabric.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutCopy && !i.data.isLayoutHalf && typeof i.data.layoutCopyOf === "string" });
       return [{
         fabric: fabric.data.layoutFabric as string,
-        corner: fabricEdge.bounds.topLeft.clone(),
+        page: fabricEdge.bounds.clone(),
         copies: copies.map((copy) => ({
           of: copy.data.layoutCopyOf as string,
           index: Number(copy.data.layoutCopyIndex),
@@ -701,15 +941,20 @@ export function takeLayoutFromImport(root: paper.Item): paper.Point | null {
 /**
  * Where the copies of a pattern just opened lie on their fabrics, read from the file: so a copy
  * moved or turned in another app (Inkscape, say) comes back where it was put. Those the file has
- * no copy for keep the places saved with the pattern.
+ * no copy for keep the places saved with the pattern. And notes which fabric each marking is on.
  */
 export function takeImportedPlacements() {
   const found = importedCopies;
   importedCopies = [];
   const pieceCache = new Map<string, { entries: ReferenceEntry[]; anchor: paper.Point | null }>();
-  for (const { fabric: id, corner, copies } of found) {
+  for (const { fabric: id, page, copies } of found) {
     const fabric = settings.fabrics.find((f) => f.id === id);
     if (!fabric) continue;
+    const corner = page.topLeft;
+    // What was drawn on it stays on it (see moveMarkingsWithFabrics).
+    for (const item of markings()) {
+      if (page.expand(PAGE_GAP_PX).contains(item.bounds.center)) item.data = { ...item.data, onFabric: { id, x: corner.x, y: corner.y } satisfies MarkingFabric };
+    }
     fabric.laidOut = true;
     for (const copy of copies) {
       const piece = getLayoutPieces().find((l) => l.name === copy.of) ?? null;
@@ -875,22 +1120,40 @@ function matrixFrom(src: paper.Point[], dst: paper.Point[]): paper.Matrix | null
   return new paperScope!.Matrix(x.a, y.a, x.c, y.c, x.t, y.t);
 }
 
-/** Keeps where each copy is on the fabric, as the matrix from its piece to the copy, from the fabric's corner. */
+/**
+ * Keeps where each copy is on the fabric, as the matrix from its piece to the copy, from the fabric's corner. A fabric
+ * whose copies have moved is made as long as they need, unless its length was typed.
+ */
 export function recordLayoutCopyPlacements() {
   if (!paperScope?.project) return;
+  const moved = new Set<Fabric>();
+  const stampOf = pieceStamps();
   for (const copy of layoutCopies()) {
     const fabric = settings.fabrics.find((f) => f.id === copy.data.layoutFabric);
     const piece = pieceOfCopy(copy);
-    const onPage = piece && copyMatrix(piece, copy);
-    const anchor = piece && pieceAnchor(piece);
-    const [x, y] = (copy.data.layoutCorner as number[] | undefined) ?? [0, 0];
-    if (!fabric || !piece || !onPage || !anchor) continue;
-    const matrix = placementFrom(new paperScope.Point(x, y), onPage, anchor);
+    if (!fabric || !piece) continue;
+    const placement = placementOf(copy, piece, stampOf);
+    if (!placement) continue;
     const placements = fabric.placements;
     const copies = [...(placements[piece.name] ?? [])];
-    copies[copy.data.layoutCopyIndex] = matrix.values.map((v) => Math.round(v * 1e6) / 1e6);
-    if (JSON.stringify(copies) !== JSON.stringify(placements[piece.name])) placements[piece.name] = copies;
+    copies[copy.data.layoutCopyIndex] = placement;
+    if (JSON.stringify(copies) === JSON.stringify(placements[piece.name])) continue;
+    placements[piece.name] = copies;
+    moved.add(fabric);
   }
+  moved.forEach(fitFabricLength);
+  if (moved.size > 0) copiesVersion++;
+}
+
+/** Where a copy is on its fabric, as it's kept (null when it can't be told). Neither it nor its piece changed, it's where it was put. */
+function placementOf(copy: paper.Group, piece: paper.Layer, stampOf: (piece: paper.Layer) => string): number[] | null {
+  const source = untouchedSource(copy);
+  if (source?.placement && source.piece === stampOf(piece)) return [...source.placement];
+  const onPage = copyMatrix(piece, copy);
+  const anchor = pieceAnchor(piece);
+  if (!onPage || !anchor) return null;
+  const [x, y] = (copy.data.layoutCorner as number[] | undefined) ?? [0, 0];
+  return roundedPlacement(placementFrom(new paperScope!.Point(x, y), onPage, anchor).values);
 }
 
 /** Where a copy is, as the matrix from its piece to it (null when it can't be told). */

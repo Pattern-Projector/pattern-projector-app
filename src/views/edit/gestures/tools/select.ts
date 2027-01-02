@@ -2,7 +2,7 @@
 import * as Engine from "@/views/edit/engine";
 import { layoutLayerAt } from "@/views/edit/layout-pieces";
 import type { Drag, Press, ToolContext } from "../drag";
-import { distanceTo, findStampAtPoint, isBendable, lineTolerance, pathAt, pickTolerance } from "../hit-test";
+import { distanceTo, findStampAtPoint, isBendable, lineTolerance, nearestItemAt, pathAt, pickTolerance } from "../hit-test";
 import { letGoOfPicked } from "./let-go";
 import { panDrag } from "./pan";
 import { boxDrag, lassoDrag } from "./selection-shape";
@@ -21,6 +21,7 @@ function pickPiece(ctx: ToolContext, layer: paper.Layer) {
   Engine.setPiecePicked(true);
   Engine.clearPathHandles();
   Engine.updateLayoutSelectionBoxes();
+  ctx.deps.onPiecePicked?.(layer);
   ctx.redraw();
 }
 
@@ -40,16 +41,7 @@ function pickStyleAt(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press 
   const layers = Engine.paperScope.project.layers.filter(
     (l) => l.name !== "Background" && Engine.isLayerVisible(l),
   );
-  const tolerance = pickTolerance(e);
-  let hit: paper.Item | null = null;
-  for (let i = layers.length - 1; i >= 0 && !hit; i--) {
-    hit = layers[i].hitTest(pt, {
-      fill: true,
-      stroke: true,
-      tolerance,
-      match: (h: paper.HitResult) => h.item?.name !== "fabricBoundary" && Engine.styleKeyOf(h.item) !== null,
-    })?.item ?? null;
-  }
+  const hit = nearestItemAt(pt, pickTolerance(e), (i) => i.name !== "fabricBoundary" && Engine.styleKeyOf(i) !== null);
   if (!hit) {
     letGoOfEverything(ctx);
     return panDrag(ctx, e);
@@ -70,6 +62,38 @@ function pickStyleAt(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press 
   });
 }
 
+/** Whether an item can be picked on its own: part of the pattern, not of what's drawn over it. */
+function isPickable(item: paper.Item): boolean {
+  if (item.name === "fabricBoundary" || Engine.isSetAside(item) || Engine.isHeldLine(item)) return false;
+  for (let at: paper.Item | null = item; at; at = at.parent) if (at.data?.isHelper) return false;
+  return true;
+}
+
+/**
+ * Rectangle and lasso: Shift-click (or a tap with Select more) lets go of the line, text or mark there, or picks it
+ * too if it wasn't picked. A miss leaves what's picked as it is.
+ */
+function togglePickedAt(ctx: ToolContext, e: PointerEvent, pt: paper.Point) {
+  const tolerance = pickTolerance(e);
+  const hit = nearestItemAt(pt, tolerance, (i) => {
+    if (!isPickable(i)) return false;
+    // Inside a filled shape that isn't picked is a miss: it can be the page behind the lines.
+    return i.selected || (i.className !== "Path" && i.className !== "CompoundPath") || distanceTo(i as paper.PathItem, pt) <= tolerance;
+  });
+  if (!hit) return;
+  let whole = hit;
+  for (let at: paper.Item | null = hit; at; at = at.parent) if (at.data?.isGrainline || at.data?.isStamp) whole = at;
+  Engine.setPiecePicked(false);
+  Engine.setActiveGrainlineItem(null);
+  Engine.setActiveStampItem(null);
+  Engine.setPickedPath(null);
+  whole.selected = !whole.selected;
+  if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
+  Engine.clearPathHandles();
+  Engine.updateLayoutSelectionBoxes();
+  ctx.redraw();
+}
+
 export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean): Press {
   const { deps } = ctx;
   const s = Engine.settings;
@@ -78,7 +102,7 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
   /** A press on a piece: a picked one is dragged (a tap lets go of it), and a tap picks another. */
   const pressPiece = (layer: paper.Layer): Drag => {
     if (Engine.isPiecePicked() && layer === Engine.paperScope!.project.activeLayer) {
-      return piecesDrag(ctx, e, { deselectIfStill: true });
+      return piecesDrag(ctx, e, { onStill: () => letGoOfPicked(ctx) });
     }
     return panDrag(ctx, e, () => {
       layer.activate();
@@ -87,8 +111,8 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
     });
   };
 
-  if (s.selectTool === "lasso") return lassoDrag(ctx, e, pt);
-  if (s.selectTool === "rect") return boxDrag(ctx, e, pt);
+  if (s.selectTool === "lasso") return lassoDrag(ctx, e, pt, (up) => togglePickedAt(ctx, up, pt));
+  if (s.selectTool === "rect") return boxDrag(ctx, e, pt, (up) => togglePickedAt(ctx, up, pt));
   if (s.selectTool === "style") return pickStyleAt(ctx, e, pt);
 
   const shownLayers = Engine.paperScope.project.layers.filter(
@@ -101,28 +125,37 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
 
   const isDoubleTap = isSecondTap();
 
-  // On a fabric: a tap on a copy picks it (a press on the picked one moves it), and a tap
-  // anywhere else on the fabric's page or its tab picks the fabric. A drag pans.
+  // On a fabric: a tap on a copy picks it (with Shift, it's added to those picked, or taken out), a press on a
+  // picked one moves all that are, and a tap anywhere else on the fabric's page or its tab picks the fabric. A drag pans.
   const copy = layoutLayerAt(pt, selectTolerance, true);
   const fabricHit = copy ? null : Engine.fabricPageAt(pt, s.zoom);
   if (copy || fabricHit) {
     Engine.paperScope.project.deselectAll();
     Engine.setPiecePicked(false);
     Engine.clearPathHandles();
-    if (copy && copy === Engine.getSelectedCopy()) return piecesDrag(ctx, e, { copy });
-    return panDrag(ctx, e, () => {
+    const additive = e.shiftKey || Engine.isSelectMore();
+    const pick = () => {
       Engine.setPickedPath(null);
       Engine.setActiveStampItem(null);
       Engine.setActiveGrainlineItem(null);
-      Engine.setSelectedCopy(copy);
+      if (copy && additive) Engine.toggleSelectedCopy(copy);
+      else Engine.setSelectedCopy(copy);
+      if (Engine.getSelectedCopies().length === 0) Engine.setSelectMore(false);
       Engine.setSelectedFabric(copy ? (copy.data.layoutFabric as string) : fabricHit!.id);
       Engine.updateLayoutSelectionBoxes();
       if (!copy && fabricHit) deps.onFabricPicked?.();
       ctx.redraw();
-    });
+    };
+    const picked = Engine.getSelectedCopies();
+    if (copy && !additive && picked.includes(copy)) {
+      // A tap on one of several picks only it.
+      return piecesDrag(ctx, e, { copies: true, onStill: picked.length > 1 ? pick : undefined });
+    }
+    // A miss while picking several doesn't let go of them.
+    return panDrag(ctx, e, !copy && additive && picked.length > 0 ? undefined : pick);
   }
   // Off the fabrics: what was picked on them is let go.
-  if (Engine.getSelectedCopy() || Engine.getSelectedFabric()) {
+  if (Engine.getSelectedCopies().length > 0 || Engine.getSelectedFabric()) {
     Engine.setSelectedCopy(null);
     Engine.setSelectedFabric(null);
     Engine.updateLayoutSelectionBoxes();
@@ -221,6 +254,7 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
         Engine.setPickedPath(lines.length === 1 && line.selected ? line : null);
         Engine.clearPathHandles();
         Engine.updateLayoutSelectionBoxes();
+        if (!additive) deps.onPiecePicked?.(hitLayer!);
         ctx.redraw();
       };
       return pressItem(ctx, e, line.selected && !additive, selectLine);
@@ -266,6 +300,7 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
           if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
           Engine.clearPathHandles();
           Engine.updateLayoutSelectionBoxes();
+          if (!additive) deps.onPiecePicked?.(hitLayer!);
           ctx.redraw();
         };
         return pressItem(ctx, e, target.selected && !additive, selectTarget);

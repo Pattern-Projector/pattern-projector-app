@@ -32,6 +32,8 @@ describe("An alteration in a pattern saved and opened again", () => {
 
   it("has its marks where they were on the piece, so changing it gives the same piece", async () => {
     AlterEngine.startAlteration("tummy_adjustment");
+    const { moveHandle } = AlterEngine.openDefinition()!;
+    for (const [key, x, y] of [["centreTop", 0, 0], ["sideTop", 960, 0], ["centre", 0, 384], ["side", 960, 384]] as const) moveHandle!(key, new scope.Point(x, y));
     AlterEngine.alterState.spreadAmount = 1;
     AlterEngine.refreshAlteration();
     AlterEngine.commitAlteration();
@@ -51,6 +53,15 @@ describe("An alteration in a pattern saved and opened again", () => {
     expect(again.width).toBeCloseTo(width, 1);
     expect(again.height).toBeCloseTo(height, 1);
     expect(again.area).toBeCloseTo(area, -2);
+  });
+
+  it("keeps the line marked as its cutting line", async () => {
+    const layer = scope.project.layers[0];
+    outline(layer).data.isCuttingLine = true;
+    const svg = Engine.exportSVG();
+    scope.project.clear();
+    await importInitialSvg(svg, "Skirt.svg", { onRasterLoad: () => {}, onOpened: () => {} });
+    expect(outline(scope.project.layers.find((l) => l.name === "Skirt")!).data.isCuttingLine).toBe(true);
   });
 
   it("leaves no empty piece behind, even one with a fabric outline", async () => {

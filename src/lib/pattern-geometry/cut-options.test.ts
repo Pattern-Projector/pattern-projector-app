@@ -89,6 +89,28 @@ describe("the lines a piece can be cut on", () => {
     expect(find([{ ...short[0], styleKey: "thin" }])).toEqual([]);
   });
 
+  /** A cropped hem in dashes, going up the side round a corner: from the right edge to 6 in in, then up to the left edge. */
+  const croppedHem = (gap: number) =>
+    lines([[10, 30], [3, 30]], [[3 - gap, 30], [2.9 - gap, 29.98], [2.86 - gap, 29.94]], [[2.84 - gap, 29.92 - gap], [0, 24]]);
+
+  it("joins a line drawn as separate dashes, round a corner", () => {
+    for (const gap of [0.03, 0.09, 0.18]) {
+      const found = find(croppedHem(gap));
+      expect(found.map((o) => o.strokeIds.sort())).toEqual([["0", "1", "2"]]);
+      expect(found[0].points.some((p) => Math.abs(p.y - 24 * IN) < 1)).toBe(true);
+    }
+  });
+
+  it("keeps lines that are whole as they are, with others drawn close beside them", () => {
+    const found = find(lines(across(30), across(30.15), [[0, 30.3], [4, 30.3]], [[4.1, 30.3], [10, 30.3]]));
+    expect(found.map((o) => o.strokeIds.sort())).toEqual(expect.arrayContaining([["0"], ["1"], ["2", "3"]]));
+    expect(found).toHaveLength(3);
+  });
+
+  it("doesn't join a dash to one beside it or back the way it came", () => {
+    expect(find(lines([[0, 30], [5, 30]], [[4.9, 30.15], [1, 31]]))).toEqual([]);
+  });
+
   it("leaves out a grid drawn page by page", () => {
     expect(find(lines([[-6.8, 30], [0.2, 30]], [[0.2, 30], [7.2, 30]], [[7.2, 30], [14.2, 30]]))).toEqual([]);
     expect(find(lines([[0, 30], [10, 30]], [[-7, 30], [-1, 30]]))).toEqual([]);

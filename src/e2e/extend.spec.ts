@@ -29,12 +29,30 @@ test.describe("Extended mode", () => {
     await expect(projector.locator(".projector-fullscreen-btn")).toBeVisible();
     await expect(projector.locator(".projector-picker")).toBeHidden();
 
+    // The browser's own full screen (F11) has no full screen element, but the button still goes.
+    await projector.evaluate(() => {
+      const real = window.matchMedia.bind(window);
+      (window as any).realMatchMedia = real;
+      window.matchMedia = (q) => (q === "(display-mode: fullscreen)" ? { matches: true, media: q } as MediaQueryList : real(q));
+      window.dispatchEvent(new Event("resize"));
+    });
+    await expect(projector.locator(".projector-fullscreen-btn")).toBeHidden();
+    await projector.evaluate(() => {
+      window.matchMedia = (window as any).realMatchMedia;
+      window.dispatchEvent(new Event("resize"));
+    });
+    await expect(projector.locator(".projector-fullscreen-btn")).toBeVisible();
+
     // Moving a corner here moves it there, in the projector window's pixels.
     const cornerX = () => projector.evaluate(() => Number(document.querySelector(".calibrate-grid-svg circle")?.getAttribute("cx")));
     const before = await cornerX();
     await page.locator(".calibrate-workspace").focus();
     await page.keyboard.press("ArrowRight");
     await expect.poll(cornerX).toBeCloseTo(before + 1, 5);
+
+    // Reset puts it back where it started, there too.
+    await page.locator(".btn-reset-calibrate").click();
+    await expect.poll(cornerX).toBeCloseTo(before, 5);
 
     // Projecting: the projector window shows the pattern.
     await page.locator(".btn-save-project-calibrate").click();
@@ -48,7 +66,7 @@ test.describe("Extended mode", () => {
     await closed;
   });
 
-  test("pinching zooms this screen only, with a warning that it's not true to size", async ({ page, context }) => {
+  test("pinching zooms this screen only, with a chip to go back", async ({ page, context }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
@@ -75,13 +93,14 @@ test.describe("Extended mode", () => {
       deltaY: -100, ctrlKey: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2,
     });
     await expect.poll(matWidth).toBeGreaterThan(widthBefore * 1.05);
-    const banner = page.locator(".warning-banner-container");
-    await expect(banner).toContainText("not true to size");
+    const chip = page.locator(".zoom-chip");
+    await expect(chip).toBeVisible();
+    await expect(page.locator(".warning-banner-container")).toHaveCount(0);
     // The projector is still true to size.
     expect(await projected.evaluate((el) => (el as HTMLElement).style.transform)).toBe(projectedBefore);
 
-    await banner.locator(".warning-link").first().click();
-    await expect(banner).toHaveCount(0);
+    await chip.click();
+    await expect(chip).toBeHidden();
     await expect.poll(matWidth).toBeCloseTo(widthBefore, 0);
   });
 
@@ -109,14 +128,22 @@ test.describe("Extended mode", () => {
     await page.waitForSelector(".calibrate-grid-svg");
     const dialogButton = page.locator(".modal-actions button").last();
     if (await dialogButton.isVisible().catch(() => false)) await dialogButton.click();
-    // No Extend button in the apps: they open the projector when a display is plugged in.
-    await expect(page.locator(".btn-extend")).toHaveCount(0);
+    // Nothing to choose in the apps: they open the projector when a display is plugged in, and
+    // Project from says so.
+    await page.locator(".btn-extend").click();
+    await expect(page.locator(".project-on-menu .dropdown-item")).toHaveCount(0);
+    await expect(page.locator(".project-on-note")).toContainText("Connect your projector");
 
     // What the app does: a second web view at ?display=extended.
     const projector = await context.newPage();
     await projector.goto("/index.html?display=extended");
     await expect(page.locator(".projector-frame-edge")).toBeVisible();
     await expect(projector.locator(".calibrate-grid-svg circle")).toHaveCount(4);
+    // Now it says the projector's connected.
+    await expect(page.locator(".project-on-note")).toHaveCount(0);
+    await page.waitForTimeout(500); // A press right after it closes is ignored.
+    await page.locator(".btn-extend").click();
+    await expect(page.locator(".project-on-note")).toContainText("Your projector is connected");
     // Already full screen on its display: no picker.
     await expect(projector.locator(".projector-picker")).toBeHidden();
 

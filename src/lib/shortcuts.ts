@@ -147,7 +147,7 @@ export const SHORTCUTS = [
     id: "calibrateNudgeLarge", group: "calibration", scopes: CALIBRATE, display: "shift+arrows",
     keys: [k("ArrowUp", { shift: true }), k("ArrowDown", { shift: true }), k("ArrowLeft", { shift: true }), k("ArrowRight", { shift: true })],
   },
-  { id: "calibrateDeselect", group: "calibration", scopes: CALIBRATE, keys: [k("Escape")] },
+  { id: "calibrateDeselect", group: "calibration", scopes: CALIBRATE, keys: [k("Escape"), k("Enter")] },
 ] as const satisfies readonly ShortcutDef[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]["id"];

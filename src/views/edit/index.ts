@@ -13,17 +13,17 @@ import { afterPaint } from "@/lib/opening";
 import { createEditCanvas } from "@/views/edit/canvas";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { renderEditRail, renderEditToolbar, renderDrawerToggle, type EditActions } from "@/views/edit/toolbar";
+import { renderEditRail, renderEditToolbar, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
-import { renderEditDrawer, selectDrawerTab, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
+import { renderEditDrawer, openPieceRow, selectDrawerTab, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { canRedo, canUndo } from "@/views/edit/undo-redo";
 import { waitForCleanUp } from "@/views/edit/clean-up-wait";
-import { leaveCleaningUp, letGoOfOutline, startCleaningUp, stopLooking } from "@/views/edit/clean-up-panel";
+import { cancelLooking, leaveCleaningUp, letGoOfOutline, startCleaningUp, stopLooking } from "@/views/edit/clean-up-panel";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { cancelPickingSizes, startPickingSizes } from "@/views/edit/pick-sizes";
-import { setCuttingOpener, setOpenCuttingPiece } from "@/views/edit/cutting";
+import { getOpenCuttingPiece, setCuttingOpener, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderToolbarStrip } from "@/components/toolbar";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
@@ -51,8 +51,7 @@ export async function renderEditView(): Promise<ViewResult> {
   });
   stripSize?.observe(strip);
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
-  const drawerPlace = placeEditDrawer(drawerSlot);
-  const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
+  const drawerPlace = placeEditDrawer(drawerSlot, { open: drawerOpen, onToggle: () => showDrawer(!drawerOpen) });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
     spinner({ class: "spinner" }),
     el("div", { class: "loading-text" }, [t("Common.loading")]),
@@ -70,7 +69,7 @@ export async function renderEditView(): Promise<ViewResult> {
     getActions: () => actions,
   });
 
-  /** Keeps the Undo and Redo buttons enabled/disabled without rebuilding the drawer or toggle bar. */
+  /** Keeps the Undo and Redo buttons enabled/disabled without rebuilding the drawer. */
   const syncUndoRedoButtons = () => {
     const undoDisabled = !canUndo();
     const redoDisabled = !canRedo();
@@ -93,24 +92,28 @@ export async function renderEditView(): Promise<ViewResult> {
 
   const canvas = createEditCanvas({
     onUIUpdate: () => refreshUI(),
+    onToolbarUpdate: () => {
+      if (!destroyed) showEditToolbar();
+    },
     onSave: () => void saver.save(),
     onShortcut: (id) => handleShortcut(id),
     cleanUp: () => actions.cleanUp?.(),
     onFabricPicked: () => {
-      drawerPlace.expand();
-      if (!drawerOpen) {
-        drawerOpen = true;
-        savePatternDrawerOpen(drawerOpen, fileName);
-      }
       selectDrawerTab("fabrics");
+      showDrawer(true);
       requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
+    },
+    // Its row opens in the list, in view if the list is showing.
+    onPiecePicked: (piece) => {
+      openPieceRow(piece);
+      requestAnimationFrame(() => drawerSlot.querySelector(".edit-piece-open, .edit-piece.active")?.scrollIntoView({ block: "nearest" }));
     },
   });
 
   // The sizes told apart by line style are found in the background: the drawer's sizes, once they're in.
   Engine.setSizesFoundHook(() => refreshUI());
 
-  const fitToScreen = createFitToScreen({ canvas, strip, drawerSlot, isDrawerOpen: () => drawerOpen });
+  const fitToScreen = createFitToScreen({ canvas, strip, drawerSlot, settleDrawer: drawerPlace.settle });
 
   /** As on the rail: a tool's key turns it on, or goes back to Select if it's already on. */
   const pickTool = (tool: Engine.EditSettings["activeTool"]) => {
@@ -258,7 +261,7 @@ export async function renderEditView(): Promise<ViewResult> {
     resetDiscoveryCache(fileName);
     // Measurements saved before they followed their piece are put on its lines, as part of opening it.
     Engine.settleMeasurements();
-    Engine.resetHistory(t("Edit.historyOpened"));
+    Engine.resetHistory();
     // Nothing picked on the fabrics of another pattern.
     Engine.setSelectedCopy(null);
     Engine.setSelectedFabric(null);
@@ -311,7 +314,7 @@ export async function renderEditView(): Promise<ViewResult> {
       if (AlterEngine.alterState.mode !== "none") {
         AlterEngine.cancelAlteration();
         afterChange();
-      } else if (stopLooking() || Engine.undo()) {
+      } else if (cancelLooking() || Engine.undo()) {
         afterChange();
       }
     },
@@ -319,27 +322,23 @@ export async function renderEditView(): Promise<ViewResult> {
       if (Engine.redo()) afterChange();
     },
     flipH: () => {
-      // A copy picked on a fabric: it's turned over.
-      const copy = Engine.getSelectedCopy();
-      if (copy) Engine.turnCopy(copy, "over");
+      // Copies picked on the fabrics: they're turned over, and the pattern's left as it is.
+      const copies = Engine.getSelectedCopies();
+      if (copies.length > 0) Engine.turnCopies(copies, "over");
       else Engine.flipHorizontal();
       afterChange();
     },
     flipV: () => {
-      Engine.flipVertical();
+      const copies = Engine.getSelectedCopies();
+      if (copies.length > 0) Engine.turnCopies(copies, "upsideDown");
+      else Engine.flipVertical();
       afterChange();
     },
     rotate: () => {
-      const copy = Engine.getSelectedCopy();
-      if (copy) Engine.turnCopy(copy, "quarter");
+      const copies = Engine.getSelectedCopies();
+      if (copies.length > 0) Engine.turnCopies(copies, "quarter");
       else Engine.rotate90();
       afterChange();
-    },
-    toggleDrawer: () => {
-      drawerOpen = !drawerOpen;
-      if (drawerOpen) drawerPlace.expand();
-      savePatternDrawerOpen(drawerOpen, fileName);
-      refreshUI();
     },
     save: () => void saver.save(),
     project: () => void openPatternMode("project", { replace: true }),
@@ -347,12 +346,25 @@ export async function renderEditView(): Promise<ViewResult> {
     refreshCanvas: () => canvas.renderDrawings(),
     showRect: (rect) => fitToScreen(rect),
     centreRect: (rect) => fitToScreen(rect, { keepZoom: true }),
-    cleanUp: () => {
+    cleanUp: (from) => {
+      const wasOpen = drawerOpen;
+      const openRow = getOpenCuttingPiece()?.name ?? null;
       // Whatever else was under way is put away first.
       setTool("select");
       selectDrawerTab("pieces");
       showDrawer(true);
-      startCleaningUp({ refresh: () => refreshUI(), refreshCanvas: () => canvas.renderDrawings(), showRect: (rect) => fitToScreen(rect), showDrawer });
+      startCleaningUp({ refresh: () => refreshUI(), refreshCanvas: () => canvas.renderDrawings(), showRect: (rect) => fitToScreen(rect), showDrawer }, from && {
+        ...from,
+        goBack: () => {
+          from.goBack();
+          // As it was left: the piece's row, the drawer and the piece in view.
+          setOpenCuttingPiece(openRow);
+          showDrawer(wasOpen);
+          const piece = Engine.getActiveLayer();
+          const bounds = piece && Engine.getLayerContentBounds(piece);
+          if (bounds) fitToScreen(bounds.expand(bounds.width * 0.2, bounds.height * 0.2));
+        },
+      });
       afterChange();
     },
     isDirty: false,
@@ -362,23 +374,22 @@ export async function renderEditView(): Promise<ViewResult> {
   setCuttingOpener((name) => {
     setOpenCuttingPiece(name);
     selectDrawerTab("pieces");
-    drawerPlace.expand();
-    if (!drawerOpen) {
-      drawerOpen = true;
-      savePatternDrawerOpen(drawerOpen, fileName);
-    }
+    showDrawer(true);
     refreshUI();
     canvas.renderDrawings();
     // All of it in view, with its row: what's under it can be cut off at the bottom of the drawer.
     requestAnimationFrame(() => drawerSlot.querySelector(".edit-piece-open")?.scrollIntoView({ block: "nearest" }));
   });
 
+  /** Opens or closes the drawer: the one place that does. */
   function showDrawer(open: boolean) {
-    if (open) drawerPlace.expand();
     if (drawerOpen === open) return;
+    const fromButton = !!document.activeElement?.matches(".btn-edit-drawer");
     drawerOpen = open;
     savePatternDrawerOpen(drawerOpen, fileName);
-    refreshUI();
+    drawerPlace.setOpen(open, () => refreshUI());
+    // The button's drawn again: it keeps the focus, for the keyboard.
+    if (fromButton) drawerSlot.querySelector<HTMLElement>(".btn-edit-drawer")?.focus({ preventScroll: true });
   }
 
   // ---- Drawing the rail, toolbar and drawer ----
@@ -395,61 +406,60 @@ export async function renderEditView(): Promise<ViewResult> {
 
   function syncDrawer(animate: boolean) {
     container.classList.toggle("drawer-open", drawerOpen);
-    drawerToggleSlot.replaceChildren(...(drawerOpen ? [] : [renderDrawerToggle(actions)]));
-    drawerSlot.replaceChildren(
-      ...(drawerOpen
-        ? [renderEditDrawer({
-            refresh: () => refreshUI(),
-            refreshCanvas: () => canvas.renderDrawings(),
-            undo: () => actions.undo(),
-            redo: () => actions.redo(),
-            save: () => actions.save(),
-            isDirty: saver.isDirty(),
-            zoomIn: () => zoomBy(1.25),
-            zoomOut: () => zoomBy(1 / 1.25),
-            selectPenTool: () => setTool("trace"),
-            showRect: (rect) => actions.showRect?.(rect),
-            centreRect: (rect) => actions.centreRect?.(rect),
-            cleanUp: () => actions.cleanUp?.(),
-            showDrawer,
-            pickSizes: () => {
-              if (waitForCleanUp()) return;
-              // Whatever else was under way is put away first.
-              setTool("select");
-              startPickingSizes();
-              // On a phone the drawer covers the lines to tap.
-              if (window.innerWidth < 720) {
-                drawerOpen = false;
-                savePatternDrawerOpen(drawerOpen, fileName);
-              }
-              afterChange();
-            },
-            pickFabric: (id) => {
-              if (Engine.getSelectedFabric()?.id === id && !Engine.getSelectedCopy()) {
-                Engine.setSelectedFabric(null);
-                refreshUI();
-                canvas.renderDrawings();
-                return;
-              }
-              if (Engine.settings.activeTool !== "select") setTool("select");
-              Engine.setSelectedCopy(null);
-              Engine.setSelectedFabric(id);
-              selectDrawerTab("fabrics");
-              // Its page in view, once it has one.
-              const page = Engine.fabricPages().find((p) => p.fabric.id === id);
-              if (page) fitToScreen(page.rect.expand(page.rect.width * 0.1, page.rect.height * 0.1));
-              refreshUI();
-              canvas.renderDrawings();
-              requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
-            },
-          }, { animate })]
-        : []),
-    );
+    drawerSlot.replaceChildren(renderEditDrawer({
+      refresh: () => refreshUI(),
+      refreshCanvas: () => canvas.renderDrawings(),
+      undo: () => actions.undo(),
+      redo: () => actions.redo(),
+      save: () => actions.save(),
+      isDirty: saver.isDirty(),
+      zoomIn: () => zoomBy(1.25),
+      zoomOut: () => zoomBy(1 / 1.25),
+      selectPenTool: () => setTool("trace"),
+      showRect: (rect) => actions.showRect?.(rect),
+      centreRect: (rect) => actions.centreRect?.(rect),
+      cleanUp: () => actions.cleanUp?.(),
+      showDrawer,
+      pickSizes: () => {
+        if (waitForCleanUp()) return;
+        // Whatever else was under way is put away first.
+        setTool("select");
+        startPickingSizes();
+        // On a phone the drawer covers the lines to tap.
+        if (window.innerWidth < 720) showDrawer(false);
+        afterChange();
+      },
+      pickFabric: (id) => {
+        if (Engine.getSelectedFabric()?.id === id && Engine.getSelectedCopies().length === 0) {
+          Engine.setSelectedFabric(null);
+          refreshUI();
+          canvas.renderDrawings();
+          return;
+        }
+        if (Engine.settings.activeTool !== "select") setTool("select");
+        Engine.setSelectedCopy(null);
+        Engine.setSelectedFabric(id);
+        selectDrawerTab("fabrics");
+        // Its page in view, once it has one.
+        const page = Engine.fabricPages().find((p) => p.fabric.id === id);
+        if (page) fitToScreen(page.rect.expand(page.rect.width * 0.1, page.rect.height * 0.1));
+        refreshUI();
+        canvas.renderDrawings();
+        requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
+      },
+    }, { animate, open: drawerOpen, headerOnly: !drawerPlace.showsContent() }));
   }
 
   /** While the panels are being drawn, and whether they've to be drawn again after. */
   let refreshing = false;
   let refreshAgain = false;
+
+  /** Which alteration is open, and which of the piece's steps it is. Null for none. */
+  const openAlteration = () => {
+    const alter = AlterEngine.alterState;
+    return alter.mode === "none" ? null : [alter.mode, alter.originalLayerName, alter.stepsBefore.length].join(":");
+  };
+  let lastAlteration = openAlteration();
 
   /**
    * Draws the rail, toolbar and drawer again. Taking away a box being typed in (a piece's new name)
@@ -459,6 +469,14 @@ export async function renderEditView(): Promise<ViewResult> {
   function refreshUI() {
     if (refreshing) {
       refreshAgain = true;
+      return;
+    }
+    const alteration = openAlteration();
+    const justOpened = alteration !== null && alteration !== lastAlteration;
+    lastAlteration = alteration;
+    // On a phone the drawer covers the piece being altered. Closing it draws the panels again.
+    if (justOpened && drawerOpen && window.innerWidth < 720) {
+      showDrawer(false);
       return;
     }
     refreshing = true;
@@ -478,7 +496,8 @@ export async function renderEditView(): Promise<ViewResult> {
     // up: that's one step, when it's applied).
     if (AlterEngine.alterState.mode === "none") Engine.commitHistory();
     const existingContent = drawerSlot.querySelector<HTMLElement>(".edit-drawer-content");
-    if (existingContent) {
+    // Hidden, a list says it's at its top.
+    if (existingContent && drawerPlace.showsContent()) {
       saveScrollPosition(getPatternDrawerScrollKey(), existingContent.scrollLeft, existingContent.scrollTop);
     }
     const wasAlreadyOpen = Boolean(drawerSlot.querySelector(".edit-drawer"));
@@ -487,12 +506,8 @@ export async function renderEditView(): Promise<ViewResult> {
     if (railTools && state.headerToolbar) railTools.replaceChildren(state.headerToolbar);
     showEditToolbar();
     syncDrawer(!wasAlreadyOpen);
-    if (drawerOpen) {
-      const newContent = drawerSlot.querySelector<HTMLElement>(".edit-drawer-content");
-      if (newContent) {
-        restoreScrollPosition(newContent, getPatternDrawerScrollKey(), "y");
-      }
-    }
+    const newContent = drawerSlot.querySelector<HTMLElement>(".edit-drawer-content");
+    if (newContent) restoreScrollPosition(newContent, getPatternDrawerScrollKey(), "y");
     canvas.updateCursor();
   }
 
@@ -512,7 +527,7 @@ export async function renderEditView(): Promise<ViewResult> {
   canvas.workspace.addEventListener("pointerup", refreshAfterGesture);
   canvas.workspace.addEventListener("pointercancel", refreshAfterGesture);
 
-  container.append(canvas.workspace, strip, statusSlot, drawerToggleSlot, drawerSlot, status);
+  container.append(canvas.workspace, strip, statusSlot, drawerSlot, status);
   void saver.refreshStatusChip();
   if (requestedTool === "split") {
     autoOpenFindPiecesWizardIfEligible(actions, () => !destroyed);

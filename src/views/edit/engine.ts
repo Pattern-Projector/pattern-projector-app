@@ -15,6 +15,7 @@ export * from "./engine/layers";
 export * from "./engine/piece-order";
 export * from "./engine/piece-detect";
 export * from "./engine/style-select";
+export * from "./engine/pick-style";
 export * from "./engine/size-outlines";
 export * from "./engine/grade-size";
 export * from "./engine/missed-size";
@@ -168,6 +169,8 @@ export function setLayersVisible(layers: paper.Layer[], visible: boolean) {
   } else if (!visible) {
     clearPathHandles();
   }
+  // The piece picked is let go when it's hidden.
+  if (!isLayerVisible(paperScope?.project?.activeLayer as paper.Layer | undefined)) setPiecePicked(false);
   if (activeTracePath) updateTraceNodeMarkers();
   // A hidden piece isn't laid out: nor are its copies.
   syncLayoutCopies();
@@ -287,10 +290,11 @@ setHistoryHooks({
     checkEditedOutline();
     // Layers shown or hidden since then stay as they are now.
     showPatternLayers();
-    syncLayoutCopies();
+    // Where the step had them, not where they were till now.
+    syncLayoutCopies({ recordFirst: false });
   },
   // The copies on the fabrics follow the pieces: made again once a change is finished.
-  onCommitted: syncLayoutCopies,
+  onCommitted: () => syncLayoutCopies(),
   saveSettings: (alreadySnapshotted?: boolean) => {
     saveSettings(alreadySnapshotted);
   },
@@ -471,7 +475,7 @@ export async function loadSettings(fileName: string) {
     }
   }
   if (paperScope) paperScope.project.clear();
-  resetHistory("Initial");
+  resetHistory();
 }
 
 function isLassoLayerEligible(layer: paper.Layer | null | undefined): boolean {

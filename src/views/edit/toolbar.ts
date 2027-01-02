@@ -5,9 +5,10 @@
  */
 import { renderUnitDropdown } from "@/components/dropdown/unit";
 import { state } from "@/state";
-import { el } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
+import { largestTextInSelection } from "@/views/edit/picked-name";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { canDeleteForTool, deleteForTool } from "@/views/edit/delete";
 import { renderDropdown } from "@/components/dropdown";
@@ -21,16 +22,16 @@ import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
-import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
+import type { CleanUpFrom } from "@/views/edit/clean-up-panel";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { isPickingSizes, renderPickSizesToolbar } from "@/views/edit/pick-sizes";
-import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { alterationUi } from "@/views/edit/alterations";
+import { cleanUpFirstButton, wrongLineOffer } from "@/views/edit/alterations/clean-up-first";
 import { openAlterationPanel } from "@/views/edit/alteration-panel";
 import { buildPieceAlterationMenuItems } from "@/views/edit/drawer";
 import { openMenuPopover } from "@/views/edit/menu-popover";
@@ -52,7 +53,6 @@ export interface EditActions {
   flipH: () => void;
   flipV: () => void;
   rotate: () => void;
-  toggleDrawer: () => void;
   save: () => void;
   project?: () => void;
   /** Redraws the rail and toolbar (after a selection or setting changes). */
@@ -63,8 +63,8 @@ export interface EditActions {
   showRect?: (rect: paper.Rectangle) => void;
   /** Moves this part of the canvas to the middle of the screen, zooming out only if it doesn't fit. */
   centreRect?: (rect: paper.Rectangle) => void;
-  /** Opens Clean up outlines, in the Layers tab. */
-  cleanUp?: () => void;
+  /** Starts Clean up, in the Pieces tab. `from`: the alteration to go back to after. */
+  cleanUp?: (from?: CleanUpFrom) => void;
   /** Whether there are unsaved edits to the pattern. */
   isDirty?: boolean;
 }
@@ -282,34 +282,6 @@ function linesModeControl(mode: Engine.LinesMode, actions: EditActions): HTMLEle
 /** Picked in the piece dropdown for a new piece (not a piece's name: those are paper-safe). */
 const NEW_PIECE = "\u0000new";
 
-/** Largest non-empty text in `picked`, to pre-fill a new piece's name. */
-function largestTextInSelection(picked: paper.Item[]): string | null {
-  type Candidate = { text: string; size: number; area: number };
-  let best: Candidate | null = null;
-  const consider = (c: Candidate) => {
-    if (!best || c.size > best.size || (c.size === best.size && c.area > best.area)) {
-      best = c;
-    }
-  };
-  const visit = (item: paper.Item) => {
-    if (item.className === "PointText") {
-      const pt = item as paper.PointText;
-      const text = (pt.content || "").trim().replace(/\s+/g, " ");
-      if (!text) return;
-      const fontSize = typeof pt.fontSize === "number" ? pt.fontSize : parseFloat(String(pt.fontSize)) || 0;
-      const size = fontSize * Math.abs(pt.scaling?.y ?? 1);
-      const area = pt.bounds?.area || 0;
-      consider({ text, size, area });
-      return;
-    }
-    if (item.children) {
-      for (const child of item.children) visit(child);
-    }
-  };
-  for (const item of picked) visit(item);
-  return (best as Candidate | null)?.text ?? null;
-}
-
 /** Start/end arrow and grainline controls for an open path. */
 function renderOpenPathControls(
   openPath: NonNullable<ReturnType<typeof Engine.getActiveNodeOpenPath>>,
@@ -456,6 +428,18 @@ function lineLengthsButton(actions: EditActions): HTMLElement {
   });
 }
 
+/** Measure: the unit every measurement is shown in. */
+function measureUnitDropdown(actions: EditActions): HTMLElement {
+  const unit = Engine.measureUnit();
+  const dropdown = pairUnit(unit, () => {
+    Engine.setMeasureUnit(unit === "in" ? "cm" : "in");
+    actions.refresh();
+    actions.refreshCanvas();
+  });
+  dropdown.classList.add("edit-measure-unit");
+  return dropdown;
+}
+
 /** Measure: keeps the measurements showing with the other tools, and adds new ones to them. */
 function keepMeasurementsButton(actions: EditActions): HTMLElement {
   const active = Engine.settings.keepMeasurements;
@@ -511,11 +495,33 @@ function renderPieceAssignmentControls(picked: paper.Item[], actions: EditAction
   }
 }
 
-/** One unit for a pair of boxes (X and Y, or width and height), after them. */
+/** One unit for several values: a pair of boxes (X and Y, or width and height), after them, or the measurements. */
 function pairUnit(unit: "in" | "cm", toggle: () => void): HTMLElement {
   const dropdown = renderUnitDropdown(["in", "cm"], unit, toggle, { label: t("Common.unit"), title: t("Common.unit") });
   dropdown.classList.add("edit-pair-unit");
   return dropdown;
+}
+
+/** Breaks the line at the points picked (Points, and Pen between lines). */
+function renderBreakButton(actions: EditActions, content: HTMLElement[]): void {
+  const state = Engine.breakState();
+  if (state === "hidden") return;
+  content.push(
+    textButton({
+      icon: "break_line",
+      text: t("Edit.breakLine"),
+      title: t("Edit.breakLineTitle"),
+      className: "btn-node-break",
+      disabled: state === "disabled",
+      onclick: () => {
+        if (!Engine.breakAtSelectedNodes()) return;
+        Engine.saveSettings();
+        actions.refresh();
+        actions.refreshCanvas();
+        showToast(t("Edit.brokeLine"));
+      },
+    }),
+  );
 }
 
 function renderNodePositionControls(actions: EditActions, content: HTMLElement[]): void {
@@ -579,8 +585,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   } else if (isPickingSizes()) {
     // Picking a line of each size, for New size: Cancel, and Use with how many are picked.
     content.push(renderPickSizesToolbar(actions));
-  } else if (s.activeTool === "select" && Engine.getSelectedCopy()) {
-    renderCopyControls(Engine.getSelectedCopy()!, actions, content);
+  } else if (s.activeTool === "select" && Engine.getSelectedCopies().length > 0) {
+    renderCopyControls(Engine.getSelectedCopies(), actions, content);
   } else if (s.activeTool === "select") {
     const picked = selectedItems();
     const hasSelection = picked.length > 0;
@@ -669,6 +675,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
         actions.refreshCanvas();
       }));
     }
+    renderBreakButton(actions, content);
     const openPath = Engine.getActiveNodeOpenPath();
     if (openPath) {
       renderOpenPathControls(openPath, actions, content);
@@ -679,6 +686,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   } else if (s.activeTool === "trace") {
     content.push(snapAngleButton(actions));
     if (!Engine.activeTracePath) {
+      renderBreakButton(actions, content);
       const openPath = Engine.getActiveNodeOpenPath();
       if (openPath) {
         renderOpenPathControls(openPath, actions, content);
@@ -687,7 +695,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       renderNodePositionControls(actions, content);
     }
   } else if (s.activeTool === "guideline" || s.activeTool === "measure") {
-    content.push(lineLengthsButton(actions), keepMeasurementsButton(actions));
+    content.push(measureUnitDropdown(actions), lineLengthsButton(actions), keepMeasurementsButton(actions));
     if (s.guidelines.length > 1) content.push(clearMeasurementsButton(actions));
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);
@@ -712,28 +720,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   ]);
 }
 
-/** The floating button that opens the drawer (pieces, fabric, history, downloads), with Undo,
- * Redo and Save beside it, in a row in the top right below the toolbar while the drawer's closed. It has grab
- * handles at each end, to move it out of the way. */
-export function renderDrawerToggle(actions: EditActions): HTMLElement {
-  const toggle = el("div", { class: "edit-drawer-toggle" }, [
-    ...undoRedoButtons(actions.undo, actions.redo),
-    saveButton(actions.save, !!actions.isDirty),
-    iconButton({
-      icon: "view_sidebar",
-      title: t("Edit.pieces"),
-      label: t("Edit.pieces"),
-      className: "btn-edit-drawer",
-      onclick: actions.toggleDrawer,
-    }),
-  ]);
-  makeFloatingDraggable(toggle, {
-    id: "edit-drawer-toggle",
-    orientation: "horizontal",
-  });
-  return toggle;
-}
-
 // ---- Draw: the rectangle ----
 
 const PX_PER: Record<"in" | "cm", number> = { in: 96, cm: 96 / 2.54 };
@@ -754,7 +740,7 @@ function renderRectangleControls(actions: EditActions, content: HTMLElement[]): 
   const side = (which: "w" | "h") => {
     const stepper = renderStepper(which === "w" ? w : h, 0.1, null, (val) => {
       if (rect) {
-        Engine.pushHistory(t("Edit.historyRect"));
+        Engine.pushHistory();
         Engine.updateSelectedRectangleDimensions(which === "w" ? val : undefined, which === "h" ? val : undefined);
         actions.refreshCanvas();
       } else if (which === "w") {
@@ -806,7 +792,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
     const override = side >= 0 ? path?.data?.segmentOverrides?.[side] : undefined;
     if (override !== undefined) value = parseFloat(String(override));
     const apply = (val: number) => {
-      Engine.pushHistory(t("Edit.historySeam"));
+      Engine.pushHistory();
       if (side >= 0) Engine.updateSelectedSeamAllowanceSegment(val);
       else {
         s.seamAllowanceDistance = String(val);
@@ -912,15 +898,32 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
 
 function renderAlterControls(actions: EditActions, content: HTMLElement[]): void {
   const mode = AlterEngine.alterState.mode;
-  if (mode !== "none") content.push(...alterationUi(mode).controls(actions));
+  if (mode === "none") return;
+  // With no cutting line to go by, its own settings do nothing yet.
+  if (AlterEngine.lacksCuttingLine()) return void content.push(...cleanUpFirstButton(actions));
+  content.push(...wrongLineOffer(actions), ...alterationUi(mode).controls(actions));
 }
 
-/** A copy picked on a fabric: which it is, and turning it over, turning it, or going to its piece. */
-function renderCopyControls(copy: paper.Group, actions: EditActions, content: HTMLElement[]) {
+/** The copies picked on the fabrics: which one it is or how many, turning them over, turning them, or going to the one's piece. */
+function renderCopyControls(copies: paper.Group[], actions: EditActions, content: HTMLElement[]) {
+  const [copy] = copies;
   content.push(
-    el("span", { class: "edit-copy-name" }, [`${copy.name} · ${Engine.fabricName(copy.data.layoutFabric)}`]),
+    copies.length > 1
+      ? renderSelectionChip(copies.length, () => {
+          Engine.setSelectedCopy(null);
+          Engine.setSelectMore(false);
+          Engine.updateLayoutSelectionBoxes();
+          actions.refresh();
+          actions.refreshCanvas();
+        })
+      : el("span", { class: "edit-copy-name" }, [`${copy.name} · ${Engine.fabricName(copy.data.layoutFabric)}`]),
+    selectMoreButton(actions),
     iconButton({ icon: "flip", title: withShortcut(t("Common.flipHorizontal"), "flipH"), label: t("Common.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
+    iconButton({ icon: "flip", title: withShortcut(t("Common.flipVertical"), "editFlipV"), label: t("Common.flipV"), className: "btn-edit-flip-v", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
     iconButton({ icon: "rotate_right", title: withShortcut(t("Common.rotateRight"), "rotateCW"), label: t("Common.rotate"), className: "btn-edit-rotate", onclick: actions.rotate }),
+  );
+  if (copies.length > 1) return;
+  content.push(
     iconButton({
       icon: "near_me",
       title: t("Edit.goToPiece"),

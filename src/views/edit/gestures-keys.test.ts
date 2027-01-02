@@ -51,7 +51,7 @@ describe("edit view gestures: more keys, the loupe, the cursor and finding lines
     layer.activate();
     Engine.settings.activeLayerName = "Piece 1";
     state.currentFileName = "test.svg";
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     refreshUI.mockClear();
     // The loupe copies the canvas's pixels, which the test canvas hasn't.
     vi.spyOn(Magnifier, "drawMagnified").mockImplementation(() => {});
@@ -97,7 +97,7 @@ describe("edit view gestures: more keys, the loupe, the cursor and finding lines
     });
 
     it("undoes and redoes", () => {
-      Engine.pushHistory("Added a line");
+      Engine.pushHistory();
       line([100, 100], [300, 100]);
       Engine.saveSettings();
       Engine.commitHistory();

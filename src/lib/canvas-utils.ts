@@ -108,6 +108,40 @@ export function toMatrix3dString(m: Matrix3x3): string {
   return `matrix3d(${m[0]}, ${m[3]}, 0, ${m[6]}, ${m[1]}, ${m[4]}, 0, ${m[7]}, 0, 0, 1, 0, ${m[2]}, ${m[5]}, 0, ${m[8]})`;
 }
 
+/** The transform that undoes `m`, or null when there isn't one. */
+export function invert3x3(m: Matrix3x3): Matrix3x3 | null {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  if (!det || !isFinite(det)) return null;
+  const k = 1 / det;
+  return [
+    A * k, -(b * i - c * h) * k, (b * f - c * e) * k,
+    B * k, (a * i - c * g) * k, -(a * f - c * d) * k,
+    C * k, -(a * h - b * g) * k, (a * e - b * d) * k,
+  ] as Matrix3x3;
+}
+
+/**
+ * What `m` does right round where it puts something at `at`, without its perspective: a CSS matrix
+ * that puts that same point at `to`, `scale` times as big. Null when nothing in front of the horizon
+ * lands there. Close to the point it can't be told from the real thing, and however strong the warp,
+ * the browser can work out which part of a big drawing shows. It can't when some of the drawing's
+ * past the horizon.
+ */
+export function flatMatrixAt(m: Matrix3x3, at: Point, to: Point, scale: number): string | null {
+  const inv = invert3x3(m);
+  if (!inv) return null;
+  const nearness = inv[6] * at.x + inv[7] * at.y + inv[8];
+  if (!(nearness > 1e-9)) return null;
+  const x = (inv[0] * at.x + inv[1] * at.y + inv[2]) / nearness;
+  const y = (inv[3] * at.x + inv[4] * at.y + inv[5]) / nearness;
+  const k = scale * nearness;
+  const a = (m[0] - at.x * m[6]) * k, b = (m[3] - at.y * m[6]) * k;
+  const c = (m[1] - at.x * m[7]) * k, d = (m[4] - at.y * m[7]) * k;
+  return `matrix(${[a, b, c, d, to.x - a * x - c * y, to.y - b * x - d * y].map((n) => +n.toFixed(6)).join(", ")})`;
+}
+
 export function getPointInQuad(pts: Point[], u: number, v: number): Point {
   if (pts.length < 4) return { x: 0, y: 0 };
   const src = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];

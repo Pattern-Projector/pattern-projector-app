@@ -33,7 +33,7 @@ interface EditCanvasContext {
 /** The edit canvases still showing, oldest first. Two can be open for a moment when the view is redrawn. */
 const liveScopes: paper.PaperScope[] = [];
 
-export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () => void; onShortcut?: (id: ShortcutId) => boolean; onFabricPicked?: () => void; cleanUp?: () => void }): EditCanvasContext {
+export function createEditCanvas(opts?: { onUIUpdate?: () => void; onToolbarUpdate?: () => void; onSave?: () => void; onShortcut?: (id: ShortcutId) => boolean; onFabricPicked?: () => void; onPiecePicked?: (piece: paper.Layer) => void; cleanUp?: () => void }): EditCanvasContext {
   const workspace = el("div", {
     class: "edit-workspace",
     style: "flex: 1; position: relative; overflow: hidden; background: transparent; cursor: default; touch-action: none; min-height: 0; min-width: 0;",
@@ -213,6 +213,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
     scope.project.layers.forEach((layer) => {
       if (layer.name === "Background" || !layer.visible) return;
+      // Drawn on a fabric, they'd stretch the pattern's page over to it.
+      if (Engine.isMarkingsLayer(layer) && Engine.pageFabrics().length) return;
       const lb = Engine.getLayerContentBounds(layer);
       if (lb && lb.width > 0 && lb.height > 0) b = b ? b.unite(lb) : lb.clone();
     });
@@ -281,16 +283,19 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     AlterEngine.syncShownOriginal();
     // On top of the open piece: its sides and lines to choose from.
     renderCuttingChoices();
-    // Picking pieces to join: the ones picked, on top.
-    renderJoinChoices();
-    // Picking the sizes by their lines: the lines picked.
-    renderSizePicks();
-    // Cleaning up outlines: the new ones, over the pattern.
-    renderCleanUpPreview();
-    // A traced piece's label says how to cut it, under its name.
-    syncCutLabels();
-    // A copy picked on a fabric: its box, round the copy as made again.
-    if (Engine.getSelectedCopy()) Engine.updateLayoutSelectionBoxes();
+    // None of these can change while an alteration's mark is dragged, and each looks through the whole pattern.
+    if (!AlterEngine.isPieceHeld()) {
+      // Picking pieces to join: the ones picked, on top.
+      renderJoinChoices();
+      // Picking the sizes by their lines: the lines picked.
+      renderSizePicks();
+      // Cleaning up outlines: the new ones, over the pattern.
+      renderCleanUpPreview();
+      // A traced piece's label says how to cut it, under its name.
+      syncCutLabels();
+    }
+    // Copies picked on the fabrics: their box, round the copies as made again.
+    if (Engine.getSelectedCopies().length > 0) Engine.updateLayoutSelectionBoxes();
     // Measurements kept showing follow what the other tools change. Measure draws its own.
     if (Engine.settings.activeTool !== "guideline") Engine.updateGuidelinesOverlay();
     updateCursor();
@@ -328,9 +333,11 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     renderDrawings,
     updateCursor,
     refreshUI: opts?.onUIUpdate,
+    refreshToolbar: opts?.onToolbarUpdate,
     onSave: opts?.onSave,
     onShortcut: opts?.onShortcut,
     onFabricPicked: opts?.onFabricPicked,
+    onPiecePicked: opts?.onPiecePicked,
     cleanUp: opts?.cleanUp,
   });
 

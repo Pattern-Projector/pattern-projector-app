@@ -7,6 +7,7 @@ import type { AlterationId, AlterMode, SavedAlteration } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { alterationDef, isRegistered, openDefinition, savedAlteration, savedRecord, settingsOf, type AlterationDef } from "./registry";
 import { layerNamed } from "./dart-geometry";
+import { letGoOfPiece } from "./held-piece";
 import { placeOf } from "./printed-lines";
 import { setAsOn } from "./repeat";
 import { alteredName } from "./utils";
@@ -172,7 +173,9 @@ function withoutOpenAlteration<T>(fn: () => T): T {
   }
 }
 Engine.setIOHooks({ aroundExport: withoutOpenAlteration });
-Engine.setHistoryHooks({ isAlterationOpen: () => alterState.mode !== "none" });
+const isOpen = () => alterState.mode !== "none";
+Engine.setHistoryHooks({ isAlterationOpen: isOpen });
+Engine.setIsAltering(isOpen);
 Engine.setMeasuredAlteration(() =>
   alterState.mode === "none"
     ? null
@@ -219,34 +222,50 @@ export function cancelAlteration() {
 
   openDefinition()?.reset();
   forgetOpenAlteration();
-  alterState.internalItemBackups = [];
 }
 
 
-export function commitAlteration() {
+/** How the alteration opened again was set when it opened; null for a new one. */
+let openedAs: string | null = null;
+
+/** How the open alteration is set, to tell whether it's been changed. Rounded, as working it out again can shift a point by a hair. */
+function setAs(): string | null {
+  const settings = openDefinition()?.current();
+  if (!settings) return null;
+  const { seamAllowanceStr, seamAllowanceUnit, grainLine } = alterState;
+  return JSON.stringify([settings, seamAllowanceStr, seamAllowanceUnit, grainLine], (_, v) => (typeof v === "number" ? Number(v.toFixed(4)) : v));
+}
+
+/**
+ * Applies the alteration being made. One opened again and left as it was keeps the piece as it was
+ * saved: the app may work it out differently now, and the fabric may be cut already. `again` works it
+ * out again all the same (the tests check that gives the same piece).
+ */
+export function commitAlteration({ again = false } = {}) {
   const def = openDefinition();
-  if (def) commitRegistered(def);
+  if (!def) return;
+  if (!again && openedAs !== null && setAs() === openedAs) cancelAlteration();
+  else commitRegistered(def);
 }
 
 /** Forgets the alteration being made, once it's finished or cancelled. */
 function forgetOpenAlteration() {
+  letGoOfPiece();
+  openedAs = null;
   alterState.mode = "none";
   clearStepState();
   alterState.reopenedPieces = [];
   alterState.slashStart = null;
   alterState.slashEnd = null;
   alterState.slashCorners = [];
+  alterState.slashPivotAtCorner = false;
   alterState.reliefStart = null;
   alterState.reliefEnd = null;
-  alterState.reliefNodes = [];
   alterState.slashSwapped = false;
   alterState.slashSeveral = null;
   alterState.originalLayerName = null;
   alterState.alteredLayerName = null;
   alterState.hiddenPieceNames = [];
-  alterState.splitSideA = [];
-  alterState.splitSideB = [];
-  alterState.movedNodes = [];
   alterState.currentSpreadAngle = 0;
   alterState.currentSpreadTranslation = null;
 
@@ -404,6 +423,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
 
   alterState.mode = record?.type || "bust_adjustment";
   if (saved) alterationDef(saved.id).start(saved.settings);
+  openedAs = setAs();
 }
 
 /** A piece with steps done again on it: a hidden piece of its own, or with none, the piece itself. */
@@ -492,7 +512,9 @@ export function changeStep(target: paper.Layer, index: number) {
     showToast(t("Edit.alterationCantChange"));
     return;
   }
-  if (openStep(piece, step.type, steps.slice(0, index), steps.slice(index + 1))) alterationDef(step.type).start(settings);
+  if (!openStep(piece, step.type, steps.slice(0, index), steps.slice(index + 1))) return;
+  alterationDef(step.type).start(settings);
+  openedAs = setAs();
 }
 
 /**

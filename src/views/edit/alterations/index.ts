@@ -33,8 +33,6 @@ export interface AlterationUi {
   label: () => string;
   /** How it's offered in the Add alteration menu (slash and spread is also Lengthen or shorten). */
   menu: () => MenuItem[];
-  /** Whether a piece has what it needs. Without this, it's offered on every piece. */
-  offered?: (layer: paper.Layer) => boolean;
   /** A step's name in the piece's list, if it isn't the label (a lengthen, say). */
   stepName?: (settings: unknown) => string;
   /** Along the top while it's being made, after Cancel and Apply. */

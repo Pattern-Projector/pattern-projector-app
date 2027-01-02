@@ -24,9 +24,11 @@ import { afterPaint } from "@/lib/opening";
 import { applyTheme } from "@/lib/theme";
 import { installState } from "@/lib/install-state";
 import { installPressMenus } from "@/lib/press-menus";
+import { installFocusKeeper } from "@/lib/focus";
 
 // Menus open on press and choose on release.
 installPressMenus();
+installFocusKeeper();
 
 // Prevent iOS Safari pinch-to-zoom gestures
 document.addEventListener("gesturestart", (e) => e.preventDefault());

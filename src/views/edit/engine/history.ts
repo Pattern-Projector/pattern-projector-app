@@ -1,7 +1,6 @@
 import paper from "paper";
-import { exportPatternJSON, isLayoutCopy, notePatternSnap, paperScope, patternSnapOf, settings, setActiveTracePath, snapshotProject, whereDiffers } from "./state";
+import { exportPatternJSON, notePatternSnap, paperScope, patternSnapOf, settings, setActiveTracePath, snapshotProject, whereDiffers } from "./state";
 import { assemble, restorePattern, sameSnaps, snapStrings, type PatternSnap } from "./pattern-snapshot";
-import { t } from "@/lib/i18n";
 import { repairFillRules } from "./fill-rule";
 import { showPatternLayers } from "./layers";
 
@@ -22,7 +21,6 @@ interface HistoryEntry {
   /** A hash of the pattern without helpers or selection (see patternKey), worked out when first
    * compared: the pattern itself again would double what each step keeps. */
   key?: string;
-  label: string;
 }
 
 interface HistoryHooks {
@@ -55,9 +53,9 @@ export function setHistoryHooks(newHooks: HistoryHooks) {
 
 /**
  * Takes out the background and the helpers: a pattern read in whole may have old ones in it. With
- * `keepBackground`, the background layer stays as it is (nothing was read into it), but for the
- * copies laid out on the fabrics: they're made again from the step's settings (and, left, would
- * say they're where they were before going back). The helpers in the pattern's layers go.
+ * `keepBackground`, the background layer stays as it is (nothing was read into it): the copies laid
+ * out on the fabrics are put where the step has them by onRestored. The helpers in the pattern's
+ * layers go.
  */
 function purgeHelperAndBackgroundItems(keepBackground = false) {
   if (!paperScope || !paperScope.project) return;
@@ -66,34 +64,15 @@ function purgeHelperAndBackgroundItems(keepBackground = false) {
   const inBackground = (i: paper.Item) => i.layer?.name === 'Background';
   const stale = paperScope.project.getItems({
     match: (i: paper.Item) =>
-      keepBackground && inBackground(i)
-        ? isLayoutCopy(i)
-        : i.name === 'fabricBoundary' || !!i.data?.isHelper,
+      !(keepBackground && inBackground(i)) && (i.name === 'fabricBoundary' || !!i.data?.isHelper),
   });
   stale.forEach(i => i.remove());
-}
-
-function getDefaultActionLabel(tool: string): string {
-  switch (tool) {
-    case "select": return t("Edit.historyMoved");
-    case "trace": return t("Edit.historyDrewLine");
-    case "node": return t("Edit.historyMovedPoints");
-    case "rectangle": return t("Edit.historyDrewRect");
-    case "notch": return t("Edit.historyAddNotch");
-    case "guideline": return t("Edit.historyDrewGuideline");
-    case "text": return t("Edit.historyAddText");
-    case "stamp": return t("Edit.historyAddStamp");
-    case "seam_allowance": return t("Edit.historyAddSeam");
-    case "alter": return t("Edit.historyAltered");
-    case "layout": return t("Edit.historyLaidOut");
-    default: return t("Edit.historyChanged");
-  }
 }
 
 /** What the history is about: the pattern, not the tools' settings or the view. A change to
  * anything else alone isn't a step, and going back keeps where the view is. */
 const PATTERN_KEYS = ["paperJSON", "guidelines", "hiddenPieceNames", "pieceOrder", "fabrics", "groups", "measurementSizes", "styleSizes", "cleanUp"];
-const KEPT_ON_RESTORE = ["zoom", "panX", "panY", "showFabrics", "lineLengths", "keepMeasurements"];
+const KEPT_ON_RESTORE = ["zoom", "panX", "panY", "showFabrics", "lineLengths", "keepMeasurements", "measureUnit"];
 
 /** paper.js's exported JSON without the on-screen helpers (handles, guideline overlays), what's
  * selected or what's hidden with its layer: none is a change to the pattern (a hidden piece is, and
@@ -138,7 +117,7 @@ export function patternText(paper: string): string {
 }
 
 /** The settings as they are now, as a step. */
-export function capture(label: string): HistoryEntry {
+export function capture(): HistoryEntry {
   const { paperJSON, ...rest } = settings as unknown as Record<string, unknown>;
   const patternRest: Record<string, unknown> = {};
   for (const k of PATTERN_KEYS) if (k !== "paperJSON") patternRest[k] = rest[k];
@@ -149,7 +128,6 @@ export function capture(label: string): HistoryEntry {
     snap,
     rest: JSON.stringify(rest),
     patternRest: JSON.stringify(patternRest),
-    label,
   };
 }
 
@@ -203,10 +181,6 @@ function samePaper(a: HistoryEntry, b: HistoryEntry): boolean {
   return patternKey(a) === patternKey(b);
 }
 
-/** The label of a change that's been started (pushHistory, called before most changes) but not
- * yet recorded. */
-let pendingLabel: string | null = null;
-
 /**
  * Whether two steps differ only in what laying out notes for itself: where a piece lies on a fabric
  * (`origins`, which follows the pattern), and where the copies of a piece go when the piece had
@@ -237,14 +211,14 @@ function onlyLayoutNotes(a: HistoryEntry, b: HistoryEntry): boolean {
   });
 }
 
-function append(label: string): boolean {
-  const next = capture(label);
+function append(): boolean {
+  const next = capture();
   const top = historyStack[historyIndex];
   if (historyIndex >= 0 && top && samePattern(top, next)) return false;
   // Laying out's own notes go with the step they follow from (a piece split, say), not
   // in a step of their own that Undo would take back with nothing to see.
   if (historyIndex >= 0 && top && onlyLayoutNotes(top, next)) {
-    historyStack[historyIndex] = { ...next, label: top.label };
+    historyStack[historyIndex] = next;
     hooks.onChange?.();
     return false;
   }
@@ -296,16 +270,14 @@ export function markChanged() {
 
 /**
  * Records the pattern as it is now. Called before a change (the gestures), it records what came
- * before (when that's not recorded yet) and keeps the label for the change, which commitHistory
- * then records; called after one, it records the change.
+ * before (when that's not recorded yet), and commitHistory then records the change; called after
+ * one, it records the change.
  */
-export function pushHistory(actionLabel?: string) {
+export function pushHistory() {
   hooks.onPreSnapshot?.();
   snapshotProject();
 
-  const label = actionLabel || pendingLabel || getDefaultActionLabel(settings.activeTool);
-  if (append(label)) pendingLabel = null;
-  pendingLabel = actionLabel || getDefaultActionLabel(settings.activeTool);
+  append();
 
   hooks.onPostRestore?.();
   hooks.saveSettings?.(true);
@@ -318,16 +290,9 @@ export function pushHistory(actionLabel?: string) {
  */
 export function commitHistory(): boolean {
   if (historyIndex < 0 || hooks.isAlterationOpen?.()) return false;
-  const added = append(pendingLabel || getDefaultActionLabel(settings.activeTool));
-  // Either way the gesture's over: a label kept for a change that never came is dropped.
-  pendingLabel = null;
+  const added = append();
   if (added) hooks.onCommitted?.();
   return added;
-}
-
-/** Names the change about to be made, for one that's recorded later (an alteration, when applied). */
-export function setPendingHistoryLabel(label: string) {
-  pendingLabel = label;
 }
 
 const pieceNames = () => new Set(paperScope?.project?.layers.map((l) => l.name) ?? []);
@@ -421,7 +386,6 @@ export function importPatternJSON(json: string) {
 
 export function undo(): boolean {
   commitHistory();
-  pendingLabel = null;
   if (historyIndex > 0) {
     historyIndex--;
     restoreFromSnapshot(historyStack[historyIndex]);
@@ -440,7 +404,6 @@ export function canRedo(): boolean {
 
 export function redo(): boolean {
   commitHistory();
-  pendingLabel = null;
   if (historyIndex < historyStack.length - 1) {
     historyIndex++;
     restoreFromSnapshot(historyStack[historyIndex]);
@@ -451,7 +414,6 @@ export function redo(): boolean {
 
 export function goToHistoryIndex(targetIndex: number): boolean {
   commitHistory();
-  pendingLabel = null;
   if (targetIndex < 0 || targetIndex >= historyStack.length || targetIndex === historyIndex) {
     return false;
   }
@@ -460,16 +422,14 @@ export function goToHistoryIndex(targetIndex: number): boolean {
   return true;
 }
 
-export function resetHistory(initialLabel = "Initial") {
-  pendingLabel = null;
-  historyStack = [capture(initialLabel)];
+export function resetHistory() {
+  historyStack = [capture()];
   lastCompared = null;
   historyIndex = 0;
 }
 
-export function getHistoryList(): { label: string; index: number; isCurrent: boolean }[] {
-  return historyStack.map((item, idx) => ({
-    label: item.label,
+export function getHistoryList(): { index: number; isCurrent: boolean }[] {
+  return historyStack.map((_, idx) => ({
     index: idx,
     isCurrent: idx === historyIndex
   }));

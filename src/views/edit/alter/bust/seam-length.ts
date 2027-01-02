@@ -162,6 +162,20 @@ const SHAVE_REACH = 48;
 const MOVES_FULLY = 72;
 const MOVES_NONE = 144;
 
+/** How far something at a point is from a seam, and how far it moves with it. */
+export type MovedBeside = (p: paper.Point) => { away: number; by: paper.Point };
+
+/** How things move with a seam that went from `was` to `now`, point for point: as the seam beside them, fading out further in. */
+export function movedBeside(was: paper.Point[], now: paper.Point[]): MovedBeside {
+  return (p) => {
+    let nearest = 0;
+    for (let i = 1; i < was.length; i++) if (was[i].getDistance(p) < was[nearest].getDistance(p)) nearest = i;
+    const away = was[nearest].getDistance(p);
+    const f = away <= MOVES_FULLY ? 1 : Math.max(0, (MOVES_NONE - away) / (MOVES_NONE - MOVES_FULLY));
+    return { away, by: now[nearest].subtract(was[nearest]).multiply(f) };
+  };
+}
+
 /** A seam shaved: the new outline, and how far something at a point moves with it. */
 interface ShavedSeam {
   outline: paper.Path;
@@ -223,13 +237,8 @@ export function shaveSeam(outline: paper.Path, waist: paper.Point, top: paper.Po
     points.push(shift > 0 ? pointAt(d).add(across(d).multiply(side * shift)) : pointAt(d));
     was.push(edgeAt(d));
   }
-  const nudge = (p: paper.Point) => {
-    let nearest = 0;
-    for (let i = 1; i < was.length; i++) if (was[i].getDistance(p) < was[nearest].getDistance(p)) nearest = i;
-    const away = was[nearest].getDistance(p);
-    const f = away <= MOVES_FULLY ? 1 : Math.max(0, (MOVES_NONE - away) / (MOVES_NONE - MOVES_FULLY));
-    return points[nearest].subtract(was[nearest]).multiply(f);
-  };
+  const beside = movedBeside(was, points);
+  const nudge = (p: paper.Point) => beside(p).by;
   const seam = new scope.Path({ segments: points, insert: false });
   seam.simplify(0.5);
 

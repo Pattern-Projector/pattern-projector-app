@@ -1,5 +1,6 @@
 import * as Engine from "@/views/edit/engine";
 import { AlterState } from "./types";
+import { looksForLeftovers } from "./held-piece";
 
 export const alterState: AlterState = {
   mode: "none",
@@ -7,7 +8,6 @@ export const alterState: AlterState = {
   spreadAmount: 0,
   spreadUnit: "in",
   spreadDirection: "add",
-  slashMethod: "move_nodes",
 
   originalLayerName: null,
   alteredLayerName: null,
@@ -15,17 +15,12 @@ export const alterState: AlterState = {
   slashStart: null,
   slashEnd: null,
   slashCorners: [],
+  slashPivotAtCorner: false,
   reliefStart: null,
   reliefEnd: null,
-  reliefNodes: [],
   reliefOnMoving: true,
   slashSwapped: false,
   slashSeveral: null,
-  splitSideA: [],
-  splitSideB: [],
-  movedNodes: [],
-  internalItemBackups: [],
-  lowerItemBackups: [],
   grainAngle: null,
   grainLine: null,
   alongGrain: false,
@@ -44,13 +39,8 @@ export const alterState: AlterState = {
   bustStep: "adjust",
   waistCutStart: null,
   waistCutEnd: null,
-  reconnectMethod: "auto_smooth",
   bustTemplate: null,
   baseBustTemplate: null,
-  upperSectionItems: [],
-  lowerSectionItems: [],
-  cfWaistPoint: null,
-  sideWaistPoint: null,
   seamAllowanceStr: "5/8 in",
   seamAllowancePx: (5 / 8) * 96,
   seamAllowanceUnit: "in",
@@ -60,6 +50,7 @@ export const alterState: AlterState = {
   cfAlteredLayerName: null,
   cfSeamWaist: null,
   cfSeamTop: null,
+  cfTemplateSide: null,
   princessOverlapPx: 0,
 
   seamPoints: [],
@@ -99,7 +90,7 @@ export function clearHelpers() {
     alterState.helperGroup = null;
   }
   const project = Engine.paperScope?.project;
-  if (project) {
+  if (project && looksForLeftovers("ghosts")) {
     for (const item of project.getItems({ match: (i: paper.Item) => Boolean(i.data?.isOriginalGhost) })) {
       item.remove();
     }

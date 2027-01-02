@@ -5,5 +5,7 @@
  */
 /** The edit view's denim. */
 export const INK_KEY = "#2f5d8a";
+/** The app's tape-measure yellow (--color-yellow): a piece's grainline, while it's highlighted. */
+export const INK_YELLOW = "#f2b632";
 /** The colour of the app's cards. */
 export const INK_SURFACE = "#fffdf8";

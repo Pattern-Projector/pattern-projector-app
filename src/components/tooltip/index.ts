@@ -179,6 +179,9 @@ function hideTooltip(): void {
   tooltipState.touchStartCoords = null;
 }
 
+/** Elements given their title as a label while it's suppressed. */
+const namedByTitle = new WeakSet<HTMLElement>();
+
 function suppressTitle(element: HTMLElement): string {
   const currentTitle = element.getAttribute("title");
   const dataTooltip = element.dataset.tooltip;
@@ -187,6 +190,11 @@ function suppressTitle(element: HTMLElement): string {
     tooltipState.suppressedTitles.set(element, currentTitle);
     element.dataset.tooltip = currentTitle;
     element.removeAttribute("title");
+    // An icon button's title is also its name: it keeps one while the title's away.
+    if (!element.hasAttribute("aria-label") && !element.textContent?.trim()) {
+      element.setAttribute("aria-label", currentTitle);
+      namedByTitle.add(element);
+    }
     return currentTitle;
   }
   return dataTooltip || "";
@@ -196,6 +204,7 @@ function restoreTitle(element: HTMLElement): void {
   const original = tooltipState.suppressedTitles.get(element);
   if (original !== undefined) {
     element.setAttribute("title", original);
+    if (namedByTitle.delete(element)) element.removeAttribute("aria-label");
     tooltipState.suppressedTitles.delete(element);
   }
 }

@@ -9,7 +9,8 @@ test.describe("Global Layout", () => {
 
     // The ruler along the bottom edge is decoration; the row with the menu is what stays slim.
     const rowBox = (await header.locator(".library-header-inner").boundingBox())!;
-    expect(rowBox.height).toBeLessThanOrEqual(60);
+    // (The logo and its label, with the border that shows on hover.)
+    expect(rowBox.height).toBeLessThanOrEqual(62);
 
     // Ensure the critical file input exists
     await expect(page.locator("#header-file-input")).toBeAttached();

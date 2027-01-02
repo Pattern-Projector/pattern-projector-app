@@ -512,6 +512,101 @@ export function deletePoints(path: paper.Path, doomed: paper.Segment[]) {
   }
 }
 
+// ---- Breaking a line, and joining two ----
+
+/** What's kept by curve: the lines with waypoints, and the seam allowances set side by side. */
+interface CurveNotes {
+  runs: Run[];
+  sides: [number, number][];
+}
+
+function notesOf(path: paper.Path): CurveNotes {
+  const sides = Object.entries((path.data?.segmentOverrides ?? {}) as Record<string, number>);
+  return { runs: waypointRuns(path), sides: sides.map(([k, width]) => [Number(k), width]) };
+}
+
+/** Keeps them with a path whose curves are as they'll stay. */
+function keepNotes(path: paper.Path, { runs, sides }: CurveNotes) {
+  if (path.data?.segmentOverrides) path.data = { ...path.data, segmentOverrides: Object.fromEntries(sides) };
+  store(path, runs.map(({ start, count, points }) => {
+    const a = path.curves[start].point1, b = path.curves[start + count - 1].point2;
+    return { i: start, n: count, h: runSignature(path, start, count), p: points.map((p) => toRel(a, b, p)) };
+  }));
+}
+
+/** The notes of the curves `keep` picks, each moved to where `to` says it is now. */
+const movedNotes = ({ runs, sides }: CurveNotes, to: (k: number) => number, keep: (k: number) => boolean = () => true): CurveNotes => ({
+  runs: runs.filter((r) => keep(r.start)).map((r) => ({ ...r, start: to(r.start) })),
+  sides: sides.filter(([k]) => keep(k)).map(([k, width]) => [to(k), width]),
+});
+
+/**
+ * Breaks a line at one of its points. A closed one is opened there, still one line, starting and
+ * ending on that point. An open one is left with what's before the point, and the rest is a new
+ * line beside it. Waypoints stay with the part they're on. Returns the line that starts at the
+ * point, or null at an end of an open line.
+ */
+export function breakPath(path: paper.Path, segment: paper.Segment): paper.Path | null {
+  const at = segment.index;
+  const wasClosed = path.closed;
+  const count = path.curves.length;
+  if (segment.path !== path || (!wasClosed && (at === 0 || at === count))) return null;
+  const notes = notesOf(path);
+  const rest = path.splitAt(path.curves[at].getLocationAtTime(0));
+  if (!rest) return null;
+  // The ends have nothing to bend toward: a handle left there would bend the line that closes them.
+  for (const line of [path, rest]) {
+    line.firstSegment.handleIn = new paperScope!.Point(0, 0);
+    line.lastSegment.handleOut = new paperScope!.Point(0, 0);
+  }
+  if (wasClosed) {
+    keepNotes(path, movedNotes(notes, (k) => (k - at + count) % count));
+  } else {
+    keepNotes(path, movedNotes(notes, (k) => k, (k) => k < at));
+    keepNotes(rest, movedNotes(notes, (k) => k - at, (k) => k >= at));
+  }
+  return rest;
+}
+
+/**
+ * Joins an open line onto another, at the end of each given, where they become one point (where
+ * the other line's is). `line` goes: what was drawn is part of `onto` now, which keeps its look.
+ * Both lines' waypoints are kept. Returns the point they join at.
+ */
+export function joinPaths(onto: paper.Path, ontoEnd: paper.Segment, line: paper.Path, lineEnd: paper.Segment): paper.Segment {
+  const atEnd = ontoEnd === onto.lastSegment;
+  const own = onto.curves.length, added = line.curves.length;
+  let notes = notesOf(line);
+  // Turned to run the same way as the other.
+  if ((lineEnd === line.firstSegment) !== atEnd) {
+    notes = {
+      runs: notes.runs.map((r) => ({ start: added - r.start - r.count, count: r.count, points: [...r.points].reverse() })),
+      sides: notes.sides.map(([k, width]) => [added - 1 - k, width]),
+    };
+    line.reverse();
+  }
+  const place = (p: paper.Point) => onto.globalToLocal(line.localToGlobal(p));
+  const segments = line.segments.map((s) => {
+    const p = place(s.point);
+    return new paperScope!.Segment(p, place(s.point.add(s.handleIn)).subtract(p), place(s.point.add(s.handleOut)).subtract(p));
+  });
+  notes.runs = notes.runs.map((r) => ({ ...r, points: r.points.map(place) }));
+  const ownNotes = notesOf(onto);
+  const parts = atEnd
+    ? [ownNotes, movedNotes(notes, (k) => k + own)]
+    : [notes, movedNotes(ownNotes, (k) => k + added)];
+  if (atEnd) {
+    ontoEnd.handleOut = segments[0].handleOut;
+    onto.addSegments(segments.slice(1));
+  } else {
+    ontoEnd.handleIn = segments[added].handleIn;
+    onto.insertSegments(0, segments.slice(0, added));
+  }
+  line.remove();
+  keepNotes(onto, { runs: parts.flatMap((n) => n.runs), sides: parts.flatMap((n) => n.sides) });
+  return ontoEnd;
+}
+
 /**
  * A curved line with no waypoints shows two, faintly, a third and two thirds of the way along it:
  * dragging one makes them the line's waypoints (see seedWaypoints). Lines with waypoints, and

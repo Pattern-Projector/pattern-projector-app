@@ -1,9 +1,11 @@
 /**
  * Tells sizes apart by where their lines are, when what they're drawn like doesn't: two sizes in one
  * line style, or one size in two. Sizes sit inside each other in the same order all round a piece,
- * so each has the same sizes beside it.
+ * so each has the same sizes beside it. Where that doesn't say, a person can (see `splitByHand`).
  */
 import { linesBeside, type Beside, type BesideLine } from "./line-neighbours";
+import { distanceToLines } from "./near-lines";
+import { bboxOf, polylineLength, samplePolyline } from "./polygon";
 import type { Point2D } from "./types";
 
 /** A line, its style and what it's drawn in (colour and width). */
@@ -35,6 +37,14 @@ const AGREE = 0.9;
 const NEVER = 0.02;
 /** How many places along a line, or a chain of them, have to say what it is. */
 const PLACES = 2;
+
+/** Two lines are a seam allowance apart when they're within this share of the same distance from each other at this share of the places looked at. Of two sizes it's up to two thirds. */
+const STEADY_WITHIN = 0.1;
+const STEADY = 0.8;
+/** How far apart those places are, how close is on the same line (a fold), and the furthest the largest size is from the smallest. */
+const STEADY_EVERY = 60;
+const SAME_LINE = 2;
+const FURTHEST_SIZE = 400;
 
 /** Things in groups, by a key of each. */
 function groupBy<T, K>(things: Iterable<T>, keyOf: (thing: T) => K): Map<K, T[]> {
@@ -139,6 +149,18 @@ function twoSizes(style: string, places: readonly Beside[], styleOf: (line: numb
   return sizeOf;
 }
 
+/** Whether one of two solid lines is the stitching line of the other: the same distance from it nearly all the way, which sizes aren't. */
+function isSeamAllowance(a: readonly PlacedLine[], b: readonly PlacedLine[]): boolean {
+  const runOf = ({ points, closed }: PlacedLine) => (closed ? [...points, points[0]] : [...points]);
+  const toOther = distanceToLines(b.map(runOf), FURTHEST_SIZE);
+  const apart = a
+    .flatMap((l) => samplePolyline(runOf(l), Math.max(3, Math.ceil(polylineLength(l.points, l.closed) / STEADY_EVERY))).map(toOther))
+    .filter((d) => d > SAME_LINE && d < Infinity)
+    .sort((x, y) => x - y);
+  const usual = apart[Math.floor(apart.length / 2)] ?? 0;
+  return apart.filter((d) => Math.abs(d - usual) <= STEADY_WITHIN * usual).length >= STEADY * apart.length;
+}
+
 /** Pairs of dashed styles that are one size each: never seen past each other, with the same sizes beside them, or ones that are such pairs too. */
 function sameSizes(styles: readonly string[], seen: (a: string, b: string) => boolean, besideOf: (style: string) => string[]): [string, string][] {
   let pairs: [string, string][] = styles.flatMap((a, i) =>
@@ -164,29 +186,37 @@ export function stylesByPlace(lines: readonly PlacedLine[]): StylePlaces {
   const places = linesBeside(lines);
   const placesOf = groupBy(places, (p) => p.line);
   const linesIn = () => groupBy(lines.keys(), styleOf);
+  const firstOf = new Map([...linesIn()].map(([style, of]) => [style, of[0]]));
   const placesIn = (of: readonly number[]) => of.flatMap((n) => placesOf.get(n) ?? []);
 
+  const isDashed = (style: string) => lines[firstOf.get(style)!].dashed;
   const name = (n: number, style: string) => {
     styles[n] = style;
     found.lines.set(lines[n].id, style);
   };
 
   // Two sizes in one style.
-  const besideFirst = besideEachOther(places, styleOf);
+  let besideNow = besideEachOther(places, styleOf);
   for (const [style, of] of linesIn()) {
-    const beside = besideFirst(style);
-    if (!lines[of[0]].dashed || beside.length < 2) continue;
+    // Solid lines are all sorts of things: only the dashed sizes beside them count, and only the largest and smallest size, with one of those beside each.
+    const solid = !lines[of[0]].dashed;
+    const beside = besideNow(style).filter((s) => !solid || isDashed(s));
+    if (beside.length < 2 || (solid && beside.length > 2)) continue;
     const sizes = twoSizes(style, placesIn(of), styleOf, beside, chainOf, lines);
     if (!sizes) continue;
     const sizeOf = (n: number) => sizes.get(chainOf(n)) ?? -1;
-    const names = [`${style}@1`, `${style}@2`];
+    if (solid && isSeamAllowance(of.filter((n) => sizeOf(n) === 0).map((n) => lines[n]), of.filter((n) => sizeOf(n) === 1).map((n) => lines[n]))) continue;
+    // A solid line's first size keeps its name, with what's drawn once (whole pieces, often), as it was before the two were told apart.
+    const names = [solid ? style : `${style}@1`, `${style}@2`];
     // The first of them in the drawing is 1, so they're called the same each time.
     const first = Math.max(0, sizeOf(of.find((n) => sizeOf(n) >= 0)!));
     for (const n of of) {
       const size = sizeOf(n);
-      if (size >= 0) name(n, names[size === first ? 0 : 1]);
+      if (size >= 0 && names[size === first ? 0 : 1] !== style) name(n, names[size === first ? 0 : 1]);
     }
     found.split.set(style, names);
+    // The next ones are beside the two sizes now, not the one style.
+    besideNow = besideEachOther(places, styleOf);
   }
 
   // One size in two styles.
@@ -234,4 +264,65 @@ export function stylesByPlace(lines: readonly PlacedLine[]): StylePlaces {
     }
   }
   return found;
+}
+
+/** Two lines are one inside the other when neither end of the inner one's box is further out than this. */
+const INSIDE = 2;
+
+/**
+ * Splits a style that's two sizes by a line of each, picked by hand on one piece: the ids of the lines that are of the
+ * second's size, or null when the two aren't across from each other. Other lines go with the one that has the same sizes
+ * beside it or, without those, by whether they're the inner or the outer of two. One there's no telling stays with the first.
+ */
+export function splitByHand(lines: readonly PlacedLine[], first: string, second: string): Set<string> | null {
+  const style = lines.find((l) => l.id === first)?.style;
+  if (!style || first === second || lines.find((l) => l.id === second)?.style !== style) return null;
+  const styleOf = (n: number) => lines[n].style;
+  const idOf = (n: number) => lines[n].id;
+  const places = linesBeside(lines);
+  const own = groupBy(places.filter((p) => styleOf(p.line) === style), (p) => idOf(p.line));
+  const boxes = new Map([...groupBy(lines.filter((l) => l.style === style), (l) => l.id)].map(([id, of]) => [id, bboxOf(of.flatMap((l) => l.points))]));
+  const isInside = (a: string, b: string) => {
+    const [i, o] = [boxes.get(a)!, boxes.get(b)!];
+    const room = [i.minX - o.minX, i.minY - o.minY, o.maxX - i.maxX, o.maxY - i.maxY];
+    return room.every((r) => r >= -INSIDE) && room.some((r) => r > INSIDE);
+  };
+
+  // The next line in the style out from each place, past other sizes. The other side of a narrow piece has the same sizes again, in turn.
+  const across = new Map<string, string[]>();
+  for (const [id, from] of own) {
+    for (const place of from) {
+      for (const side of [0, 1] as const) {
+        const seen = place.across(side);
+        const at = seen.findIndex((n) => styleOf(n) === style && idOf(n) !== id);
+        const between = seen.slice(0, Math.max(0, at)).map(styleOf);
+        if (at < 0 || new Set(between).size < between.length) continue;
+        const other = idOf(seen[at]);
+        if (between.length === 0 && !isInside(id, other) && !isInside(other, id)) continue;
+        across.set(id, [...(across.get(id) ?? []), other]);
+      }
+    }
+  }
+  const timesAcross = (a: string, b: string) => (across.get(a) ?? []).filter((id) => id === b).length;
+  if (timesAcross(first, second) + timesAcross(second, first) < PLACES) return null;
+
+  // The sizes beside only one of the two.
+  const isSize = new Set(besideEachOther(places, styleOf)(style));
+  const sidesOf = (id: string) => (own.get(id) ?? []).map((p) => new Set(p.sides.filter((n) => n >= 0).map(styleOf)));
+  const besideIt = (id: string) => [...isSize].filter((s) => sidesOf(id).filter((sides) => sides.has(s)).length >= Math.max(1, sidesOf(id).length * BESIDE));
+  const [ofFirst, ofSecond] = [besideIt(first), besideIt(second)];
+  const only = [ofFirst.filter((s) => !ofSecond.includes(s)), ofSecond.filter((s) => !ofFirst.includes(s))];
+  /** Which of the two the votes are for, or -1. */
+  const sayOf = (a: number, b: number) => (Math.max(a, b) < PLACES || Math.min(a, b) * 2 > Math.max(a, b) ? -1 : a > b ? 0 : 1);
+  const inner = isInside(first, second) ? 0 : isInside(second, first) ? 1 : -1;
+  const sizeOf = (id: string) => {
+    if (id === first || id === second) return id === first ? 0 : 1;
+    const [a, b] = only.map((styles) => sidesOf(id).filter((sides) => styles.some((s) => sides.has(s))).length);
+    const beside = sayOf(a, b);
+    if (beside >= 0 || inner < 0) return beside;
+    const others = across.get(id) ?? [];
+    const place = sayOf(others.filter((o) => isInside(id, o)).length, others.filter((o) => isInside(o, id)).length);
+    return place < 0 ? -1 : place === 0 ? inner : 1 - inner;
+  };
+  return new Set([...own.keys()].filter((id) => sizeOf(id) === 1));
 }

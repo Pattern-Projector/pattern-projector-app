@@ -5,6 +5,8 @@
 export const STORAGE_KEYS = {
   /** Edit's Measure: measurements keep showing with the other tools (JSON, with whether line lengths do too). */
   KEEP_MEASUREMENTS: "keep-measurements",
+  /** Edit's Measure: "in" or "cm", once one's been picked. */
+  MEASURE_UNIT: "measure-unit",
   THEME: "theme",
   /** "green" when the pattern is projected in green lines (set in the projection's Display panel). */
   LINE_COLOUR: "line-colour",
@@ -18,6 +20,8 @@ export const STORAGE_KEYS = {
   RECENT_NOTE_DISMISSED: "recent-note-dismissed",
   /** Set once the note that the app is still in testing has been closed. */
   TESTING_NOTICE_SEEN: "testing-notice-seen",
+  /** Set once the tip that a size can be held, to see only that one, has been shown (or it's been held). */
+  HOLD_SIZE_TIP_SEEN: "hold-size-tip-seen",
   EDIT_PANEL_SECTIONS: "edit-panel-sections",
   /** How wide the bust adjustment's template was last, in inches, for each style (it starts that size). */
   BUST_TEMPLATE_SIZE: "bust-template-size",

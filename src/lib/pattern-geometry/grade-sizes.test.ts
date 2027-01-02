@@ -50,6 +50,15 @@ describe("gradePiece", () => {
     expect(halfSide(graded(squares, -1).outline)).toBeCloseTo(130);
   });
 
+  it("uses corners matched by hand", () => {
+    const corners = [0, 1, 2, 3].map((i) => Object.fromEntries(squares.map(({ size, loop }) => {
+      const h = halfSide(loop.points);
+      return [size, [P(h, h), P(-h, h), P(-h, -h), P(h, -h)][i]];
+    })));
+    expect(gradePiece(squares, 3, undefined, corners)).toEqual({ ...graded(squares, 3), move: expect.any(Function) });
+    expect(gradePiece(squares, 3, undefined, corners.slice(0, 1))).toMatchObject({ reason: "no-corners" });
+  });
+
   it("is drawn from the nearest size, point for point", () => {
     const result = graded(squares, 3);
     expect(result.nearest.size).toBe(2);

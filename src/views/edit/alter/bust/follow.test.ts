@@ -14,7 +14,7 @@ beforeEach(() => {
   Engine.setPaperScope(scope);
   Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
   Engine.settings.zoom = 1;
-  Engine.resetHistory("Opened");
+  Engine.resetHistory();
   const layer = new scope.Layer({ name: "Bodice" });
   const at = (x: number, y: number) => new paper.Point(60 + x * IN, 60 + y * IN);
   const outline: [number, number][] = [[0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 17.5], [4.3, 17.5], [0, 17.5]];

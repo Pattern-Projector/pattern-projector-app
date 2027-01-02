@@ -14,7 +14,7 @@ describe("moving part of the pattern to the middle of the screen", () => {
     const workspace = document.createElement("div");
     const canvas = { workspace, updateTransform: () => {}, renderDrawings: () => {} } as unknown as Parameters<typeof createFitToScreen>[0]["canvas"];
     // With no layout in the tests, the screen is 800 by 600 with nothing over it.
-    fit = createFitToScreen({ canvas, strip: document.createElement("div"), drawerSlot: document.createElement("div"), isDrawerOpen: () => false });
+    fit = createFitToScreen({ canvas, strip: document.createElement("div"), drawerSlot: document.createElement("div"), settleDrawer: () => {} });
   });
 
   const view = () => ({ zoom: Engine.settings.zoom, x: Math.round(-Engine.settings.panX / Engine.settings.zoom), y: Math.round(-Engine.settings.panY / Engine.settings.zoom) });

@@ -293,6 +293,12 @@ html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinn
   cursor: none !important;
 }
 
+/* The magnifier is over the Magnify button: the cursor shows, to aim for the button with. */
+.view-project .project-workspace.magnifying.over-magnify-button,
+.view-project .project-workspace.magnifying.over-magnify-button * {
+  cursor: default !important;
+}
+
 .view-project .project-workspace.guideline-active,
 .view-project .project-workspace.drafting-active {
   cursor: crosshair;
@@ -593,14 +599,14 @@ html.dragging-handle-active *,
 
 .view-project .line-settings-toolbar,
 .view-project .guideline-toolbar,
-.view-project .mirror-chip,
+.view-project .view-chip,
 .view-project .movement-pad {
   transition: opacity 0.3s ease;
 }
 
 .view-project.idle-hidden .line-settings-toolbar,
 .view-project.idle-hidden .guideline-toolbar,
-.view-project.idle-hidden .mirror-chip,
+.view-project.idle-hidden .view-chip,
 .view-project.idle-hidden .movement-pad {
   opacity: 0 !important;
   pointer-events: none !important;
@@ -612,14 +618,24 @@ html.dragging-handle-active *,
 }
 
 
-/* "Mirrored ×": shown whenever the pattern is mirrored across a guideline. */
+/* "Mirrored ×", shown whenever the pattern is mirrored across a guideline, and "Zoomed ×", when
+   this screen is zoomed in extended mode. */
 /* Bottom right, clear of the nudge pad when tucked into the corner, and out of the way of the
    toolbars and of the guideline's measurements (often the middle of the screen). */
-.mirror-chip {
+.view-chips {
   position: absolute;
   right: 4.75rem;
   bottom: 1rem;
   z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.view-chip {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -637,27 +653,27 @@ html.dragging-handle-active *,
   transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
-.mirror-chip .mirror-chip-label,
-.mirror-chip .icon {
+.view-chip .view-chip-label,
+.view-chip .icon {
   -webkit-text-stroke: 3px var(--bg-header);
   paint-order: stroke fill;
   text-shadow: 0 0 2px var(--bg-header);
 }
 
 @media (hover: hover) {
-  .mirror-chip:hover {
+  .view-chip:hover {
     transform: translate(-2px, -2px);
     box-shadow: 2px 2px 0 var(--primary-contrast);
     background: color-mix(in srgb, var(--primary-contrast) 12%, var(--bg-header));
   }
 }
 
-.mirror-chip:active {
+.view-chip:active {
   transform: translate(0, 0);
   box-shadow: none;
 }
 
-.mirror-chip-close {
+.view-chip-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -716,6 +732,15 @@ html.dragging-handle-active *,
   font-weight: 700;
   color: var(--text-muted);
   padding: 0.5rem 0.5rem 0.25rem;
+}
+
+/* In the apps, Project from says how a projector connects, with nothing to choose. */
+.project-on-note {
+  max-width: 220px;
+  margin: 0;
+  padding: 0 0.5rem 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
 }
 
 .display-panel .dropdown-item,

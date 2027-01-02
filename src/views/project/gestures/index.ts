@@ -67,6 +67,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     onWheel: view.onWheel,
     onZoom: view.onZoom,
     onPointerDown: (e: PointerEvent) => {
+      // The calibration grid has its own drags, and the pattern's hidden.
+      if (Engine.settings.isCalibrating) return false;
       if (Engine.settings.isMagnifying) {
         env.magnifier.follow(e.clientX, e.clientY, e.pointerType);
         return true;

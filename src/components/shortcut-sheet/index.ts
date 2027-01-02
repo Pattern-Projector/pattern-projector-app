@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { createModal } from "@/components/modal";
 import { renderButton } from "@/components/button";
+import { pressesControl } from "@/lib/focus";
 import {
   SHORTCUTS,
   formatShortcutKeys,
@@ -54,7 +55,7 @@ function showShortcutSheet(scope: ShortcutScope) {
 
   // While the sheet is open, keys belong to it: Esc or ? closes it, the rest do nothing.
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Tab") return;
+    if (e.key === "Tab" || pressesControl(e)) return;
     e.stopPropagation();
     if (e.key === "Escape" || isHelpKey(e)) {
       e.preventDefault();
@@ -63,9 +64,6 @@ function showShortcutSheet(scope: ShortcutScope) {
   };
   window.addEventListener("keydown", onKey, true);
 
-  // Hand focus back on close: the project view only hears keys while its workspace has focus.
-  const returnFocus = document.activeElement as HTMLElement | null;
-
   const modal = createModal({
     title: shortcutLabel("help"),
     body,
@@ -73,13 +71,11 @@ function showShortcutSheet(scope: ShortcutScope) {
     onClose: () => {
       window.removeEventListener("keydown", onKey, true);
       openSheet = null;
-      if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
     },
   });
   // Wider than a dialog, so the groups can sit side by side.
   body.closest(".modal-content")?.classList.add("shortcut-sheet-modal");
   openSheet = modal;
-  closeBtn.focus();
 }
 
 /** Typing in a text box, where ? is just a character. */
@@ -104,7 +100,7 @@ export function installShortcutSheetKey(getScope: () => ShortcutScope) {
     if (openSheet || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!isHelpKey(e) || isTextField(e.target)) return;
     // Another dialog is open: leave it alone.
-    if (document.querySelector(".modal-overlay")) return;
+    if (document.querySelector(".modal-overlay, .sidebar-overlay, .svg-scale-overlay")) return;
     e.preventDefault();
     e.stopPropagation();
     showShortcutSheet(getScope());

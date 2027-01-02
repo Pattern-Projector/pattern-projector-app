@@ -283,30 +283,6 @@ function renderFindPiecesOverlay(): void {
       group.addChild(inner);
     }
 
-    // Highlight bridged gaps in red
-    for (const loop of piece.outlines) {
-      for (const gap of loop.bridgedGaps) {
-        const gapLine = markHelper(
-          new scope.Path.Line(
-            new scope.Point(gap.a.x, gap.a.y),
-            new scope.Point(gap.b.x, gap.b.y),
-          ),
-        );
-        gapLine.strokeColor = new scope.Color("#ef4444");
-        gapLine.strokeWidth = 3;
-        gapLine.strokeScaling = false;
-        group.addChild(gapLine);
-
-        for (const endPt of [gap.a, gap.b]) {
-          const dot = markHelper(
-            new scope.Path.Circle(new scope.Point(endPt.x, endPt.y), 4 / zoom),
-          );
-          dot.fillColor = new scope.Color("#ef4444");
-          group.addChild(dot);
-        }
-      }
-    }
-
     // Detected grainline overlay
     if (piece.grainline && !isPicking) {
       const gl = piece.grainline;
@@ -546,9 +522,12 @@ function toggleIncluded(piece: PlanPiece): void {
   wizardActions?.refreshCanvas();
 }
 
+/** How far off a name label a tap still counts as on it (screen px). */
+const LABEL_SLACK_PX = 6;
+
 /** The piece whose name label is at the point, and the label. */
 function labelAt(plan: Engine.PieceDetectionPlan, pt: paper.Point, zoom: number): { piece: PlanPiece; label: paper.Item } | null {
-  const slack = 6 / Math.max(0.05, zoom);
+  const slack = LABEL_SLACK_PX / Math.max(0.05, zoom);
   const labels = Engine.paperScope!.project.getItems({ match: (i: paper.Item) => !!i.data?.labelOf && i.bounds.expand(slack * 2).contains(pt) });
   // Where labels overlap, the last one drawn is on top.
   const label = labels[labels.length - 1];
@@ -897,7 +876,16 @@ function openPieceName(plan: Engine.PieceDetectionPlan, piece: PlanPiece, label:
   closeMenus();
   const view = Engine.paperScope!.view;
   const canvas = view.element?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-  const at = view.projectToView(label.bounds.rightCenter);
+  // Clear of the whole label, and of a tap just off its edge: what opens under a finger can be pressed by the same tap.
+  const room = LABEL_SLACK_PX + 2;
+  const from = view.projectToView(label.bounds.topLeft);
+  const to = view.projectToView(label.bounds.bottomRight);
+  const place = {
+    left: canvas.left + from.x - room,
+    top: canvas.top + from.y - room,
+    right: canvas.left + to.x + room,
+    bottom: canvas.top + to.y + room,
+  };
 
   const input = el("input", { type: "text", class: "edit-piece-name-input", value: piece.name, "aria-label": t("Edit.rename") }) as HTMLInputElement;
   let done = false;
@@ -939,7 +927,7 @@ function openPieceName(plan: Engine.PieceDetectionPlan, piece: PlanPiece, label:
       },
     }, [icon("visibility_off"), t("Edit.leaveOut")]),
   ]);
-  pieceNameMenu.show(menu, { x: canvas.left + at.x, y: canvas.top + at.y }, () => finish(typed()));
+  pieceNameMenu.show(menu, place, () => finish(typed()));
   // On a touch screen the keyboard would cover the choices: it opens when the box is tapped.
   if (window.matchMedia?.("(pointer: fine)").matches) {
     input.focus();
@@ -977,8 +965,8 @@ function menuButton(opts: {
 }
 
 /**
- * The split's controls, along the top: Cancel, the Cut lines and Names menus, Join, and Split with how many pieces
- * it makes. What's found is shown on the canvas, where a tap on a line chooses its style, on text
+ * The split's controls, along the top: Split with how many pieces it makes, Cancel, the Cut lines and Names menus,
+ * and Join. What's found is shown on the canvas, where a tap on a line chooses its style, on text
  * names the pieces, on a piece's label changes its name, and inside a piece leaves it out or puts it back.
  */
 export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | "refreshCanvas">): HTMLElement {
@@ -1054,12 +1042,6 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
 
   const count = plan.pieces.filter((p) => p.enabled).length;
   return el("div", { class: "edit-find-pieces-wizard" }, [
-    cancel,
-    cutLinesButton,
-    ...(plan.textStyles.length > 0 ? [namesButton] : []),
-    joinButton,
-    ...(note ? [el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note])] : []),
-    el("span", { class: "edit-find-pieces-spacer" }),
     renderButton({
       variant: "done",
       className: "edit-find-pieces-apply",
@@ -1070,5 +1052,10 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
         applyFindPiecesWizard(actions);
       },
     }),
+    cancel,
+    cutLinesButton,
+    ...(plan.textStyles.length > 0 ? [namesButton] : []),
+    joinButton,
+    ...(note ? [el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note])] : []),
   ]);
 }

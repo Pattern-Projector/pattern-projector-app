@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import paper from "paper";
-import { besideOutlines, cleanOutline, fromOutlines } from "./clean-outline";
+import { besideOutlines, cleanOutline, flatPoints, fromOutlines } from "./clean-outline";
 import { piecesFound, searchForOutlines } from "./size-order";
 import { outlinesToClean, sizesToClean } from "./size-outlines";
 import { defaultSettings, setPaperScope, settings } from "./state";
@@ -36,6 +36,11 @@ describe("drawing an outline again as one line", () => {
     return cleanOutline(pieces[0].outlines[0].loop, items)!;
   };
   const corners = (path: paper.Path) => path.segments.map((s) => `${Math.round(s.point.x)},${Math.round(s.point.y)}`).sort();
+
+  it("finds no empty points in a dot drawn as a closed path", () => {
+    const dots = ["M10 10Z", "M10 10H10Z", "M10 10H10V10Z"].map((d) => flatPoints(line(d) as paper.Path));
+    expect(dots.flat()).not.toContain(undefined);
+  });
 
   it("joins loose lines into one closed line with a point at each corner", () => {
     line("M100 100H500");

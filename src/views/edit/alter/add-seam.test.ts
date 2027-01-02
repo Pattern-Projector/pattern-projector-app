@@ -4,6 +4,7 @@ import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
 import { deleteForTool } from "../delete";
 import { stitchedSeam } from "./bust/seam-length";
+import { outlineOf as findOutline } from "./dart-geometry";
 
 describe("Adding a seam", () => {
   let scope: paper.PaperScope;
@@ -188,7 +189,7 @@ describe("Adding a seam", () => {
     expect(layerNamed("Skirt part 1")).toBeUndefined();
     expect(layerNamed("Skirt part 2")).toBeUndefined();
     expect(alter.seamPoints.map((p) => p.point)).toEqual(saved);
-    AlterEngine.commitAlteration();
+    AlterEngine.commitAlteration({ again: true });
 
     AlterEngine.revertAlteration(layerNamed("Skirt part 1"));
     expect(layerNamed("Skirt part 1")).toBeUndefined();
@@ -267,6 +268,41 @@ describe("Adding a seam", () => {
     expect(heights[1]).toBeCloseTo(200 + sa, 0);
     // The corners are carried on to where the lines cross, not cut off across the gaps.
     for (const part of [top, bottom]) expect(outlineOf(part).bounds.width).toBeCloseTo(200, 0);
+  });
+
+  /** A 200 by 300 leg drawn as four lines, in one size. */
+  function drawnLeg(): paper.Layer {
+    const piece = new scope.Layer({ name: "Leg" });
+    piece.activate();
+    Engine.settings.activeLayerName = "Leg";
+    drawnBox(piece, [100, 100, 300, 400], "size-1");
+    return piece;
+  }
+  function drawnBox(piece: paper.Layer, [left, top, right, bottom]: [number, number, number, number], size: string) {
+    const corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+    corners.forEach((from, i) => new scope.Path({ segments: [from, corners[(i + 1) % 4]], strokeColor: "black", data: { layer: size }, parent: piece }));
+  }
+  /** The size of what later alterations take for each part's cutting line, the shorter part first. */
+  const foundOutlines = () =>
+    ["Leg part 1", "Leg part 2"].map((name) => findOutline(layerNamed(name)!)!.bounds.size.round()).sort((a, b) => a.height - b.height).map((s) => [s.width, s.height]);
+
+  it("splits a piece drawn as separate lines by those, not by a label's box the seam crosses", () => {
+    new scope.Path.Rectangle({ point: [150, 280], size: [60, 40], strokeColor: "black", parent: drawnLeg() });
+    AlterEngine.startAlteration("add_seam");
+    const sa = alter.seamAllowancePx;
+    AlterEngine.commitAlteration();
+    expect(foundOutlines()).toEqual([[200, 100 + sa], [200, 200 + sa]]);
+  });
+
+  it("goes on using the line it cut, when another size's lines seem to go round a part", () => {
+    const piece = drawnLeg();
+    // A shorter, wider size, with a line just above the seam that closes it up there.
+    drawnBox(piece, [65, 100, 335, 390], "size-2");
+    new scope.Path({ segments: [[65, 296], [335, 296]], strokeColor: "black", data: { layer: "size-2" }, parent: piece });
+    AlterEngine.startAlteration("add_seam");
+    const sa = alter.seamAllowancePx;
+    AlterEngine.commitAlteration();
+    expect(foundOutlines()).toEqual([[200, 100 + sa], [200, 200 + sa]]);
   });
 });
 
@@ -571,16 +607,19 @@ describe("Where a bodice's centre front is", () => {
         const cfBefore = outlineOf(layerNamed(alter.cfAlteredLayerName)).bounds.clone();
         const sideBefore = outlineOf(layerNamed(alter.alteredLayerName)).bounds.clone();
         AlterEngine.applyBustAdjust(0.25, "in", "remove");
-        // The templates' shapes gone; their marks still there to move.
+        // The templates' shapes gone; their marks still there to move. The centre front's overlapped a little, to match the side front.
         const helpers = alter.helperGroup!.children;
-        expect(helpers.filter((c) => c.className === "Path" && (c as paper.Path).closed && (c as paper.Path).dashArray.length && (c as paper.Path).fillColor)).toHaveLength(0);
+        const shapes = helpers.filter((c) => c.className === "Path" && (c as paper.Path).closed && (c as paper.Path).dashArray.length && (c as paper.Path).fillColor);
+        expect(shapes).toHaveLength(1);
+        const overlap = shapes[0].bounds;
+        expect(overlap.height).toBeLessThan(40);
         expect(helpers.map((c) => c.data?.isBustHandle).filter(Boolean)).toHaveLength(6);
         // Both panel seams in at the bust (they curve out most near it), not at their ends.
         const cf = outlineOf(layerNamed(alter.cfAlteredLayerName)) as paper.Path;
         const side = outlineOf(layerNamed(alter.alteredLayerName)) as paper.Path;
         expect(cf.bounds.left).toBeGreaterThan(cfBefore.left + 10);
         expect(side.bounds.left).toBeGreaterThan(sideBefore.left + 15);
-        for (const [piece, ends] of [[cf, [[1510, 1350], [1520, 330]]], [side, [[570, 1350], [690, 300]]]] as const) {
+        for (const [piece, ends] of [[cf, [[1510, 1350], [1520, 330 + overlap.height]]], [side, [[570, 1350], [690, 300]]]] as const) {
           for (const [x, y] of ends) expect(piece.getNearestPoint(new scope.Point(x, y)).getDistance(new scope.Point(x, y))).toBeLessThan(1);
         }
         // The notch went with the seam: still on it.
@@ -590,7 +629,8 @@ describe("Where a bodice's centre front is", () => {
         const original = layerNamed("Centre front");
         const wasNotch = original.children.find((c) => c.name === "notch")!;
         const wasFromSeam = (original.children[0] as paper.Path).getNearestPoint(wasNotch.bounds.center).getDistance(wasNotch.bounds.center);
-        expect(Math.abs(fromSeam(cf) - wasFromSeam)).toBeLessThan(1);
+        // Within 1/32 in: it's right by the overlap, where the seam's joined smoothly across.
+        expect(Math.abs(fromSeam(cf) - wasFromSeam)).toBeLessThan(3);
         // The stitched seams no longer than they were.
         const lengths = AlterEngine.princessSeamLengths()!;
         AlterEngine.applyBustAdjust(0, "in", "remove");
@@ -617,7 +657,7 @@ describe("Where a bodice's centre front is", () => {
         expect(alter.cfOriginalLayerName).toBe("Centre front");
         expect(alter.cfSeamTop!.y).toBeCloseTo(330);
         expect(alter.princessOverlapPx).toBe(48);
-        AlterEngine.commitAlteration();
+        AlterEngine.commitAlteration({ again: true });
         AlterEngine.revertAlteration(layerNamed(cfName));
         expect(layerNamed("Side front").visible).toBe(true);
         expect(layerNamed("Centre front").visible).toBe(true);

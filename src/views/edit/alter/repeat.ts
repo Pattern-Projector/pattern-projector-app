@@ -135,10 +135,11 @@ function startWith(step: SavedAlteration, settings: unknown) {
  * where that piece was before it. Where its places don't fit this piece, they start as they would for a new one.
  */
 export function setAsOn(step: SavedAlteration, from: PiecePlace | null) {
-  const settings = settingsOf(step);
+  const made = settingsOf(step);
   const onto = layerNamed(alterState.originalLayerName);
-  if (settings == null || !onto) return;
+  if (made == null || !onto) return;
   const def = alterationDef(step.type);
+  const settings = def.forAnotherPiece?.(made) ?? made;
   const fresh = def.current();
   const { grainAngle } = alterState;
   const here = placeOf(onto);

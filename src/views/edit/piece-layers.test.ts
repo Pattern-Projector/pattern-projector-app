@@ -52,7 +52,7 @@ describe("Layers a piece shows for itself", () => {
     Engine.settings.pieceLayers = { Sleeve: { ...FIVE } };
     Engine.showPatternLayers();
     pick("Sleeve");
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
   });
 
   afterEach(() => {
@@ -244,7 +244,8 @@ describe("Layers a piece shows for itself", () => {
       expect(shownOn("Sleeve")).toEqual(["s4"]);
     });
 
-    it("gives sizes told apart by line style layers when one is hidden on a piece, until that's undone", () => {
+    /** The same pattern with no layers: its sizes are drawn in different lines. */
+    const sizesByLineStyle = () => {
       Engine.settings.patternLayers = [];
       Engine.settings.pieceLayers = {};
       scope.project.getItems({ match: (i: paper.Item) => i.className === "Path" }).forEach((i) => {
@@ -257,7 +258,11 @@ describe("Layers a piece shows for itself", () => {
         i.visible = true;
       });
       Engine.settings.styleSizes = piece("Skirt").children.map((c) => sizeStyleKeyOf(c)!);
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
+    };
+
+    it("gives sizes told apart by line style layers when one is hidden on a piece, until that's undone", () => {
+      sizesByLineStyle();
       open("layers");
       expect(showing()).toEqual(["Size 1", "Size 2"]);
       choose("Skirt");
@@ -275,6 +280,57 @@ describe("Layers a piece shows for itself", () => {
       draw();
       expect(shownOn("Skirt")).toHaveLength(1);
       expect(shownOn("Sleeve")).toHaveLength(2);
+    });
+
+    describe("holding a size", () => {
+      const hold = (name: string) => {
+        vi.useFakeTimers();
+        const chip = chips().find((c) => c.textContent === name)!;
+        chip.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+        vi.advanceTimersByTime(600);
+        // Not drawn again until it's let go.
+        expect(chip.isConnected).toBe(true);
+        chip.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+        // The click that ends the hold lands on the chip drawn in its place.
+        press(name);
+        vi.runOnlyPendingTimers();
+        vi.useRealTimers();
+      };
+
+      it("shows it in place of the other sizes, and leaves the other layers", () => {
+        Engine.settings.patternLayers!.push({ id: "n", name: "Notches", visible: true });
+        open("layers");
+        choose("All pieces");
+        hold("Size 5");
+        expect(showing()).toEqual(["Size 5", "Notches"]);
+        expect(shownOn("Skirt")).toEqual(["s5"]);
+        hold("Size 5");
+        expect(showing()).toEqual(["Size 5", "Notches"]);
+        expect(chips().find((c) => c.textContent === "Notches")!.title).toBe("");
+      });
+
+      it("does it on the piece picked only", () => {
+        open("layers");
+        choose("Sleeve");
+        hold("Size 4");
+        expect(shownOn("Sleeve")).toEqual(["s4"]);
+        hold("Size 5");
+        expect(shownOn("Sleeve")).toEqual(["s5"]);
+        expect(shownOn("Skirt")).toEqual(["s4"]);
+      });
+
+      it("gives sizes told apart by line style layers, until that's undone", () => {
+        sizesByLineStyle();
+        open("layers");
+        choose("All pieces");
+        hold("Size 2");
+        settle();
+        expect(showing()).toEqual(["Size 2"]);
+        expect(shownOn("Skirt")).toHaveLength(1);
+        Engine.undo();
+        draw();
+        expect(showing()).toEqual(["Size 1", "Size 2"]);
+      });
     });
 
     it("has no menu when no piece is on a layer", () => {

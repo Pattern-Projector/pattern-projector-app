@@ -28,12 +28,19 @@ interface FloatingDragOptions {
    * is off screen. Selecting it brings the bar back.
    */
   restoreTab?: boolean;
+  /**
+   * When true, the bar stays where it was slid to when what's in it gets shorter, for a bar whose
+   * buttons change width as they're switched on and off. Otherwise it's brought back on screen whole.
+   */
+  staysWhenShorter?: boolean;
 }
 
 /** Two taps on a handle closer together than this (ms) are a double tap. */
 const DOUBLE_TAP_MS = 350;
 /** A tap moves less than this (px); more is a drag. */
 const TAP_SLOP_PX = 6;
+/** How far an arrow key moves a bar by its handle (px). */
+const KEY_MOVE_PX = 16;
 
 interface SavedPosition {
   left: number;
@@ -74,6 +81,8 @@ function snapPositionToEdge(
 const MIN_KEEP_VISIBLE = 64;
 /** At least this much of a bar's end (its handle and a bit more) stays on screen, enough to grab. */
 const MIN_GRAB_PX = 48;
+/** How much of a bar's width across a finger needs to slide it from anywhere on it. */
+const MIN_PRESS_PX = 16;
 /** How much of a bar that's under the drawer stays showing, so it can be grabbed back. */
 const PEEK_UNDER_DRAWER = 44;
 
@@ -180,8 +189,8 @@ function addRestoreTab(panel: HTMLElement, id: string) {
   requestAnimationFrame(() => updateRestoreTab(id));
 }
 
-/** The bars on the page, so a change of screen size can check each one is still within reach. */
-const livePanels = new Map<string, { panel: HTMLElement }>();
+/** The bars on the page, and whether each slides from anywhere on it, so a change of screen size can check each one is still within reach. */
+const livePanels = new Map<string, { panel: HTMLElement; slides: boolean }>();
 let stopWatchingViewport: (() => void) | null = null;
 
 /** Back to where its styles put it, with no moved position kept. */
@@ -194,11 +203,13 @@ function putBackInPlace(panel: HTMLElement, id: string) {
 
 /**
  * Whether less of a moved bar is on screen than it takes to grab it: after the screen turned or
- * got smaller, a position that was fine before can leave it out of reach.
+ * got smaller, a position that was fine before can leave it out of reach. `slides`: it can be
+ * moved from anywhere on it, so its handles can be off screen.
  */
-function isOutOfReach(panel: HTMLElement): boolean {
+function isOutOfReach(panel: HTMLElement, slides = false): boolean {
   const rect = panel.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return false; // not laid out yet
+  if (slides) return !hasRoomToPress(panel, rect);
   const inset = getSafeInsets();
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
@@ -207,6 +218,31 @@ function isOutOfReach(panel: HTMLElement): boolean {
   if (showingX < Math.min(MIN_GRAB_PX, rect.width) || showingY < Math.min(MIN_GRAB_PX, rect.height)) return true;
   // Enough shows, but a handle has to be there to grab, not under the system's bars or another bar.
   return !isReachable(Array.from(panel.querySelectorAll(".floating-drag-handle")));
+}
+
+/**
+ * Whether enough of a bar shows to slide it by, with a place there nothing else covers. What's in it
+ * doesn't matter: a long name can be wider than a phone, so there may be no whole button on screen.
+ */
+function hasRoomToPress(panel: HTMLElement, rect: DOMRect): boolean {
+  const area = safeArea();
+  const left = Math.max(rect.left, area.left);
+  const top = Math.max(rect.top, area.top);
+  const width = Math.min(rect.right, area.right) - left;
+  const height = Math.min(rect.bottom, area.bottom) - top;
+  const upright = panel.classList.contains("floating-bar-vertical");
+  if (width < Math.min(upright ? MIN_PRESS_PX : MIN_GRAB_PX, rect.width)) return false;
+  if (height < Math.min(upright ? MIN_GRAB_PX : MIN_PRESS_PX, rect.height)) return false;
+  // jsdom has no hit testing.
+  if (!document.elementFromPoint) return true;
+  const length = upright ? height : width;
+  for (let along = MIN_PRESS_PX / 2; along < length; along += MIN_PRESS_PX) {
+    const hit = upright
+      ? document.elementFromPoint(left + width / 2, top + along)
+      : document.elementFromPoint(left + along, top + height / 2);
+    if (panel.contains(hit)) return true;
+  }
+  return false;
 }
 
 /**
@@ -231,10 +267,10 @@ function putStrandedBarsBack() {
   for (const id of restoreTabs.keys()) updateRestoreTab(id);
   // The keyboard covers the bottom of the screen for a while: a bar under it stays where it is.
   if (isKeyboardUp()) return;
-  for (const [id, { panel }] of livePanels) {
+  for (const [id, { panel, slides }] of livePanels) {
     if (!panel.isConnected) {
       livePanels.delete(id);
-    } else if (savedPositions.has(id) && isOutOfReach(panel)) {
+    } else if (savedPositions.has(id) && isOutOfReach(panel, slides)) {
       putBackInPlace(panel, id);
     }
   }
@@ -293,11 +329,10 @@ function getPanelAxisSize(panel: HTMLElement, orientation: "vertical" | "horizon
   return rect.height || panel.offsetHeight || panel.scrollHeight || 0;
 }
 
-/** The left edge of the edit view's drawer, when it's open and level with the bar: bars are kept
- * clear of it. It's read from the drawer's slot, which doesn't move as the drawer opens, so it's
+/** The left edge of the edit view's drawer, when it's level with the bar: bars are kept clear of it. It's read from the drawer's slot, which doesn't move as the drawer opens, so it's
  * right while the drawer's still coming in. */
 function getEditDrawerLeft(panel: HTMLElement): number | null {
-  const slot = document.querySelector(".view-edit.drawer-open .edit-drawer-slot") as HTMLElement | null;
+  const slot = document.querySelector(".view-edit .edit-drawer-slot") as HTMLElement | null;
   if (!slot || slot.contains(panel)) return null;
   const rect = slot.getBoundingClientRect();
   const vw = window.innerWidth || 1024;
@@ -314,7 +349,7 @@ function getEditDrawerLeft(panel: HTMLElement): number | null {
  * when it doesn't need to move.
  */
 function peekOutOfDrawer(panel: HTMLElement): { left: number; top: number } | null {
-  const slot = document.querySelector(".view-edit.drawer-open .edit-drawer-slot") as HTMLElement | null;
+  const slot = document.querySelector(".view-edit .edit-drawer-slot") as HTMLElement | null;
   if (!slot || slot.contains(panel)) return null;
   const d = slot.getBoundingClientRect();
   const r = panel.getBoundingClientRect();
@@ -533,10 +568,9 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       "div",
       {
         class: `floating-drag-handle floating-drag-handle-${options.orientation} floating-drag-handle-${end}`,
-        role: "button",
-        tabindex: "0",
-        "aria-label": label,
         title: label,
+        // The keyboard needs only one of them.
+        ...(end === "start" ? { role: "button", tabindex: "0", "aria-label": label } : { "aria-hidden": "true" }),
       },
       [el("span", { class: "floating-drag-pill", "aria-hidden": "true" })],
     );
@@ -548,7 +582,8 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
 
   const saved = savedPositions.get(options.id);
   if (saved) applyFloatingPosition(panel, saved.left, saved.top);
-  livePanels.set(options.id, { panel });
+  const slides = !options.gripOnly;
+  livePanels.set(options.id, { panel, slides });
   if (options.restoreTab) addRestoreTab(panel, options.id);
   stopWatchingViewport ??= onViewportChange(putStrandedBarsBack);
   // If the bar's content shrank on re-render while it was scrolled far off to one side, or a
@@ -556,7 +591,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   // (with its handle, so it can still be grabbed).
   requestAnimationFrame(() => {
     if (!panel.isConnected) return;
-    if (savedPositions.has(options.id) && !isKeyboardUp() && isOutOfReach(panel)) {
+    if (savedPositions.has(options.id) && !isKeyboardUp() && isOutOfReach(panel, slides)) {
       putBackInPlace(panel, options.id);
       return;
     }
@@ -615,7 +650,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       const size = getPanelAxisSize(panel, options.orientation);
       const shrank = lastSize > 0 && size < lastSize;
       lastSize = size;
-      if (shrank && savedPositions.has(options.id)) keepOnScreen(true);
+      if (shrank && savedPositions.has(options.id)) keepOnScreen(!options.staysWhenShorter);
     });
     sizeObserver.observe(panel);
   }
@@ -736,6 +771,28 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   };
   bindHandle(handle);
   bindHandle(endHandle);
+
+  // With the keyboard: the arrows move the bar (further with Shift), and Enter turns it, as a double tap does.
+  handle.addEventListener("keydown", (e: KeyboardEvent) => {
+    if ((e.key === "Enter" || e.key === " ") && options.onHandleDoubleTap) {
+      e.preventDefault();
+      e.stopPropagation();
+      options.onHandleDoubleTap();
+      return;
+    }
+    const by = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
+    if (!by || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cancelInertia(options.id);
+    const before = readPanelPosition(panel);
+    const step = e.shiftKey ? KEY_MOVE_PX * 4 : KEY_MOVE_PX;
+    const pos = { left: Math.round(before.left + by[0] * step), top: Math.round(before.top + by[1] * step) };
+    applyFloatingPosition(panel, pos.left, pos.top);
+    savedPositions.set(options.id, pos);
+    options.onMove?.(pos);
+    settleInReach(panel, options, before);
+  });
 
   // 2. Whole-bar scrolling: moves the entire bar along its axis while keeping enough on screen to scroll back
   if (!panel.dataset.floatingScrollBound) {

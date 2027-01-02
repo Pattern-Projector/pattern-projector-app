@@ -31,6 +31,16 @@ describe("a small picture of the pattern printed beside it", () => {
     expect(found([...pattern, ...drawn("tab", FRONT, 0, 0, 0.12)])).toEqual(["front", "sleeve", "tab"]);
   });
 
+  it("isn't taken for pieces at half size, laid out as they are", () => {
+    const picture = [...drawn("halfFront", FRONT, 0, -2000, 0.5), ...drawn("halfSleeve", SLEEVE, 1000, -2000, 0.5)];
+    expect(found([...pattern, ...picture])).toEqual(["front", "sleeve"]);
+  });
+
+  it("isn't seen in half-size pieces laid out another way, like a doll's", () => {
+    const doll = [...drawn("dollFront", FRONT, 1000, -2000, 0.5), ...drawn("dollSleeve", SLEEVE, 0, -2000, 0.5)];
+    expect(found([...pattern, ...doll])).toEqual(["dollFront", "dollSleeve", "front", "sleeve"]);
+  });
+
   it("isn't seen in small pieces that are copies at different scales", () => {
     const small = [...drawn("tab", FRONT, 0, 0, 0.12), ...drawn("loop", SLEEVE, 400, 0, 0.2)];
     expect(found([...pattern, ...small])).toEqual(["front", "loop", "sleeve", "tab"]);

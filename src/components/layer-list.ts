@@ -1,6 +1,7 @@
-import { el } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { bindHold } from "@/lib/hold";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { createSharedList } from "./shared-list";
 
 export interface Layer {
@@ -29,6 +30,13 @@ export interface ShowOnlyActions {
   show: (layer: Layer) => void;
   /** The hold was let go: draws the list again. */
   done: () => void;
+}
+
+/** Says once, when a size is first tapped on a touch screen, that it can be held: there's no tooltip there to say so. */
+function tipToHold() {
+  if (!window.matchMedia?.("(pointer: coarse)").matches || localStorage.getItem(STORAGE_KEYS.HOLD_SIZE_TIP_SEEN)) return;
+  localStorage.setItem(STORAGE_KEYS.HOLD_SIZE_TIP_SEEN, "true");
+  showToast(t("Project.holdSizeTip"), 6000);
 }
 
 export function createLayerList(
@@ -66,6 +74,7 @@ export function createLayerList(
           }
           updateList(); 
           onLayerChange(); 
+          if (options.showOnly?.can(l)) tipToHold();
         } 
       }, [l.name]);
       
@@ -73,7 +82,10 @@ export function createLayerList(
       const { showOnly } = options;
       if (showOnly?.can(l)) {
         chip.title = isVisible ? t("Project.hideLayerOrShowOnly") : t("Project.showLayerOrShowOnly");
-        bindHold(chip, { onHold: () => showOnly.show(l), onEnd: showOnly.done });
+        bindHold(chip, { onHold: () => {
+          localStorage.setItem(STORAGE_KEYS.HOLD_SIZE_TIP_SEEN, "true");
+          showOnly.show(l);
+        }, onEnd: showOnly.done });
       }
       list.appendChild(chip);
     }

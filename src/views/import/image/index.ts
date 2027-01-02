@@ -44,7 +44,7 @@ import {
   type View,
 } from "./session";
 import { renderCalibrateStep } from "./calibrate-step";
-import { renderCalibrateUnitDropdown, setCalibrationUnit } from "@/components/calibrate-grid/unit";
+import { renderCalibrateUnitDropdown } from "@/components/calibrate-grid/unit";
 import { renderResultStep } from "./result-step";
 import type { StepEnv } from "./step-env";
 
@@ -332,7 +332,7 @@ export function renderImageImportView(): ViewResult {
   });
 
   const changeUnit = (unit: "in" | "cm") => {
-    setCalibrationUnit(s.calibration, unit);
+    s.calibration.unit = unit;
     saveStored(s);
     refresh();
   };

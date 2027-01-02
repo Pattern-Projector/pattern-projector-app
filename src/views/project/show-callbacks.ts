@@ -3,7 +3,6 @@ import * as PrepEngine from "@/views/import/engine";
 import { state } from "@/state";
 import { uniqueLayers } from "@/components/layer-list";
 import { applyLayerVisibility, applyPieceVisibility, isSetAsideLayer, setHiddenInSvgText, type PatternLayer } from "@/lib/pattern-layers";
-import { guessSizes } from "@/lib/pattern-geometry/sizes";
 import { createLayerChoices } from "@/lib/layer-choices";
 import { patternPages, shownPage, updateTransform } from "./rendering";
 import {
@@ -70,14 +69,6 @@ export function createShowCallbacks(opts: {
     },
   });
   const setLayersShown = (layers: PatternLayer[], visible: boolean) => choices.setShown(layers.map((l) => l.id), visible);
-  /** The sizes with a layer's name, and the other sizes. Null if it isn't a size. */
-  const sizesFor = (name: string) => {
-    const all = shownLayers();
-    const ids = new Set(guessSizes(all).map((s) => s.id));
-    const sizes = all.filter((l) => ids.has(l.id));
-    const these = sizes.filter((l) => l.name === name);
-    return these.length > 0 ? { these, others: sizes.filter((l) => l.name !== name) } : null;
-  };
   /** Shown or hidden layers and pieces: on the pattern, its copies, and in its text (so the edit view sees them). */
   const afterShowChange = () => {
     // The magnifier and mirrored copies are rebuilt from the pattern layer.
@@ -162,12 +153,12 @@ export function createShowCallbacks(opts: {
       /** Holding a size shows it in place of the other sizes. Notches, text and the rest stay as they are. */
       showOnly: {
         // The only size showing can be held too, and stays: a hold never hides it.
-        can: ({ name }: { name: string }) => !!sizesFor(name)?.others.length,
+        can: ({ name }: { name: string }) => !!choices.sizesNamed(name)?.others.length,
         show: ({ name }: { name: string }) => {
-          const sizes = sizesFor(name);
+          const sizes = choices.sizesNamed(name);
           if (!sizes) return;
-          setLayersShown(sizes.these, true);
-          setLayersShown(sizes.others, false);
+          choices.setShown(sizes.these, true);
+          choices.setShown(sizes.others, false);
           showLayers();
         },
         done: () => ctx.refreshView(),

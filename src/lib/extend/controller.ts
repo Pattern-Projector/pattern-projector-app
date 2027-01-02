@@ -21,17 +21,25 @@ import { getLineColour } from "@/lib/theme";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { getConfig, setConfig } from "@/lib/storage";
 import {
-  channelName, fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration, cursorOnProjector,
-  PROJECTOR_PARAM, PROJECTOR_WINDOW_NAME, NATIVE_SESSION_ID, PROJECTOR_SILENCE_MS,
+  calibrationKey, fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration, cursorOnProjector,
+  PROJECTOR_PARAM, PROJECTOR_WINDOW_NAME, NATIVE_SESSION_ID, PROJECTOR_SILENCE_MS, PROTOCOL_VERSION,
   type FrameTransform, type Size, type StoredExtendedCalibration, type ToController, type ToProjector,
 } from "./protocol";
+import { LOCAL_PROJECTOR, openLocalLink, type Link } from "./link";
 
-const STORED_CALIBRATION_KEY = "extended-calibration";
 const SESSION_KEY = STORAGE_KEYS.EXTEND_SESSION;
-let cachedExtendedCalibration: StoredExtendedCalibration | null = null;
-void getConfig<StoredExtendedCalibration>(STORED_CALIBRATION_KEY).then((val) => {
-  if (val) cachedExtendedCalibration = val;
-});
+/** The saved calibrations read so far, by projector. */
+const calibrations = new Map<string, StoredExtendedCalibration>();
+async function readCalibration(projector: string) {
+  const saved = await getConfig<StoredExtendedCalibration>(calibrationKey(projector));
+  if (!saved || calibrations.has(projector)) return;
+  calibrations.set(projector, saved);
+  // Connected before it was read: use it, unless a corner's been moved.
+  if (connected && link?.projector === projector && pointsUntouched) {
+    pickPoints();
+    stateDirty = true;
+  }
+}
 /** How long to wait for the window to stop changing size after leaving full screen. */
 const LEAVE_FULL_SCREEN_SETTLE_MS = 150;
 /** The most to wait after leaving full screen: the browser forgets the click after a few seconds. */
@@ -41,7 +49,7 @@ const PATTERN_SEND_DELAY_MS = 250;
 
 type Listener = () => void;
 
-let channel: BroadcastChannel | null = null;
+let link: Link<ToProjector> | null = null;
 let sessionId: string | null = null;
 let projectorWindow: Window | null = null;
 let connected = false;
@@ -107,6 +115,8 @@ function onPointerOut(e: PointerEvent) {
 }
 const POINTER_EVENTS = ["pointermove", "pointerdown", "pointerup", "pointercancel"] as const;
 
+void readCalibration(LOCAL_PROJECTOR);
+
 const listeners = new Set<Listener>();
 let viewListener: Listener | null = null;
 
@@ -131,7 +141,7 @@ export function setViewListener(listener: Listener | null) {
   viewListener = listener;
 }
 
-/** The projector window's screen, for the calibration warnings. */
+/** The projector window's screen, kept with the calibration. */
 export function getProjectorContext(): CalibrationContext | null {
   return connected ? projectorContext : null;
 }
@@ -165,7 +175,7 @@ export function zoomView(zoomDelta: number, x: number, y: number): boolean {
     x: x - (x - before.offsetX) * k - fitted.offsetX,
     y: y - (y - before.offsetY) * k - fitted.offsetY,
   };
-  // Pinched back to about where it started: snap to the fitted view, so the warning goes.
+  // Pinched back to about where it started: snap to the fitted view, so the chip goes.
   if (Math.abs(controllerZoom - 1) < 0.03) resetViewState();
   if (wasZoomed !== isViewZoomed()) notify();
   return true;
@@ -195,7 +205,7 @@ function resetViewState() {
 }
 
 /** Brings the projector window to the front (so its full screen button is a click away). */
-export function focusProjector() {
+function focusProjector() {
   try {
     projectorWindow?.focus();
   } catch {}
@@ -276,7 +286,7 @@ export function stopExtend() {
 
 /** After a reload: reconnects to a projector window that's still open. */
 export function resumeExtend() {
-  if (!canExtend() || channel) return;
+  if (!canExtend() || link) return;
   let saved: string | null = null;
   try {
     saved = sessionStorage.getItem(SESSION_KEY);
@@ -290,7 +300,7 @@ export function resumeExtend() {
 /**
  * In the iOS and Android apps: when an external display is plugged in, the app opens the
  * projector in a second web view there by itself; extended mode starts when it says hello and
- * ends when it goes quiet (unplugged), so there's no Extend button.
+ * ends when it goes quiet (unplugged), so Project from only explains that.
  */
 export function listenForNativeDisplay() {
   if (nativeMode || typeof BroadcastChannel === "undefined" || !isNativeApp()) return;
@@ -317,8 +327,8 @@ export function resetCalibrationPoints(s: Engine.CalibrateSettings) {
   if (!projectorSize) return;
   projectorPoints = defaultPoints(projectorSize);
   pointsUntouched = true;
+  stateDirty = true;
   saveStoredCalibration();
-  lastViewPoints = null;
   const frame = currentFrame();
   if (frame) s.points = toController(projectorPoints, frame);
   lastViewPoints = s.points.map((p) => ({ ...p }));
@@ -326,8 +336,7 @@ export function resetCalibrationPoints(s: Engine.CalibrateSettings) {
 }
 
 function openChannel(id: string) {
-  channel = new BroadcastChannel(channelName(id));
-  channel.onmessage = (e: MessageEvent<ToController>) => handleMessage(e.data);
+  link = openLocalLink<ToProjector, ToController>(id, handleMessage);
   window.addEventListener("pagehide", onPageHide);
 }
 
@@ -352,6 +361,7 @@ function handleMessage(msg: ToController) {
       if (firstContact) begin();
       else if (sizeChanged && pointsUntouched) pickPoints();
       if (msg.type === "hello") {
+        if ((msg.protocol ?? 1) !== PROTOCOL_VERSION) showToast(t("Extend.differentVersions"));
         patternDirty = true;
         stateDirty = true;
         lastSentMeta = "";
@@ -429,8 +439,8 @@ function teardown() {
   lastSentCursor = "";
   // In the apps, keep listening: the display may be plugged in again.
   if (!nativeMode) {
-    channel?.close();
-    channel = null;
+    link?.close();
+    link = null;
     window.removeEventListener("pagehide", onPageHide);
     sessionId = null;
   }
@@ -463,7 +473,7 @@ function notify() {
 
 function post(msg: ToProjector) {
   try {
-    channel?.postMessage(msg);
+    link?.send(msg);
   } catch (e) {
     console.warn("Extended mode: couldn't send to the projector window", e);
   }
@@ -476,14 +486,15 @@ function randomId(): string {
 }
 
 function loadStoredCalibration(): StoredExtendedCalibration | null {
-  return cachedExtendedCalibration;
+  return calibrations.get(link?.projector ?? LOCAL_PROJECTOR) ?? null;
 }
 
 function saveStoredCalibration() {
   if (!projectorSize) return;
   const stored: StoredExtendedCalibration = { points: projectorPoints, width: projectorSize.width, height: projectorSize.height };
-  cachedExtendedCalibration = stored;
-  void setConfig(STORED_CALIBRATION_KEY, stored);
+  const projector = link?.projector ?? LOCAL_PROJECTOR;
+  calibrations.set(projector, stored);
+  void setConfig(calibrationKey(projector), stored);
 }
 
 function getWorkspace(): HTMLElement | null {

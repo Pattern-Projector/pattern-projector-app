@@ -5,10 +5,8 @@ export type AlterMode = "none" | AlterationId;
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
 export type SpreadDirection = "add" | "remove";
-export type SlashMethod = "move_nodes" | "cut";
 export type BustPatternType = "dartless" | "darted" | "waist_dart" | "waist_darted" | "princess" | "princess_shoulder";
 export type BustStep = "select_type" | "cut_waist" | "template" | "adjust";
-export type ReconnectMethod = "auto_smooth" | "bridge_segment";
 
 export interface BustTemplate {
   apex: paper.Point;
@@ -18,7 +16,6 @@ export interface BustTemplate {
   armholePoint1: paper.Point;
   shoulderPoint: paper.Point;
   neckPoint: paper.Point;
-  armholePoint4: paper.Point;
   armholePoint5: paper.Point;
   waistSide: paper.Point;
   waistCenter: paper.Point;
@@ -53,7 +50,7 @@ export interface SavedAlteration {
 }
 
 /** A dart added or moved, as saved. */
-export type DartSettings = AddDartSettings | MoveDartSettings | FishEyeDartSettings;
+export type DartSettings = AddDartSettings | MoveDartSettings | ChangeDartSettings | FishEyeDartSettings;
 
 /** A dart added, or made deeper or shallower, as saved. */
 export interface AddDartSettings {
@@ -70,6 +67,12 @@ export interface AddDartSettings {
   /** Keep seam length: the seam's lengthened by what the dart takes up, at its end `lengthenEnd` (0 before the dart, 1 after; unset, the end farther from it). */
   keepLength?: boolean;
   lengthenEnd?: 0 | 1;
+  /**
+   * The dart on the pattern that's made deeper or shallower, by its legs' ends (its tip is `point`), and
+   * whether it's one the app found, to find again after an earlier step has changed. Null for a new
+   * dart. Unset on ones saved before darts could be marked: the dart found near `seamAt`, or a new one.
+   */
+  marked?: { legs: [{ x: number; y: number }, { x: number; y: number }]; found: boolean } | null;
 }
 
 /** A dart moved, by turning part of the piece about the apex, as saved. */
@@ -80,16 +83,58 @@ export interface MoveDartSettings {
   apex: { x: number; y: number };
   /** Where the new dart opens, on the cutting line. */
   target: { x: number; y: number };
+  /**
+   * The dart on the pattern that's moved, and whether it's one the app found, to find again after an
+   * earlier step has changed. Null for a wedge. Unset on ones saved before darts could be marked here:
+   * the dart found near `source`, or a wedge.
+   */
+  marked?: { tip: { x: number; y: number }; legs: [{ x: number; y: number }, { x: number; y: number }]; found: boolean } | null;
   /** The wedge's depth at the seam, where the source isn't a dart. */
   wedge: number;
   unit: SpreadUnit;
   /** How far the new dart's point is set back from the apex, in inches. */
   setBack: number;
   press: 0 | 1;
-  /** How much of a drawn dart's angle moves, between 0 and 1; unset, the whole dart. */
+  /** How much of a drawn dart's angle moves, from 0 (it's only made longer or shorter) to 1; unset, the whole dart. */
   part?: number;
+  /** The set-back is for what's left of the drawn dart too. */
+  setsOwnPoint?: boolean;
   /** The bigger part turns, not the smaller. */
   swapSide?: boolean;
+}
+
+/** A dart on the pattern changed, as saved: made deeper or shallower, then longer or shorter, or moved. */
+export interface ChangeDartSettings {
+  kind: "change";
+  /** The dart, and whether it's one the app found, to find again after an earlier step has changed. */
+  marked: { tip: { x: number; y: number }; legs: [{ x: number; y: number }, { x: number; y: number }]; found: boolean };
+  /** How much deeper (or, with direction "remove", shallower). */
+  depth: number;
+  direction: SpreadDirection;
+  /** The leg the dart's pressed toward, in the order the cutting line runs. Unset, it's as it's drawn. */
+  ownPress?: 0 | 1;
+  /** Keep seam length, as when a dart's added. */
+  keepLength?: boolean;
+  lengthenEnd?: 0 | 1;
+  /** How curved the legs are, in inches: how much wider the dart is where it's fullest (fitted), or with a minus, narrower (looser). Unset, as they're drawn. */
+  contour?: number;
+  /** How far from the point to the seam the legs are fullest, from 0 to 1. Unset, halfway. */
+  contourAt?: number;
+  /** Curved legs the pattern came with stay curved. Unset on steps from before there was contour, which drew them straight. */
+  keepsShape?: boolean;
+  apex: { x: number; y: number };
+  /** Where the new dart opens, on the cutting line, once some of the dart moves. */
+  target?: { x: number; y: number };
+  /** How much of the dart moves, from 0 to 1. */
+  part: number;
+  /** How far the new dart's point is from the apex, in inches, and with setsOwnPoint, the dart on the pattern's too. */
+  setBack: number;
+  setsOwnPoint?: boolean;
+  /** The leg the new dart's pressed toward. */
+  press: 0 | 1;
+  /** The bigger part turns, not the smaller. */
+  swapSide?: boolean;
+  unit: SpreadUnit;
 }
 
 /** A fish-eye dart, as saved. */
@@ -101,7 +146,7 @@ export interface FishEyeDartSettings {
   unit: SpreadUnit;
   /** Where it crosses the cutting line, which leg it's pressed toward. */
   press: 0 | 1;
-  /** The piece across the seam, which gets the rest of it: the piece as it was, and where the dart is on its cutting line. */
+  /** In older ones, the piece across the seam, which has the rest of it: the piece as it was, and where the dart is on its cutting line. */
   other?: { originalLayerName: string; at: { x: number; y: number } };
 }
 
@@ -117,11 +162,12 @@ export interface SlashSettings {
   spreadUnit: SpreadUnit;
   spreadDirection: SpreadDirection;
   spreadType: SpreadType;
-  slashMethod: SlashMethod;
   slashStart: { x: number; y: number } | null;
   slashEnd: { x: number; y: number } | null;
   /** Where the cut bends, start to end: none for a straight cut (and in steps saved before cuts could bend), one for an L. */
   slashCorners?: { x: number; y: number }[];
+  /** An L pivots at its corner, not where it starts on the edge. */
+  pivotAtCorner?: boolean;
   /** A relief cut: from a point on the edge (where it hinges) to a point on the main cut. */
   relief?: { start: { x: number; y: number }; end: { x: number; y: number } };
   /** The other side of the cut moves: its right as drawn, or the outside of an L. */
@@ -136,28 +182,12 @@ export interface SlashSettings {
   lengthen?: boolean;
 }
 
-export interface AlterNodeBackup {
-  segment: paper.Segment;
-  point: paper.Point;
-  handleIn: paper.Point;
-  handleOut: paper.Point;
-  spanIndex?: number;
-  outlineIndex?: number;
-}
-
-export interface InternalItemBackup {
-  item: paper.Item;
-  basePosition: paper.Point;
-  relX: number;
-}
-
 export interface AlterState {
   mode: AlterMode;
   spreadType: SpreadType;
   spreadAmount: number;
   spreadUnit: SpreadUnit;
   spreadDirection: SpreadDirection;
-  slashMethod: SlashMethod;
 
   // Active items and transforms
   originalLayerName: string | null;
@@ -167,27 +197,18 @@ export interface AlterState {
   slashEnd: paper.Point | null;
   /** Where the cut bends, start to end: none for a straight cut, one for an L. */
   slashCorners: paper.Point[];
+  /** An L pivots at its corner, not where it starts on the edge. Kept, but not used, while the cut's straight. */
+  slashPivotAtCorner: boolean;
   /** A relief cut's end on the piece's edge, where it hinges, or null with none. */
   reliefStart: paper.Point | null;
   /** A relief cut's end on the main cut. */
   reliefEnd: paper.Point | null;
-  /** The nodes beyond the relief cut, which turn about its hinge to keep the seam they're on in line. */
-  reliefNodes: AlterNodeBackup[];
   /** The relief cut is on the side of the main cut that moves (or else on the side that stays). */
   reliefOnMoving: boolean;
   /** The other side of the cut moves from the one it would by how it's drawn. */
   slashSwapped: boolean;
   /** The cut repeated, sharing the amount (slash-several.ts), or null for one cut. */
   slashSeveral: SeveralCuts | null;
-  splitSideA: paper.Item[];
-  splitSideB: paper.Item[];
-  movedNodes: AlterNodeBackup[];
-  internalItemBackups: InternalItemBackup[];
-  lowerItemBackups: Array<{
-    item: paper.Item;
-    basePosition: paper.Point;
-    segments?: Array<{ point: paper.Point; handleIn: paper.Point; handleOut: paper.Point }> | null;
-  }>;
   /** The piece's grainline, as the angle of its line (0 to 180), if it has one. */
   grainAngle: number | null;
   /** The line picked as the grainline in this alteration, if one was; otherwise the piece's own. */
@@ -219,13 +240,8 @@ export interface AlterState {
   bustStep: BustStep;
   waistCutStart: paper.Point | null;
   waistCutEnd: paper.Point | null;
-  reconnectMethod: ReconnectMethod;
   bustTemplate: BustTemplate | null;
   baseBustTemplate: BustTemplate | null;
-  upperSectionItems: paper.Item[];
-  lowerSectionItems: paper.Item[];
-  cfWaistPoint: paper.Point | null;
-  sideWaistPoint: paper.Point | null;
   seamAllowanceStr: string;
   seamAllowancePx: number;
   seamAllowanceUnit: SpreadUnit;
@@ -245,6 +261,8 @@ export interface AlterState {
   cfAlteredLayerName: string | null;
   cfSeamWaist: paper.Point | null;
   cfSeamTop: paper.Point | null;
+  /** Which side of its panel seam the centre front's template is on (1 or -1). Null until it's placed, or worked out from the piece when opened again. */
+  cfTemplateSide: number | null;
   /** A princess seam's small bust: how much shorter each stitched panel seam is made, by overlapping. */
   princessOverlapPx: number;
 

@@ -27,6 +27,8 @@ interface ValueToolbarOptions {
   max: number | null;
   /** The unit after the number. */
   unit?: string;
+  /** Shift and Option (Alt) step further and less far. */
+  modifierSteps?: boolean;
   apply: (val: number, typing: boolean) => void;
   /** A Reset button after the stepper. */
   reset?: { title: string; onClick: () => void; isDone?: () => boolean };
@@ -47,6 +49,7 @@ function createValueToolbar(o: ValueToolbarOptions): ValueToolbar {
   // An icon for a name goes inside the stepper, before the number.
   const stepper = renderStepper(o.value(), o.min, o.max, o.apply, 1, false, undefined, {
     unit: o.unit,
+    modifierSteps: o.modifierSteps,
     ...(o.labelIcon ? { prefix: icon(o.labelIcon) } : {}),
   });
   const input = stepper.querySelector("input.stepper-input") as HTMLInputElement;
@@ -121,6 +124,7 @@ export function createValueToolbars(s: Engine.ProjectSettings, actions: ValueToo
     min: null,
     max: null,
     unit: "°",
+    modifierSteps: true,
     apply: (val) => {
       actions.setRotation?.(val);
       rotate.sync();

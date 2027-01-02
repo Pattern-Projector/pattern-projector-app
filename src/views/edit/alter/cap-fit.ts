@@ -7,6 +7,9 @@
  * height and the way it runs over the top. So the sleeve gets a little wider or narrower at that
  * underarm, easing back to as it was at the hem, and its underarm seams stay as long as each other.
  *
+ * The marks (the cap's top, each underarm and the hem) say where all that is. They start as the
+ * bicep adjustment's sleeve, to drag onto the piece.
+ *
  * The amount is typed, or measured from an altered piece (armhole.ts).
  */
 import * as Engine from "@/views/edit/engine";
@@ -14,20 +17,24 @@ import { t } from "@/lib/i18n";
 import type { SpreadDirection, SpreadUnit } from "./types";
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { formatFractionOrDecimal, isGrainPart, piecesOf, renderOriginalGhost, resetAlteredLayer } from "./utils";
-import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, PIECE_TINTS } from "./draw";
-import { isCorner, layerNamed, outlineOf, PX_PER_IN, seamEnd, toPoint, toXY } from "./dart-geometry";
+import { formatFractionOrDecimal, isGrainPart, piecesOf, renderOriginalGhost } from "./utils";
+import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN, PIECE_TINTS, sayNoCuttingLine } from "./draw";
+import { freshCopy, layerNamed, originalOutline, outlineOf, PX_PER_IN, seamEnd, toPoint, toXY } from "./dart-geometry";
+import { leftUntouched } from "./held-piece";
 import { lengthAlong, pointAt } from "./true-up";
+import { drawTemplateButtons } from "./template-buttons";
+import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
+import { CAP_NAME, MARK_ORDER, placedSleeve, sleeveShape } from "./sleeve-template";
+import type { BicepMark, BicepMarks } from "./bicep-plan";
 import { seamChange, type SeamChange } from "./armhole";
 import { alterationSteps, originalOf } from "./steps";
 
 type XY = { x: number; y: number };
-type CapMark = "cap" | "left" | "right";
 type Half = "left" | "right";
-type Marks = Record<CapMark, paper.Point>;
 
 interface CapFitSettings {
-  marks: Record<CapMark, XY>;
+  /** Unset on ones saved before there was a mark for the hem: it was the next corner from the underarm. */
+  marks: Record<Exclude<BicepMark, "hem">, XY> & { hem?: XY };
   half: Half;
   amount: number;
   unit: SpreadUnit;
@@ -35,27 +42,28 @@ interface CapFitSettings {
   direction: SpreadDirection;
 }
 
-const MARKS: CapMark[] = ["cap", "left", "right"];
-/** The narrowest and widest the half can be made, of its width. */
-const NARROWEST = 0.5;
-const WIDEST = 1.5;
-/** How near a corner (on screen) a mark goes onto it. */
-const CORNER_SNAP = 12;
+/** The narrowest and widest the half is ever made, of its width: past these there's no sleeve left, or no end to it. */
+const NARROWEST = 0.1;
+const WIDEST = 10;
 /** A change less than this (a 32nd of an inch) is none. */
 const UNCHANGED = PX_PER_IN / 32;
 
-let marks: Marks | null = null;
+let marks: BicepMarks | null = null;
+/** The marks are where they were saved: on the sleeve, even if a step before this one has changed it. */
+let asSaved = false;
+/** The marks were all on the sleeve when it was last worked out. */
+let onPiece = false;
 let half: Half = "right";
 let made = false;
 /** How much wider the sleeve is at the underarm. */
 let wider = 0;
 let problem: "marksDontFit" | "tooMuch" | null = null;
+/** How much the half's seam changed, when it couldn't change by all that was asked. */
+let onlyBy: number | null = null;
 /** The altered piece the amount was measured from, and where its armhole's mark was dragged to. */
 let sewnTo: string | null = null;
 let armholeAt: paper.Point | null = null;
 let armhole: SeamChange | null = null;
-
-const originalPiece = () => layerNamed(alterState.originalLayerName);
 
 /** How much longer the half's made: less than nought for shorter. */
 function amountPx(): number {
@@ -75,8 +83,8 @@ interface Frame {
   hem: number;
 }
 
-/** Measured from the cap's top. Null if the marks don't make a cap: its top between and above the underarms. */
-function frameOf(outline: paper.Path, m: Marks): Frame | null {
+/** Measured from the cap's top. Null if the marks don't make a sleeve: the cap's top between and above the underarms, and the hem below them. */
+function frameOf(m: BicepMarks): Frame | null {
   const end = m[half];
   const other = m[half === "left" ? "right" : "left"];
   const across = end.subtract(other).normalize();
@@ -85,10 +93,8 @@ function frameOf(outline: paper.Path, m: Marks): Frame | null {
   const width = end.subtract(m.cap).dot(across);
   const underarm = end.subtract(m.cap).dot(down);
   if (width < 10 || underarm < 10 || other.subtract(m.cap).dot(across) > -10) return null;
-  // Down the underarm seam: away from the cap, to the next corner.
-  const at = outline.getNearestLocation(end).offset;
-  const ends = ([1, -1] as const).map((way) => seamEnd(outline, at, way)?.point.subtract(m.cap).dot(down) ?? 0);
-  return { across, down, width, underarm, hem: Math.max(...ends, underarm + 1) };
+  const hem = m.hem.subtract(m.cap).dot(down);
+  return hem > underarm ? { across, down, width, underarm, hem } : null;
 }
 
 function warpFor(f: Frame, top: paper.Point, scale: number): Warp {
@@ -105,8 +111,8 @@ function warpFor(f: Frame, top: paper.Point, scale: number): Warp {
 function warpPath(path: paper.Path, f: Frame, top: paper.Point, warp: Warp) {
   const scope = Engine.paperScope!;
   const far = 100000;
-  const level = top.add(f.down.multiply(f.underarm));
-  for (const [at, way] of [[top, f.down], [level, f.across]] as const) {
+  const level = (depth: number) => top.add(f.down.multiply(depth));
+  for (const [at, way] of [[top, f.down], [level(f.underarm), f.across], [level(f.hem), f.across]] as const) {
     const line = new scope.Path.Line({ from: at.subtract(way.multiply(far)), to: at.add(way.multiply(far)), insert: false });
     for (const pt of path.getIntersections(line).map((h) => h.point)) pointAt(path, pt);
   }
@@ -123,8 +129,8 @@ function warpPath(path: paper.Path, f: Frame, top: paper.Point, warp: Warp) {
   });
 }
 
-/** How much wider to make the half for its seam to be `px` longer. Null if it can't be. */
-function scaleFor(outline: paper.Path, m: Marks, f: Frame, px: number): number | null {
+/** How much wider to make the half for its seam to be `px` longer, or as near as it gets, and how much longer that is. Null if the seam can't be measured. */
+function scaleFor(outline: paper.Path, m: BicepMarks, f: Frame, px: number): { scale: number; longer: number } | null {
   const longer = (scale: number) => {
     const copy = outline.clone({ insert: false }) as paper.Path;
     const warp = warpFor(f, m.cap, scale);
@@ -133,13 +139,16 @@ function scaleFor(outline: paper.Path, m: Marks, f: Frame, px: number): number |
     return (lengthAlong(copy, warp(m.left), m.cap, warp(m.right)) ?? NaN) - (lengthAlong(outline, m.left, m.cap, m.right) ?? NaN);
   };
   let [low, high] = [NARROWEST, WIDEST];
-  if (!(longer(low) <= px && longer(high) >= px)) return null;
+  const [least, most] = [longer(low), longer(high)];
+  if (Number.isNaN(least) || Number.isNaN(most)) return null;
+  if (px <= least) return { scale: low, longer: least };
+  if (px >= most) return { scale: high, longer: most };
   for (let i = 0; i < 24; i++) {
     const middle = (low + high) / 2;
     if (longer(middle) < px) low = middle;
     else high = middle;
   }
-  return (low + high) / 2;
+  return { scale: (low + high) / 2, longer: px };
 }
 
 /** Moves everything on that half of the sleeve: lines are reshaped, notches and stamps moved whole. The grainline and writing stay. */
@@ -158,22 +167,26 @@ function warpPiece(layer: paper.Layer, f: Frame, top: paper.Point, warp: Warp) {
 
 function refresh() {
   if (!Engine.paperScope?.project || alterState.mode !== "cap_fit") return;
-  const { origLayer, alteredLayer } = resetAlteredLayer();
+  const { origLayer, alteredLayer } = freshCopy();
   made = false;
-  problem = null;
+  problem = onlyBy = null;
   wider = 0;
-  const outline = origLayer ? outlineOf(origLayer) : null;
-  const frame = outline && marks ? frameOf(outline, marks) : null;
-  if (!frame) problem = "marksDontFit";
+  const outline = originalOutline();
+  onPiece = !!marks && !!outline && (asSaved || allOnLine(outline, MARK_ORDER.map((key) => marks![key])));
+  const frame = marks && onPiece ? frameOf(marks) : null;
+  if (!frame) problem = onPiece ? "marksDontFit" : null;
   else if (amountPx() !== 0) {
-    const scale = scaleFor(outline!, marks!, frame, amountPx());
-    if (scale === null) problem = "tooMuch";
+    const fit = scaleFor(outline!, marks!, frame, amountPx());
+    if (!fit) problem = "tooMuch";
     else {
+      const { scale, longer } = fit;
+      if (longer !== amountPx()) onlyBy = longer;
       warpPiece(alteredLayer!, frame, marks!.cap, warpFor(frame, marks!.cap, scale));
       wider = frame.width * (scale - 1);
       made = true;
     }
   }
+  if (!made) leftUntouched(alteredLayer, origLayer);
   drawGuides();
 }
 
@@ -185,24 +198,32 @@ function lengthText(px: number): string {
 /** The marks, the half that changes, what it does to the sleeve, and the armhole it was measured from. */
 function drawGuides() {
   clearHelpers();
+  const outline = originalOutline();
+  if (sayNoCuttingLine(outline)) return;
   if (!marks) return;
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();
   const below = (n: number) => new scope.Point(0, (16 * n) / zoom);
   if (made) renderOriginalGhost();
-  const outline = originalPiece() ? outlineOf(originalPiece()!) : null;
+  const sleeve = onPiece ? null : sleeveShape(marks);
+  if (sleeve) {
+    drawTemplateShape(group, sleeve);
+    drawTemplateButtons(group, sleeve.bounds, CAP_NAME);
+    addHaloText(group, sleeve.bounds.center, t("Tummy.putOnPiece"), 11);
+  }
   const line = new scope.Path.Line({ from: marks.cap, to: marks[half], strokeColor: problem ? GUIDE_WARN : GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [6 / zoom, 4 / zoom] });
   line.data = { isHelper: true };
   group.addChild(line);
   const middle = marks.left.add(marks.right).divide(2);
-  for (const key of MARKS) {
+  for (const key of MARK_ORDER) {
     const away = marks[key].subtract(key === "cap" ? middle : marks.cap);
-    addMark(group, marks[key], key, t(key === "cap" ? "CapFit.cap" : "CapFit.underarm"), GUIDE_BLUE, away.length > 1 ? away.normalize(22).add(new scope.Point(0, 3)) : undefined);
+    addMark(group, marks[key], key, t(key === "cap" ? "CapFit.cap" : key === "hem" ? "Bicep.hem" : "CapFit.underarm"), GUIDE_BLUE, away.length > 1 ? away.normalize(22).add(new scope.Point(0, 3)) : undefined);
   }
-  const noteAt = (outline?.bounds.center ?? middle).add(below(-1));
+  const noteAt = outline!.bounds.center.add(below(-1));
   if (problem) addHaloText(group, noteAt, t(`CapFit.${problem}`), 10, GUIDE_WARN);
   else if (made) addHaloText(group, noteAt, t(wider > 0 ? "CapFit.wider" : "CapFit.narrower").replace("{amount}", lengthText(wider)), 10);
+  if (onlyBy !== null) addHaloText(group, noteAt.add(below(1)), t(onlyBy > 0 ? "CapFit.onlyLonger" : "CapFit.onlyShorter").replace("{amount}", lengthText(onlyBy)), 10, GUIDE_WARN);
 
   const piece = layerNamed(sewnTo);
   if (!piece) return;
@@ -223,20 +244,23 @@ function drawGuides() {
   group.bringToFront();
 }
 
-/** Where new marks go: the cap's top, and the corner each way from it. */
-function placeMarks(layer: paper.Layer) {
-  const outline = outlineOf(layer);
-  if (!outline) return;
-  const top = outline.segments.reduce((best, s) => (s.point.y < best.y ? s.point : best), outline.firstSegment.point);
-  // The highest place on the line can be between its points.
-  const { bounds } = outline;
-  const cap = top.y - bounds.top < 0.5 ? top : outline.getNearestPoint(new Engine.paperScope!.Point(bounds.center.x, bounds.top));
-  const at = outline.getNearestLocation(cap).offset;
-  const ends = ([1, -1] as const).map((way) => seamEnd(outline, at, way)?.point);
-  const [a, b] = ends;
-  if (!a || !b) return;
-  const [left, right] = a.x <= b.x ? [a, b] : [b, a];
-  marks = { cap: cap.clone(), left: left.clone(), right: right.clone() };
+/** How the hem was found before it had a mark: straight down from the cap, as far as the next corner from the underarm. */
+function hemBefore(outline: paper.Path, m: Omit<BicepMarks, "hem">): paper.Point {
+  const end = m[half];
+  const across = end.subtract(m[half === "left" ? "right" : "left"]).normalize();
+  let down = across.rotate(90, new Engine.paperScope!.Point(0, 0));
+  if (down.dot(end.subtract(m.cap)) < 0) down = down.multiply(-1);
+  const at = outline.getNearestLocation(end).offset;
+  const depths = ([1, -1] as const).map((way) => seamEnd(outline, at, way)?.point.subtract(m.cap).dot(down) ?? 0);
+  return m.cap.add(down.multiply(Math.max(...depths, end.subtract(m.cap).dot(down) + 1)));
+}
+
+/** Moves every mark (the template moved, turned or flipped), off the piece until it's let go. */
+function moveMarks(to: (p: paper.Point) => paper.Point) {
+  if (!marks) return;
+  asSaved = onPiece = false;
+  for (const key of MARK_ORDER) marks[key] = to(marks[key]);
+  drawGuides();
 }
 
 /** Measures the armhole of the piece it's sewn to, and sets the amount to how much that's changed. */
@@ -277,7 +301,7 @@ export function swapCapHalf() {
 function settings(): CapFitSettings | null {
   if (!marks) return null;
   return {
-    marks: { cap: toXY(marks.cap), left: toXY(marks.left), right: toXY(marks.right) },
+    marks: { cap: toXY(marks.cap), left: toXY(marks.left), right: toXY(marks.right), hem: toXY(marks.hem) },
     half,
     amount: alterState.spreadAmount,
     unit: alterState.spreadUnit,
@@ -288,14 +312,19 @@ function settings(): CapFitSettings | null {
 export const capFit: AlterationDef<CapFitSettings> = {
   version: 1,
   start(saved) {
-    const original = originalPiece();
+    const outline = originalOutline();
     alterState.spreadDirection = saved?.direction ?? "remove";
     alterState.spreadAmount = saved?.amount ?? 0;
     if (saved) {
-      marks = { cap: toPoint(saved.marks.cap), left: toPoint(saved.marks.left), right: toPoint(saved.marks.right) };
       half = saved.half;
+      const { cap, left, right, hem } = saved.marks;
+      const above = { cap: toPoint(cap), left: toPoint(left), right: toPoint(right) };
+      marks = { ...above, hem: hem ? toPoint(hem) : outline ? hemBefore(outline, above) : above.cap };
+      asSaved = true;
       alterState.spreadUnit = saved.unit;
-    } else if (original) placeMarks(original);
+    } else {
+      marks = placedSleeve();
+    }
     refresh();
   },
   refresh,
@@ -309,6 +338,7 @@ export const capFit: AlterationDef<CapFitSettings> = {
   },
   reset() {
     marks = null;
+    asSaved = onPiece = false;
     half = "right";
     made = false;
     wider = 0;
@@ -318,21 +348,31 @@ export const capFit: AlterationDef<CapFitSettings> = {
     armhole = null;
   },
   drawGuides,
-  handles: () => [...(marks ? MARKS.map((key) => ({ key: key as string, point: marks![key] })) : []), ...(armhole ? [{ key: "armhole", point: armhole.middle }] : [])],
+  handles: () => [...(marks ? MARK_ORDER.map((key) => ({ key: key as string, point: marks![key] })) : []), ...(armhole ? [{ key: "armhole", point: armhole.middle }] : [])],
   moveHandle(key, pt) {
     if (key === "armhole") {
       armholeAt = pt;
       measure();
     } else if (marks && key in marks) {
-      const original = originalPiece();
-      const outline = original ? outlineOf(original) : null;
-      if (!outline) return;
-      const near = outline.getNearestPoint(pt);
-      const reach = CORNER_SNAP / (Engine.settings?.zoom || 1);
-      const corner = key === "cap" ? null : outline.segments.find((s) => s.point.getDistance(near) < reach && isCorner(outline, s));
-      marks[key as CapMark] = (corner?.point ?? near).clone();
+      asSaved = false;
+      marks[key as BicepMark] = snappedToLine(originalOutline(), pt);
     }
     refresh();
+  },
+  template: {
+    // Shown (to move, turn and flip) until its marks are all on the sleeve.
+    area: () => (marks && !onPiece ? sleeveShape(marks) : null),
+    move: (delta) => moveMarks((p) => p.add(delta)),
+    turn: (degrees, centre) => moveMarks((p) => p.rotate(degrees, centre)),
+    flip: (upAndDown) => {
+      const centre = marks && sleeveShape(marks)?.bounds.center;
+      if (centre) moveMarks(flippedAbout(centre, upAndDown));
+    },
+    settle: () => {
+      const outline = originalOutline();
+      if (marks) for (const key of MARK_ORDER) marks[key] = snappedToLine(outline, marks[key]);
+      refresh();
+    },
   },
   summary: (s) => t(s.direction === "remove" ? "CapFit.shorterAmount" : "CapFit.longerAmount").replace("{amount}", `${formatFractionOrDecimal(s.amount, s.unit, 16)} ${s.unit}`),
 };

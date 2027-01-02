@@ -10,6 +10,7 @@ import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { Drag, Press, ToolContext } from "@/views/edit/gestures/drag";
+import { frameDrag } from "@/views/edit/gestures/tools/frame-drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import type { AlterationUi } from "./index";
 import { alterAmount, alterDirection, amountUnit, hingeAllowance } from "./controls";
@@ -183,7 +184,6 @@ function press(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
       ["waistSide", t.waistSide],
       ["shoulderPoint", t.shoulderPoint],
       ["neckPoint", t.neckPoint],
-      ["armholePoint4", t.armholePoint4],
       ["armholePoint5", t.armholePoint5],
       ["armscyeSide", t.armscyeSide || t.armholePoint1],
     ];
@@ -198,20 +198,11 @@ function press(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
 
 /** One of the bust template's marks. */
 function bustMarkDrag(ctx: ToolContext, handle: string): Drag {
-  return {
-    isBustMark: true,
-    move: (e, pt) => {
-      AlterEngine.updateBustHandle(handle, pt);
-      ctx.deps.renderDrawings();
-      ctx.magnifier.updateMagnifier(e);
-    },
-    end: () => {
-      ctx.magnifier.hideMagnifier();
-      AlterEngine.settleBustMarks();
-      ctx.redraw();
-    },
-    cancel: () => ctx.deps.renderDrawings(),
-  };
+  const drag = frameDrag(ctx, (pt) => AlterEngine.updateBustHandle(handle, pt), {
+    drop: AlterEngine.settleBustMarks,
+    moveMark: (pt) => AlterEngine.moveDrawnMark((data) => data.isBustHandle === handle, pt),
+  });
+  return { ...drag, isBustMark: true };
 }
 
 export const bustAdjustmentUi: AlterationUi = {

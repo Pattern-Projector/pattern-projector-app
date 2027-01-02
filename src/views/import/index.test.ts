@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getImportTabs, renderImportToolbar } from "./toolbar";
 import { ElementsHistory } from "./history";
 import { state } from "@/state";
+import type { StitchGuess } from "@/lib/auto-stitch";
+import { t } from "@/lib/i18n";
 import { showPageMenu } from "./actions";
 import { computeConnectedPathGroups } from "./path-connectivity";
 import { createPageGrid } from "@/components/page-grid";
@@ -265,6 +267,59 @@ describe("Import Wizard Steps & Path Deletion", () => {
       pageGrid.remove();
     });
 
+    it("sets one row's own overlap in the page menu, until it's the usual one again", async () => {
+      const { showPageMenu } = await import("./actions");
+      const Engine = await import("./engine");
+      Object.assign(Engine.settings, {
+        currentPageRange: "1-6", pageCount: 6, currentLineCount: 2, currentLineDirection: "column", currentVerticalAlignment: "top",
+        currentVerticalMargin: 20, overlapUnit: "pt", pageWidth: 600, pageHeight: 800, pageRotation: 0, lineOffsets: {}, lineOverlaps: {},
+      });
+      const deps: any = { pageGrid: document.createElement("div"), actions: { updateGridLayout: vi.fn(), triggerRender: vi.fn() } };
+      const open = (page: number) => {
+        showPageMenu(deps, page, new MouseEvent("click", { clientX: 10, clientY: 10 }));
+        return [...document.querySelectorAll(".page-context-menu .menu-item-static")].find((item) => item.textContent!.includes(t("StitchMenu.overlapAbove")));
+      };
+      const press = (item: Element, which: number) => ["pointerdown", "pointerup"].forEach((type) =>
+        item.querySelectorAll("button")[which].dispatchEvent(new PointerEvent(type, { button: 0, pointerId: 1, bubbles: true })));
+
+      // The first row has none above it.
+      expect(open(1)).toBeUndefined();
+      const row = open(2)!;
+      expect(row.querySelector("input")!.value).toBe("20");
+      // A menu item is covered while the mouse is over it, so − and + couldn't be pressed.
+      expect(row.closest(".menu-item")).toBeNull();
+      press(row, 1);
+      expect(Engine.settings.lineOverlaps).toEqual({ 1: 21 });
+      expect(Engine.settings.currentVerticalMargin).toBe(20);
+      press(row, 0);
+      expect(Engine.settings.lineOverlaps).toEqual({});
+
+      // The fraction bar can come up under a tap on the number, and its buttons are for typing: the menu stays.
+      await new Promise((done) => setTimeout(done, 20));
+      const menus = () => document.querySelectorAll(".page-context-menu").length;
+      const bar = document.body.appendChild(document.createElement("div"));
+      bar.className = "fraction-accessory-bar";
+      row.querySelector("input")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      document.body.click();
+      bar.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      bar.click();
+      expect(menus()).toBe(1);
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      document.body.click();
+      expect(menus()).toBe(0);
+      bar.remove();
+    });
+
+    it("keeps each row's own overlap with it when the rows before it are taken off", async () => {
+      const { handlePageAction } = await import("./actions");
+      const Engine = await import("./engine");
+      Object.assign(Engine.settings, { currentPageRange: "1-8", pageCount: 8, currentLineCount: 2, currentLineDirection: "column", lineOffsets: { 2: 5 }, lineOverlaps: { 1: 90, 3: 70 } });
+      const deps: any = { pageGrid: document.createElement("div"), actions: { updateGridLayout: vi.fn(), triggerRender: vi.fn() } };
+      handlePageAction(deps, 4, "setFirstPage");
+      expect(Engine.settings).toMatchObject({ lineOffsets: { 0: 5 }, lineOverlaps: { 1: 70 } });
+      Object.assign(Engine.settings, { lineOffsets: {}, lineOverlaps: {} });
+    });
+
     it("should remove pages before the selected one and shift pan coordinates when setFirstPage is triggered", async () => {
       const { handlePageAction } = await import("./actions");
       const Engine = await import("./engine");
@@ -455,6 +510,72 @@ describe("Import Wizard Steps & Path Deletion", () => {
     it("shows the Stitch button for several pages and hides it for one", () => {
       expect(rail(false)).toBeTruthy();
       expect(rail(true)).toBeNull();
+    });
+  });
+
+  describe("Auto", () => {
+    const sure = {
+      pageRange: "2-7", lineCount: 3, lineDirection: "column", verticalAlignment: "top",
+      horizontalMargin: 36, verticalMargin: 36, confidence: 0.9,
+    } as const;
+
+    /** Presses Auto on a 7-page PDF with this guess, and gives what's said and the settings, and Reset. */
+    async function pressAuto(guess: StitchGuess | null) {
+      const { renderImportView } = await import("./index");
+      const Engine = await import("./engine");
+      Engine.resetSession("auto.pdf");
+      // Leaving Import goes back to its first tab, Stitch.
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "auto.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      const page = `<svg viewBox="0 0 500 500"><rect width="500" height="500"/></svg>`;
+      Engine.setCachedPrepData({
+        fileName: "auto.pdf", pdfBuffer: new ArrayBuffer(8), layers: null, pageCount: 7, lineStyles: null,
+        dimensions: { width: 500, height: 500 }, svgs: Array(7).fill(page), viewTransform: null,
+      });
+      Engine.updateCurrentSVGs(Array(7).fill(page));
+      Engine.setPdfBuffer(new ArrayBuffer(8));
+      Engine.settings.pageCount = 7;
+      const detect = vi.spyOn(Engine, "detectStitch").mockResolvedValue(guess);
+      const drawing = [
+        vi.spyOn(Engine, "requestRender").mockImplementation(() => {}),
+        vi.spyOn(Engine, "renderHiddenPages").mockResolvedValue(),
+      ];
+      const view = renderImportView();
+      const button = (name: string) => view.element.querySelector<HTMLButtonElement>(name)!;
+      const pages = Engine.settings.currentPageRange;
+      button(".auto-stitch-btn").click();
+      await vi.waitFor(() => expect(detect).toHaveBeenCalled());
+      await new Promise((done) => setTimeout(done, 20));
+      return {
+        settings: Engine.settings, pages, reset: () => button(".stitch-reset-btn").click(),
+        said: Array.from(document.querySelectorAll(".toast"), (toast) => toast.textContent),
+        done: () => { view.destroy(); detect.mockRestore(); drawing.forEach((spy) => spy.mockRestore()); },
+      };
+    }
+
+    it("sets a doubtful layout, asks for it to be checked, and Reset takes it back", async () => {
+      const { settings, reset, said, done } = await pressAuto({ ...sure, confidence: 0.3, doubtful: true });
+      expect(settings).toMatchObject({ currentPageRange: "2-7", currentLineCount: 3, currentHorizontalMargin: 36 });
+      expect(said).toEqual([t("StitchMenu.autoDoubtful")]);
+      reset();
+      expect(settings).toMatchObject({ currentPageRange: "1-7", currentLineCount: 1, currentHorizontalMargin: 0 });
+      done();
+    });
+
+    it("sets a sure layout and says nothing", async () => {
+      const { settings, said, done } = await pressAuto(sure);
+      expect(settings).toMatchObject({ currentPageRange: "2-7", currentLineCount: 3 });
+      expect(said).toEqual([]);
+      done();
+    });
+
+    it("leaves the layout alone when there's no telling, and says so", async () => {
+      const { settings, pages, said, done } = await pressAuto(null);
+      expect(settings).toMatchObject({ currentPageRange: pages, currentLineCount: 1 });
+      expect(said).toEqual([t("StitchMenu.autoFailed")]);
+      done();
     });
   });
 

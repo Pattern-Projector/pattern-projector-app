@@ -4,6 +4,7 @@ import { pushHistory } from "../history";
 import { savedPoint } from "../layout";
 import { selectedPathForHandles, updatePathHandles, setHandlesHooks } from "./handles";
 import { isSetAside } from "../original-lines";
+import { keepLayer } from "../layers";
 
 interface GrainlineHooks {
   saveSettings?: () => void;
@@ -35,6 +36,8 @@ export function renderGrainlineContent(
 ) {
   if (!paperScope) return;
   glGroup.data = {
+    // The layer it's hidden with.
+    ...(typeof glGroup.data?.layer === "string" ? { layer: glGroup.data.layer } : {}),
     isGrainline: true,
     grainlineArrows: arrows,
     grainlineLabel: labelStr,
@@ -419,6 +422,8 @@ export function setPathAsGrainline(item: paper.Item, isGl: boolean): paper.Item 
     const glGroup = new paperScope.Group();
     const label = t("Core.grainline");
     renderGrainlineContent(glGroup, startPt, endPt, arrowMode, label);
+    if (arrowGroup) keepLayer(arrowGroup, glGroup);
+    keepLayer(path, glGroup);
 
     if (parent && parent.className === "Group" && parent.name !== "Background") {
       parent.addChild(glGroup);
@@ -456,6 +461,7 @@ export function setPathAsGrainline(item: paper.Item, isGl: boolean): paper.Item 
     newLine.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
     newLine.strokeWidth = 1;
     newLine.strokeScaling = false;
+    keepLayer(glGroup, newLine);
 
     if (parent && parent.className === "Group" && parent.name !== "Background") {
       parent.addChild(newLine);

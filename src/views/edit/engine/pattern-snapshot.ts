@@ -104,6 +104,21 @@ export function partMemo(project: paper.Project, part: paper.Item): Map<string, 
   return memo;
 }
 
+/**
+ * Stands for a layer as it is, its helpers aside: the same until something in it changes (its
+ * `data` too, which paper.js doesn't tell of). Changed and changed back, it's a different one.
+ */
+export function layerStamp(layer: paper.Layer): string {
+  const keepHelpers = isLayoutCopyItem(layer);
+  const parts = partsOf(layer).map((part) => {
+    const memo = partMemo(layer.project, part);
+    if (!memo.has("stamp")) memo.set("stamp", ++lastStamp);
+    return `${memo.get("stamp")}${readPart(part, keepHelpers).data}`;
+  });
+  return [layer.id, layer.matrix.values.join(), dataJSON(dataOf(layer)), ...parts].join("\u0000");
+}
+let lastStamp = 0;
+
 /** Does fn with what it changes in the project not noted: it puts back all it changes. */
 export function unnoted<T>(project: paper.Project, fn: () => T): T {
   const t = trackerOf(project);

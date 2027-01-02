@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { state } from "@/state";
+import { useSaved } from "./project-save";
 
 /** A chip that shows only when saving the project has gone wrong, with the way to put it right. */
 export function createSaveStatusChip() {
@@ -44,7 +45,9 @@ export function createSaveStatusChip() {
         variant: "chip",
         onAction: async (action) => {
           if (!state.currentProjectId) return;
-          await handleSaveStatusAction(state.currentProjectId, action, state.currentSvg || undefined);
+          const projectId = state.currentProjectId;
+          const res = await handleSaveStatusAction(projectId, action, state.currentSvg || undefined);
+          if (res.workingCopySaved && state.currentProjectId === projectId) useSaved(res);
           void refresh();
         },
       }),

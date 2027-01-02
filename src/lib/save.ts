@@ -12,10 +12,11 @@ import {
   type ProjectRecord,
 } from "@/lib/storage";
 import { isProjectInFile } from "@/lib/save-status";
+import { hashBytes } from "@/lib/hash";
 import { writePatternBlock } from "@/lib/pattern-block";
 import { showToast } from "@/lib/dom";
 import { createModal } from "@/components/modal";
-import { isNativePlatform, NativeFilePicker, blobToBase64, createNativeFile } from "@/lib/native-file-picker";
+import { isNativePlatform, NativeFilePicker, base64ToFile, blobToBase64, createNativeFile } from "@/lib/native-file-picker";
 import { t } from "@/lib/i18n";
 
 interface RuntimeSaveState {
@@ -42,7 +43,7 @@ interface SavePatternOptions {
   settingsOnly?: boolean;
 }
 
-interface SavePatternResult {
+export interface SavePatternResult {
   projectId: string;
   record?: ProjectRecord;
   workingCopySaved: boolean;
@@ -84,6 +85,11 @@ function setRuntimeSaveState(projectId: string, patch: Partial<RuntimeSaveState>
   notifyListeners();
 }
 
+/** The app's copy and the pattern's file have been compared again: any earlier trouble with it is over. */
+export function noteFileRead(projectId: string) {
+  setRuntimeSaveState(projectId, { fileChangedOutside: false, homeWriteFailed: false });
+}
+
 export function subscribeSaveState(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -121,6 +127,15 @@ type SaveHandle = FileSystemFileHandle & {
 /** Whether an error is the one called `name` (a cancelled picker is an AbortError). */
 const isErrorNamed = (err: unknown, name: string) => (err as { name?: string } | null)?.name === name;
 
+const isSvgName = (name: string) => /\.svg$/i.test(name);
+
+/**
+ * Whether a pattern can be saved over the file it was opened from: an SVG, or a file whose name lost
+ * its extension. Never another kind of file, like the PDF a pattern came from. The end of a name
+ * like "Skirt v1.2" isn't an extension.
+ */
+const canSaveOver = (name: string | undefined) => !!name && (isSvgName(name) || !/\.[a-z][a-z0-9]*$/i.test(name));
+
 async function promptForSaveHandle(suggestedName?: string): Promise<SaveHandle | null> {
   if (isNativePlatform() || !isFileSystemAccessSupported()) return null;
   try {
@@ -150,8 +165,11 @@ async function askFileChangedAction(fileName: string): Promise<"replace" | "copy
       modal.close();
       resolve(choice);
     };
+    const cancel = renderButton({ variant: "ghost", text: t("Common.cancel"), onclick: () => finish("cancel") });
     const modal = createModal({
       title: t("Files.fileChangedTitle"),
+      // Enter doesn't replace the file by itself.
+      focus: cancel,
       body: t("Files.fileChangedBody").replace("{name}", fileName),
       onClose: () => {
         if (!settled) {
@@ -160,12 +178,35 @@ async function askFileChangedAction(fileName: string): Promise<"replace" | "copy
         }
       },
       actions: [
-        renderButton({ variant: "ghost", text: t("Common.cancel"), onclick: () => finish("cancel") }),
+        cancel,
         renderButton({ variant: "ghost", text: t("Files.saveAsCopy"), onclick: () => finish("copy") }),
         renderButton({ variant: "primary", text: t("Files.replaceIt"), onclick: () => finish("replace") }),
       ],
     });
   });
+}
+
+/**
+ * The file was changed somewhere else since the app last read or wrote it. The quiet saves leave it
+ * alone (the chip says so); Save asks whether to overwrite it.
+ */
+async function whenFileChanged(id: string, fileName: string, silent: boolean): Promise<"overwrite" | "copy" | "stop"> {
+  setRuntimeSaveState(id, { fileChangedOutside: true });
+  const choice = silent ? "cancel" : await askFileChangedAction(fileName);
+  if (choice === "replace") return "overwrite";
+  setRuntimeSaveState(id, { isSaving: false });
+  return choice === "copy" ? "copy" : "stop";
+}
+
+/** In the iOS and Android apps: whether a file isn't as the app last had it. One that can't be read counts as the same. */
+async function nativeFileChanged(ref: string, knownHash: string): Promise<boolean> {
+  try {
+    const file = await NativeFilePicker.read({ ref });
+    const bytes = await base64ToFile(file.data, file.name, file.mimeType).arrayBuffer();
+    return (await hashBytes(new Uint8Array(bytes))) !== knownHash;
+  } catch {
+    return false;
+  }
 }
 
 type SaveOrDiscard = "save" | "discard" | "cancel";
@@ -284,16 +325,69 @@ async function triggerDownload(svg: string, fileName: string): Promise<void> {
 }
 
 /**
+ * Saves a pattern to a new file, as a pattern of its own. The one it was made from is left as it
+ * was, so whoever has it open goes on with the copy (`projectId` in the result). When no file is
+ * made, such as when the picker's cancelled, the copy is thrown away and `otherwise` is the result.
+ */
+async function saveCopy(options: SavePatternOptions, otherwise: SavePatternResult): Promise<SavePatternResult> {
+  const copy = await savePattern({ ...options, forceSaveAs: true, replaceChanged: true });
+  if (copy.fileSaved) return copy;
+  await deleteProject(copy.projectId);
+  return otherwise;
+}
+
+/** The last save in line for each pattern. */
+type Line = Map<string, Promise<unknown>>;
+/** Changes to what the app has of a pattern: quick, so nothing waits long. */
+const keeping: Line = new Map();
+/** Writing to a pattern's file, which can take a while in Google Drive. */
+const writing: Line = new Map();
+
+/** Does `work` once what's already in line for the pattern is done. */
+function inLine<T>(line: Line, id: string, work: () => Promise<T>): Promise<T> {
+  const before = line.get(id);
+  const mine = before ? before.then(work, work) : work();
+  line.set(id, mine);
+  const leave = () => {
+    if (line.get(id) === mine) line.delete(id);
+  };
+  void mine.then(leave, leave);
+  return mine;
+}
+
+/** A pattern as the app's own copy of it was just saved, and what's to go in its file. */
+interface KeptCopy {
+  result: SavePatternResult;
+  svgName: string;
+  svgWithBlock: string;
+  hashing: Promise<string>;
+}
+
+/**
  * Unified save pipeline:
  * 1. Writes the working copy (`projects` + `content`) first, bumping `revision`.
  * 2. Writes the home file (or prompts/downloads on manual save), updating `savedRevision` or
  *    `exportedRevision` only when the file was genuinely written.
+ *
+ * A file is written by one save at a time. Otherwise Save, pressed while a quiet save is still
+ * writing, would find the app's own new version there and take it for a change from somewhere else.
  */
 export async function savePattern(options: SavePatternOptions): Promise<SavePatternResult> {
+  const id = (!options.forceSaveAs && options.projectId) || generateProjectId();
+  const kept = await inLine(keeping, id, () => keepCopy(id, options));
+  if (!kept.result.workingCopySaved || options.workingCopyOnly) return kept.result;
+  const written = await inLine(writing, id, () => writeFile(id, options, kept));
+  // Out of the line by now: saves of this pattern don't wait while the person picks where the copy goes.
+  return written === "copy" ? saveCopy(options, kept.result) : written;
+}
+
+/** Step 1 of a save: the app's own copy. */
+async function keepCopy(id: string, options: SavePatternOptions): Promise<KeptCopy> {
   const silent = Boolean(options.silent);
-  const existing = !options.forceSaveAs && options.projectId ? await getProject(options.projectId) : undefined;
-  const id = options.forceSaveAs ? generateProjectId() : existing?.id || options.projectId || generateProjectId();
-  const svgName = /\.svg$/i.test(options.name)
+  /** What a copy is made from: it's shown the same way. */
+  const source = options.projectId ? await getProject(options.projectId) : undefined;
+  const existing = options.forceSaveAs ? undefined : source;
+  const svgName = isSvgName(options.name)
     ? options.name
     : `${options.name.replace(/\.[^/.]+$/, "") || "pattern"}.svg`;
 
@@ -301,6 +395,9 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
   const nextRevision = (existing?.revision ?? 0) + 1;
   const svgWithBlock = writePatternBlock(options.svg, { id, revision: nextRevision });
   const encoded = new TextEncoder().encode(svgWithBlock);
+  // Worked out while the rest is saved, and waited for once the file is written.
+  const hashing = hashBytes(encoded);
+  const kept = (result: Omit<SavePatternResult, "projectId">): KeptCopy => ({ result: { projectId: id, ...result }, svgName, svgWithBlock, hashing });
   const buffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
 
   if (!silent) {
@@ -317,7 +414,9 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     lastOpenedAt: now,
     revision: nextRevision,
     bytes: buffer.byteLength,
-    thumbnail: existing?.thumbnail ?? "",
+    thumbnail: source?.thumbnail ?? "",
+    view: source?.view,
+    svgPerInch: source?.svgPerInch,
   };
   if (options.settingsOnly && existing) {
     if (existing.home && existing.home.savedRevision === existing.revision) {
@@ -332,8 +431,8 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     if (!existing) {
       const hasRoom = await makeRoomForProject(id);
       if (!hasRoom) {
-        setRuntimeSaveState(id, { isSaving: false });
-        return { projectId: id, workingCopySaved: false, fileSaved: false };
+        setRuntimeSaveState(id, { isSaving: writing.has(id) });
+        return kept({ workingCopySaved: false, fileSaved: false });
       }
     }
     try {
@@ -353,36 +452,52 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     setRuntimeSaveState(id, { workingCopyFailed: false });
   } catch (err) {
     console.error("Working copy save failed:", err);
-    setRuntimeSaveState(id, { isSaving: false, workingCopyFailed: true });
+    setRuntimeSaveState(id, { isSaving: writing.has(id), workingCopyFailed: true });
     if (!silent) {
       showToast(t("Files.saveFailed"));
     }
-    return { projectId: id, workingCopySaved: false, fileSaved: false };
+    return kept({ workingCopySaved: false, fileSaved: false });
   }
 
-  if (options.workingCopyOnly) {
-    setRuntimeSaveState(id, { isSaving: false });
-    return { projectId: id, record, workingCopySaved: true, fileSaved: false };
-  }
+  // Its file may still be being written by an earlier save.
+  if (options.workingCopyOnly) setRuntimeSaveState(id, { isSaving: writing.has(id) });
+  return kept({ record, workingCopySaved: true, fileSaved: false });
+}
 
-  // Step 2: Home file (or picker / download when manual).
+/** Step 2 of a save: the pattern's file, or the picker or a download when the person pressed Save. "copy" when they chose to save a copy instead. */
+async function writeFile(id: string, options: SavePatternOptions, { result, svgName, svgWithBlock, hashing }: KeptCopy): Promise<SavePatternResult | "copy"> {
+  const silent = Boolean(options.silent);
+  const record = result.record!;
+  // The file as it is now: a save before this one may have just written it.
+  const home = (options.forceSaveAs ? undefined : await getProject(id))?.home ?? record.home;
+  const updateHome = (update: (cur: ProjectRecord) => ProjectRecord) => inLine(keeping, id, () => updateProject(id, update));
+  setRuntimeSaveState(id, { isSaving: true });
+
   try {
     if (isNativePlatform()) {
-      const existingRef = options.forceSaveAs ? undefined : existing?.home?.nativeRef;
+      const existingRef = home?.nativeRef;
       const base64 = await blobToBase64(new Blob([svgWithBlock], { type: "image/svg+xml" }));
 
       if (existingRef) {
+        const knownHash = home?.fileHash;
+        if (knownHash && !options.replaceChanged && (await nativeFileChanged(existingRef, knownHash))) {
+          const next = await whenFileChanged(id, home?.fileName || svgName, silent);
+          if (next === "copy") return "copy";
+          if (next === "stop") return result;
+        }
         const res = await NativeFilePicker.write({ ref: existingRef, data: base64 });
-        const updated = await updateProject(id, (cur) => ({
+        const fileHash = await hashing;
+        const updated = await updateHome((cur) => ({
           ...cur,
           home: {
             fileName: cur.home?.fileName || svgName,
             savedRevision: cur.revision,
             fileLastModified: res?.lastModified ?? Date.now(),
             nativeRef: existingRef,
+            fileHash,
           },
         }));
-        setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false, permission: "granted" });
+        setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false, fileChangedOutside: false, permission: "granted" });
         if (!silent) {
           showToast(t("Files.savedTo").replace("{name}", updated?.home?.fileName || svgName));
         }
@@ -392,7 +507,8 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       if (!silent || options.forceSaveAs) {
         const created = await createNativeFile(svgName, "image/svg+xml", base64);
         const finalName = created?.name || svgName;
-        const updated = await updateProject(id, (cur) => ({
+        const fileHash = await hashing;
+        const updated = await updateHome((cur) => ({
           ...cur,
           name: finalName,
           home: {
@@ -400,21 +516,21 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
             savedRevision: cur.revision,
             fileLastModified: Date.now(),
             nativeRef: created?.ref,
+            fileHash,
           },
         }));
         setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false, permission: "granted" });
-        showToast(t("Files.savedTo").replace("{name}", finalName));
+        // The phone adds .svg back if it was taken off the name, but not everywhere lets it.
+        if (isSvgName(finalName)) showToast(t("Files.savedTo").replace("{name}", finalName));
+        else showToast(t("Files.savedWithoutSvg").replace("{name}", finalName), 8000);
         return { projectId: id, record: updated || record, workingCopySaved: true, fileSaved: true };
       }
       setRuntimeSaveState(id, { isSaving: false });
       return { projectId: id, record, workingCopySaved: true, fileSaved: false };
     }
 
-    const homeHandle = options.forceSaveAs
-      ? null
-      : (existing?.home?.handle ?? record.home?.handle ?? null);
-    let handle: SaveHandle | null = homeHandle;
-    if (handle && !handle.name?.toLowerCase().endsWith(".svg")) {
+    let handle: SaveHandle | null = home?.handle ?? null;
+    if (handle && !canSaveOver(handle.name)) {
       handle = null;
     }
 
@@ -490,26 +606,15 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     if (
       !options.forceSaveAs &&
       !options.replaceChanged &&
-      record.home?.fileLastModified &&
+      home?.fileLastModified &&
       typeof handle.getFile === "function"
     ) {
       try {
         const diskFile = await handle.getFile();
-        if (diskFile.lastModified && diskFile.lastModified !== record.home.fileLastModified) {
-          setRuntimeSaveState(id, { fileChangedOutside: true });
-          if (silent) {
-            setRuntimeSaveState(id, { isSaving: false });
-            return { projectId: id, record, workingCopySaved: true, fileSaved: false };
-          }
-          const choice = await askFileChangedAction(handle.name || svgName);
-          if (choice === "cancel") {
-            setRuntimeSaveState(id, { isSaving: false });
-            return { projectId: id, record, workingCopySaved: true, fileSaved: false };
-          }
-          if (choice === "copy") {
-            setRuntimeSaveState(id, { isSaving: false });
-            return savePattern({ ...options, forceSaveAs: true, replaceChanged: true });
-          }
+        if (diskFile.lastModified && diskFile.lastModified !== home.fileLastModified) {
+          const next = await whenFileChanged(id, handle.name || svgName, silent);
+          if (next === "copy") return "copy";
+          if (next === "stop") return result;
         }
       } catch {
         // Proceed if getFile() is unavailable on a mock handle
@@ -531,7 +636,8 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       }
     }
 
-    const updated = await updateProject(id, (cur) => ({
+    const fileHash = await hashing;
+    const updated = await updateHome((cur) => ({
       ...cur,
       name: finalName,
       home: {
@@ -539,6 +645,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
         savedRevision: cur.revision,
         fileLastModified,
         handle,
+        fileHash,
       },
     }));
 
@@ -572,34 +679,30 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
   }
 }
 
+/** Does what was pressed on the save chip. After Save a copy, the result's `projectId` is the copy's. */
 export async function handleSaveStatusAction(
   projectId: string,
   action: "allow" | "save-as" | "replace" | "save-copy" | "save" | "download",
   svgOverride?: string,
-): Promise<boolean> {
+): Promise<SavePatternResult> {
+  const notSaved = { projectId, workingCopySaved: false, fileSaved: false };
   const loaded = await getProjectWithContent(projectId);
   const svg = svgOverride || (loaded ? new TextDecoder().decode(loaded.data) : "");
   const name = loaded?.record.name || state.currentFileName || "pattern.svg";
-  if (!svg) return false;
+  if (!svg) return notSaved;
 
   if (action === "download") {
     await triggerDownload(svg, name);
     const rev = loaded?.record.revision ?? 1;
-    await updateProject(projectId, { exportedRevision: rev, exportedAt: Date.now() });
+    const record = await updateProject(projectId, { exportedRevision: rev, exportedAt: Date.now() });
     setRuntimeSaveState(projectId, { workingCopyFailed: false });
     showToast(t("Files.downloaded").replace("{name}", name));
-    return true;
+    return { projectId, record, workingCopySaved: false, fileSaved: true };
   }
 
-  const res = await savePattern({
-    projectId,
-    svg,
-    name,
-    silent: false,
-    forceSaveAs: action === "save-as" || action === "save-copy",
-    replaceChanged: action === "replace",
-  });
-  return res.fileSaved;
+  const options = { projectId, svg, name, silent: false };
+  if (action === "save-as" || action === "save-copy") return saveCopy(options, notSaved);
+  return savePattern({ ...options, replaceChanged: action === "replace" });
 }
 
 /**

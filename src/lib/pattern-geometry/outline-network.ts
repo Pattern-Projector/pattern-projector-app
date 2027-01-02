@@ -24,6 +24,7 @@ import {
   type OutlineRun,
   type OpenChain,
 } from "./loops";
+import { lineOf, pointOn } from "./along";
 import { reachDartPoints } from "./dart-points";
 import type { Point2D, Stroke } from "./types";
 
@@ -91,7 +92,7 @@ class Joins {
 const SIMPLIFY_TOLERANCE = 0.25;
 
 /** A run of points with the ones that hardly change its shape left out (Douglas–Peucker). */
-function simplify(points: readonly Point2D[], tol: number): Point2D[] {
+export function simplify(points: readonly Point2D[], tol: number): Point2D[] {
   if (points.length <= 2) return [...points];
   const keep = new Uint8Array(points.length);
   keep[0] = 1;
@@ -450,6 +451,11 @@ function setOff(points: readonly Point2D[], reach: number): Point2D {
   return { x: 0, y: 0 };
 }
 
+/** A line heads at a place when it's at least this much toward it (as a cosine): neither side of a dart's opening is, as both run off into the dart. */
+const HEADS_AT = 0.3;
+/** The two sides of a gap are a dart's when they close in on each other at least this much as fast as straight ones that meet: a dart's can bend. A strip's don't at all. */
+const DART_CLOSES_IN = 0.5;
+
 /** The outlines in the strokes, and the lines that didn't make one. */
 export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = DEFAULT_LOOP_OPTIONS): LoopResult {
   const joins = new Joins();
@@ -501,7 +507,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   const met = joinNear(
     lines.flatMap((l) => (l.closed ? [] : [l.start, l.end])),
     at,
-    options.endpointTolerance,
+    options.sameEnd,
     joins,
   );
 
@@ -528,9 +534,9 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
       if (!best) continue;
       const op = best.line.frag.points;
       // At the other line's own end, the ends meet (or nearly: that's a gap, bridged below).
-      const atItsStart = best.seg === 0 && best.t * dist(op[0], op[1]) <= options.endpointTolerance;
+      const atItsStart = best.seg === 0 && best.t * dist(op[0], op[1]) <= options.nearEnd;
       const last = op.length - 2;
-      const atItsEnd = best.seg === last && (1 - best.t) * dist(op[last], op[last + 1]) <= options.endpointTolerance;
+      const atItsEnd = best.seg === last && (1 - best.t) * dist(op[last], op[last + 1]) <= options.nearEnd;
       if (!best.line.closed && (atItsStart || atItsEnd)) continue;
       best.line.cuts.push({ seg: best.seg, t: best.t, node });
       met.add(node);
@@ -568,7 +574,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   let edges: Edge[] = [];
   const addEdge = (a: number, b: number, points: Point2D[], line: Line | null, bridge: boolean) => {
     const length = polylineLength(points);
-    if (joins.find(a) === joins.find(b) && length <= 2 * options.endpointTolerance) return;
+    if (joins.find(a) === joins.find(b) && length <= options.shortestStretch) return;
     edges.push({ id: edges.length, a, b, points, strokeId: line?.frag.strokeId ?? null, styleKey: line?.frag.styleKey ?? null, lines: line ? [line.frag.id] : [], length, bridge });
   };
 
@@ -586,19 +592,19 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   const free = allEnds.filter((e) => !met.has(e.node));
   const freeGrid = new Grid<(typeof free)[number]>(cellSize);
   for (const e of allEnds) freeGrid.addBox(e, at[e.node].x, at[e.node].y, at[e.node].x, at[e.node].y);
-  const lookBack = Math.max(options.endpointTolerance, 1);
-  const tipReach = 2 * options.endpointTolerance;
+  const lookBack = Math.max(options.lookBack, 1);
+  const { tipReach, bridgeClearance } = options;
   const bridged = new Set<string>();
   // A gap is bridged across empty space only: not over another line (that line's end is nearer).
   const passesOverLine = (a: Point2D, b: Point2D, own: Line, other: Line) => {
     const len = dist(a, b);
-    const n = Math.ceil(len / options.endpointTolerance);
-    const nearSq = options.endpointTolerance * options.endpointTolerance;
+    const n = Math.ceil(len / bridgeClearance);
+    const nearSq = bridgeClearance * bridgeClearance;
     for (let k = 1; k < n; k++) {
       const t = k / n;
-      if (t * len < options.endpointTolerance || (1 - t) * len < options.endpointTolerance) continue;
+      if (t * len < bridgeClearance || (1 - t) * len < bridgeClearance) continue;
       const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-      const over = segments.some(q, options.endpointTolerance, ({ line, seg }) => {
+      const over = segments.some(q, bridgeClearance, ({ line, seg }) => {
         if (line === own || line === other) return false;
         const lp = line.frag.points;
         return pointToSegment(q, lp[seg], lp[seg + 1]).distSq <= nearSq;
@@ -659,14 +665,14 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   // Points of the network this close together are one point, however they came about (a crossing
   // right by a line's end, say): two points side by side would let lines pass each other without
   // meeting, and the outside edge couldn't be followed.
-  joinNear([...new Set(edges.flatMap((e) => [e.a, e.b]))], at, options.endpointTolerance, joins);
+  joinNear([...new Set(edges.flatMap((e) => [e.a, e.b]))], at, options.samePoint, joins);
   for (const e of edges) {
     e.a = joins.find(e.a);
     e.b = joins.find(e.b);
   }
   // A line whose ends are one point of the network is an outline only if there's some width inside
   // it. A notch drawn across that point, or out and back, has none, and would tangle the way round.
-  const hasInside = (e: Edge) => (2 * polygonArea(e.points)) / e.length > options.endpointTolerance;
+  const hasInside = (e: Edge) => (2 * polygonArea(e.points)) / e.length > options.leastInside;
   edges = edges.filter((e) => e.a !== e.b || hasInside(e));
   // A bridged gap that passes over another point of the network, joined to both its ends, is the
   // long way round two shorter gaps (three line ends in a row): only the short ones are kept.
@@ -676,13 +682,13 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
     const points = new Grid<number>(cellSize);
     const used = [...new Set(edges.flatMap((e) => [e.a, e.b]))];
     for (const n of used) points.addBox(n, at[n].x, at[n].y, at[n].x, at[n].y);
-    const nearSq = options.endpointTolerance * options.endpointTolerance;
+    const nearSq = options.bridgePastPoint * options.bridgePastPoint;
     const overPoint = (e: Edge) => {
       const [p, q] = [at[e.a], at[e.b]];
       const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
       return points.some(
         mid,
-        e.length / 2 + options.endpointTolerance,
+        e.length / 2 + options.bridgePastPoint,
         (n) => n !== e.a && n !== e.b && isJoined(e.a, n) && isJoined(n, e.b) && pointToSegment(at[n], p, q).distSq <= nearSq,
       );
     };
@@ -727,7 +733,8 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
 
   // An outline that stops a little short of where it began: closed with a straight line, where the
   // gap is small next to the way round between its two sides (a gap at the end of a line that ran
-  // on past a corner is about as long as the way round, and isn't closed).
+  // on past a corner is about as long as the way round, and isn't closed). A dart's opening isn't closed
+  // either: a dart drawn as a line of its own isn't a piece.
   {
     const adj = new Map<number, { to: number; length: number }[]>();
     for (const e of live) {
@@ -766,7 +773,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
       (byNode.get(e.b) ?? byNode.set(e.b, []).get(e.b)!).push(e);
     }
     // How far each loose end's line runs back before it meets another, and which way it's heading.
-    const arm = new Map<number, { length: number; heading: Point2D; nodes: Set<number> }>();
+    const arm = new Map<number, { length: number; heading: Point2D; nodes: Set<number>; points: Point2D[] }>();
     for (const n of loose) {
       const first = byNode.get(n)![0];
       const pts = first.a === n ? [...first.points].reverse() : first.points;
@@ -775,17 +782,32 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
       let node = n;
       let via: Edge | null = null;
       const nodes = new Set<number>([n]);
+      const back: Point2D[] = [];
       for (;;) {
         const on: Edge[] = (byNode.get(node) ?? []).filter((e) => e !== via);
         if (on.length !== 1 || ((deg.get(node) ?? 0) > 2 && node !== n)) break;
         via = on[0];
         length += via.length;
+        pushPoints(back, via.a === node ? via.points : [...via.points].reverse());
         node = via.a === node ? via.b : via.a;
         nodes.add(node);
         if ((deg.get(node) ?? 0) !== 2) break;
       }
-      arm.set(n, { length, heading, nodes });
+      arm.set(n, { length, heading, nodes, points: back });
     }
+    /**
+     * Whether the gap between the two ends of one line is a dart's opening: neither end heads at the other, and the sides close
+     * in on each other as they would to meet at a point halfway round. A strip with an end missing stays about as wide.
+     */
+    const isDartOpening = (a: number, b: number, gap: number) => {
+      const [armA, armB] = [arm.get(a)!, arm.get(b)!];
+      const u = unit(at[b].x - at[a].x, at[b].y - at[a].y);
+      if (armA.heading.x * u.x + armA.heading.y * u.y >= HEADS_AT || -(armB.heading.x * u.x + armB.heading.y * u.y) >= HEADS_AT) return false;
+      // Halfway down the dart, where straight sides are half as far apart.
+      const side = lineOf(armA.points, false);
+      const width = dist(pointOn(side, armA.length / 4), pointOn(side, (armA.length * 3) / 4));
+      return gap - width >= (DART_CLOSES_IN * gap) / 2;
+    };
     const nodeGrid = new Grid<number>(cellSize);
     for (const n of deg.keys()) nodeGrid.addBox(n, at[n].x, at[n].y, at[n].x, at[n].y);
     const pairs: { a: number; b: number; d: number }[] = [];
@@ -809,6 +831,8 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
         // The gap is at most this share of the whole outline it closes.
         const minWayRound = (d * (1 - options.maxCloseGapRatio)) / options.maxCloseGapRatio;
         if (!joinedUp(a, b) || nearerThan(a, b, minWayRound)) continue;
+        // One no wider than any gap in a line is only a break in it.
+        if (d > options.gapTolerance && armB && armA.nodes.has(b) && isDartOpening(a, b, d)) continue;
         pairs.push({ a, b, d });
       }
     }
@@ -845,7 +869,7 @@ export function findOutlines(strokes: readonly Stroke[], options: LoopOptions = 
   // The tip of a narrow dart can be drawn as a closed sliver: its short end is where the dart's sides meet it.
   const slivers = closedFrags.map((f) => ({ ...f, points: f.points.slice(0, -1) })).filter((f) => f.points.length > 1);
   const drawn = [...open, ...slivers];
-  const loops = outsideEdges(live, options).map((cycle) => reachDartPoints(toLoop(cycle, options), drawn, options));
+  const loops = outsideEdges(live, at, options).map((cycle) => reachDartPoints(toLoop(cycle, options), drawn, options));
   return { loops, openChains: chainsOf(removed) };
 }
 
@@ -914,7 +938,37 @@ interface Half {
   from: number;
   to: number;
   points: Point2D[];
+  /** The direction the line heads off in. */
   angle: number;
+  /** Which way the line is, a little along it, from the point it leaves: lines that meet there can each start a little to one side of it. */
+  bearing: number;
+}
+
+/** How far round it is from one direction to another, the short way: more than 0 for clockwise on the page. */
+const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/**
+ * Puts the ways out of a point in order round it, by the direction each heads off in. Two that head off nearly the same way
+ * can start side by side, and cross further on: there it's which side each is on that says which comes first.
+ */
+function putInOrder(ways: Half[]) {
+  ways.sort((x, y) => x.angle - y.angle);
+  if (ways.length < 3) return;
+  const isSwapped = (x: Half, y: Half) => {
+    const apart = turnTo(x.bearing, y.bearing);
+    return Math.abs(turnTo(x.angle, y.angle)) <= STRAIGHT_ON && apart < 0 && apart > -Math.PI / 2;
+  };
+  // Each round can move one along past its neighbour, so it takes no more than there are of them.
+  for (let round = 0; round < ways.length; round++) {
+    let moved = false;
+    for (let i = 0; i < ways.length; i++) {
+      const j = (i + 1) % ways.length;
+      if (!isSwapped(ways[i], ways[j])) continue;
+      [ways[i], ways[j]] = [ways[j], ways[i]];
+      moved = true;
+    }
+    if (!moved) break;
+  }
 }
 
 /**
@@ -922,8 +976,8 @@ interface Half {
  * one side. Where it passes through the same point twice (two outlines touching at a corner), it's
  * split there into separate outlines.
  */
-function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
-  const reach = Math.max(2 * options.endpointTolerance, 1);
+function outsideEdges(edges: readonly Edge[], at: readonly Point2D[], options: LoopOptions): Half[][] {
+  const reach = Math.max(options.lookAlong, 1);
   const halves: Half[] = [];
   const out = new Map<number, Half[]>();
   for (const e of edges) {
@@ -933,13 +987,15 @@ function outsideEdges(edges: readonly Edge[], options: LoopOptions): Half[][] {
       [e.a, e.b, fwd],
       [e.b, e.a, back],
     ] as const) {
-      const d = setOff(points, Math.min(reach, e.length / 3));
-      const h: Half = { edge: e, from, to, points, angle: Math.atan2(d.y, d.x) };
+      const along = Math.min(reach, e.length / 3);
+      const d = setOff(points, along);
+      const bearing = Math.atan2(points[0].y + d.y * along - at[from].y, points[0].x + d.x * along - at[from].x);
+      const h: Half = { edge: e, from, to, points, angle: Math.atan2(d.y, d.x), bearing };
       halves.push(h);
       (out.get(from) ?? out.set(from, []).get(from)!).push(h);
     }
   }
-  for (const list of out.values()) list.sort((x, y) => x.angle - y.angle);
+  for (const list of out.values()) putInOrder(list);
   const twin = new Map<Half, Half>();
   for (let i = 0; i < halves.length; i += 2) {
     twin.set(halves[i], halves[i + 1]);
@@ -1081,7 +1137,7 @@ function toLoop(cycle: readonly Half[], options: LoopOptions): Loop {
   for (const h of cycle) pushPoints(points, h.points);
   if (points.length > 2 && dist(points[0], points[points.length - 1]) < 1e-6) points.pop();
   const bridgedGaps: BridgedGap[] = cycle
-    .filter((h) => h.edge.bridge && h.edge.length > options.endpointTolerance)
+    .filter((h) => h.edge.bridge && h.edge.length > options.leastGap)
     .map((h) => ({ a: h.points[0], b: h.points[h.points.length - 1], length: h.edge.length }));
   const drawn = cycle.filter((h) => !h.edge.bridge);
   return {

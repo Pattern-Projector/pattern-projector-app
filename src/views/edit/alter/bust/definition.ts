@@ -9,13 +9,17 @@ import type { BustTemplate } from "../types";
 import { alterState, clearHelpers } from "../state";
 import { formatFractionOrDecimal } from "../utils";
 import { choosePrincessCentreFront } from "../centre-front";
+import { outlineOf } from "../dart-geometry";
 import { finishOtherPiece } from "../other-piece";
 import { bustFrame, cloneBustTemplate, ensureBustExtras, getBustVariant, isPrincess, trueDart, trueWaistDart } from "./variants";
-import { outlineHasWaistDart } from "./cut";
+import { outlineHasWaistDart, SHUT } from "./in-parts";
 import { flipBustTemplate, initBustTemplate, rememberBustTemplateSize, rotateBustTemplate, translateBustTemplate } from "./init";
-import { applyBustAdjust, refreshBustWorkflow, resetPlacedBustHandles } from "./adjust";
+import { applyBustAdjust, refreshBustWorkflow } from "./adjust";
 import { bustTemplateArea, drawBustTemplateHelpers } from "./helpers";
-import { princessMarksPlaced } from "./princess-template";
+import { drawPrincess } from "./princess";
+import { centreFrontTemplate } from "./princess-template";
+import { addsDart, forgetLegs } from "./own-dart";
+import { allMarksPlaced, placedMarks } from "./placed-marks";
 
 /** A bust adjustment's settings, as saved: the style, how much, and the template as placed. */
 type BustSettings = Record<string, any>;
@@ -43,6 +47,7 @@ function clearCentreFrontState() {
   alterState.cfAlteredLayerName = null;
   alterState.cfSeamWaist = null;
   alterState.cfSeamTop = null;
+  alterState.cfTemplateSide = null;
 }
 
 /** Starts a bust adjustment: the template on the piece, to place. */
@@ -54,9 +59,6 @@ function beginBust() {
   alterState.waistCutEnd = null;
   alterState.bustTemplate = null;
   alterState.baseBustTemplate = null;
-  alterState.reconnectMethod = "auto_smooth";
-  alterState.upperSectionItems = [];
-  alterState.lowerSectionItems = [];
   alterState.spreadAmount = 0;
   alterState.spreadUnit = "in";
   alterState.seamAllowanceUnit = "in";
@@ -77,7 +79,6 @@ function restoreBust(record: BustSettings) {
   alterState.spreadAmount = record?.spreadAmount ?? 0;
   alterState.spreadUnit = record?.spreadUnit ?? "in";
   alterState.spreadDirection = record?.spreadDirection ?? "add";
-  alterState.reconnectMethod = record?.reconnectMethod ?? "auto_smooth";
   alterState.seamAllowanceStr = record?.bustSeamAllowanceStr ?? "5/8 in";
   alterState.seamAllowancePx = record?.bustSeamAllowancePx ?? (5 / 8) * 96;
   alterState.seamAllowanceUnit = record?.bustSeamAllowanceUnit ?? "in";
@@ -100,7 +101,6 @@ function restoreBust(record: BustSettings) {
       armholePoint1: p(bt.armholePoint1)!,
       shoulderPoint: p(bt.shoulderPoint)!,
       neckPoint: p(bt.neckPoint)!,
-      armholePoint4: p(bt.armholePoint4)!,
       armholePoint5: p(bt.armholePoint5)!,
       waistSide: p(bt.waistSide) || p(bt.waistSlashEnd)!,
       waistCenter: p(bt.waistCenter) || p(bt.waistSlashStart)!,
@@ -140,7 +140,8 @@ function restoreBust(record: BustSettings) {
     if (cfLayer) {
       choosePrincessCentreFront(cfLayer, { waist: new scope.Point(cf.seamWaist.x, cf.seamWaist.y), top: new scope.Point(cf.seamTop.x, cf.seamTop.y) });
     }
-    if (isPrincess(alterState.bustPatternType)) princessMarksPlaced();
+    allMarksPlaced(alterState.baseBustTemplate);
+    if (record?.addsWaistDart) forgetLegs();
     refreshBustWorkflow();
   } else {
     initBustTemplate();
@@ -158,7 +159,6 @@ function bustSettings(): BustSettings {
     spreadAmount: alterState.spreadAmount,
     spreadUnit: alterState.spreadUnit,
     spreadDirection: alterState.spreadDirection,
-    reconnectMethod: alterState.reconnectMethod,
     bustSeamAllowanceStr: alterState.seamAllowanceStr,
     bustSeamAllowancePx: alterState.seamAllowancePx,
     bustSeamAllowanceUnit: alterState.seamAllowanceUnit,
@@ -168,6 +168,7 @@ function bustSettings(): BustSettings {
     bustEndsAtWaist: alterState.bustEndsAtWaist,
     baseBustTemplate: alterState.baseBustTemplate ? serializeBustTemplate(alterState.baseBustTemplate) : null,
     bustTemplate: alterState.bustTemplate ? serializeBustTemplate(alterState.bustTemplate) : null,
+    addsWaistDart: addsDart(alterState.baseBustTemplate) || undefined,
     princessOverlapPx: alterState.princessOverlapPx,
     centreFront: withCentreFront()
       ? {
@@ -187,105 +188,6 @@ function finishBust(): paper.Layer[] | null {
 
   const scope = Engine.paperScope;
   if (scope && scope.project) {
-    for (const item of alterState.lowerSectionItems) {
-      item.opacity = 1;
-      if (item instanceof scope.Path) {
-        item.dashArray = Array.isArray(item.data?.bustOrigDash) ? [...(item.data.bustOrigDash as number[])] : [];
-      }
-    }
-
-    const cleanupBustTempData = (path: paper.Path) => {
-      if (!path.data) return;
-      delete path.data.bustOutlineIdx;
-      delete path.data.bustOrigDash;
-      delete path.data.bustSideDartBase;
-      delete path.data.isWaistHem;
-    };
-
-    const reconnectPair = (upper: paper.Path, lower: paper.Path, sideWaistPt: paper.Point) => {
-      const uLastDist = upper.lastSegment.point.getDistance(sideWaistPt);
-      const uFirstDist = upper.firstSegment.point.getDistance(sideWaistPt);
-      if (uLastDist >= uFirstDist) {
-        upper.reverse();
-      }
-
-      const lLastDist = lower.lastSegment.point.getDistance(sideWaistPt);
-      const lFirstDist = lower.firstSegment.point.getDistance(sideWaistPt);
-      if (lLastDist < lFirstDist) {
-        lower.reverse();
-      }
-
-      const lSidePt = lower.firstSegment.point.clone();
-      const startIdx = upper.lastSegment.point.getDistance(lSidePt) < 8 ? 1 : 0;
-      for (let i = startIdx; i < lower.segments.length; i++) {
-        upper.add(lower.segments[i].clone());
-      }
-      if (upper.lastSegment.point.getDistance(upper.firstSegment.point) < 8) {
-        upper.removeSegment(upper.segments.length - 1);
-      }
-      upper.closed = true;
-      lower.remove();
-      cleanupBustTempData(upper);
-    };
-
-    if (alterState.reconnectMethod === "auto_smooth") {
-      const uPaths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
-      const lPaths = alterState.lowerSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
-      const sideWaistPt = alterState.bustTemplate?.waistSide || alterState.sideWaistPoint || (uPaths[0]?.bounds.bottomRight ?? new scope.Point(0, 0));
-
-      const taggedUppers = uPaths.filter((p) => typeof p.data?.bustOutlineIdx === "number");
-      if (taggedUppers.length > 0) {
-        for (const upper of taggedUppers) {
-          const idx = upper.data.bustOutlineIdx as number;
-          const lower = lPaths.find((p) => p.data?.bustOutlineIdx === idx);
-          if (lower && upper.segments.length > 1 && lower.segments.length > 1) {
-            reconnectPair(upper, lower, sideWaistPt);
-          } else {
-            cleanupBustTempData(upper);
-          }
-        }
-      } else {
-        const upper = uPaths.sort((a, b) => b.segments.length - a.segments.length)[0];
-        const lower = lPaths.sort((a, b) => b.segments.length - a.segments.length)[0];
-        if (upper && lower && upper.segments.length > 1 && lower.segments.length > 1) {
-          reconnectPair(upper, lower, sideWaistPt);
-        }
-      }
-    } else {
-      const alteredLayer = alterState.alteredLayerName
-        ? scope.project.layers.find((l) => l.name === alterState.alteredLayerName)
-        : scope.project.activeLayer;
-
-      if (alteredLayer) {
-        for (const upper of alterState.upperSectionItems) {
-          if (upper instanceof scope.Path) {
-            for (const lower of alterState.lowerSectionItems) {
-              if (lower instanceof scope.Path) {
-                const pairs = [
-                  { p1: upper.firstSegment?.point, p2: lower.firstSegment?.point },
-                  { p1: upper.firstSegment?.point, p2: lower.lastSegment?.point },
-                  { p1: upper.lastSegment?.point, p2: lower.firstSegment?.point },
-                  { p1: upper.lastSegment?.point, p2: lower.lastSegment?.point },
-                ];
-                for (const pair of pairs) {
-                  if (pair.p1 && pair.p2) {
-                    const dist = pair.p1.getDistance(pair.p2);
-                    if (dist > 1 && dist < 50) {
-                      const bridge = new scope.Path.Line(pair.p1, pair.p2);
-                      bridge.strokeColor = upper.strokeColor || new scope.Color("#000000");
-                      bridge.strokeWidth = upper.strokeWidth || 1;
-                      bridge.strokeScaling = false;
-                      alteredLayer.addChild(bridge);
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-
     const variant = getBustVariant(alterState.bustPatternType);
     const hasSideDart = variant.extras.some((e) => e.key === "sideDartCentre");
     const ep = alterState.bustTemplate?.extraPoints;
@@ -328,20 +230,23 @@ function finishBust(): paper.Layer[] | null {
           for (const rem of toRemove) rem.remove();
         }
 
-        const strokeColor = new scope.Color("#000000");
-        const leg1 = new scope.Path.Line(trued.dartPoint, trued.upperLeg);
-        leg1.strokeColor = strokeColor;
-        leg1.strokeWidth = 1;
-        leg1.strokeScaling = false;
-        leg1.data = { isDartLeg: true, dartType: "side", leg: "upper" };
-        alteredLayer.addChild(leg1);
+        // Taken in by all the dart was, or more, there's none left to draw.
+        if (ep.sideDartUpper.getDistance(ep.sideDartLower) > SHUT) {
+          const strokeColor = new scope.Color("#000000");
+          const leg1 = new scope.Path.Line(trued.dartPoint, trued.upperLeg);
+          leg1.strokeColor = strokeColor;
+          leg1.strokeWidth = 1;
+          leg1.strokeScaling = false;
+          leg1.data = { isDartLeg: true, dartType: "side", leg: "upper" };
+          alteredLayer.addChild(leg1);
 
-        const leg2 = new scope.Path.Line(trued.dartPoint, trued.lowerLeg);
-        leg2.strokeColor = strokeColor;
-        leg2.strokeWidth = 1;
-        leg2.strokeScaling = false;
-        leg2.data = { isDartLeg: true, dartType: "side", leg: "lower" };
-        alteredLayer.addChild(leg2);
+          const leg2 = new scope.Path.Line(trued.dartPoint, trued.lowerLeg);
+          leg2.strokeColor = strokeColor;
+          leg2.strokeWidth = 1;
+          leg2.strokeScaling = false;
+          leg2.data = { isDartLeg: true, dartType: "side", leg: "lower" };
+          alteredLayer.addChild(leg2);
+        }
       }
     }
 
@@ -361,12 +266,12 @@ function finishBust(): paper.Layer[] | null {
         ? scope.project.layers.find((l) => l.name === alterState.alteredLayerName)
         : scope.project.activeLayer;
 
-      // The pattern's own dart lines were taken off when the piece was cut at the waist. A dart
+      // The pattern's own dart lines were taken off when the piece was cut into parts. A dart
       // that's a notch in the outline is already there, moved with the adjustment.
-      const outlines = alteredLayer?.getItems({
-        match: (i: paper.Item) => i instanceof scope.Path && !i.data?.isHelper && !i.data?.isDartLeg,
-      }) as paper.Path[] | undefined;
-      if (alteredLayer && !(outlines && outlineHasWaistDart(outlines.filter((p) => p.closed || p.segments.length > 3), truedW.dartPoint))) {
+      const outline = alteredLayer ? outlineOf(alteredLayer) : null;
+      // Nor one that's shut, when all of it was taken out.
+      const isShut = truedW.leftLeg.getDistance(truedW.rightLeg) < 1;
+      if (alteredLayer && !isShut && !(outline && outlineHasWaistDart(outline, truedW.dartPoint))) {
         const strokeColor = new scope.Color("#000000");
         const wLeg1 = new scope.Path.Line(truedW.dartPoint, truedW.leftLeg);
         wLeg1.strokeColor = strokeColor;
@@ -400,8 +305,7 @@ function finishBust(): paper.Layer[] | null {
           for (const old of oldMarks) old.remove();
 
           const bp = alterState.bustTemplate.apex;
-          const uPath = alterState.upperSectionItems.find((i): i is paper.Path => i instanceof scope.Path);
-          const strokeColor = uPath?.strokeColor ? uPath.strokeColor.clone() : new scope.Color("#000000");
+          const strokeColor = new scope.Color("#000000");
           const radius = 6;
           const arm = 10;
 
@@ -460,10 +364,7 @@ function resetBust() {
   alterState.waistCutEnd = null;
   alterState.bustTemplate = null;
   alterState.baseBustTemplate = null;
-  resetPlacedBustHandles();
-  alterState.upperSectionItems = [];
-  alterState.lowerSectionItems = [];
-  alterState.lowerItemBackups = [];
+  placedMarks.clear();
   clearCentreFrontState();
 }
 
@@ -497,9 +398,11 @@ export const bustAdjustment: AlterationDef<BustSettings> = {
     flip: (upAndDown) => flipBustTemplate(upAndDown),
     settle: () => refreshBustWorkflow(),
   },
+  secondTemplate: { ...centreFrontTemplate, settle: () => refreshBustWorkflow() },
   // The template's marks and buttons stay the same size on screen while it's put on.
   drawGuides: () => {
-    if (Math.abs(alterState.spreadAmount) < 1e-4 && !isPrincess(alterState.bustPatternType)) drawBustTemplateHelpers();
+    if (isPrincess(alterState.bustPatternType)) drawPrincess();
+    else if (Math.abs(alterState.spreadAmount) < 1e-4) drawBustTemplateHelpers();
   },
   summary: (s) => (typeof s.spreadAmount === "number" ? `${formatFractionOrDecimal(s.spreadAmount, s.spreadUnit, 16)} ${s.spreadUnit}` : ""),
 };

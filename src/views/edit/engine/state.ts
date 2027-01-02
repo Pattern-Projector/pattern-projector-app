@@ -170,6 +170,8 @@ export interface EditSettings {
   lineLengths: boolean;
   /** Measure: measurements show whatever tool is on, and a new one is added to them. */
   keepMeasurements: boolean;
+  /** Measure: the unit picked for measurements. Null until one is: they're in the fabric's. */
+  measureUnit: "in" | "cm" | null;
   /** The pattern's curves drawn in tiny pieces have been fitted again (on its first opening): not done again. */
   curvesRefitted: boolean;
 
@@ -240,6 +242,7 @@ export const defaultSettings: EditSettings = {
   guidelines: [],
   lineLengths: false,
   keepMeasurements: false,
+  measureUnit: null,
   curvesRefitted: false,
 
   rectangleWidth: "4.00",
@@ -333,18 +336,26 @@ export function layoutCopies(): paper.Group[] {
   return (layoutCopiesGroup()?.children.filter(isLayoutCopy) ?? []) as paper.Group[];
 }
 
-/** The copy picked on a fabric, as which fabric, piece and copy it is (the copies are made afresh often). */
-let selectedCopyKey: string | null = null;
-const copyKey = (copy: paper.Item) => `${copy.data.layoutFabric}\n${copy.data.layoutCopyOf}\n${copy.data.layoutCopyIndex}`;
+/** The copies picked on the fabrics, as which fabric, piece and copy each is (the copies are made afresh often). */
+let selectedCopyKeys: string[] = [];
+/** Which fabric, piece and copy a copy is. */
+export const copyKey = (copy: { data?: any }) => `${copy.data.layoutFabric}\n${copy.data.layoutCopyOf}\n${copy.data.layoutCopyIndex}`;
 
+/** Picks one copy and no others, or none. */
 export function setSelectedCopy(copy: paper.Item | null) {
-  selectedCopyKey = copy ? copyKey(copy) : null;
+  selectedCopyKeys = copy ? [copyKey(copy)] : [];
 }
 
-/** The copy picked on a fabric, if it's still there. */
-export function getSelectedCopy(): paper.Group | null {
-  if (!selectedCopyKey) return null;
-  return layoutCopies().find((c) => copyKey(c) === selectedCopyKey) ?? null;
+/** Adds a copy to the ones picked, or takes it out if it's one of them. */
+export function toggleSelectedCopy(copy: paper.Item) {
+  const key = copyKey(copy);
+  selectedCopyKeys = selectedCopyKeys.includes(key) ? selectedCopyKeys.filter((k) => k !== key) : [...selectedCopyKeys, key];
+}
+
+/** The copies picked on the fabrics that are still there. */
+export function getSelectedCopies(): paper.Group[] {
+  if (selectedCopyKeys.length === 0) return [];
+  return layoutCopies().filter((c) => selectedCopyKeys.includes(copyKey(c)));
 }
 
 /** The fabric picked on the canvas (its page or its tab): its settings are in the top bar. */
@@ -357,15 +368,6 @@ export function setSelectedFabric(id: string | null) {
 
 export function getSelectedFabric(): Fabric | null {
   return (selectedFabricId && settings.fabrics.find((f) => f.id === selectedFabricId)) || null;
-}
-
-/** Takes the copies on the fabrics out while saving, and returns what puts them back. */
-export function detachLayoutCopies(): () => void {
-  const group = layoutCopiesGroup();
-  const parent = group?.parent;
-  if (!group || !parent) return () => {};
-  group.remove();
-  return () => parent.addChild(group);
 }
 
 /** Takes transient helpers (handles, previews, highlight paths) out of non-Background layers during
@@ -408,6 +410,12 @@ export function setBeforeSnapshot(fn: () => void) {
   beforeSnapshot = fn;
 }
 
+/** Whether a piece is being altered: the copy being altered stays the piece picked, whatever paper.js has as the active layer. */
+let isAltering: () => boolean = () => false;
+export function setIsAltering(fn: () => boolean) {
+  isAltering = fn;
+}
+
 /** The pattern as snapshotProject last kept it, in parts, and as the string settings.paperJSON has. */
 let lastSnap: { snap: PatternSnap; json: string } | null = null;
 
@@ -438,7 +446,7 @@ export function whereDiffers(a: string, b: string): string {
 export function snapshotProject() {
   if (!paperScope || !paperScope.project) return;
   const activeLayer = paperScope.project.activeLayer;
-  if (activeLayer && activeLayer.name !== 'Background') {
+  if (activeLayer && activeLayer.name !== 'Background' && !isAltering()) {
     settings.activeLayerName = activeLayer.name;
   }
   beforeSnapshot?.();

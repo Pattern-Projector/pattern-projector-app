@@ -1,14 +1,7 @@
 import paper from "paper";
 import { BustPatternType, BustTemplate } from "../types";
 
-export type BustCutKey = "neckPoint" | "shoulderPoint" | "armholePoint4" | "armholePoint5";
-
-/** A cut radiating from the bust point to the outline; hinged inside the seam allowance. */
-interface BustCutDef {
-  key: BustCutKey;
-  /** Hinge sits on the edge→target line, inset by the seam allowance. */
-  hingeToward: "apex" | "slice4";
-}
+export type BustCutKey = "neckPoint" | "shoulderPoint" | "armholePoint5";
 
 type BustExtraRide = "side" | "waist" | "centreline" | "centreline_waist";
 
@@ -25,9 +18,8 @@ interface BustExtraDef {
 /** A kind of bodice; its name is Bust.variants.<id>. */
 interface BustVariantDef {
   id: BustPatternType;
-  cuts: BustCutDef[];
-  /** Landmark the hinge-to-waist lever arm is measured from. */
-  lengthRef: BustCutKey;
+  /** The marks its cuts from the bust point go to, from the centre front round. Each is hinged inside the seam allowance. */
+  cuts: BustCutKey[];
   extras: BustExtraDef[];
   /**
    * The side seam turns with the armhole as one piece, so it keeps its length and has no dart: the
@@ -36,7 +28,6 @@ interface BustVariantDef {
   rigidSide?: boolean;
 }
 
-const ARMSCYE_CUT: BustCutDef = { key: "armholePoint5", hingeToward: "apex" };
 const SIDE_DART_CENTRE: BustExtraDef = { key: "sideDartCentre", rides: "side", dart: true, defaultRatio: 0.4 };
 const SIDE_DART_POINT: BustExtraDef = { key: "sideDartPoint", rides: "centreline", dart: true, defaultRatio: 0.35 };
 const SIDE_DART_UPPER: BustExtraDef = { key: "sideDartUpper", rides: "side", dart: true, defaultRatio: 0.33 };
@@ -51,47 +42,36 @@ const WAIST_DART: BustExtraDef[] = [
 export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
   dartless: {
     id: "dartless",
-    cuts: [
-      { key: "neckPoint", hingeToward: "apex" },
-      { key: "shoulderPoint", hingeToward: "apex" },
-      { key: "armholePoint4", hingeToward: "slice4" },
-      ARMSCYE_CUT,
-    ],
-    lengthRef: "shoulderPoint",
+    cuts: ["neckPoint", "shoulderPoint", "armholePoint5"],
     extras: [],
   },
   darted: {
     id: "darted",
-    cuts: [ARMSCYE_CUT],
-    lengthRef: "armholePoint5",
+    cuts: ["armholePoint5"],
     extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER],
   },
   // The side front turns out from the armhole, side seam and all, and the waist dart gets wider.
   waist_dart: {
     id: "waist_dart",
-    cuts: [ARMSCYE_CUT],
-    lengthRef: "armholePoint5",
+    cuts: ["armholePoint5"],
     extras: WAIST_DART,
     rigidSide: true,
   },
   waist_darted: {
     id: "waist_darted",
-    cuts: [ARMSCYE_CUT],
-    lengthRef: "armholePoint5",
+    cuts: ["armholePoint5"],
     extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER, ...WAIST_DART],
   },
   princess: {
     id: "princess",
-    cuts: [ARMSCYE_CUT],
-    lengthRef: "armholePoint5",
+    cuts: ["armholePoint5"],
     // Cut at the armhole corner, down to the waist and across to the panel seam (princess.ts).
     extras: [],
   },
   // The panel seam runs to the shoulder; the top of it is where the template's armhole corner is.
   princess_shoulder: {
     id: "princess_shoulder",
-    cuts: [ARMSCYE_CUT],
-    lengthRef: "armholePoint5",
+    cuts: ["armholePoint5"],
     extras: [],
   },
 };
@@ -208,7 +188,24 @@ export function trueDart(
   };
 }
 
-/** Trues a waist dart pressed toward Centre Front using the waist seam angle on either side. */
+/**
+ * Where a waist dart's leg ends once it's `length` long: swung about its end of the waist, so the waist between
+ * them stays the same length. Made longer straight on, it would leave the waist longer or shorter.
+ */
+function swungLeg(tip: paper.Point, leg: paper.Point, waistEnd: paper.Point, length: number): paper.Point {
+  const toEnd = waistEnd.subtract(tip);
+  const apart = toEnd.length;
+  const straightOn = tip.add(leg.subtract(tip).normalize(length));
+  if (apart < 1e-3) return straightOn;
+  const along = (length ** 2 - leg.getDistance(waistEnd) ** 2 + apart ** 2) / (2 * apart);
+  const off = length ** 2 - along ** 2;
+  if (off < 0) return straightOn;
+  const way = toEnd.normalize();
+  const side = Math.sign(way.cross(leg.subtract(tip))) || 1;
+  return tip.add(way.multiply(along)).add(new paper.Point(-way.y, way.x).multiply(side * Math.sqrt(off)));
+}
+
+/** Trues a waist dart pressed toward Centre Front using the waist seam angle on either side: the shorter leg's made as long as the other. */
 export function trueWaistDart(
   dartPoint: paper.Point,
   leftLeg: paper.Point,
@@ -225,8 +222,10 @@ export function trueWaistDart(
   const waistVec = wSide.subtract(wCenter);
   const waistDir = waistVec.length > 1e-4 ? waistVec.normalize() : new paper.Point(1, 0);
   const leftIsCf = leftLeg.subtract(wCenter).dot(waistDir) <= rightLeg.subtract(wCenter).dot(waistDir);
-  const cfLeg = leftIsCf ? leftLeg : rightLeg;
-  const sideLeg = leftIsCf ? rightLeg : leftLeg;
+  const [cfWas, sideWas] = leftIsCf ? [leftLeg, rightLeg] : [rightLeg, leftLeg];
+  const [cfLength, sideLength] = [cfWas, sideWas].map((leg) => leg.getDistance(dartPoint));
+  const cfLeg = cfLength < sideLength - 1e-6 ? swungLeg(dartPoint, cfWas, wCenter, sideLength) : cfWas;
+  const sideLeg = sideLength < cfLength - 1e-6 ? swungLeg(dartPoint, sideWas, wSide, cfLength) : sideWas;
   const cfSeamDir = wCenter.subtract(cfLeg);
   const sideSeamDir = wSide.subtract(sideLeg);
   const trued = trueDart(dartPoint, cfLeg, sideLeg, "up", cfSeamDir, sideSeamDir);
@@ -243,8 +242,8 @@ export function getBustVariant(type: BustPatternType | undefined): BustVariantDe
   return BUST_VARIANTS[type || "dartless"] || BUST_VARIANTS.dartless;
 }
 
-export function hasBustCut(variant: BustVariantDef, key: string): boolean {
-  return variant.cuts.some((c) => c.key === key);
+export function hasBustCut(variant: BustVariantDef, key: BustCutKey): boolean {
+  return variant.cuts.includes(key);
 }
 
 /** Position of an extra point from its ratio along the edge it rides. */

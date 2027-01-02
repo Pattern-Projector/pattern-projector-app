@@ -5,7 +5,7 @@
  * left out. Distances are in the pattern units of the edit view, 96 an inch.
  */
 import { nearestOnPolyline } from "./loops";
-import { bboxContainsPoint, bboxOf, pointInPolygon } from "./polygon";
+import { bboxContainsPoint, bboxOf, pointInPolygon, polygonArea } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 
 interface PieceDart {
@@ -22,7 +22,7 @@ const LONGEST_LEG = 1152;
 /** The shorter leg is at least this share of the longer one. */
 const LEG_RATIO = 0.75;
 /** The angle between the legs, in degrees. */
-const ANGLE = [1.5, 45];
+const ANGLE = [1.5, 55];
 /** How far a dart's point is from the outline, at least. */
 const LEAST_DEPTH = 67;
 /** Legs that stop further than this (3/8 in) from their point or the outline aren't surely a dart's. */
@@ -39,13 +39,23 @@ const SAME_WAY = 0.985;
 const DASH_GAP = [14, 40];
 /** At least this share of a leg is drawn. */
 const LEAST_DRAWN = 0.3;
+/** A dart's point is often marked with a circle, up to this wide. */
+const POINT_MARK = 24;
 /** All of a dart's lines are this close to its legs. */
 const ON_LEG = 3;
 
 const dist = (a: Point2D, b: Point2D) => Math.hypot(b.x - a.x, b.y - a.y);
-/** How far `p` is from the line through `a` and `b`, and how far along it from `a`. */
-const across = (p: Point2D, a: Point2D, b: Point2D) => ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / dist(a, b);
-const along = (p: Point2D, a: Point2D, b: Point2D) => ((b.x - a.x) * (p.x - a.x) + (b.y - a.y) * (p.y - a.y)) / dist(a, b);
+/** How far `p` is from the line through `a` and `b`, and how far along it from `a`. `length` is from `a` to `b`, for where it's known: it's slow to work out thousands of times. */
+const across = (p: Point2D, a: Point2D, b: Point2D, length = dist(a, b)) => ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length;
+const along = (p: Point2D, a: Point2D, b: Point2D, length = dist(a, b)) => ((b.x - a.x) * (p.x - a.x) + (b.y - a.y) * (p.y - a.y)) / length;
+
+/** Whether a line is a small circle (or square), and not a dash: it fills most of its box. */
+function isPointMark({ points, closed }: Stroke["polylines"][number]): boolean {
+  if (!closed && dist(points[0], points[points.length - 1]) > SAME_POINT) return false;
+  const { minX, minY, maxX, maxY } = bboxOf(points);
+  const [w, h] = [maxX - minX, maxY - minY];
+  return Math.max(w, h) <= POINT_MARK && Math.min(w, h) >= LEAST_PART && polygonArea(points) > (w * h) / 2;
+}
 
 interface Leg {
   a: Point2D;
@@ -88,11 +98,12 @@ function joinDashes(parts: { a: Point2D; b: Point2D; strokeId: string }[]): Leg[
       for (let j = i + 1; j < left.length; j++) {
         if (used.has(j)) continue;
         const { a, b, length, strokeId } = left[j];
-        const gap = Math.min(DASH_GAP[1], Math.max(DASH_GAP[0], leg.length));
-        const [from, to] = [along(a, leg.a, leg.b), along(b, leg.a, leg.b)].sort((m, n) => m - n);
-        if (to < -gap || from > leg.length + gap || to - from < SAME_WAY * length) continue;
+        // Most dashes are of other lines: this leaves them out first, as there can be thousands.
         const near = Math.max(1.5, Math.min(ON_LEG, 0.03 * leg.length));
-        if (Math.abs(across(a, leg.a, leg.b)) > near || Math.abs(across(b, leg.a, leg.b)) > near) continue;
+        if (Math.abs(across(a, leg.a, leg.b, leg.length)) > near || Math.abs(across(b, leg.a, leg.b, leg.length)) > near) continue;
+        const gap = Math.min(DASH_GAP[1], Math.max(DASH_GAP[0], leg.length));
+        const [from, to] = [along(a, leg.a, leg.b, leg.length), along(b, leg.a, leg.b, leg.length)].sort((m, n) => m - n);
+        if (to < -gap || from > leg.length + gap || to - from < SAME_WAY * length) continue;
         used.add(j);
         grew = true;
         leg.parts++;
@@ -146,7 +157,7 @@ export function dartsInPiece(outline: readonly Point2D[], strokes: readonly Stro
   const ring = [...outline, outline[0]];
   const own = strokes.filter((s) => s.polylines.some((l) => l.points.some((p) => bboxContainsPoint(box, p))));
   const pointsOf = ({ points, closed }: Stroke["polylines"][number]) => (closed ? [...points, points[0]] : points);
-  const parts = own.flatMap((s) => s.polylines.flatMap((l) => straightParts(pointsOf(l)).map(([a, b]) => ({ a, b, strokeId: s.id })))).filter(({ a, b }) => dist(a, b) >= LEAST_PART);
+  const parts = own.flatMap((s) => s.polylines.flatMap((l) => (isPointMark(l) ? [] : straightParts(pointsOf(l)).map(([a, b]) => ({ a, b, strokeId: s.id }))))).filter(({ a, b }) => dist(a, b) >= LEAST_PART);
   const legs = joinDashes(parts).filter((l) => l.length >= LEAST_LEG && l.length <= LONGEST_LEG && l.drawn >= LEAST_DRAWN * l.length);
 
   const found: { dart: PieceDart; legs: [Leg, Leg] }[] = [];
@@ -159,6 +170,9 @@ export function dartsInPiece(outline: readonly Point2D[], strokes: readonly Stro
           const tip = gap <= SAME_POINT ? { x: (t.x + u.x) / 2, y: (t.y + u.y) / 2 } : crossing(t, a, u, b);
           if (!tip || dist(tip, t) > REACH || dist(tip, u) > REACH || !pointInPolygon(tip, outline)) continue;
           if (nearestOnPolyline(tip, ring).distSq < LEAST_DEPTH ** 2) continue;
+          // Another line starts where a leg stops short of the outline: it's a zigzag.
+          const goesBack = (leg: Leg, end: Point2D) => nearestOnPolyline(end, ring).distSq > SAME_POINT ** 2 && legs.some((l) => l !== leg && (dist(l.a, end) <= SAME_POINT || dist(l.b, end) <= SAME_POINT));
+          if (goesBack(m, a) || goesBack(n, b)) continue;
           const [endA, endB] = [onOutline(tip, a, ring), onOutline(tip, b, ring)];
           if (!endA || !endB) continue;
           const points: PieceDart["points"] = [endA, tip, endB];

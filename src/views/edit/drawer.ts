@@ -1,9 +1,10 @@
 /**
- * The edit view's own panel, in a drawer from the right (like the menu, from the left): the
- * pattern's pieces, its fabrics, its sizes and its layers, with Download, Undo and Redo in its
- * header. The canvas stays usable while it's open.
+ * The edit view's own panel, in a drawer in the top right: the pattern's pieces, its fabrics, its
+ * sizes and its layers. Its header is always on screen, with Undo, Redo, Save and the Pieces button
+ * that opens and closes the rest under it. The canvas stays usable while it's open.
  */
 import { el, showToast } from "@/lib/dom";
+import { pressesControl } from "@/lib/focus";
 import { bindHold } from "@/lib/hold";
 import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
@@ -13,6 +14,7 @@ import * as Engine from "@/views/edit/engine";
 import { sizeText } from "@/views/edit/fabric-pages";
 import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renameOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { attachNameRenameTriggers, fabricRenameInput, renameInput, startRename } from "@/views/edit/rename-input";
+import { largestTextInSelection } from "@/views/edit/picked-name";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { openAlterationPanel } from "@/views/edit/alteration-panel";
 import {
@@ -22,7 +24,7 @@ import {
   renderFindPiecesDiscoveryBanner,
 } from "@/views/edit/find-pieces";
 import { isJoiningPieces, isPickedToJoin, startJoiningPieces, toggleJoinPiece } from "@/views/edit/join-pieces";
-import { createLayerList, type Layer } from "@/components/layer-list";
+import { createLayerList, type Layer, type ShowOnlyActions } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { renderButton } from "@/components/button";
 import { renderStepper } from "@/components/stepper";
@@ -31,6 +33,7 @@ import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persis
 import { icon, spinner, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { withShortcut } from "@/lib/shortcuts";
+import { iconButton } from "@/views/edit/toolbar-buttons";
 import { reorderGrip } from "@/views/edit/piece-reorder";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
 import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
@@ -188,6 +191,58 @@ function pieceLayers(): paper.Layer[] {
 }
 
 /**
+ * What a piece's row opens to: how `owner` is cut (when `cuts`), and its alterations. While an alteration
+ * is made, its copy stands in for the piece, so the owner is the piece.
+ */
+function rowPanel(layer: paper.Layer) {
+  const alter = AlterEngine.alterState;
+  const altering = alter.mode !== "none" && layer.name === alter.alteredLayerName;
+  const ownerName = altering ? (alter.stepPieceName ?? alter.originalLayerName ?? layer.name) : layer.name;
+  const owner = altering ? (Engine.getLayoutPieces().find((l) => l.name === ownerName) ?? layer) : layer;
+  const cuts = isTracedPiece(owner) || Engine.isCutPiece(owner);
+  return { altering, ownerName, owner, cuts, expandable: cuts || altering || isAltered(layer) };
+}
+
+/**
+ * Opens a piece's row in the list as it's selected (on the canvas, or with the arrow keys). Only going past it
+ * doesn't review it, so a guess about how it's cut stays marked until its row or its dot is clicked.
+ */
+export function openPieceRow(layer: paper.Layer): void {
+  if (isCleaningUp() || isJoiningPieces() || findPiecesState.active) return;
+  const { expandable, ownerName } = rowPanel(layer);
+  setOpenCuttingPiece(expandable ? ownerName : null);
+}
+
+/** The rows of pieces or fabrics in the drawer, in order. */
+const listRows = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>(".edit-piece[data-list-piece], .edit-fabric-row")];
+
+/** Does something to a row that draws the list again, then puts the focus on `to`, so the arrow keys go on from it. */
+function withRowFocus(row: HTMLElement, change: () => void, to: HTMLElement = row): HTMLElement | null {
+  const panel = row.closest(".edit-drawer")?.parentElement;
+  const nameOf = (r: HTMLElement) => r.dataset.listPiece ?? r.dataset.fabric;
+  change();
+  // Its name is being typed.
+  if (!panel || (document.activeElement instanceof HTMLInputElement && panel.contains(document.activeElement))) return null;
+  const again = listRows(panel).find((r) => nameOf(r) === nameOf(to)) ?? null;
+  again?.focus({ preventScroll: true });
+  return again;
+}
+
+/** Up and Down in a list of rows: selects the row above or below. True when the key was one of them. */
+function arrowToRow(e: KeyboardEvent, select: (row: HTMLElement) => void): boolean {
+  if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return false;
+  if ((e.target as HTMLElement).closest("input")) return false;
+  e.preventDefault();
+  const row = e.currentTarget as HTMLElement;
+  const rows = listRows(row.closest(".edit-drawer") ?? document);
+  const next = rows[rows.indexOf(row) + (e.key === "ArrowDown" ? 1 : -1)];
+  if (!next) return true;
+  const now = withRowFocus(row, () => select(next), next);
+  (now?.closest(".edit-piece-open, .edit-fabric-open") ?? now)?.scrollIntoView?.({ block: "nearest" });
+  return true;
+}
+
+/**
  * A piece's show/hide button. Holding it while the piece and others are showing hides the others,
  * so only this piece shows.
  */
@@ -244,7 +299,6 @@ function repeatItems(layer: paper.Layer, index: number, actions: DrawerActions):
     run: () => {
       setOpenCuttingPiece(onto.name);
       AlterEngine.repeatStep(layer, index, onto);
-      Engine.setPendingHistoryLabel(t("Edit.repeatedAlteration"));
       actions.refresh();
       actions.refreshCanvas();
     },
@@ -278,6 +332,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   };
 
   const items: (MenuItem | "divider")[] = [
+    { icon: "edit", label: t("Common.rename"), className: "edit-piece-rename-item", run: rename },
     ...buildPieceAlterationMenuItems(layer, redraw),
     "divider",
     ...(pieceLayers().length > 1
@@ -295,7 +350,6 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
           },
         }]
       : []),
-    { icon: "edit", label: t("Common.rename"), className: "edit-piece-rename-item", run: rename },
     {
       icon: "delete",
       label: t("Common.delete"),
@@ -314,6 +368,9 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
 const cleanUpButton = (actions: DrawerActions) =>
   smallButton("cleaning_services", t("Edit.cleanUpTitle"), () => actions.cleanUp?.(), { label: t("Edit.cleanUp"), className: "edit-clean-up-btn", disabled: !Engine.hasVectorLineWork() });
 
+/** What starts renaming each piece in the list as it's now drawn, by the piece's name. */
+const renameInList = new Map<string, () => void>();
+
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
 function renderPieces(actions: DrawerActions): DrawerTabSpec {
   const fileInput = el("input", { type: "file", accept: ".svg,image/svg+xml", style: "display: none" }) as HTMLInputElement;
@@ -330,9 +387,33 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     }
   };
 
+  /** What's picked for a new piece: the lines and texts selected, or in Points the line whose points are shown. */
+  const pickedForPiece = (): paper.Item[] => {
+    const items = Engine.paperScope?.project?.selectedItems.filter((i) => i.name !== "fabricBoundary" && !i.data?.isHelper) ?? [];
+    const shown = Engine.settings.activeTool === "node" ? Engine.selectedPathForHandles : null;
+    return items.length === 0 && shown?.isInserted() ? [shown] : items;
+  };
+
+  /**
+   * Draws the list with the new piece in it, its name ready to type over. The name takes the keyboard in the
+   * same tap that added the piece: iOS only shows its keyboard then.
+   */
+  const showNewPiece = (name: string) => {
+    actions.refresh();
+    actions.refreshCanvas();
+    renameInList.get(name)?.();
+  };
+
+  /** A new piece, with what's picked moved into it, or blank when nothing is. */
   const addPiece = () => {
     if (!Engine.paperScope?.project) return;
-    Engine.pushHistory(t("Edit.historyAddPiece"));
+    const picked = pickedForPiece();
+    if (picked.length > 0) {
+      const made = Engine.moveSelectionToGroup("new", largestTextInSelection(picked) ?? undefined);
+      if (made) showNewPiece(made.name);
+      return;
+    }
+    Engine.pushHistory();
     const name = Engine.nextPieceName();
     const layer = new Engine.paperScope.Layer();
     layer.name = name;
@@ -340,14 +421,17 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     layer.activate();
     Engine.settings.activeLayerName = layer.name;
     Engine.saveSettings();
-    actions.refresh();
+    showNewPiece(layer.name);
   };
 
+  renameInList.clear();
   const layers = pieceLayers();
   const active = Engine.getActiveLayer();
   const cleaning = isCleaningUp();
   // Not while something's being done to the pieces that the list is part of.
   const canReorder = layers.length > 1 && !cleaning && !isJoiningPieces() && !findPiecesState.active && AlterEngine.alterState.mode === "none";
+  /** Selects a piece and opens its row, by its name: for the arrow keys. */
+  const selectByName = new Map<string, () => void>();
   const rows = layers.map((layer) => {
     const isActive = layer === active;
     const visible = Engine.isLayerVisible(layer);
@@ -365,6 +449,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       drawerMenu.close();
       startRename(nameEl, renameInput(layer, name, actions, "edit-piece-rename", (was) => renameOpenCuttingPiece(was, layer.name)));
     };
+    renameInList.set(layer.name, rename);
     // Double-click, or press and hold on a touch screen, to rename.
     attachNameRenameTriggers(nameEl, rename);
     // How the row was last pressed: a long touch also sends a right-click, which mustn't open the
@@ -372,17 +457,13 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     let pressedWith = "mouse";
 
     // An orange dot while cutting hasn't been reviewed yet; disappears once opened.
-    const alter = AlterEngine.alterState;
-    // While an alteration is made, its copy stands in for the piece: the panel stays open on the piece.
-    const altering = alter.mode !== "none" && layer.name === alter.alteredLayerName;
-    const ownerName = altering ? (alter.stepPieceName ?? alter.originalLayerName ?? layer.name) : layer.name;
-    const owner = altering ? (Engine.getLayoutPieces().find((l) => l.name === ownerName) ?? layer) : layer;
-    const cuts = isTracedPiece(owner) || Engine.isCutPiece(owner);
+    const panel = rowPanel(layer);
+    const { altering, ownerName, owner, cuts } = panel;
     // While cleaning up, a row opens to its sizes instead, and what's been guessed about its cutting can wait.
     const cleanUp = cleaning ? cleanUpRow(layer, actions) : null;
     const isGuessed = !cleaning && cuts && !Engine.getCutting(owner).confirmed;
     // One panel under the name holds all of a piece's details: how it's cut, and its alterations.
-    const expandable = cleanUp ? cleanUp.sizes !== null : cuts || altering || isAltered(layer);
+    const expandable = cleanUp ? cleanUp.sizes !== null : panel.expandable;
     const isOpen = cleanUp ? !!cleanUp.sizes?.isOpen : expandable && getOpenCuttingPiece()?.name === ownerName;
     // Opened, it's scrolled into view whole; closed, the row stays.
     const toggleCutting = () => {
@@ -402,11 +483,62 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
           "aria-label": t("Edit.cuttingGuessed"),
           onclick: (e: Event) => {
             e.stopPropagation();
-            toggleCutting();
+            // Open already or not, it's reviewed now.
+            openCuttingAt(ownerName);
           },
         }, [el("span", { class: "edit-attention-dot", "aria-hidden": "true" })])
       : null;
     const labelEl = el("span", { class: "edit-piece-label" }, [nameEl, ...(guessedBadge ? [guessedBadge] : []), ...(cleanUp?.dot ?? [])]);
+
+    /** In Select, the piece is picked, to move or turn. */
+    const selectPiece = () => {
+      layer.activate();
+      Engine.settings.activeLayerName = layer.name;
+      if (Engine.settings.activeTool === "select") {
+        Engine.paperScope?.project.deselectAll();
+        Engine.setPickedPath(null);
+        Engine.setSelectedCopy(null);
+        Engine.setSelectedFabric(null);
+        Engine.setPiecePicked(visible);
+        Engine.updateLayoutSelectionBoxes();
+      }
+      Engine.saveSettings();
+    };
+    selectByName.set(layer.name, () => {
+      // While joining or cleaning up, the arrows only go from row to row.
+      if (isJoiningPieces() || cleanUp) return;
+      selectPiece();
+      openPieceRow(layer);
+      actions.refresh();
+      actions.refreshCanvas();
+    });
+    const pressRow = (e: MouseEvent) => {
+      // Picking pieces to join: a tap picks this one, or lets it go.
+      if (isJoiningPieces()) {
+        toggleJoinPiece(layer);
+        actions.refresh();
+        actions.refreshCanvas();
+        return;
+      }
+      if (cleanUp) {
+        if (e.detail < 2) cleanUp.sizes?.toggle();
+        return;
+      }
+      // A tap on a cuttable row opens or closes its cutting editor. Not the second tap of a double-click, which renames.
+      const cutting = expandable && e.detail < 2;
+      const pickWhole = Engine.settings.activeTool === "select" && visible;
+      if (layer === Engine.getActiveLayer() && (!pickWhole || Engine.isPiecePicked())) {
+        if (cutting) toggleCutting();
+        return;
+      }
+      selectPiece();
+      if (cutting && !isOpen) {
+        openCuttingAt(ownerName);
+        return;
+      }
+      actions.refresh();
+      actions.refreshCanvas();
+    };
 
     const row = el("div", {
       "data-list-piece": layer.name,
@@ -416,46 +548,17 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       "aria-pressed": String(isActive),
       ...(expandable ? { "aria-expanded": String(isOpen) } : {}),
       onclick: (e: MouseEvent) => {
-        // Picking pieces to join: a tap picks this one, or lets it go.
-        if (isJoiningPieces()) {
-          toggleJoinPiece(layer);
-          actions.refresh();
-          actions.refreshCanvas();
-          return;
-        }
-        if (cleanUp) {
-          if (e.detail < 2) cleanUp.sizes?.toggle();
-          return;
-        }
-        // A tap on a cuttable row opens or closes its cutting editor. Not the second tap of a double-click, which renames.
-        const cutting = expandable && e.detail < 2;
-        // In Select, the piece is picked, to move or turn.
-        const pickWhole = Engine.settings.activeTool === "select" && visible;
-        if (layer === Engine.getActiveLayer() && (!pickWhole || Engine.isPiecePicked())) {
-          if (cutting) toggleCutting();
-          return;
-        }
-        layer.activate();
-        Engine.settings.activeLayerName = layer.name;
-        if (pickWhole) {
-          Engine.paperScope?.project.deselectAll();
-          Engine.setPickedPath(null);
-          Engine.setPiecePicked(true);
-          Engine.updateLayoutSelectionBoxes();
-        }
-        Engine.saveSettings();
-        if (cutting) {
-          toggleCutting();
-          return;
-        }
-        actions.refresh();
-        actions.refreshCanvas();
+        withRowFocus(e.currentTarget as HTMLElement, () => pressRow(e));
       },
       onkeydown: (e: KeyboardEvent) => {
+        if (arrowToRow(e, (next) => selectByName.get(next.dataset.listPiece ?? "")?.())) return;
         if (e.key === "Enter" || e.key === " ") {
+          // Not on a button in the row: that's pressed instead. Nor after a click, when the key is for the pattern.
+          if (e.target !== e.currentTarget || !pressesControl(e)) return;
           e.preventDefault();
           (e.currentTarget as HTMLElement).click();
         } else if (e.key === "F2") {
+          e.preventDefault();
           rename();
         }
       },
@@ -519,7 +622,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     actions: cleaning ? cleanUpBar(actions) : [
       splitBtn,
       cleanUpButton(actions),
-      smallButton("add_piece", t("Edit.addPiece"), addPiece, { label: t("Edit.addPieceLabel") }),
+      smallButton("add_piece", t("Edit.addPieceTitle"), addPiece, { label: t("Edit.addPieceLabel") }),
       smallButton("file_plus", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
       ...(allLayers.length > 0
         ? [
@@ -584,7 +687,7 @@ function syncFabricsTabBadge(drawerRoot: ParentNode | null): void {
 function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerActions): HTMLElement {
   const unit: "in" | "cm" = fab.unit === "cm" ? "cm" : "in";
   const change = (fn: () => void) => {
-    Engine.pushHistory(t("Edit.historyFabric"));
+    Engine.pushHistory();
     fn();
     Engine.saveSettings();
     actions.refresh();
@@ -613,12 +716,14 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
       null,
       (val, typing) => {
         if (!typingHistoryPushed) {
-          Engine.pushHistory(t("Edit.historyFabric"));
+          Engine.pushHistory();
           typingHistoryPushed = typing;
         } else if (!typing) {
           typingHistoryPushed = false;
         }
         fab[which] = Engine.fromFabricUnit(val, shownIn);
+        // Typed, so it's kept as it is from now on.
+        if (which === "length") delete fab.autoLength;
         setFabricSizeLabel(sizeEl, fab);
         if (which === "width") {
           syncFabricsTabBadge(sizeEl.closest(".edit-drawer"));
@@ -674,7 +779,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     });
     let res: ReturnType<typeof Engine.autofitPieces>;
     try {
-      Engine.pushHistory(t("Edit.historyLayout"));
+      Engine.pushHistory();
       res = Engine.autofitPieces();
       Engine.saveSettings();
     } finally {
@@ -714,8 +819,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
       active: !!fab.folded,
       title: t("Edit.foldedTitle"),
       onclick: () => change(() => {
-        fab.folded = !fab.folded;
-        Engine.syncLayoutCopies();
+        Engine.setFabricFolded(fab, !fab.folded);
       }),
     }),
     size("gap"),
@@ -859,11 +963,13 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
         } else {
           lastFabricNameClick = null;
         }
-        actions.pickFabric?.(fabric.id);
+        withRowFocus(e.currentTarget as HTMLElement, () => actions.pickFabric?.(fabric.id));
       },
       onkeydown: (e: KeyboardEvent) => {
         if ((e.target as HTMLElement).closest("input")) return;
+        if (arrowToRow(e, (next) => actions.pickFabric?.(next.dataset.fabric!))) return;
         if (e.key === "Enter" || e.key === " ") {
+          if (e.target !== e.currentTarget || !pressesControl(e)) return;
           e.preventDefault();
           (e.currentTarget as HTMLElement).click();
         } else if (e.key === "F2") {
@@ -889,7 +995,7 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
     return isPicked ? el("div", { class: "edit-fabric-open" }, [row, renderFabricControls(fabric, sizeEl, actions)]) : row;
   });
   const addNewFabric = () => {
-    Engine.pushHistory(t("Edit.historyAddFabric"));
+    Engine.pushHistory();
     const fab = Engine.addFabric();
     fab.added = true;
     Engine.saveSettings();
@@ -941,19 +1047,22 @@ function newSizeButton(actions: DrawerActions): HTMLElement[] {
       showToast(t("Edit.sizeNotGradedMissed").replace("{size}", size.name), { durationMs: 10000, ...(pick && actions.pickSizes ? { action: { label: pick, onClick: () => actions.pickSizes?.() } } : {}) });
       return;
     }
-    Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
+    Engine.pushHistory();
+    const [a, b] = Engine.gradedFrom(size);
     const { graded, failed } = Engine.addGradedSize(size);
     Engine.syncLayoutCopies();
     Engine.saveSettings();
     actions.refresh();
     actions.refreshCanvas();
-    const said = graded === 0
-      ? t("Edit.sizeNotGradedAny").replace("{size}", size.name)
-      : [tCount("Edit.sizeGraded", graded).replace("{size}", size.name), ...(failed.length > 0 ? [t("Edit.sizeNotGraded").replace("{pieces}", failed.join(", "))] : [])].join(" ");
+    const sizes = t("Edit.sizesAnd").replace("{a}", a).replace("{b}", b);
+    const said = [
+      ...(graded > 0 ? [tCount("Edit.sizeGraded", graded).replace("{size}", size.name)] : failed.length === 0 ? [t("Edit.sizeNotGradedAny").replace("{size}", size.name)] : []),
+      ...(failed.length > 0 ? [t("Edit.sizeNotGraded").replace("{pieces}", failed.join(", ")).replace("{sizes}", sizes)] : []),
+    ].join(" ");
     const unmatched = failed.length > 0 || graded === 0;
     // Outlines drawn again as one line each often match up after all.
     const offer = unmatched && actions.cleanUp && Engine.worthCleaningUp();
-    showToast(said, { durationMs: unmatched ? (offer ? 10000 : 6000) : 3000, ...(offer ? { action: { label: t("Edit.cleanUpOffer"), onClick: () => actions.cleanUp?.() } } : {}) });
+    showToast(said, { durationMs: unmatched ? 10000 : 3000, ...(offer ? { action: { label: t("Edit.cleanUpOffer"), onClick: () => actions.cleanUp?.() } } : {}) });
   };
   return [menuButton("add", t("Edit.newSizeTitle"), t("Edit.newSize"), "edit-new-size-menu",
     [
@@ -975,11 +1084,15 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     // Why is only worked out while the tab is open.
     return { id: "layers", label: t("Core.layers"), actions: newSizeButton(actions), body: loadDrawerTab() === "layers" ? [noSizesNote(actions.cleanUp)] : [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
   }
-  const changed = () => {
+  /** Shows the layers as they're now chosen, on the pattern. */
+  const showChosen = () => {
     Engine.showPatternLayers();
     Engine.saveSettings();
     // Not a step, but saved with the pattern (the project view shows it).
     Engine.markChanged();
+  };
+  const changed = () => {
+    showChosen();
     actions.refresh();
     actions.refreshCanvas();
   };
@@ -993,7 +1106,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
   const setShown = (names: string[], visible: boolean) => {
     // A size by line style hidden: the sizes get layers first (a step).
     if (!visible && bySize.some((l) => names.includes(l.name))) {
-      Engine.pushHistory(t("Edit.historySizeLayers"));
+      Engine.pushHistory();
       Engine.giveStyleSizesLayers();
       Engine.syncLayoutCopies();
       bySize = [];
@@ -1006,8 +1119,26 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
     setShown(items().filter((l) => allVisible || l.id !== ORIGINAL_LINES_LAYER).map((l) => l.name), !allVisible);
     changed();
   };
+  /** The names of the sizes a held one is shown in place of: none if it isn't a size. */
+  const otherSizes = (name: string): string[] => {
+    if (bySize.some((l) => l.name === name)) return bySize.filter((l) => l.name !== name).map((l) => l.name);
+    const ids = layerChoices.sizesNamed(name)?.others ?? [];
+    return layerChoices.items().filter((l) => ids.includes(l.id)).map((l) => l.name);
+  };
+  /** As in Project: holding a size shows it in place of the other sizes, and leaves the other layers as they are. */
+  const showOnly: ShowOnlyActions = {
+    can: ({ name }) => otherSizes(name).length > 0,
+    show: ({ name }) => {
+      const others = otherSizes(name);
+      setShown([name], true);
+      setShown(others, false);
+      showChosen();
+      actions.refreshCanvas();
+    },
+    done: actions.refresh,
+  };
   // Show all / Hide all is in the tab's action bar, not again above the sizes.
-  const list = createLayerList(items, changed, undefined, { showToggleAll: false, setVisible: (l, visible) => setShown([l.name], visible) });
+  const list = createLayerList(items, changed, undefined, { showToggleAll: false, setVisible: (l, visible) => setShown([l.name], visible), showOnly });
   return {
     id: "layers",
     label: t("Core.layers"),
@@ -1044,7 +1175,54 @@ function zoomButtons(actions: DrawerActions): HTMLElement[] {
   return [button("zoomOut"), button("zoomIn")];
 }
 
-export function renderEditDrawer(actions: DrawerActions, options?: { animate?: boolean }): HTMLElement {
+/**
+ * The drawer. `open` is whether its Pieces button says it's open. `headerOnly` leaves out everything
+ * under the header, which a closed drawer doesn't show.
+ */
+export function renderEditDrawer(actions: DrawerActions, options: { animate?: boolean; open?: boolean; headerOnly?: boolean } = {}): HTMLElement {
+  const { animate = true, open = true, headerOnly = false } = options;
+  return el("aside", {
+    class: `edit-drawer${animate ? "" : " drawer-no-animate"}`,
+    "aria-label": t("Edit.pieces"),
+  }, [
+    drawerHeader(actions, open),
+    ...(headerOnly ? [] : [...drawerTabs(actions), dragGrip("bottom")]),
+  ]);
+}
+
+/** The bar along the top of the drawer, there whether it's open or closed. */
+function drawerHeader(actions: DrawerActions, open: boolean): HTMLElement {
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const pieces = iconButton({
+    icon: "view_sidebar",
+    title: t("Edit.pieces"),
+    label: t("Edit.pieces"),
+    className: "btn-edit-drawer",
+    active: open,
+    onclick: () => actions.showDrawer?.(!open),
+  });
+  pieces.setAttribute("aria-expanded", String(open));
+  return el("div", { class: "edit-drawer-header" }, [
+    dragGrip("top"),
+    ...(actions.zoomIn && actions.zoomOut
+      ? [el("div", { class: "edit-drawer-header-zoom" }, zoomButtons(actions))]
+      : []),
+    el("div", { class: "edit-drawer-header-actions" }, [
+      ...undoRedoButtons(
+        () => (actions.undo ? actions.undo() : Engine.undo() && redraw()),
+        () => (actions.redo ? actions.redo() : Engine.redo() && redraw()),
+      ),
+      saveButton(() => actions.save?.(), !!actions.isDirty),
+      pieces,
+    ]),
+  ]);
+}
+
+/** What's under the drawer's header: its tabs, and the one that's showing. */
+function drawerTabs(actions: DrawerActions): HTMLElement[] {
   const piecesTab = renderPieces(actions);
   const fabricsTab = renderFabrics(actions);
   const layersTab = renderLayers(actions);
@@ -1117,34 +1295,7 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     "aria-label": t("Edit.pieces"),
   }, tabButtons);
 
-  const shouldAnimate = options?.animate !== false;
-  const redraw = () => {
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-
-  return el("aside", {
-    class: `edit-drawer${shouldAnimate ? "" : " drawer-no-animate"}`,
-    "aria-label": t("Edit.pieces"),
-  }, [
-    // The header is where it's dragged from, like the other floating panels.
-    el("div", { class: "edit-drawer-header" }, [
-      dragGrip("top"),
-      ...(actions.zoomIn && actions.zoomOut
-        ? [el("div", { class: "edit-drawer-header-zoom" }, zoomButtons(actions))]
-        : []),
-      el("div", { class: "edit-drawer-header-actions" }, [
-        ...undoRedoButtons(
-          () => (actions.undo ? actions.undo() : Engine.undo() && redraw()),
-          () => (actions.redo ? actions.redo() : Engine.redo() && redraw()),
-        ),
-        saveButton(() => actions.save?.(), !!actions.isDirty),
-      ]),
-    ]),
-    tabsEl,
-    panelEl,
-    dragGrip("bottom"),
-  ]);
+  return [tabsEl, panelEl];
 }
 
 /**
@@ -1172,7 +1323,7 @@ async function importSvgAsPiece(file: File): Promise<void> {
   Engine.settings.patternLayers = layers;
   const { inlineStyles } = await import("@/worker/svg-processor");
   const finalSvg = inlineStyles(prepared);
-  Engine.pushHistory(t("Edit.historyImport"));
+  Engine.pushHistory();
   const empty = scope.project.layers.find(
     (l) => l.name !== "Background" && l.children.filter((c) => c.name !== "fabricBoundary" && !c.data?.isHelper).length === 0,
   );

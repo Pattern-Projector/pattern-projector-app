@@ -12,9 +12,16 @@
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
-import { clearViewArea, joinBoundaryPaths, renderOriginalGhost, resetAlteredLayer } from "../utils";
+import { renderOriginalGhost, templateRoom } from "../utils";
 import { resetCentreFront } from "../centre-front";
+import { layerNamed } from "../dart-geometry";
+import { heldOutline } from "../held-piece";
+import { freshPiece } from "./princess-sizes";
 import { addMark, guideTint, PIECE_TINTS } from "../draw";
+import { placedMarks } from "./placed-marks";
+import { drawTemplateButtons } from "../template-buttons";
+import { flippedAbout } from "../template-marks";
+import type { TemplateOps } from "../registry";
 
 /** A point of a template's outline, in inches, and whether the outline curves through it. */
 type Corner = readonly [number, number];
@@ -80,14 +87,6 @@ export function isPrincessMark(name: string): name is PrincessMark {
   return (SIDE_FRONT_MARKS as readonly string[]).includes(name) || (CENTRE_FRONT_MARKS as readonly string[]).includes(name);
 }
 
-/** The marks dragged so far: the others follow the panel seam's ends. */
-const placed = new Set<PrincessMark>();
-
-/** Reopened: every mark is where it was put. */
-export function princessMarksPlaced() {
-  for (const name of [...SIDE_FRONT_MARKS, ...CENTRE_FRONT_MARKS]) placed.add(name);
-}
-
 const point = ([x, y]: readonly [number, number]) => new Engine.paperScope!.Point(x, y);
 
 /**
@@ -99,8 +98,8 @@ export function placePrincessTemplates(box?: paper.Rectangle, scale?: number) {
   const scope = Engine.paperScope!;
   const tpl = alterState.bustTemplate;
   if (!tpl) return;
-  placed.clear();
-  const area = box ?? clearViewArea() ?? new scope.Rectangle(100, 100, 600, 500);
+  placedMarks.clear();
+  const area = box ?? templateRoom();
   const side = tpl.waistSide.subtract(tpl.waistCenter).normalize();
   let down = new scope.Point(-side.y, side.x);
   if (down.dot(tpl.waistCenter.subtract(tpl.apex)) < 0) down = down.multiply(-1);
@@ -121,15 +120,16 @@ export function placePrincessTemplates(box?: paper.Rectangle, scale?: number) {
   alterState.waistCutEnd = tpl.waistSide.clone();
   alterState.cfSeamWaist = at(...cf.waist, side.multiply(-1));
   alterState.cfSeamTop = at(...cf.top, side.multiply(-1));
+  // Away from the side front, as on the body.
+  alterState.cfTemplateSide = alterState.cfSeamTop.subtract(alterState.cfSeamWaist).cross(side) > 0 ? -1 : 1;
 }
 
-/** The piece a mark goes on: the side front, or the centre front once it's chosen. */
+/** The cutting line a mark goes on, as the piece was: the side front's, or the centre front's once it's chosen. Found once a drag. */
 function outlineFor(name: PrincessMark): paper.Path | null {
-  // The outline the alteration works on: its copy, as the piece was, joined up.
-  if ((CENTRE_FRONT_MARKS as readonly string[]).includes(name)) return resetCentreFront()?.outline ?? null;
-  const { alteredLayer } = resetAlteredLayer();
-  const outline = alteredLayer ? joinBoundaryPaths(alteredLayer) : null;
-  return outline?.closed ? outline : null;
+  const onCentre = (CENTRE_FRONT_MARKS as readonly string[]).includes(name);
+  const original = layerNamed(onCentre ? alterState.cfOriginalLayerName : alterState.originalLayerName);
+  if (!original) return null;
+  return heldOutline(original, () => ((onCentre ? resetCentreFront() : freshPiece())?.outline.clone({ insert: false }) as paper.Path | undefined) ?? null);
 }
 
 /** How near (on screen) a mark snaps onto the piece's edge, and onto a corner of it. */
@@ -156,7 +156,7 @@ export function movePrincessMark(name: PrincessMark, pt: paper.Point) {
   const tpl = alterState.bustTemplate;
   if (!tpl) return;
   const at = snap(name, pt);
-  placed.add(name);
+  placedMarks.add(name);
   if (name === "cfSeamWaist" || name === "cfSeamTop") {
     alterState[name] = at;
     return;
@@ -170,8 +170,8 @@ export function movePrincessMark(name: PrincessMark, pt: paper.Point) {
       const turn = after.angle - before.angle;
       const scale = after.length / before.length;
       const follow = (p: paper.Point) => w1.add(p.subtract(w0).rotate(turn, new Engine.paperScope!.Point(0, 0)).multiply(scale));
-      if (!placed.has("waistSide")) tpl.waistSide = follow(tpl.waistSide);
-      if (!placed.has("apex")) tpl.apex = follow(tpl.apex);
+      if (!placedMarks.has("waistSide")) tpl.waistSide = follow(tpl.waistSide);
+      if (!placedMarks.has("apex")) tpl.apex = follow(tpl.apex);
     }
   }
   tpl[name] = at;
@@ -197,6 +197,9 @@ function outlinePath(outline: OutlinePoint[]): paper.Path {
   return path;
 }
 
+/** How near the piece's edge a panel seam's marks are to count as put on it (an inch). */
+const ON_EDGE = 96;
+
 /** Maps a shape's points to where three of its points (`from`) are on the screen (`to`). */
 function fitThrough(from: [paper.Point, paper.Point, paper.Point], to: [paper.Point, paper.Point, paper.Point]): paper.Matrix | null {
   const scope = Engine.paperScope!;
@@ -214,16 +217,23 @@ function fitThrough(from: [paper.Point, paper.Point, paper.Point], to: [paper.Po
 }
 
 /**
- * The centre front's template between its marks: turned and sized to them, its centre front away
- * from the side front's side seam.
+ * Which side of its panel seam (waist to top) the centre front's template is on: as it was put, until its Flip button's
+ * pressed. Opened again, it starts over its piece.
  */
+function centreFrontSide(waist: paper.Point, top: paper.Point): number {
+  if (alterState.cfTemplateSide === null) {
+    const piece = layerNamed(alterState.cfOriginalLayerName)?.bounds;
+    alterState.cfTemplateSide = piece && top.subtract(waist).cross(piece.center.subtract(waist)) < 0 ? -1 : 1;
+  }
+  return alterState.cfTemplateSide;
+}
+
+/** The centre front's template between its marks: turned and sized to them. */
 function centreFrontFit(shape: Shape, waist: paper.Point, top: paper.Point): paper.Matrix | null {
-  const tpl = alterState.bustTemplate!;
   const along = top.subtract(waist);
   if (along.length < 1e-6) return null;
-  const awayFromSide = tpl.waistCenter.subtract(tpl.waistSide);
   const across = new Engine.paperScope!.Point(-along.y, along.x);
-  const third = waist.add(across.dot(awayFromSide) >= 0 ? across : across.multiply(-1));
+  const third = waist.add(across.multiply(centreFrontSide(waist, top)));
   const w = point(shape.waist);
   const t0 = point(shape.top);
   const lAlong = t0.subtract(w);
@@ -233,8 +243,42 @@ function centreFrontFit(shape: Shape, waist: paper.Point, top: paper.Point): pap
   return fitThrough([w, t0, lThird], [waist, top, third]);
 }
 
-function drawShape(group: paper.Group, outline: OutlinePoint[], fit: paper.Matrix | null, color: string) {
+/** Each template's shape, as drawn. */
+type Side = "side" | "centre";
+
+/** A template's shape as it's drawn, or null when it isn't: there's an adjustment, or it has no centre front. */
+export function princessShape(side: Side): paper.Path | null {
+  return (alterState.helperGroup?.children.find((c) => c.data?.princessShape === side) as paper.Path | undefined) ?? null;
+}
+
+/** Moves the centre front's template, by where each of its marks goes. */
+function moveCentreFront(to: (p: paper.Point) => paper.Point) {
+  const { cfSeamWaist, cfSeamTop } = alterState;
+  if (!cfSeamWaist || !cfSeamTop) return;
+  alterState.cfSeamWaist = to(cfSeamWaist);
+  alterState.cfSeamTop = to(cfSeamTop);
+  drawPrincessTemplates(false);
+}
+
+/** The centre front's template's Move, Turn and Flip buttons. The side front's are the bust template's own (init.ts). */
+export const centreFrontTemplate: Omit<TemplateOps, "settle"> = {
+  area: () => princessShape("centre"),
+  move: (delta) => moveCentreFront((p) => p.add(delta)),
+  turn: (degrees, centre) => moveCentreFront((p) => p.rotate(degrees, centre)),
+  flip: (upAndDown) => {
+    const centre = princessShape("centre")?.bounds.center;
+    if (!centre) return;
+    alterState.cfTemplateSide! *= -1;
+    moveCentreFront(flippedAbout(centre, upAndDown));
+  },
+};
+
+/** Room beside a template for its top mark's name, on screen. */
+const NAME_ROOM = 18;
+
+function drawShape(group: paper.Group, side: Side, outline: OutlinePoint[], fit: paper.Matrix | null) {
   if (!fit) return;
+  const color = PIECE_TINTS[side === "side" ? 0 : 1];
   const scope = Engine.paperScope!;
   const path = outlinePath(outline);
   path.transform(fit);
@@ -243,7 +287,7 @@ function drawShape(group: paper.Group, outline: OutlinePoint[], fit: paper.Matri
   path.strokeWidth = 1.2;
   path.strokeScaling = false;
   path.fillColor = guideTint(0.08, color);
-  path.data = { isHelper: true };
+  path.data = { isHelper: true, princessShape: side };
   group.addChild(path);
 }
 
@@ -260,8 +304,8 @@ export function drawPrincessTemplates(adjusted: boolean) {
   const sf = SIDE_FRONT[kind()];
   const cf = CENTRE_FRONT[kind()];
   if (!adjusted) {
-    drawShape(group, sf.outline, fitThrough([point(sf.waist), point(sf.top), point(sf.side)], [tpl.waistCenter, tpl.armholePoint5, tpl.waistSide]), PIECE_TINTS[0]);
-    if (alterState.cfSeamWaist && alterState.cfSeamTop) drawShape(group, cf.outline, centreFrontFit(cf, alterState.cfSeamWaist, alterState.cfSeamTop), PIECE_TINTS[1]);
+    drawShape(group, "side", sf.outline, fitThrough([point(sf.waist), point(sf.top), point(sf.side)], [tpl.waistCenter, tpl.armholePoint5, tpl.waistSide]));
+    if (alterState.cfSeamWaist && alterState.cfSeamTop) drawShape(group, "centre", cf.outline, centreFrontFit(cf, alterState.cfSeamWaist, alterState.cfSeamTop));
   }
   const label = (key: string) => (adjusted ? "" : t(key));
   addMark(group, tpl.apex, "apex", label("Bust.marks.apex"), PIECE_TINTS[0]);
@@ -270,10 +314,11 @@ export function drawPrincessTemplates(adjusted: boolean) {
   addMark(group, tpl.waistSide, "waistSide", label("Bust.marks.waistSide"), PIECE_TINTS[0]);
   if (alterState.cfSeamWaist) addMark(group, alterState.cfSeamWaist, "cfSeamWaist", label("Bust.marks.waistPanel"), PIECE_TINTS[1]);
   if (alterState.cfSeamTop) addMark(group, alterState.cfSeamTop, "cfSeamTop", label("Bust.marks.panelTop"), PIECE_TINTS[1]);
+  // Each template's own buttons, as it goes on its own piece.
+  const [side, centre] = [princessShape("side")?.bounds, princessShape("centre")?.bounds];
+  if (side) drawTemplateButtons(group, side, NAME_ROOM, { other: centre });
+  if (centre) drawTemplateButtons(group, centre, NAME_ROOM, { other: side, second: true });
 }
-
-/** How near the piece's edge a panel seam's marks are to count as put on it (an inch). */
-const ON_EDGE = 96;
 
 /** Whether a panel seam's marks are both on the piece's edge, or near it (to measure it). */
 export function onEdge(outline: paper.Path, ...marks: paper.Point[]): boolean {

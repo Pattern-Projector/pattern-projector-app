@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
 import { openPatternMode, closePattern, setBeforeLeavingEdit } from "@/lib/navigation";
-import { setSessionCalibration } from "@/lib/calibration-session";
+import { getSessionCalibration, setSessionCalibration } from "@/lib/calibration-session";
 
 describe("navigation", () => {
   it("switches Edit and Project in place, so Back and Close go to the library", async () => {
@@ -34,16 +34,44 @@ describe("navigation", () => {
     back.mockRestore();
   });
 
-  it("calibrates once a session: after that, Project goes straight to projecting, with no questions", async () => {
-    setSessionCalibration({ width: 1280, height: 720, fullScreen: false } as any);
+  const calibrated = { width: 1280, height: 720, fullScreen: false } as any;
+
+  it("switching from Edit goes straight to projecting once the pattern's been calibrated, with no questions", async () => {
     state.currentFileName = "dress.svg";
     state.silentSetView("edit");
+    setSessionCalibration(calibrated);
     Engine.settings.isCalibrating = true;
     await openPatternMode("project", { replace: true });
     expect(state.view).toBe("project");
     expect(Engine.settings.isCalibrating).toBe(false);
     expect(document.querySelector(".extend-prompt")).toBeNull();
     setSessionCalibration(null);
+  });
+
+  it("checks the calibration again each time a pattern is opened from the library", async () => {
+    state.silentSetView("project");
+    setSessionCalibration(calibrated);
+    state.silentSetView("load");
+    // A save that finished after the pattern was closed doesn't count either.
+    setSessionCalibration(calibrated);
+    Engine.settings.isCalibrating = false;
+    await openPatternMode("project");
+    expect(Engine.settings.isCalibrating).toBe(true);
+    expect(getSessionCalibration()).toBeNull();
+  });
+
+  it("checks it again for a pattern opened in Edit, and when Forward reopens one", async () => {
+    state.silentSetView("project");
+    setSessionCalibration(calibrated);
+    state.silentSetView("load");
+    await openPatternMode("edit");
+    await openPatternMode("project", { replace: true });
+    expect(Engine.settings.isCalibrating).toBe(true);
+
+    setSessionCalibration(calibrated);
+    state.silentSetView("load");
+    state.silentSetView("project");
+    expect(getSessionCalibration()).toBeNull();
   });
 
   it("stays in Edit when saving fails", async () => {

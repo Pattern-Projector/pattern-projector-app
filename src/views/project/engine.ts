@@ -5,7 +5,7 @@ export const PDF_TO_CSS_UNITS = 1; // Kept for backwards compatibility if needed
 export * from "@/lib/canvas-utils";
 export * from "@/lib/calibration-map";
 import { matToScreenMatrix } from "@/lib/calibration-map";
-import { Point, Matrix3x3, matTranslate, matScale, matRotate, mmul, toMatrix3dString } from "@/lib/canvas-utils";
+import { Point, Matrix3x3, matTranslate, matScale, matRotate, mmul } from "@/lib/canvas-utils";
 import { type CalibrationContext } from "@/lib/calibration-context";
 import { getSessionCalibration } from "@/lib/calibration-session";
 import { fitCubic, fromLineFrame, nearestT, toLineFrame } from "@/lib/curve-fit";
@@ -969,10 +969,6 @@ export function nudgePattern(
 export function getProjectorMatrix3x3(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true, extraTransform?: Matrix3x3): Matrix3x3 {
   const calMatrix: Matrix3x3 = includePerspective ? matToScreenMatrix(s) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
   return mmul(calMatrix, getPatternToMatMatrix(s, pdfW, pdfH, extraTransform));
-}
-
-export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true, extraTransform?: Matrix3x3): string {
-  return toMatrix3dString(getProjectorMatrix3x3(s, pdfW, pdfH, includePerspective, extraTransform));
 }
 
 /**

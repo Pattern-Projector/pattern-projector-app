@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { detectStitching, type PageOutline } from "@/lib/auto-stitch";
 import { getPageNumbers } from "@/lib/pagination";
+import { recordCounts } from "@/lib/pattern-geometry/corpus-counts";
 import { pdfjsEngine } from "@/worker/pdf-engine/pdfjs-engine";
 
 /**
@@ -49,6 +50,7 @@ describe.runIf(process.env.STITCH_EVAL)("auto stitch on the pattern corpus", () 
         !oneLine && Math.abs(got.horizontalMargin - want.currentHorizontalMargin) > MARGIN_TOLERANCE && "horizontal",
         Math.abs(got.verticalMargin - want.currentVerticalMargin) > MARGIN_TOLERANCE && "vertical",
       ].filter(Boolean);
+      recordCounts("stitch", file, { less: { "things wrong with the layout": wrong.length } });
       if (wrong.length) failed.push(file);
       report.push(
         `${wrong.length ? "FAIL" : "ok  "} ${file}${wrong.length ? `  (${wrong.join(", ")})` : ""}`,

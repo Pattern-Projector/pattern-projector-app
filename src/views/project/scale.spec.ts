@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openPattern } from "../../e2e/helpers";
+import { openPattern, saveUncheckedAndProject } from "../../e2e/helpers";
 
 test.describe("Project View - Scale Accuracy", () => {
   test.beforeEach(async ({ page }) => {
@@ -34,8 +34,7 @@ test.describe("Project View - Scale Accuracy", () => {
     test(`should accurately scale ${name}`, async ({ page }) => {
       await page.goto("/");
       await openPattern(page, fixture);
-      await page.locator(".btn-save-project-calibrate").click();
-      await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
+      await saveUncheckedAndProject(page);
       await page.waitForSelector(".pattern-layer:not(.magnifier-content) svg.pattern-page", { state: "attached" });
 
       const dims = await page.evaluate(() => {

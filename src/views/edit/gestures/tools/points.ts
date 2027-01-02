@@ -4,7 +4,6 @@
  */
 import { handleCleanUpTap } from "@/views/edit/clean-up-panel";
 import { lineWaitsForCleanUp } from "@/views/edit/clean-up-wait";
-import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import type { BendHover } from "../bend-hover";
 import type { Drag, Press, ToolContext } from "../drag";
@@ -84,6 +83,14 @@ function pointDrag(ctx: ToolContext, hit: ShownPoint, pressed: paper.Point): Dra
         segment.point = other.point.clone();
         heldWaypoints.refit();
         Engine.closeLine(path, false);
+      } else if (!wasTap && other) {
+        // Let go on another line's end: they're one line.
+        const end = Engine.endToJoin(segment, lineTolerance(e));
+        if (end) {
+          segment.point = path.globalToLocal(end.path.localToGlobal(end.point));
+          heldWaypoints.refit();
+          Engine.joinToEnd(segment, end);
+        }
       }
       ctx.magnifier.hideMagnifier();
       Engine.saveSettings();
@@ -119,7 +126,7 @@ function waypointDrag(ctx: ToolContext, hover: BendHover, waypoint: DraggedWaypo
     move: (e, pt) => {
       const local = waypoint.path.globalToLocal(pt);
       if (waypoint.ref) {
-        if (!recorded) Engine.pushHistory(t("Edit.historyMovedWaypoint"));
+        if (!recorded) Engine.pushHistory();
         if (waypoint.seed) {
           Engine.seedWaypoints(waypoint.path, waypoint.curve);
           waypoint.seed = false;
@@ -127,7 +134,7 @@ function waypointDrag(ctx: ToolContext, hover: BendHover, waypoint: DraggedWaypo
         }
         waypoint.ref = Engine.moveWaypoint(waypoint.ref, local);
       } else {
-        Engine.pushHistory(t("Edit.historyAddedWaypoint"));
+        Engine.pushHistory();
         waypoint.ref = Engine.addWaypoint(waypoint.path, waypoint.curve, local, waypoint.grabbed);
         Engine.setSelectedWaypoint(waypoint.ref);
       }
@@ -231,7 +238,7 @@ export function grabShownPoint(ctx: ToolContext, hover: BendHover, e: PointerEve
   }
   Engine.updatePathHandles(hit.path);
   deps.refreshUI?.();
-  Engine.pushHistory(t("Edit.historyMovedPoints"));
+  Engine.pushHistory();
   return pointDrag(ctx, hit, pt);
 }
 

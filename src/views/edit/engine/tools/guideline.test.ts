@@ -44,7 +44,7 @@ describe("Measure: the length of each line between corners", () => {
   it("shows and hides them with the Line lengths button, without waiting for the pattern to be touched", async () => {
     const { renderEditToolbar } = await import("@/views/edit/toolbar");
     const none = () => {};
-    const actions = { setTool: none, undo: none, redo: none, flipH: none, flipV: none, rotate: none, toggleDrawer: none, save: none, refresh: none, refreshCanvas: none };
+    const actions = { setTool: none, undo: none, redo: none, flipH: none, flipV: none, rotate: none, save: none, refresh: none, refreshCanvas: none };
     const button = () => renderEditToolbar(actions).querySelector<HTMLElement>(".edit-line-lengths")!;
     button().click();
     expect(new Set(labels())).toEqual(new Set(["1.00", "2.00"]));
@@ -251,6 +251,38 @@ describe("Measure: keeping several", () => {
     expect(reopen()).toEqual([false, false]);
   });
 
+  it("shows them all in the unit picked in the toolbar, and remembers it", async () => {
+    const { renderEditToolbar } = await import("@/views/edit/toolbar");
+    const none = () => {};
+    const actions = { setTool: none, undo: none, redo: none, flipH: none, flipV: none, rotate: none, save: none, refresh: none, refreshCanvas: none };
+    try {
+      two();
+      const inches = lengths().map(Number);
+      const dropdown = renderEditToolbar(actions).querySelector<HTMLElement>(".edit-measure-unit")!;
+      expect(dropdown.textContent).toContain("in");
+      document.body.appendChild(dropdown);
+      dropdown.querySelector<HTMLElement>(".dropdown-trigger")!.click();
+      [...document.querySelectorAll<HTMLElement>(".unit-menu *")].find((o) => o.children.length === 0 && o.textContent === "cm")!.click();
+      expect(Engine.settings.guidelines.map((gl) => gl.unit)).toEqual(["cm", "cm"]);
+      lengths().forEach((length, i) => expect(Number(length)).toBeCloseTo(inches[i] * 2.54, 1));
+      // New ones, and undoing them, stay in it.
+      Engine.addGuideline(at(400, 300), at(496, 300));
+      expect(Engine.activeMeasurement()!.distance).toBe("2.54");
+      Engine.settings.measureUnit = null;
+      Engine.loadKeptMeasuring();
+      expect(Engine.measureUnit()).toBe("cm");
+    } finally {
+      localStorage.removeItem("measure-unit");
+      document.body.replaceChildren();
+    }
+  });
+
+  it("is in the fabric's unit until one's picked", () => {
+    Engine.settings.fabrics[0].unit = "cm";
+    Engine.addGuideline(at(400, 100), at(496, 100));
+    expect(Engine.activeMeasurement()).toMatchObject({ unit: "cm", distance: "2.54" });
+  });
+
   it("isn't mixed up with the pieces when an alteration is made with them showing", () => {
     const front = scope.project.activeLayer;
     front.removeChildren();
@@ -271,7 +303,7 @@ describe("Measure: keeping several", () => {
   it("has Clear all in the toolbar once there are two", async () => {
     const { renderEditToolbar } = await import("@/views/edit/toolbar");
     const none = () => {};
-    const actions = { setTool: none, undo: none, redo: none, flipH: none, flipV: none, rotate: none, toggleDrawer: none, save: none, refresh: none, refreshCanvas: none };
+    const actions = { setTool: none, undo: none, redo: none, flipH: none, flipV: none, rotate: none, save: none, refresh: none, refreshCanvas: none };
     const button = (name: string) => renderEditToolbar(actions).querySelector<HTMLElement>(name);
     button(".edit-keep-measurements")!.click();
     expect(Engine.settings.keepMeasurements).toBe(true);

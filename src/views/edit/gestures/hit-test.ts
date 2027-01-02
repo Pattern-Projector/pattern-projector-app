@@ -83,8 +83,27 @@ export function pathAt(pt: paper.Point, tolerance: number): paper.Path | null {
   return best.path;
 }
 
+/**
+ * Of what's shown and near enough to pt, the nearest thing that `match`es: sizes' lines run side by side, and the one
+ * drawn on top isn't always the one meant. A line near a text comes first, and what pt is just inside (a filled
+ * shape, a photo) last.
+ */
+export function nearestItemAt(pt: paper.Point, tolerance: number, match: (item: paper.Item) => boolean): paper.Item | null {
+  const layers = Engine.paperScope?.project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l)) ?? [];
+  let best: { item: paper.Item; dist: number } | null = null;
+  for (const layer of [...layers].reverse()) {
+    const hits = layer.hitTestAll(pt, { fill: true, stroke: true, tolerance, match: (h: paper.HitResult) => !!h.item && match(h.item) });
+    for (const { item } of hits) {
+      const isLine = item.className === "Path" || item.className === "CompoundPath";
+      const dist = isLine ? Math.min(tolerance, distanceTo(item as paper.PathItem, pt)) : item.className === "PointText" ? tolerance / 2 : tolerance;
+      if (!best || dist < best.dist) best = { item, dist };
+    }
+  }
+  return best?.item ?? null;
+}
+
 /** How far a line is from pt (inside a filled shape isn't on its line). */
-export function distanceTo(path: paper.Path, pt: paper.Point): number {
+export function distanceTo(path: paper.PathItem, pt: paper.Point): number {
   return path.localToGlobal(path.getNearestPoint(path.globalToLocal(pt))).getDistance(pt);
 }
 

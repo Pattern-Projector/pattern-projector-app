@@ -1,9 +1,8 @@
-import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, getSelectedCopy, getTopLevelItems } from "../state";
-import { t } from "@/lib/i18n";
+import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, getSelectedCopies, getTopLevelItems } from "../state";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import { deletePoints, getSelectedWaypoints, holdWaypoints, isSameWaypoint, lineCurves, selectedWaypointPoints, setSelectedWaypoint, setSelectedWaypoints, splitLineAt, userSegments, waypointLines, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
-import { getLayerContentBounds } from "../layout";
+import { boundsOfCopies } from "../layout";
 import { editedOutline, isHeldLine } from "../clean-up-draft";
 import { isSetAside } from "../original-lines";
 
@@ -13,7 +12,7 @@ interface HandlesHooks {
   getSelectedTextItem?: () => paper.PointText | null;
   syncGrainlineDataInItem?: (item: paper.Item) => void;
   saveSettings?: () => void;
-  pushHistory?: (label?: string) => void;
+  pushHistory?: () => void;
   commitHistory?: () => boolean;
   onUpdateHandles?: (path: paper.Path) => void;
 }
@@ -125,7 +124,7 @@ export function deleteSelectedNodes(): boolean {
   if (doomed.length === 0) return false;
 
   if (handlesHooks.pushHistory) {
-    handlesHooks.pushHistory(t("Edit.historyDeletePoints"));
+    handlesHooks.pushHistory();
   }
   selectedPathForHandles = path;
   deletePoints(path, doomed);
@@ -152,7 +151,7 @@ export function addPointAt(path: paper.Path, global: paper.Point): paper.Segment
   // Near the line's ends (not the points made between its cubics, which aren't the user's).
   const line = lineCurves(path, loc.curve);
   if (loc.point.getDistance(line[0].point1) < tooNear || loc.point.getDistance(line[line.length - 1].point2) < tooNear) return null;
-  handlesHooks.pushHistory?.(t("Edit.historyAddedPoint"));
+  handlesHooks.pushHistory?.();
   const seg = splitLineAt(path, loc.curve.index, loc.time);
   if (!seg) return null;
   selectedSegmentsForHandles = [seg];
@@ -163,7 +162,7 @@ export function addPointAt(path: paper.Path, global: paper.Point): paper.Segment
 
 /** Makes a point of a waypoint (a double-click on it), and picks the point. Returns it. */
 export function makePointOfWaypoint(ref: WaypointRef): paper.Segment | null {
-  handlesHooks.pushHistory?.(t("Edit.historyAddedPoint"));
+  handlesHooks.pushHistory?.();
   const seg = waypointToPoint(ref);
   if (!seg) return null;
   setSelectedWaypoint(null);
@@ -189,7 +188,7 @@ const endsMeet = (path: paper.Path) => path.firstSegment.point.getDistance(path.
  */
 export function closeLine(path: paper.Path, record = true): boolean {
   if (!canCloseLine(path)) return false;
-  if (record) handlesHooks.pushHistory?.(t("Edit.historyClosedLine"));
+  if (record) handlesHooks.pushHistory?.();
   if (endsMeet(path)) {
     const last = path.lastSegment;
     path.firstSegment.handleIn = last.handleIn.clone();
@@ -221,7 +220,7 @@ export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   const segmentsToMove = [...selectedSegmentsForHandles];
 
   if (handlesHooks.pushHistory) {
-    handlesHooks.pushHistory(t("Edit.historyMovedPoints"));
+    handlesHooks.pushHistory();
   }
   selectedPathForHandles = path;
   selectedSegmentsForHandles = segmentsToMove;
@@ -662,7 +661,7 @@ export function updateLayoutSelectionBoxes() {
   const zoom = paperScope.view.zoom || settings.zoom || 1;
 
   // Several things picked: one box round all of them, to move and turn them together.
-  const several = settings.activeTool === "select" && !piecePicked && !getSelectedCopy() ? selectedWholeItems() : [];
+  const several = settings.activeTool === "select" && !piecePicked && getSelectedCopies().length === 0 ? selectedWholeItems() : [];
   if (several.length > 1) {
     const bounds = several.slice(1).reduce((all, i) => all.unite(i.bounds), several[0].bounds);
     drawSelectionBox(
@@ -743,21 +742,21 @@ export function updateLayoutSelectionBoxes() {
     return;
   }
 
-  // A copy picked on its fabric: it, to move and turn. The pieces stay where they are.
-  const copy = settings.activeTool === "select" ? getSelectedCopy() : null;
-  if (copy) {
-    const bounds = getLayerContentBounds(copy);
+  // Copies picked on the fabrics: one box round them, to move and turn. The pieces stay where they are.
+  const copies = settings.activeTool === "select" ? getSelectedCopies() : [];
+  if (copies.length > 0) {
+    const bounds = boundsOfCopies(copies);
     if (!bounds) return;
-    addPieceContentHighlights(group, copy, zoom);
-    drawSelectionBox(group, bounds, zoom, { isItemRotateHandle: true, targetItem: copy, center: bounds.center }, { layer: copy }, null);
+    for (const copy of copies) addPieceContentHighlights(group, copy, zoom);
+    drawSelectionBox(group, bounds, zoom, { isItemRotateHandle: true, targetItems: copies, center: bounds.center }, { moveCopies: true }, null);
     bringSelectionToFront(group);
     return;
   }
 
-  // Otherwise the piece that's picked: a box round all of it. (In Select, only once it's picked.)
-  if (settings.activeTool === "select" && !piecePicked) return;
+  // Otherwise the piece that's picked: a box round all of it. Turning on a tool doesn't pick it.
+  if (!piecePicked) return;
   const activeLayer = paperScope.project.activeLayer;
-  if (!activeLayer || activeLayer.name === 'Background') return;
+  if (!activeLayer || activeLayer.name === 'Background' || activeLayer.visible === false) return;
 
   const realChildren = activeLayer.children.filter(
     (c) => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false

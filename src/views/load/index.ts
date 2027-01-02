@@ -1,3 +1,4 @@
+import { focusPopup, isUsingKeys, popupKeys } from "@/lib/focus";
 import { state, type ViewResult } from "@/state";
 import {
   listProjects,
@@ -12,7 +13,7 @@ import { isNativePlatform } from "@/lib/native-file-picker";
 import { handleFileSelection } from "@/lib/file-utils";
 import { afterPaint, formatPatternName, openingName, openingText, startOpening, stopOpening } from "@/lib/opening";
 import { t, tCount } from "@/lib/i18n";
-import { el, isStandalonePWA } from "@/lib/dom";
+import { el, isStandalonePWA, showToast } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import "@/views/load/style.css";
 import { icon, patternEditIcon, spinner } from "@/lib/icons";
@@ -308,9 +309,8 @@ function renderCard(file: ProjectRecord) {
   }
 
   const selectCard = async (): Promise<boolean> => {
-    if (isSelected) {
-      return true;
-    }
+    // Open already, and not in a file that could have changed.
+    if (isSelected && !file.home) return true;
 
     const currentViewLoad = document.querySelector(".view-load");
     if (currentViewLoad) {
@@ -319,6 +319,24 @@ function renderCard(file: ProjectRecord) {
 
     loadingRecentId = file.id;
     state.triggerNotify();
+
+    // Its file may have been changed on another device since.
+    const { takeNewestVersion } = await import("@/lib/newest-version");
+    const newest = await takeNewestVersion(file.id, { shown: isSelected ? state.currentSvg ?? undefined : undefined })
+      .catch((err) => {
+        console.warn("Couldn't take the file's version", err);
+        return "unreachable" as const;
+      });
+    if (newest === "updated") {
+      invalidateLoadViewCache();
+      showToast(t("Files.openedNewest").replace("{name}", formatPatternName(file.name)));
+    } else if (newest === "unreachable") {
+      showToast(t("Files.couldntCheck").replace("{name}", formatPatternName(file.name)), 5000);
+    }
+    if (isSelected && newest !== "updated") {
+      loadingRecentId = null;
+      return true;
+    }
 
     const loaded = await getProjectWithContent(file.id);
     if (!loaded) {
@@ -353,10 +371,10 @@ function renderCard(file: ProjectRecord) {
     if (currentViewLoad) {
       lastScrollTop = currentViewLoad.scrollTop;
     }
-    if (!isSelected) {
-      const ok = await selectCard();
-      if (!ok) return;
-    }
+    // Still on its way in from the last tap.
+    if (loadingRecentId === file.id) return;
+    const ok = await selectCard();
+    if (!ok) return;
     void openPatternMode(mode);
   };
 
@@ -461,11 +479,14 @@ function renderCard(file: ProjectRecord) {
       document.querySelectorAll(".card-menu-popover").forEach((n) => n.remove());
       menuEl = el("div", {
         class: "card-menu-popover",
+        role: "menu",
+        "aria-label": t("Common.options"),
         onclick: (ev: Event) => ev.stopPropagation(),
       }, [
         el("button", {
           type: "button",
           class: "card-menu-item",
+          role: "menuitem",
           onclick: async () => {
               closeMenu();
               exportCard("svg");
@@ -477,6 +498,7 @@ function renderCard(file: ProjectRecord) {
           el("button", {
             type: "button",
             class: "card-menu-item",
+            role: "menuitem",
             onclick: () => {
               closeMenu();
               exportCard("pdf");
@@ -487,6 +509,8 @@ function renderCard(file: ProjectRecord) {
           ]),
         ]);
         cardEl.appendChild(menuEl);
+        popupKeys(menuEl, { close: closeMenu, opener: () => menuBtn });
+        if (isUsingKeys()) focusPopup(menuEl);
         setTimeout(() => document.addEventListener("click", closeMenu, { once: true }), 0);
       },
   });

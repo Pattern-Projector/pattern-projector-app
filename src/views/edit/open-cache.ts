@@ -6,6 +6,7 @@
  * It's only for the very same file, opened by the very same build of the app: anything else and
  * the pattern's brought in from its SVG as before.
  */
+import { hashBytes } from "@/lib/hash";
 import { getConfig, openedPatternConfigKey, setConfig } from "@/lib/storage";
 
 /** What bringing a pattern in came to. */
@@ -24,21 +25,7 @@ const enabled = !(import.meta.env.DEV && import.meta.env.MODE === "development")
 /** The file (its whole text) and this build of the app, as one string. */
 export async function sourceKey(svg: string): Promise<string> {
   const bytes = new TextEncoder().encode(svg);
-  let hash = "";
-  if (globalThis.crypto?.subtle) {
-    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    hash = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
-  } else {
-    // No Web Crypto (an insecure page): two quick hashes of the text, and its length.
-    let h1 = 0x811c9dc5;
-    let h2 = 0x9747b28c;
-    for (let i = 0; i < bytes.length; i++) {
-      h1 = Math.imul(h1 ^ bytes[i], 16777619);
-      h2 = Math.imul(h2 ^ bytes[i], 2246822507) ^ (h2 >>> 13);
-    }
-    hash = `${(h1 >>> 0).toString(16)}${(h2 >>> 0).toString(16)}`;
-  }
-  return `${__BUILD_ID__}:${bytes.length}:${hash}`;
+  return `${__BUILD_ID__}:${bytes.length}:${await hashBytes(bytes)}`;
 }
 
 /** What the pattern came to when this file was last brought in, if it's this file and this build. */

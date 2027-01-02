@@ -47,7 +47,8 @@ export function flatPoints(path: paper.Path): Point2D[] {
   const flat = path.clone({ insert: false }) as paper.Path;
   flat.flatten(0.05);
   const points = flat.segments.map(({ point }) => ({ x: point.x, y: point.y }));
-  return path.closed ? [...points, points[0]] : points;
+  // A dot drawn as a closed path has nothing left once it's flattened.
+  return path.closed && points.length > 0 ? [...points, points[0]] : points;
 }
 
 /** The part of an open path between two places along it. */

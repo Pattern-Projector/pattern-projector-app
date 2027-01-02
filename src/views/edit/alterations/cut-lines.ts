@@ -1,19 +1,22 @@
-/** Choosing cut lines: a tap on the pattern picks a line to cut on, Swap side keeps the other part, Keep as another piece starts another version, and Apply offers to match another piece. */
+/** Choosing cut lines: a tap on the pattern picks a line to cut on, Draw a line puts one across the piece to shape, Swap side keeps the other part, Keep as another piece starts another version, and Apply offers to match another piece. */
 import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import * as Engine from "@/views/edit/engine";
 import { setOpenCuttingPiece } from "@/views/edit/cutting";
-import { textButton } from "@/views/edit/toolbar-buttons";
+import { withShortcut } from "@/lib/shortcuts";
+import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import { handleTolerance } from "@/views/edit/gestures/hit-test";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { AlterationUi } from "./index";
+import { shapePress } from "./add-seam";
 
 /** What's still to do: pick a line, or pick it on the sizes it wasn't found on. */
 function notes(): string[] {
   if (AlterEngine.isMatchTied()) return [t("CutLines.tied")];
-  if (!AlterEngine.hasCutLinePicked()) return [t("CutLines.pick")];
+  if (AlterEngine.isKeptWhole()) return [t("CutLines.pickOrWhole")];
+  if (!AlterEngine.hasCutLinePicked()) return [t(AlterEngine.foundCutLines() ? "CutLines.pick" : "CutLines.noneFound")];
   const without = AlterEngine.sizesNotCut();
   return without.length > 0 ? [t("CutLines.notFound").replace("{sizes}", without.join(", "))] : [];
 }
@@ -33,7 +36,6 @@ let matching: { name: string; to: CutPiece } | null = null;
 function openCutLines(name: string, actions: Redraw, to?: CutPiece) {
   if (AlterEngine.startCutLines(name, to?.made)) {
     matching = to ? { name, to } : null;
-    Engine.setPendingHistoryLabel(t("CutLines.name"));
     setOpenCuttingPiece(name);
   }
   actions.refresh();
@@ -63,6 +65,11 @@ export async function hintCutLines(pieces: readonly paper.Layer[], actions: Redr
 
 /** Applies it, then offers the lines that match on a piece it's sewn to. */
 async function applyCutLines(actions: EditActions) {
+  if (AlterEngine.isKeptWhole()) {
+    // The copy is whole already: there's nothing to do to it.
+    AlterEngine.cancelAlteration();
+    return;
+  }
   const made = AlterEngine.cutsMade();
   // A piece with other alterations goes by the name it has with them.
   const { originalLayerName, stepPieceName } = AlterEngine.alterState;
@@ -94,8 +101,32 @@ async function applyCutLines(actions: EditActions) {
 export const cutLinesUi: AlterationUi = {
   label: () => t("CutLines.name"),
   menu: () => [{ group: "cuts", icon: "cut_lines", label: t("CutLines.name"), className: "edit-start-cut-lines" }],
-  offered: (layer) => AlterEngine.hasCutLines(layer),
   controls: (actions) => [
+    textButton({
+      text: t("CutLines.draw"),
+      title: t("CutLines.drawTitle"),
+      className: "edit-cut-lines-draw",
+      onclick: () => {
+        AlterEngine.drawCutLine();
+        actions.refresh();
+        actions.refreshCanvas();
+      },
+    }),
+    ...(AlterEngine.isShapingCutLine()
+      ? [
+          iconButton({
+            icon: "delete",
+            title: withShortcut(t("CutLines.deleteDrawn"), "delete"),
+            label: t("Common.delete"),
+            className: "edit-cut-lines-delete",
+            onclick: () => {
+              AlterEngine.deleteFromCutLine();
+              actions.refresh();
+              actions.refreshCanvas();
+            },
+          }),
+        ]
+      : []),
     textButton({
       text: t("CutLines.swapSide"),
       title: t("CutLines.swapSideTitle"),
@@ -114,8 +145,8 @@ export const cutLinesUi: AlterationUi = {
       disabled: !AlterEngine.hasCutLinePicked(),
       onclick: () => {
         const made = AlterEngine.keepAsAnotherPiece();
-        Engine.setPendingHistoryLabel(t("CutLines.name"));
         if (made) {
+          AlterEngine.allowWholePiece();
           setOpenCuttingPiece(made.next);
           showToast(t("CutLines.kept").replace("{piece}", made.kept).replace("{next}", made.next));
         }
@@ -126,7 +157,8 @@ export const cutLinesUi: AlterationUi = {
     ...notes().map((text) => el("span", { class: "edit-blend-problem" }, [text])),
   ],
   apply: (actions) => void applyCutLines(actions),
-  press: (ctx, e) =>
+  press: (ctx, e, at, isSecondTap) =>
+    (AlterEngine.isShapingCutLine() ? shapePress(ctx, e, at, isSecondTap) : undefined) ??
     panDrag(ctx, e, (pt) => {
       if (AlterEngine.pickCutLine(pt, handleTolerance(e))) ctx.redraw();
     }),

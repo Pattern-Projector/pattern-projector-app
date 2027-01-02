@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { magnifierCrosshairWanted, projectMagnifierKind, updateProjectMagnifier } from "./gestures/magnifier";
+import { clipAroundButton, magnifierCrosshairWanted, projectMagnifierKind, updateProjectMagnifier } from "./gestures/magnifier";
 import * as Engine from "./engine";
 
 describe("the magnifier's crosshair", () => {
@@ -62,5 +62,21 @@ describe("which magnifier the project view shows", () => {
   it("uses the loupe beside the pointer for guidelines, and for touch", () => {
     expect(projectMagnifierKind(false, false)).toBe("loupe");
     expect(projectMagnifierKind(true, true)).toBe("loupe");
+  });
+});
+
+describe("the Magnify button under the magnifier", () => {
+  const mag = { left: 0, top: 100, size: 400 };
+
+  it("is cut out of the magnifier where it's covered", () => {
+    const clip = clipAroundButton(mag, { left: 10, top: 200, right: 44, bottom: 234 }, 8);
+    expect(clip).toBe('path(evenodd, "M0 0H400V400H0ZM18 100H36a8 8 0 0 1 8 8V126a8 8 0 0 1 -8 8H18a8 8 0 0 1 -8 -8V108a8 8 0 0 1 8 -8Z")');
+  });
+
+  it("changes nothing when the magnifier is elsewhere, or the button isn't shown", () => {
+    expect(clipAroundButton(mag, { left: 10, top: 20, right: 44, bottom: 54 }, 8)).toBeNull();
+    // In the corner of the magnifier's box, but outside its circle.
+    expect(clipAroundButton(mag, { left: 10, top: 110, right: 44, bottom: 144 }, 8)).toBeNull();
+    expect(clipAroundButton(mag, { left: 0, top: 0, right: 0, bottom: 0 }, 8)).toBeNull();
   });
 });

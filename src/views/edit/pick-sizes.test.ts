@@ -29,7 +29,7 @@ describe("Edit View: picking the sizes by their lines", () => {
   it("makes sizes of two line styles that aren't taken for sizes on their own", () => {
     square(320, "#ff0000");
     square(360, "#0000ff");
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     expect(Engine.newSizeChoices()).toEqual([]);
 
     startPickingSizes();
@@ -58,7 +58,7 @@ describe("Edit View: picking the sizes by their lines", () => {
   it("is one step to undo", () => {
     square(320, "#ff0000");
     square(360, "#0000ff");
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     startPickingSizes();
     tapSquare(320);
     tapSquare(360);
@@ -106,7 +106,7 @@ describe("Edit View: picking the sizes by their lines", () => {
     square(320, "#ff0000");
     square(400, "#0000ff");
     const open = new scope.Path({ segments: [[220, 580], [220, 220], [580, 220]], strokeColor: "#00aa00", strokeWidth: 2 });
-    Engine.resetHistory("Opened");
+    Engine.resetHistory();
     startPickingSizes();
     for (const side of [320, 400, 360]) tapSquare(side);
     button("apply").click();
@@ -118,6 +118,77 @@ describe("Edit View: picking the sizes by their lines", () => {
     expect(cancelPickingSizes()).toBe(true);
     renderSizePicks();
     expect(bands()).toHaveLength(0);
+  });
+
+  describe("when two sizes are drawn the same", () => {
+    /** Three sizes, the smallest and largest in red. */
+    const draw = () => [square(320, "#ff0000"), square(360, "#0000ff"), square(400, "#ff0000")];
+    const picks = () => renderPickSizesToolbar(actions).querySelectorAll(".edit-size-pick").length;
+    const pickAll = () => [320, 360, 400].forEach(tapSquare);
+
+    it("picks each on its own, and keeps them that way when the pattern's saved and opened", () => {
+      draw();
+      Engine.resetHistory();
+      startPickingSizes();
+      pickAll();
+      expect(button("apply").textContent).toContain("Use 3 sizes");
+      button("apply").click();
+      expect(document.body.textContent).toContain("Found 3 sizes");
+      const styles = Engine.settings.styleSizes!;
+      expect([...layer.children].map((l) => styles.indexOf(Engine.sizeStyleKeyOf(l)!))).toEqual([0, 1, 2]);
+
+      const svg = Engine.exportSVG();
+      scope.project.clear();
+      const { svg: prepared } = Engine.prepareSvgForPaperImport(svg, [], { cleanUp: true });
+      const item = scope.project.importSVG(new DOMParser().parseFromString(prepared, "image/svg+xml").documentElement as unknown as SVGElement, { expandShapes: false });
+      const lines = item.getItems({ match: Engine.isSizeLine }).sort((a, b) => a.bounds.width - b.bounds.width);
+      Engine.unpackImportedSvgLayers(item, "Front");
+      Engine.updateStyleSizes();
+      expect(Engine.settings.styleSizes).toEqual(styles);
+      expect(lines.map((l) => styles.indexOf(Engine.sizeStyleKeyOf(l)!))).toEqual([0, 1, 2]);
+      expect(Engine.newSizeChoices().map((s) => s.name)).toEqual(["Size 0", "Size 4"]);
+    });
+
+    it("grades a new size from them", () => {
+      draw();
+      Engine.resetHistory();
+      startPickingSizes();
+      pickAll();
+      button("apply").click();
+      Engine.addGradedSize({ dir: 1, name: "Size 4" });
+      expect(layer.bounds.width).toBeCloseTo(440);
+    });
+
+    it("lets each go with a tap, and has them as one again once both are", () => {
+      draw();
+      startPickingSizes();
+      pickAll();
+      expect(picks()).toBe(3);
+      tapSquare(400);
+      expect(picks()).toBe(2);
+      tapSquare(320);
+      tapSquare(400);
+      renderSizePicks();
+      expect(picks()).toBe(2);
+      expect(bands()).toHaveLength(3);
+    });
+
+    it("leaves the lines as they were when it's cancelled or undone", () => {
+      const lines = draw();
+      Engine.resetHistory();
+      const before = Engine.sizeStyleKeyOf(lines[0]);
+      startPickingSizes();
+      pickAll();
+      cancelPickingSizes();
+      expect(Engine.sizeStyleKeyOf(lines[2])).toBe(before);
+      startPickingSizes();
+      pickAll();
+      button("apply").click();
+      Engine.commitHistory();
+      Engine.undo();
+      const now = scope.project.layers.find((l) => l.name === "Front")!.children;
+      expect(Engine.sizeStyleKeyOf(now[2])).toBe(Engine.sizeStyleKeyOf(now[0]));
+    });
   });
 
   it("says how many sizes were found, and none for lines that make no outlines", () => {
@@ -135,7 +206,7 @@ describe("Edit View: picking the sizes by their lines", () => {
     const missing = (side: number) => {
       const lines = new Map([320, 360, 400, 440].map((s) => [s, square(s, COLORS[s])]));
       Engine.giveStyleSizesLayers([...lines].filter(([s]) => s !== side).map(([, l]) => Engine.sizeStyleKeyOf(l)!));
-      Engine.resetHistory("Opened");
+      Engine.resetHistory();
       return lines;
     };
     const sizeOf = (line: paper.Item) => Engine.settings.patternLayers!.find((l) => l.id === line.data.layer)?.name;

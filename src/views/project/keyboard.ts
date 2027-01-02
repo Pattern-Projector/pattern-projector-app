@@ -2,6 +2,7 @@ import * as Engine from "@/views/project/engine";
 import { state } from "@/state";
 import type { ProjectInteractionContext } from "./interaction";
 import * as Actions from "./actions";
+import { pressesControl } from "@/lib/focus";
 import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
 
 /** The project view's keys. Which key does what lives in `@/lib/shortcuts`. */
@@ -119,7 +120,7 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
     }
     // Listens on the window, so keys work wherever focus is (after clicking a toolbar button,
     // say), not only with the pattern focused. Not while typing, or with a dialog or menu open.
-    if (!container.isConnected || e.defaultPrevented) return;
+    if (!container.isConnected || e.defaultPrevented || pressesControl(e)) return;
     const target = e.target as HTMLElement | null;
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target?.isContentEditable) return;
     if (document.querySelector(".modal-overlay, .sidebar-overlay")) return;
@@ -135,7 +136,8 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
     }
   };
 
-  container.tabIndex = 0;
+  // Focused when the view opens, but not a stop for Tab: there's nothing on it to press.
+  container.tabIndex = -1;
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
 

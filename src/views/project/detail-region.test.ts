@@ -44,6 +44,11 @@ describe("planDetailRegion", () => {
     const fullPlan = planDetailRegion([1, 0, 0, 0, 1, 0, 0, 0, 1], 500, 400, 1000, 800, null, 6)!;
     expect(fullPlan).toMatchObject({ x: -6, y: -6, w: 512, h: 412 });
   });
+
+  it("keeps close to the page when something has gone far past the whole drawing", () => {
+    const plan = planDetailRegion([0.2, 0, 0, 0, 0.2, 0, 0, 0, 1], 3000, 1000, 1000, 800, { x: 600, y: 0, w: 1200, h: 1000 }, 720, 6)!;
+    expect(plan).toMatchObject({ x: 594, y: -6, w: 1212, h: 1012 });
+  });
 });
 
 describe("pageStrokeMargin", () => {
