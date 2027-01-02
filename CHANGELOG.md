@@ -46,6 +46,7 @@ when that matters.
 
 ### Fixed
 
+- On a phone, choosing an alteration closes the list of pieces, so you can see the piece you're altering.
 - On a touch screen, you can slide a toolbar from anywhere on it, including the cm/in menu, and sliding over − and + no longer changes the number.
 - On a phone or tablet, a toolbar you've slid along stays where it is when you type a number.
 - Dragging a point of an alteration's template no longer moves points you've already placed.

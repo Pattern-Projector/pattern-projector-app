@@ -293,6 +293,8 @@ test.describe("Edit view", () => {
 
     // No steps: the cut is already on the piece, and its options are in the toolbar.
     await expect(page.locator('.edit-toolbar[data-alter="slash_spread"]')).toBeVisible();
+    // There's room for the drawer beside the piece, so it stays open.
+    await expect(page.locator(".view-edit")).toHaveClass(/drawer-open/);
     // It starts at 0, which changes nothing, so there's nothing to apply yet.
     await expect(page.locator(".edit-alter-apply")).toBeDisabled();
     await page.locator('.edit-toolbar input[aria-label="How much"]').fill("1");
@@ -305,6 +307,32 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-drawer .edit-alter-step")).toHaveCount(1);
     await page.locator(".edit-drawer .edit-alter-step-delete").click();
     await expect(page.locator(".edit-drawer .edit-alter-step")).toHaveCount(0);
+  });
+
+  test("alterations: on a phone, choosing one closes the drawer, which can be opened again", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openInEditView(page);
+    await openDrawer(page);
+    await page.locator(".edit-drawer .edit-piece .edit-piece-more").first().click();
+    await page.locator(".edit-piece-menu .edit-add-alteration").click();
+    await page.locator(".edit-alteration-panel .edit-start-slash").click();
+
+    await expect(page.locator('.edit-toolbar[data-alter="slash_spread"]')).toBeVisible();
+    await expect(page.locator(".view-edit")).not.toHaveClass(/drawer-open/);
+
+    // Opened by hand, it stays open while the alteration is changed.
+    await openDrawer(page);
+    await page.locator('.edit-toolbar input[aria-label="How much"]').fill("1");
+    await page.locator('.edit-toolbar input[aria-label="How much"]').press("Enter");
+    await expect(page.locator(".edit-alter-apply")).toBeEnabled();
+    await expect(page.locator(".view-edit")).toHaveClass(/drawer-open/);
+    await page.locator(".edit-alter-apply").click();
+
+    // Choosing a step the piece already has closes it too.
+    await expect(page.locator(".view-edit")).toHaveClass(/drawer-open/);
+    await page.locator(".edit-drawer .edit-alter-step").click();
+    await expect(page.locator('.edit-toolbar[data-alter="slash_spread"]')).toBeVisible();
+    await expect(page.locator(".view-edit")).not.toHaveClass(/drawer-open/);
   });
 
   test("cutting: on each piece's row, opened under it to change it", async ({ page }) => {

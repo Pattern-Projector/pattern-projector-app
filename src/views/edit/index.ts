@@ -454,6 +454,13 @@ export async function renderEditView(): Promise<ViewResult> {
   let refreshing = false;
   let refreshAgain = false;
 
+  /** Which alteration is open, and which of the piece's steps it is. Null for none. */
+  const openAlteration = () => {
+    const alter = AlterEngine.alterState;
+    return alter.mode === "none" ? null : [alter.mode, alter.originalLayerName, alter.stepsBefore.length].join(":");
+  };
+  let lastAlteration = openAlteration();
+
   /**
    * Draws the rail, toolbar and drawer again. Taking away a box being typed in (a piece's new name)
    * makes Chrome finish it there and then, which asks for this again part way through: that waits
@@ -462,6 +469,14 @@ export async function renderEditView(): Promise<ViewResult> {
   function refreshUI() {
     if (refreshing) {
       refreshAgain = true;
+      return;
+    }
+    const alteration = openAlteration();
+    const justOpened = alteration !== null && alteration !== lastAlteration;
+    lastAlteration = alteration;
+    // On a phone the drawer covers the piece being altered. Closing it draws the panels again.
+    if (justOpened && drawerOpen && window.innerWidth < 720) {
+      showDrawer(false);
       return;
     }
     refreshing = true;
