@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assignItemsToPieces, DEFAULT_PIECE_OPTIONS, detectPieces, detectPiecesByLayer, guessCutStyles, scalePieceOptions } from "./pieces";
+import { assignItemsToPieces, DEFAULT_PIECE_OPTIONS, detectPieces, detectPiecesByLayer, guessCutStyles, joinSizesOfOneLine, scalePieceOptions } from "./pieces";
 import {
   detectGrainlineForPiece,
   findGrainlineCandidates,
@@ -68,6 +68,20 @@ describe("detectPieces", () => {
     const big = pieces.find((p) => p.outlines.length === 2)!;
     expect(big.boundary.styleKeys).toEqual(["sizeM"]);
     expect(big.outlines[1].styleKeys).toEqual(["sizeS"]);
+  });
+
+  it("leaves no size without its line, when sizes drawn in one style share one", () => {
+    // A collar: each size is a line of its own round it, and they all start along the same end and spread apart.
+    const collar = (id: string, out: number): Stroke => {
+      const edge = (radius: number) =>
+        Array.from({ length: 13 }, (_, i) => {
+          const angle = (i / 12) * 1.45;
+          return P(450 - radius * Math.cos(angle) + 0.3 * out * Math.sin(angle), 450 - (radius + out) * Math.sin(angle));
+        });
+      return { id, styleKey: "cut", polylines: [{ points: [...edge(450), ...edge(300).reverse()], closed: true }] };
+    };
+    const { pieces } = detectPieces([collar("s8", 0), collar("s10", 8), collar("s12", 16), ...rect("cuff", "cut", 600, 0, 200, 200)], ["cut"]);
+    expect(joinSizesOfOneLine(pieces).map((p) => p.outlines.length)).toEqual([3, 1]);
   });
 
   it("keeps a small piece drawn inside a larger one separate, and says where it is", () => {

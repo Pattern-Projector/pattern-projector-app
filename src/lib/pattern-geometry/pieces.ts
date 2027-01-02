@@ -353,6 +353,29 @@ function piecesOfGroups(groups: readonly Loop[][], strokes: readonly Stroke[], o
   return pieces;
 }
 
+/**
+ * The pieces, with one that's another in a different size joined to it when every line of one is in the other: sizes in one
+ * style that run along the same line. A line goes to one piece, so as two pieces one would be left with no outline. Only
+ * pieces with one outline each: otherwise their styles have told the sizes apart. Not for looking for one size's outlines.
+ */
+export function joinSizesOfOneLine(pieces: readonly DetectedPiece[], options: PieceOptions = DEFAULT_PIECE_OPTIONS): DetectedPiece[] {
+  const hasLinesOf = (a: Loop, b: Loop) => b.strokeIds.every((id) => a.strokeIds.includes(id));
+  // Each joined piece's outlines, by the id of the largest, and which one each of the others went to.
+  const outlinesOf = new Map<string, Loop[]>();
+  const joinedTo = new Map<string, string>();
+  for (const { id, boundary } of pieces.filter((p) => p.outlines.length === 1).sort((a, b) => b.boundary.area - a.boundary.area)) {
+    const isSize = (l: Loop) => (hasLinesOf(l, boundary) || hasLinesOf(boundary, l)) && isSamePieceOtherSize(l, boundary, options);
+    const larger = [...outlinesOf].find(([, outlines]) => outlines.some(isSize));
+    if (larger) {
+      larger[1].push(boundary);
+      joinedTo.set(id, larger[0]);
+    } else outlinesOf.set(id, [boundary]);
+  }
+  return pieces
+    .filter((p) => !joinedTo.has(p.id))
+    .map((p) => ({ ...p, outlines: outlinesOf.get(p.id) ?? p.outlines, ...(p.parentId ? { parentId: joinedTo.get(p.parentId) ?? p.parentId } : {}) }));
+}
+
 /** At least this share of the pieces come in two or more sizes, or what they were told apart by isn't sizes. */
 const IN_SIZES_SHARE = 0.5;
 

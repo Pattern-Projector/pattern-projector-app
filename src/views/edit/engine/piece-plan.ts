@@ -8,6 +8,7 @@ import {
   detectPieces,
   detectPiecesByLayer,
   guessCutStyles,
+  joinSizesOfOneLine,
   piecesInSizes,
   scalePieceOptions,
   type DetectedPiece,
@@ -355,7 +356,7 @@ export function computePiecePlan(req: PiecePlanRequest): PiecePlanResult {
   const byStyle = detectPieces(scene.strokes, cutStyleKeys, EDIT_PIECE_OPTIONS, styleInfos);
   // Lines chosen by hand are looked for by their style.
   const byLayer = req.cutStyleKeys ? null : (detectPiecesByLayer(scene.strokes, scene.sizeLayers, byStyle, EDIT_PIECE_OPTIONS) ?? detectPiecesByStyleSizes(scene, byStyle));
-  const found = byLayer ?? byStyle;
+  const found = byLayer ?? { ...byStyle, pieces: joinSizesOfOneLine(byStyle.pieces, EDIT_PIECE_OPTIONS) };
   const rawPieces = seamAllowanceLines ? joinStitchLines(found.pieces, EDIT_SEAM_OPTIONS) : found.pieces;
   const openChains = found.openChains;
   const detected = ignoreNestedPieces ? rawPieces.filter((p) => !p.parentId) : rawPieces;
