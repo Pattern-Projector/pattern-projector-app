@@ -128,6 +128,7 @@ when that matters.
 - New size works on more patterns that draw the smallest and largest sizes with the same line, and you can pick both yourself.
 - Hold a size in the Layers tab in Edit to show only that size, as in Project.
 - Pressing Undo after hiding a size in Edit no longer makes the sizes disappear from the Layers tab.
+- On a phone, the calibration width and height boxes no longer cover each other's buttons.
 
 ## 2026-12-28
 
