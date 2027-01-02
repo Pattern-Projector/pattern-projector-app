@@ -367,6 +367,9 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
 const cleanUpButton = (actions: DrawerActions) =>
   smallButton("cleaning_services", t("Edit.cleanUpTitle"), () => actions.cleanUp?.(), { label: t("Edit.cleanUp"), className: "edit-clean-up-btn", disabled: !Engine.hasVectorLineWork() });
 
+/** What starts renaming each piece in the list as it's now drawn, by the piece's name. */
+const renameInList = new Map<string, () => void>();
+
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
 function renderPieces(actions: DrawerActions): DrawerTabSpec {
   const fileInput = el("input", { type: "file", accept: ".svg,image/svg+xml", style: "display: none" }) as HTMLInputElement;
@@ -390,14 +393,23 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     return items.length === 0 && shown?.isInserted() ? [shown] : items;
   };
 
+  /**
+   * Draws the list with the new piece in it, its name ready to type over. The name takes the keyboard in the
+   * same tap that added the piece: iOS only shows its keyboard then.
+   */
+  const showNewPiece = (name: string) => {
+    actions.refresh();
+    actions.refreshCanvas();
+    renameInList.get(name)?.();
+  };
+
   /** A new piece, with what's picked moved into it, or blank when nothing is. */
   const addPiece = () => {
     if (!Engine.paperScope?.project) return;
     const picked = pickedForPiece();
     if (picked.length > 0) {
-      Engine.moveSelectionToGroup("new", largestTextInSelection(picked) ?? undefined);
-      actions.refresh();
-      actions.refreshCanvas();
+      const made = Engine.moveSelectionToGroup("new", largestTextInSelection(picked) ?? undefined);
+      if (made) showNewPiece(made.name);
       return;
     }
     Engine.pushHistory();
@@ -408,9 +420,10 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     layer.activate();
     Engine.settings.activeLayerName = layer.name;
     Engine.saveSettings();
-    actions.refresh();
+    showNewPiece(layer.name);
   };
 
+  renameInList.clear();
   const layers = pieceLayers();
   const active = Engine.getActiveLayer();
   const cleaning = isCleaningUp();
@@ -435,6 +448,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       drawerMenu.close();
       startRename(nameEl, renameInput(layer, name, actions, "edit-piece-rename", (was) => renameOpenCuttingPiece(was, layer.name)));
     };
+    renameInList.set(layer.name, rename);
     // Double-click, or press and hold on a touch screen, to rename.
     attachNameRenameTriggers(nameEl, rename);
     // How the row was last pressed: a long touch also sends a right-click, which mustn't open the

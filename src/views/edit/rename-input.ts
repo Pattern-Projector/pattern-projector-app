@@ -9,19 +9,60 @@ interface RenameActions {
   refreshCanvas: () => void;
 }
 
+/** The name each rename box stands in for, to put back. */
+const namesUnder = new WeakMap<HTMLInputElement, HTMLElement>();
+
+/** How soon after a press a field losing the keyboard is put down to that press. */
+const PRESS_MS = 1000;
+
+/**
+ * Runs `after` once the press that's under way has done what it does, its click included: drawing a list
+ * again before then takes the button away from under the finger, and the press does nothing.
+ */
+function afterPress(after: () => void): void {
+  const events = ["pointerup", "pointercancel", "mouseup"];
+  const done = () => {
+    for (const name of events) window.removeEventListener(name, done, true);
+    window.clearTimeout(fallback);
+    window.setTimeout(after, 0);
+  };
+  const fallback = window.setTimeout(done, PRESS_MS);
+  for (const name of events) window.addEventListener(name, done, true);
+}
+
 function inlineRenameInput(value: string, actions: RenameActions, className: string, onCommit: (raw: string) => boolean): HTMLInputElement {
   const input = el("input", { type: "text", class: className, value, "aria-label": t("Edit.rename") }) as HTMLInputElement;
   blockOpeningMenu(input);
   let done = false;
+  // When something outside the row was last pressed.
+  let pressedAt = -Infinity;
+  const notePress = (e: Event) => {
+    const row = input.closest("[role=button]") ?? input;
+    pressedAt = row.contains(e.target as Node) ? -Infinity : performance.now();
+  };
+  window.addEventListener("pointerdown", notePress, true);
   const commit = (keep: boolean) => {
     if (done) return;
     done = true;
-    if (keep && onCommit(input.value)) {
-      Engine.saveSettings();
-      Engine.commitHistory();
-      actions.refreshCanvas();
+    window.removeEventListener("pointerdown", notePress, true);
+    const nameEl = namesUnder.get(input);
+    if (!keep || !onCommit(input.value)) {
+      // Nothing's changed, so the list stays as it is, and whatever was pressed to leave the field still works.
+      if (nameEl) input.replaceWith(nameEl);
+      else actions.refresh();
+      return;
     }
-    actions.refresh();
+    Engine.saveSettings();
+    Engine.commitHistory();
+    actions.refreshCanvas();
+    if (!nameEl || performance.now() - pressedAt > PRESS_MS) {
+      actions.refresh();
+      return;
+    }
+    nameEl.textContent = input.value.trim();
+    input.replaceWith(nameEl);
+    // Unless what was pressed has drawn the list again itself.
+    afterPress(() => nameEl.isConnected && actions.refresh());
   };
   input.onblur = () => commit(true);
   input.onkeydown = (e) => {
@@ -113,6 +154,7 @@ export function attachNameRenameTriggers(
 /** Puts a rename box where a row's name was, with its text selected to type over. */
 export function startRename(nameEl: HTMLElement, input: HTMLInputElement): void {
   input.onclick = (e) => e.stopPropagation();
+  namesUnder.set(input, nameEl);
   nameEl.replaceWith(input);
   input.focus();
   input.select();
