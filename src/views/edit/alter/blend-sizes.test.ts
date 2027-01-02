@@ -556,7 +556,7 @@ describe("Blending between sizes", () => {
 
     it("has a moved dart turn the blended outline", () => {
       open("Front");
-      AlterEngine.startAlteration("dart", "move");
+      AlterEngine.startAlteration("dart", "wedge");
       const def = AlterEngine.openDefinition()!;
       def.moveHandle!("source", new scope.Point(400, 160));
       def.moveHandle!("apex", new scope.Point(400, 400));

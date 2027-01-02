@@ -49,6 +49,9 @@ const SAVED: Record<string, AddDartSettings | MoveDartSettings> = {
   "made longer": move({ part: 0, setsOwnPoint: true, setBack: 0.25 }),
 };
 
+/** The tool a step opens in: the one that does what it did, or for one that did both, both. */
+const opensIn = (s: AddDartSettings | MoveDartSettings) => (s.kind !== "move" || s.part === 0 ? "change" : s.setsOwnPoint ? "changeAndMove" : "move");
+
 describe("Changing a dart on the pattern", () => {
   let scope: paper.PaperScope;
   const alter = AlterEngine.alterState;
@@ -98,7 +101,7 @@ describe("Changing a dart on the pattern", () => {
   it.each(cases)("a step saved by the old tools comes out as it did: $name", ({ how, isV, settings }) => {
     draw(how, isV);
     open(settings);
-    expect(AlterEngine.dartKind()).toBe("change");
+    expect(AlterEngine.dartKind()).toBe(opensIn(settings));
     expect(result()).toMatchSnapshot();
   });
 
@@ -109,7 +112,7 @@ describe("Changing a dart on the pattern", () => {
     const saved = JSON.parse(JSON.stringify(def().current())) as ChangeDartSettings;
     expect(saved.kind).toBe("change");
     open(saved);
-    expect(AlterEngine.dartKind()).toBe("change");
+    expect(AlterEngine.dartKind()).toBe(opensIn(settings));
     expect(result()).toEqual(was);
     expect(def().current()).toEqual(saved);
   });
@@ -119,7 +122,7 @@ describe("Changing a dart on the pattern", () => {
     open(add({ seamAt: xy([100, 400]), point: xy([300, 400]), marked: null }));
     expect(AlterEngine.dartKind()).toBe("add");
     open(move({ source: xy([200, 120]), marked: null, wedge: 0.5 }));
-    expect(AlterEngine.dartKind()).toBe("move");
+    expect(AlterEngine.dartKind()).toBe("wedge");
     expect(AlterEngine.isAlterationReady()).toBe(true);
     // Nor when no dart's found where one saved before there were marks says it was.
     open(add({ seamAt: xy([100, 400]), point: xy([300, 400]), marked: undefined }));
@@ -251,17 +254,69 @@ describe("Changing a dart on the pattern", () => {
     expect(def().handles!().map((h) => h.key).sort()).toEqual(["leg0", "leg1", "tip"]);
   });
 
-  it("is applied as a step, and opens again to change", () => {
+  it.each([
+    { tool: "change", set: () => (alter.spreadAmount = 0.25), others: () => AlterEngine.setMovePart(0) },
+    { tool: "move", set: () => AlterEngine.setMovePart(0.5), others: () => AlterEngine.setMoveSetBack(0.5) },
+  ])("is applied as a step, and opens again in the tool that made it ($tool)", ({ tool, set, others }) => {
     draw("closed", false);
-    AlterEngine.startAlteration("dart", "change");
-    alter.spreadAmount = 0.25;
-    AlterEngine.setMovePart(0.5);
+    AlterEngine.startAlteration("dart", tool);
+    set();
+    others();
+    AlterEngine.refreshAlteration();
     const was = result();
+    expect(was.ready).toBe(true);
     AlterEngine.commitAlteration();
     const piece = scope.project.layers.find((l) => l.name.endsWith("(Altered)"))!;
     AlterEngine.changeStep(piece, 0);
-    expect(AlterEngine.dartKind()).toBe("change");
+    expect(AlterEngine.dartKind()).toBe(tool);
     expect(result()).toEqual(was);
+  });
+
+  it("finds a dart the app drew, even one too short and wide to be taken for a dart on a pattern", () => {
+    draw("closed", false);
+    open(move({ apex: xy(SIDE_TIP), target: xy([200, 800]), setBack: 2.5 }));
+    AlterEngine.commitAlteration();
+    const piece = scope.project.layers.find((l) => l.name.endsWith("(Altered)"))!;
+    const [line] = piece.getItems({ match: (i: paper.Item) => !!i.data?.isDartLegs }) as paper.Path[];
+    expect(line.firstSegment.point.getDistance(line.lastSegment.point)).toBeGreaterThan(line.segments[1].point.getDistance(line.firstSegment.point));
+    piece.activate();
+    Engine.settings.activeLayerName = piece.name;
+    AlterEngine.startAlteration("dart", "change");
+    expect(def().template!.area()).toBeNull();
+    expect(def().handles!().some((h) => h.key === "apex" && h.point.getDistance(line.segments[1].point) < 0.5)).toBe(true);
+  });
+
+  it("starts Move a dart on the dart that was just added, not one the pattern came with", () => {
+    draw("closed", false);
+    open(add({ seamAt: xy([375, 220]), point: xy([280, 400]), marked: null }));
+    AlterEngine.commitAlteration();
+    const piece = scope.project.layers.find((l) => l.name.endsWith("(Altered)"))!;
+    piece.activate();
+    Engine.settings.activeLayerName = piece.name;
+    AlterEngine.startAlteration("dart", "move");
+    expect(def().handles!().find((h) => h.key === "apex")!.point.getDistance(new paper.Point(280, 400))).toBeLessThan(0.5);
+  });
+
+  it("only changes the dart in Change a dart, and only moves it in Move a dart", () => {
+    draw("closed", false);
+    const keys = () => def().handles!().map((h) => h.key);
+    AlterEngine.startAlteration("dart", "change");
+    expect(keys()).toContain("newPoint");
+    expect(keys()).not.toContain("target");
+    AlterEngine.startAlteration("dart", "move");
+    expect(keys()).toContain("target");
+    expect(keys()).not.toContain("newPoint");
+    // With none of it moved there's no new dart for the distance from the apex, or for the way it's pressed.
+    AlterEngine.setMoveSetBack(0.5);
+    AlterEngine.pressDartOtherWay();
+    expect(AlterEngine.isAlterationReady()).toBe(false);
+    expect(AlterEngine.moveSetBack()).toBe(0.5);
+    AlterEngine.setMovePart(0.5);
+    expect(keys()).toContain("newPoint");
+    expect(AlterEngine.dartPress()).toBe(1);
+    // What's left where it was keeps its point.
+    const left = (working().getItems({ match: (i: paper.Item) => !!i.data?.isDartLegs }) as paper.Path[]).map((p) => p.segments[1].point);
+    expect(left.some((p) => p.getDistance(new paper.Point(SIDE_TIP)) < 0.5)).toBe(true);
   });
 
   describe("contour", () => {

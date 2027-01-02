@@ -152,22 +152,24 @@ export function seamEnd(outline: paper.Path, from: number, way: 1 | -1): paper.S
   return sorted.find((seg) => isCorner(outline, seg)) ?? null;
 }
 
-/** Whether a line is a dart's legs drawn by the app with a curve to them, in one line from leg to point to leg. */
-export const isCurvedLegs = (line: paper.Path) => !!line.data?.isDartLegs && !line.closed && line.segments.length === 3 && line.hasHandles();
+/** Whether a line is a dart's legs drawn by the app, in one line from leg to point to leg. */
+const isOurLegs = (line: paper.Path) => !!line.data?.isDartLegs && !line.closed && line.segments.length === 3;
+/** The same, with a curve to them. */
+export const isCurvedLegs = (line: paper.Path) => isOurLegs(line) && line.hasHandles();
 
-/** Every dart drawn on a piece. Legs the app curved are a dart however much they curve. */
+/** Every dart drawn on a piece. Legs the app drew are a dart however short, wide or curved it is, and come first, the newest before the others: a dart that was just added is the one to move. */
 export function dartsOn(layer: paper.Layer): FoundDart[] {
   const all = linesOf(layer);
-  const curved = all.filter(isCurvedLegs).map((path): FoundDart => {
+  const ours = all.filter(isOurLegs).map((path): FoundDart => {
     const [a, tip, b] = path.segments.map((s) => toXY(s.point));
     return { point: tip, legs: [a, b], drawn: "v" };
   });
-  const lines = all.filter((path) => !isCurvedLegs(path)).map((path) => {
+  const lines = all.filter((path) => !isOurLegs(path)).map((path) => {
     const flat = path.clone({ insert: false }) as paper.Path;
     if (flat.hasHandles()) flat.flatten(1);
     return { points: flat.segments.map((s) => toXY(s.point)), closed: path.closed };
   });
-  return [...curved, ...findDarts(lines)];
+  return [...ours.reverse(), ...findDarts(lines)];
 }
 
 /**

@@ -15,10 +15,10 @@ when that matters.
 - Add piece in Edit opens the new piece's name for typing, so you can name it right away.
 - When stitching a PDF, a row can have its own overlap: tap a page's number and change Overlap row above. Auto sets it for patterns that need it.
 - The tummy or seat adjustment now starts as a template you drag to match your piece, so it works on pieces that are sideways or have darts the app misses.
-- Change a dart makes a dart deeper, shallower, longer or shorter, or moves some of it, all in one place. Drag New point to change its length.
-- Change a dart and Darts into a seam also work on a dart you mark yourself, when it isn't found on your pattern.
+- Change a dart makes a dart deeper, shallower, longer or shorter. Drag New point to change its length.
+- Move a dart moves a dart somewhere else, or splits it in two. To fold out gaping where there's no dart, add a dart there, then move it.
+- Change a dart, Move a dart and Darts into a seam also work on a dart you mark yourself, when it isn't found on your pattern.
 - Contour, in Change a dart, curves a dart's legs to be more fitted, such as under the bust, or looser, such as over a full stomach. Drag Curve to shape them by hand.
-- Move a wedge, for folding out gaping where there's no dart, is now an alteration of its own.
 - Fit the sleeve cap has marks you drag to match your sleeve, so it works on sleeves with rounded underarms.
 - Draw a line to cut on in Choose cut lines, when it isn't found on your pattern.
 - Alterations tell you when they can't find a piece's cutting line.
@@ -47,7 +47,7 @@ when that matters.
 
 - On a touch screen, you can slide a toolbar from anywhere on it, including the cm/in menu, and sliding over − and + no longer changes the number.
 - On a phone or tablet, a toolbar you've slid along stays where it is when you type a number.
-- In Change a dart, there's a mark to drag from the start that moves the dart, and Move comes first in the toolbar.
+- In Move a dart, there's a mark to drag from the start that moves the dart.
 - A dart that's too deep or too long for a piece is made as big as fits, with a note, instead of changing the piece's shape.
 - When a fish-eye dart crosses a seam, a note shows where to choose the piece the rest of it goes on.
 - Keep cap height, in the bicep adjustment, now works on every size and on more sleeves, and the notches stay on the cap.

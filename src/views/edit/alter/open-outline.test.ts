@@ -106,7 +106,7 @@ describe("a cutting line drawn as open lines", () => {
     ["several cuts", SKIRT, slash(() => AlterEngine.setSeveralCuts(true))],
     ["lengthen or shorten", SKIRT, start("slash_spread", "lengthen", 1)],
     ["a new dart", SKIRT, start("dart", undefined, 1, () => drag({ seam: P(480, 0), point: P(480, 400) }))],
-    ["a wedge moved", SKIRT, start("dart", "move", 1, () => drag({ apex: P(480, 900), source: P(480, 0), target: P(960, 900) }))],
+    ["a wedge moved", SKIRT, start("dart", "wedge", 1, () => drag({ apex: P(480, 900), source: P(480, 0), target: P(960, 900) }))],
     ["a fish-eye", SKIRT, start("dart", "fishEye", 1, () => drag({ end0: P(480, 300), end1: P(480, 900) }))],
     ["the tummy", SKIRT, start("tummy_adjustment", undefined, 1, () => drag({ centreTop: P(0, 0), sideTop: P(960, 0), centre: P(0, 384), side: P(960, 384) }))],
     ["the bicep", SLEEVE, start("bicep_adjustment", undefined, 1, () => drag(sleeve))],

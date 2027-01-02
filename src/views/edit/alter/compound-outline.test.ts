@@ -62,7 +62,7 @@ describe("a cutting line that's part of a compound shape", () => {
 
   const cases: [string, string, AlterMode, string | undefined, () => void][] = [
     ["a new dart", BODICE, "dart", undefined, () => (marks({ seam: P(480, 0), point: P(480, 400) }), amount(1))],
-    ["a wedge moved", BODICE, "dart", "move", () => (marks({ apex: P(480, 900), source: P(480, 0), target: P(960, 900) }), amount(1))],
+    ["a wedge moved", BODICE, "dart", "wedge", () => (marks({ apex: P(480, 900), source: P(480, 0), target: P(960, 900) }), amount(1))],
     ["a fish-eye", BODICE, "dart", "fishEye", () => (marks({ end0: P(480, 300), end1: P(480, 900) }), amount(1))],
     ["a fish-eye across the seam", BODICE, "dart", "fishEye", () => (marks({ end0: P(480, -200), end1: P(480, 500) }), amount(1))],
     ["the bicep", SLEEVE, "bicep_adjustment", undefined, () => (marks(sleeve), amount(1))],

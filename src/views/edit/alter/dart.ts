@@ -1,6 +1,6 @@
 /**
  * Adding a dart to a seam (The Fitting Book: back neck gaping, p. 84; back waist gaping, p. 232), and which of the dart
- * tools is open: this one, changing one that's on the pattern (dart-change.ts), moving a wedge (dart-move.ts) or a fish-eye.
+ * tools is open: this one, changing or moving one that's on the pattern (dart-change.ts) or a fish-eye.
  *
  * The dart sits on the piece's cutting line at `seamAt`, with its point inside the piece. Its legs
  * are the amount apart along the seam, with a cap on the cutting line between them (dart-depth.ts).
@@ -17,7 +17,7 @@ import { formatFractionOrDecimal, renderOriginalGhost } from "./utils";
 import { dartsOn, freshCopy, furthestPoint, layerNamed, originalOutline, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { leftUntouched } from "./held-piece";
 import { applyDart, depthMade, depthPx, isCutShort, depthSummary, keepSeamLength, nearerEnd, planDart, type DartPlan } from "./dart-depth";
-import { change, startChange } from "./dart-change";
+import { change, startChange, type DartTool } from "./dart-change";
 import { addHaloText, addMark, addPressArrow, GUIDE_BLUE, GUIDE_WARN, sayNoCuttingLine } from "./draw";
 
 /** How far into the piece a new dart's point starts. */
@@ -103,11 +103,11 @@ function drawHelpers() {
 
 /** Which leg the dart is pressed toward: 0 or 1, in the order the cutting line runs. */
 export function dartPress(): 0 | 1 {
-  return kind === "change" ? change.press() : kind === "move" ? movePress() : kind === "fishEye" ? fishEye.press() : press;
+  return isOnPattern() ? change.press() : kind === "wedge" ? movePress() : kind === "fishEye" ? fishEye.press() : press;
 }
 
 /** Whether it's been pressed the other way from how it starts. */
-export const dartIsPressedOver = (): boolean => (kind === "change" ? change.isPressedOver() : dartPress() === 1);
+export const dartIsPressedOver = (): boolean => (isOnPattern() ? change.isPressedOver() : dartPress() === 1);
 
 /** The curve of the legs of the dart being changed, in inches: how much wider it is where it's fullest (fitted), or with a minus, narrower (looser). */
 export const dartContour = change.contour;
@@ -118,19 +118,19 @@ export const showDartContour = change.showContour;
 
 /** Whether the seam the dart's on keeps its length. */
 export function dartKeepsSeamLength(): boolean {
-  return kind === "change" ? change.keepsLength() : keepLength;
+  return isOnPattern() ? change.keepsLength() : keepLength;
 }
 
 export function setDartKeepsSeamLength(on: boolean) {
-  if (kind === "change") return change.setKeepsLength(on);
+  if (isOnPattern()) return change.setKeepsLength(on);
   keepLength = on;
   refresh();
 }
 
 /** Presses the dart the other way. */
 export function pressDartOtherWay() {
-  if (kind === "change") return change.pressOtherWay();
-  if (kind === "move") return pressMoveOtherWay();
+  if (isOnPattern()) return change.pressOtherWay();
+  if (kind === "wedge") return pressMoveOtherWay();
   if (kind === "fishEye") return fishEye.pressOtherWay();
   press = press === 0 ? 1 : 0;
   refresh();
@@ -228,9 +228,17 @@ const addDart: AlterationDef<AddDartSettings> = {
   summary: (s) => depthSummary(s.amount, s.unit, s.direction),
 };
 
-/** Which dart tool it is: adding one, changing one that's on the pattern (dart-change.ts), moving a wedge (dart-move.ts), or a fish-eye (dart-fisheye.ts). */
-type DartKind = "add" | "move" | "fishEye" | "change";
+/**
+ * Which dart tool it is: adding one, changing or moving one that's on the pattern (dart-change.ts), or a fish-eye (dart-fisheye.ts).
+ * Moving a wedge (dart-move.ts) isn't offered any more, only opened from a step that did it.
+ */
+type DartKind = "add" | DartTool | "wedge" | "fishEye";
 let kind: DartKind = "add";
+
+/** The tools for a dart that's on the pattern. */
+const ON_PATTERN: readonly string[] = ["change", "move", "changeAndMove"] satisfies DartTool[];
+const isDartTool = (name: string | undefined): name is DartTool => !!name && ON_PATTERN.includes(name);
+const isOnPattern = () => isDartTool(kind);
 
 /** Which dart tool is open. */
 export const dartKind = (): DartKind => kind;
@@ -248,23 +256,24 @@ interface KindOps {
 const addOps: KindOps = { refresh: () => addDart.refresh(), ready: () => addDart.isReady(), settings: () => addDart.current(), guides: () => addDart.drawGuides!(), handles: () => addDart.handles!(), moveHandle: (k, p) => addDart.moveHandle!(k, p) };
 const moveOps: KindOps = { refresh: refreshMove, ready: moveMade, settings: moveSettings, guides: () => drawMoveGuides(), handles: moveHandles, moveHandle: moveMoveHandle };
 
-const ops = (): KindOps => ({ add: addOps, move: moveOps, fishEye, change })[kind];
+const ops = (): KindOps => ({ add: addOps, wedge: moveOps, fishEye, change, move: change, changeAndMove: change })[kind];
 
-/** Adding a dart; or, offered as "change", "move" or "fishEye" (or saved that way), changing one, moving a wedge, or a fish-eye. */
+/** Adding a dart; or, offered as "change", "move" or "fishEye" (or saved that way), changing one, moving one, or a fish-eye. */
 export const dart: AlterationDef<DartSettings> = {
   version: 1,
   // A fish-eye carried across a seam alters the piece there too.
   stepFor: (s) => !(s.kind === "fishEye" && s.other),
   start(saved, preset) {
     forgetSizes();
-    kind = saved ? (saved.kind ?? "add") : preset === "change" || preset === "move" || preset === "fishEye" ? preset : "add";
-    // Deepening or moving a dart on the pattern, from when those were tools of their own, opens in the one that does both now.
-    if ((kind === "change" || (saved && kind !== "fishEye")) && saved?.kind !== "fishEye" && startChange(saved)) {
-      kind = "change";
-      return;
+    if (saved?.kind === "fishEye" || (!saved && preset === "fishEye")) {
+      kind = "fishEye";
+      return fishEye.start(saved?.kind === "fishEye" ? saved : undefined);
     }
-    if (kind === "move") startMove(saved?.kind === "move" ? saved : undefined);
-    else if (kind === "fishEye") fishEye.start(saved?.kind === "fishEye" ? saved : undefined);
+    // A saved step on a dart that's on the pattern opens in the tool that does what it did, whichever made it.
+    const tool = saved || isDartTool(preset) ? startChange(isDartTool(preset) ? preset : "change", saved) : null;
+    kind = tool ?? (saved?.kind === "move" || (!saved && preset === "wedge") ? "wedge" : "add");
+    if (tool) return;
+    if (kind === "wedge") startMove(saved?.kind === "move" ? saved : undefined);
     else addDart.start(saved?.kind === undefined || saved.kind === "add" ? saved : undefined);
   },
   refresh: () => ops().refresh(),
@@ -292,7 +301,7 @@ export const dart: AlterationDef<DartSettings> = {
   drawGuides: () => ops().guides(),
   // Only shown for a dart being marked.
   template: {
-    area: () => (kind === "change" ? moveTemplate.area() : null),
+    area: () => (isOnPattern() ? moveTemplate.area() : null),
     move: (delta) => moveTemplate.move(delta),
     turn: (degrees, centre) => moveTemplate.turn(degrees, centre),
     flip: (upAndDown) => moveTemplate.flip(upAndDown),
@@ -301,7 +310,7 @@ export const dart: AlterationDef<DartSettings> = {
   handles: () => ops().handles(),
   moveHandle: (key, pt) => ops().moveHandle(key, pt),
   dropHandle() {
-    if (kind === "change") change.dropHandle();
+    if (isOnPattern()) change.dropHandle();
   },
   summary: (s) => (s.kind === "change" ? change.summary(s) : s.kind === "move" ? moveSummary(s) : s.kind === "fishEye" ? `${formatFractionOrDecimal(s.width, s.unit, 16)} ${s.unit}` : addDart.summary!(s)),
 };

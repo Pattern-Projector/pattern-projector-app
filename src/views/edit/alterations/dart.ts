@@ -1,7 +1,7 @@
 /**
  * The dart tools. Adding one: how deep, keeping the seam's length, and which way it's pressed. Changing one that's on the
- * pattern: how much deeper or shallower, how far its point is from the apex, how much of it moves, and the shape of its legs. Moving a wedge: its
- * depth, and how far the new dart's point is from the apex. A fish-eye: how wide, the piece across the seam to carry it onto,
+ * pattern: how much deeper or shallower, how far its point is from the apex, and the shape of its legs. Moving one: how much of it
+ * moves, and how far the new dart's point is from the apex. A fish-eye: how wide, the piece across the seam to carry it onto,
  * and which way it's pressed there.
  */
 import { el } from "@/lib/dom";
@@ -32,18 +32,9 @@ function pressButton(actions: EditActions) {
 
 const moreMenu = anchoredPopover();
 
-/** Narrower than this, a dart's depth isn't in the toolbar until it's asked for from More. */
-const NARROW = 720;
-/** It's been asked for. */
-let showsDepth = false;
-
-/** Whether the depth's in the toolbar when changing a dart: where there's room, once it's asked for, or while there's one set. */
-const hasDepth = () => window.innerWidth >= NARROW || showsDepth || AlterEngine.alterState.spreadAmount > 0;
-
-/** What's changed less often: which way a dart's pressed, and, when adding or changing one, keeping the seam's length, the shape of its legs and, on a narrow screen, its depth. */
+/** What's changed less often when adding or changing a dart: which way it's pressed, keeping the seam's length and, when changing one, the shape of its legs. */
 function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
-  const kind = AlterEngine.dartKind();
-  const keeps = kind !== "move" && AlterEngine.dartKeepsSeamLength();
+  const keeps = AlterEngine.dartKeepsSeamLength();
   const button = textButton({
     icon: "more_horiz",
     text: t("Common.more"),
@@ -51,24 +42,7 @@ function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
     active: keeps || AlterEngine.dartIsPressedOver(),
     className: "edit-alter-more",
     onclick: () => openMenuPopover(moreMenu, button, t("Common.more"), "edit-piece-menu", [
-      ...(kind === "change" && window.innerWidth < NARROW
-        ? [
-            {
-              label: t("Dart.depth"),
-              title: t("Dart.depthTitle"),
-              className: "edit-dart-depth",
-              checked: hasDepth(),
-              run: () => {
-                showsDepth = !hasDepth();
-                // Put away, it's back to as deep as it was.
-                if (!showsDepth) AlterEngine.alterState.spreadAmount = 0;
-                AlterEngine.refreshAlteration();
-                redraw();
-              },
-            },
-          ]
-        : []),
-      ...(kind === "change"
+      ...(AlterEngine.dartKind() !== "add"
         ? [
             {
               label: t("Dart.contour"),
@@ -82,20 +56,16 @@ function moreButton(actions: EditActions, redraw: () => void): HTMLElement {
             },
           ]
         : []),
-      ...(kind !== "move"
-        ? [
-            {
-              label: t("Dart.keepLength"),
-              title: t("Dart.keepLengthTitle"),
-              className: "edit-dart-keep-length",
-              checked: keeps,
-              run: () => {
-                AlterEngine.setDartKeepsSeamLength(!keeps);
-                redraw();
-              },
-            },
-          ]
-        : []),
+      {
+        label: t("Dart.keepLength"),
+        title: t("Dart.keepLengthTitle"),
+        className: "edit-dart-keep-length",
+        checked: keeps,
+        run: () => {
+          AlterEngine.setDartKeepsSeamLength(!keeps);
+          redraw();
+        },
+      },
       {
         label: t("Dart.pressOtherWay"),
         title: t("Dart.pressOtherWayTitle"),
@@ -234,12 +204,12 @@ function otherPieceChoice(redraw: () => void): HTMLElement[] {
   return [el("label", { class: "edit-dart-other" }, [t("Dart.otherPiece"), choice])];
 }
 
-/** A step's name when none of the dart moved: for the one thing that was changed, or that it was changed. */
+/** A step's name when none of the dart moved: for the one thing that was changed, or that it was changed. With nothing changed yet, it's the tool's. */
 function changeName(s: ChangeDartSettings | MoveDartSettings): string {
   const [deeper, keepsOrPressed] = s.kind === "change" ? [s.depth > 0, s.ownPress !== undefined] : [false, false];
   const shaped = s.kind === "change" && s.contour !== undefined;
   if ([deeper, s.setsOwnPoint, shaped].filter(Boolean).length > 1) return t("Dart.changed");
-  return t(shaped ? "Dart.contourChanged" : deeper ? "Dart.depthChanged" : s.setsOwnPoint ? "Dart.lengthChanged" : keepsOrPressed ? "Dart.changed" : "Dart.change");
+  return t(shaped ? "Dart.contourChanged" : deeper ? "Dart.depthChanged" : s.setsOwnPoint ? "Dart.lengthChanged" : keepsOrPressed ? "Dart.changed" : AlterEngine.dartKind() === "move" ? "Dart.move" : "Dart.change");
 }
 
 export const dartUi: AlterationUi = {
@@ -247,7 +217,7 @@ export const dartUi: AlterationUi = {
   menu: () => [
     { group: "darts", icon: "add_dart", label: t("Dart.add"), className: "edit-start-dart" },
     { group: "darts", icon: "change_dart", label: t("Dart.change"), className: "edit-start-change-dart", preset: "change" },
-    { group: "darts", icon: "move_dart", label: t("Dart.moveWedge"), className: "edit-start-move-wedge", preset: "move" },
+    { group: "darts", icon: "move_dart", label: t("Dart.move"), className: "edit-start-move-dart", preset: "move" },
     { group: "darts", icon: "fish_eye_dart", label: t("Dart.fishEye"), className: "edit-start-fish-eye", preset: "fishEye" },
   ],
   stepName: (settings) => {
@@ -265,37 +235,34 @@ export const dartUi: AlterationUi = {
       AlterEngine.refreshAlteration();
       actions.refreshCanvas();
     };
-    if (AlterEngine.dartKind() === "fishEye") {
+    const kind = AlterEngine.dartKind();
+    if (kind === "fishEye") {
       const width = alterAmount(apply, redraw);
       const other = otherPieceChoice(redraw);
       // Once it crosses the seam, the piece to carry it onto comes first, where it's in view on a phone.
       return [...(AlterEngine.fishEyeCrosses() ? [...other, width] : [width, ...other]), pressButton(actions), ...sizesNote()];
     }
-    const more = moreButton(actions, redraw);
-    if (AlterEngine.dartKind() === "change") {
-      const depth = hasDepth();
-      const setBack = setBackStepper(actions, apply, redraw, depth);
-      return [
-        // In the one unit, which is on the depth when it's there.
-        ...(depth
-          ? [
-              alterDirection({ text: t("Dart.deeperShort"), label: t("Dart.deeper") }, { text: t("Dart.shallowerShort"), label: t("Dart.shallower") }, () => {
-                apply();
-                redraw();
-              }),
-              alterAmount(apply, redraw),
-            ]
-          : []),
-        // How much moves comes first, where it's in view on a phone.
-        partStepper(actions, setBack.show),
-        setBack.stepper,
-        ...(AlterEngine.showsDartContour() ? contourControls(actions, redraw) : []),
-        more,
-        ...sizesNote(),
-      ];
-    }
     // The wedge and the set-back are in the one unit, which is on the wedge's amount.
-    if (AlterEngine.dartKind() === "move") return [alterAmount(apply, redraw), setBackStepper(actions, apply, redraw, true).stepper, more, ...sizesNote()];
-    return [alterAmount(apply, redraw), more, ...sizesNote()];
+    if (kind === "wedge") return [alterAmount(apply, redraw), setBackStepper(actions, apply, redraw, true).stepper, pressButton(actions), ...sizesNote()];
+    if (kind === "move") {
+      const setBack = setBackStepper(actions, apply, redraw, false);
+      return [partStepper(actions, setBack.show), setBack.stepper, pressButton(actions), ...sizesNote()];
+    }
+    const more = moreButton(actions, redraw);
+    if (kind === "add") return [alterAmount(apply, redraw), more, ...sizesNote()];
+    const setBack = setBackStepper(actions, apply, redraw, true);
+    return [
+      alterDirection({ text: t("Dart.deeperShort"), label: t("Dart.deeper") }, { text: t("Dart.shallowerShort"), label: t("Dart.shallower") }, () => {
+        apply();
+        redraw();
+      }),
+      alterAmount(apply, redraw),
+      // A step from when changing and moving a dart were one tool.
+      ...(kind === "changeAndMove" ? [partStepper(actions, setBack.show)] : []),
+      setBack.stepper,
+      ...(AlterEngine.showsDartContour() ? contourControls(actions, redraw) : []),
+      more,
+      ...sizesNote(),
+    ];
   },
 };

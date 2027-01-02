@@ -56,7 +56,7 @@ describe("Fit the sleeve cap", () => {
   /** Folds half an inch out of the front's armhole, into a dart at the side. */
   function moveWedge() {
     pick("Front");
-    AlterEngine.startAlteration("dart", "move");
+    AlterEngine.startAlteration("dart", "wedge");
     const on = outlineOf(layer("Front"))!;
     // The apex square to the armhole from the wedge, so it closes without a step.
     const at = on.getNearestLocation(P(2330, 500));

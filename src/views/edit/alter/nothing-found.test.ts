@@ -38,7 +38,7 @@ describe("When nothing's found on a piece", () => {
   });
 
   const starts = AlterEngine.alterationIds()
-    .flatMap((id) => (id === "dart" ? [undefined, "move", "fishEye"] : [undefined]).map((preset) => ({ id, preset })));
+    .flatMap((id) => (id === "dart" ? [undefined, "change", "move", "fishEye"] : [undefined]).map((preset) => ({ id, preset })));
 
   for (const [kind, draw] of [["loose lines", looseLines], ["a round outline", round]] as const) {
     it.each(starts)(`$id $preset shows marks or a message on ${kind}`, ({ id, preset }) => {

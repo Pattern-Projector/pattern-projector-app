@@ -2022,7 +2022,7 @@ describe('Edit Engine (Paper.js version)', () => {
       // In groups, about in the order they're done when fitting.
       const order = [...panel.querySelectorAll(".edit-alteration-group")].map((group) =>
         [...group.querySelectorAll(".edit-alteration-choice")].map((item) => /edit-start-([\w-]+)/.exec(item.className)?.[1]).join(" "));
-      expect(order).toEqual(["blend-sizes lengthen bust bicep cap-fit tummy", "dart change-dart move-wedge fish-eye", "cut-lines slash seam dart-seam"]);
+      expect(order).toEqual(["blend-sizes lengthen bust bicep cap-fit tummy", "dart change-dart move-dart fish-eye", "cut-lines slash seam dart-seam"]);
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       expect(document.querySelector(".edit-alteration-panel")).toBeNull();
       more.click();

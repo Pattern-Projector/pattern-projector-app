@@ -1,6 +1,7 @@
 /**
- * Changing a dart that's on the pattern: how deep it is, how long, and how much of it moves somewhere
- * else, all on the one set of marks (plans/change-a-dart.md).
+ * Changing a dart that's on the pattern, all on the one set of marks (plans/change-a-dart.md). There are two tools: Change a dart
+ * sets how deep it is, how long, and the shape of its legs, and Move a dart moves some or all of it somewhere else.
+ * A step that did both, from when they were one tool, opens with everything.
  *
  * It's always worked out in the same order, whatever order it was set in. The dart's made deeper or
  * shallower (dart-depth.ts), and its seam lengthened to match. Then that dart is moved, or its point
@@ -27,8 +28,13 @@ const TURNED_WITHIN = 8;
 const CLEAR_OF_MARKS = 32;
 const NAME_AWAY = 38;
 
+/** Change a dart, Move a dart, or both in one, for a step that did both. */
+export type DartTool = "change" | "move" | "changeAndMove";
+
 /** The leg the dart on the pattern is pressed toward, in the order the cutting line runs. Null until it's chosen: it's as it's drawn. */
 let ownPress: 0 | 1 | null = null;
+/** Which tool is open. */
+let tool: DartTool = "change";
 /** Keep seam length, and which end of the seam it's lengthened at: null for the one farther from the dart. */
 let keepLength = false;
 let end: 0 | 1 | null = null;
@@ -143,7 +149,8 @@ const middleOf = (legs: [paper.Point, paper.Point]) => legs[0].add(legs[1]).divi
  * marks that are there, as the apex is to start with.
  */
 function pointMark(): paper.Point | null {
-  if (!shown) return null;
+  // Move a dart sets only the new dart's.
+  if (!shown || (tool === "move" && !opensNew())) return null;
   if (grip) return shown.tip.add(grip.by);
   const zoom = Engine.settings?.zoom || 1;
   const reach = middleOf(shown.legs).subtract(shown.tip);
@@ -234,12 +241,24 @@ function asMove(saved: AddDartSettings | MoveDartSettings | ChangeDartSettings):
   return { kind: "move", marked: marked && { ...marked, tip: point }, source: seamAt, apex: point, target: seamAt, wedge: amount, part: 0, setBack: CUP_SET_BACK.B, press: 0, unit };
 }
 
+/** The tool a saved step opens in: the one that does what it did. */
+function toolFor(saved: AddDartSettings | MoveDartSettings | ChangeDartSettings): DartTool {
+  if (saved.kind !== "move" && saved.kind !== "change") return "change";
+  const { part = 1 } = saved;
+  if (part === 0) return "change";
+  const reshapes = saved.kind === "change" && (saved.depth > 0 || saved.contour !== undefined);
+  // With only some of it moved, the dart that's left can be pressed the other way or have its point set too.
+  const changesRest = part < 1 && (!!saved.setsOwnPoint || (saved.kind === "change" && saved.ownPress !== undefined));
+  return reshapes || changesRest ? "changeAndMove" : "move";
+}
+
 /**
- * Starts it: on the first dart found, or on marks to put on one, or as it was saved by this tool or by the
- * two there were before it. False if what was saved isn't of a dart on the pattern: that's a new dart, or a wedge.
+ * Starts `offered`, on the first dart found or on marks to put on one, or the tool for a step that was saved. Gives which tool it
+ * is, or null if what was saved isn't of a dart on the pattern: that's a new dart, or a wedge.
  */
-export function startChange(saved?: AddDartSettings | MoveDartSettings | ChangeDartSettings): boolean {
+export function startChange(offered: DartTool, saved?: AddDartSettings | MoveDartSettings | ChangeDartSettings): DartTool | null {
   reset();
+  tool = saved ? toolFor(saved) : offered;
   if (saved) {
     const deepens = saved.kind === "move" ? null : saved;
     ownPress = (saved.kind === "change" ? saved.ownPress : deepens && (deepens as AddDartSettings).press) ?? null;
@@ -250,8 +269,8 @@ export function startChange(saved?: AddDartSettings | MoveDartSettings | ChangeD
     keepsShape = saved.kind === "change" && !!saved.keepsShape;
     alterState.spreadDirection = deepens?.direction ?? "add";
   }
-  startMove(saved && asMove(saved), { refresh, apexFollows: !!saved && (saved.kind ?? "add") === "add" });
-  return moveSourceIsDart();
+  startMove(saved && asMove(saved), { refresh, apexFollows: !!saved && (saved.kind ?? "add") === "add", canMove: tool !== "change", canSetLength: tool !== "move" });
+  return moveSourceIsDart() ? tool : null;
 }
 
 function settings(): ChangeDartSettings | null {
@@ -277,6 +296,9 @@ function settings(): ChangeDartSettings | null {
     unit,
   };
 }
+
+/** Pressing it the other way is the new dart's: once there is one, or in Move a dart. */
+const pressesNew = () => tool === "move" || opensNew();
 
 const hasContour = () => showsContour || contour !== null;
 
@@ -336,11 +358,11 @@ export const change = {
   reset,
   /** Which leg is pressed toward: the new dart's, once there is one. */
   press(): 0 | 1 {
-    return opensNew() ? movePress() : ownPress ?? pressAsDrawn();
+    return pressesNew() ? movePress() : ownPress ?? pressAsDrawn();
   },
-  isPressedOver: () => (opensNew() ? movePress() === 1 : ownPress !== null && ownPress !== pressAsDrawn()),
+  isPressedOver: () => (pressesNew() ? movePress() === 1 : ownPress !== null && ownPress !== pressAsDrawn()),
   pressOtherWay() {
-    if (opensNew()) return pressMoveOtherWay();
+    if (pressesNew()) return pressMoveOtherWay();
     ownPress = change.press() === 0 ? 1 : 0;
     refresh();
   },

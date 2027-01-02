@@ -11,8 +11,10 @@
  *
  * Only part of a drawn dart can be moved, as when one is split in two: the piece turns by that part
  * of its angle, and the rest stays where it was as a smaller dart, with its cap drawn again. It
- * starts with none of it moved: then there's no new dart, and what's set is how far the dart's own
- * point is from the apex, which makes it longer or shorter.
+ * starts with none of it moved: then there's no new dart.
+ *
+ * Change a dart uses the same marks and apex, to set how far the dart's own point is from the apex, which makes
+ * it longer or shorter. The wedge isn't offered any more, as adding a dart and then moving it does the same: it's for steps saved with one.
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
@@ -51,13 +53,16 @@ let swapped = false;
 let setBack = CUP_SET_BACK.B;
 /** The set-back's been chosen, so it's for the dart on the pattern too: until then, that one's point stays where it is. */
 let setsOwnPoint = false;
+/** What the tool that's open can do to a dart: move it, and set how far its own point is from the apex. */
+let canMove = true;
+let canSetLength = true;
 let press: 0 | 1 = 0;
 /** How much of the source dart's angle moves: 0 for none of it, 1 for the whole dart. */
 let part = 0;
 let found: FoundDart[] = [];
 let made = false;
 let problem: "apexOutside" | "targetOnSource" | "noWedge" | null = null;
-/** Works it out again when something's set: the move by itself, or Change a dart (dart-change.ts), which changes how deep the dart is first. */
+/** Works it out again when something's set: a wedge by itself, or a dart on the pattern (dart-change.ts), which can be made deeper first. */
 let rework: () => void = refreshMove;
 
 /** What the move did. */
@@ -383,7 +388,7 @@ export function drawMoveGuides(isMade = made, why: string | null = problem) {
   if (!source || !apex) return;
   const to = opensNew() ? target : null;
   // Until some of it's moved, the mark is there to drag, as that's how to move it.
-  if (!to && target) addMark(group, target, "target", t("Dart.dragToMove"), GUIDE_BLUE, target.subtract(apex).normalize(18).add(new scope.Point(0, 3)));
+  if (!to && target && canMove) addMark(group, target, "target", t("Dart.dragToMove"), GUIDE_BLUE, target.subtract(apex).normalize(18).add(new scope.Point(0, 3)));
   for (const end of [source, to]) {
     if (!end) continue;
     const line = new scope.Path.Line({ from: apex, to: end, strokeColor: GUIDE_BLUE, strokeWidth: 1.5, strokeScaling: false, dashArray: [6 / zoom, 4 / zoom] });
@@ -416,11 +421,13 @@ function startWedge(outline: paper.Path) {
 
 /**
  * Starts it: from saved settings, or a wedge at the top, with the target square to it from the apex.
- * For Change a dart (`change`), it's a dart: the first one found, or one to mark where none was. Its apex can follow the dart's
- * point, for settings that don't say where it is.
+ * For Change a dart and Move a dart (`change`), it's a dart: the first one found, or one to mark where none was. Its apex can follow
+ * the dart's point, for settings that don't say where it is.
  */
-export function startMove(saved?: MoveDartSettings, change?: { refresh: () => void; apexFollows: boolean }) {
+export function startMove(saved?: MoveDartSettings, change?: { refresh: () => void; apexFollows: boolean; canMove: boolean; canSetLength: boolean }) {
   rework = change?.refresh ?? refreshMove;
+  canMove = change?.canMove ?? true;
+  canSetLength = change?.canSetLength ?? true;
   const original = layerNamed(alterState.originalLayerName);
   const outline = original ? outlineOf(original) : null;
   found = original ? dartsOn(original) : [];
@@ -507,7 +514,7 @@ export function moveHandles(): { key: string; point: paper.Point }[] {
   return [
     ...(!onPattern || canPickOther() ? [{ key: "source", point: source }] : []),
     { key: "apex", point: apex },
-    ...(target ? [{ key: "target", point: target }] : []),
+    ...(target && canMove ? [{ key: "target", point: target }] : []),
     ...(onPattern ? marker.handles().filter((h) => h.key !== "tip" || tipIsApart()) : []),
   ];
 }
@@ -563,17 +570,17 @@ export function setMovePart(fraction: number) {
 }
 /** How far the point's set back from the apex, in inches: the new dart's, or how far the dart on the pattern's own is while there's no new one. */
 export function moveSetBack(): number {
-  if (opensNew() || setsOwnPoint || !marker.marks || !apex) return setBack;
+  if (opensNew() || setsOwnPoint || !canSetLength || !marker.marks || !apex) return setBack;
   const inches = marker.marks.tip.getDistance(apex) / PX_PER_IN;
   return tipIsApart() ? inches : 0;
 }
-/** Sets it, and with `to`, puts the apex there. */
+/** Sets it, and with `to`, puts the apex there. In Move a dart, it's only ever the new dart's. */
 export function setMoveSetBack(inches: number, to?: paper.Point) {
   if (to) {
     apex = to;
     apexPlaced = true;
   }
   setBack = inches;
-  setsOwnPoint = true;
+  if (canSetLength) setsOwnPoint = true;
   rework();
 }

@@ -3,14 +3,19 @@ import paper from "paper";
 import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
 import { alterationUi } from "../alterations";
+import type { ChangeDartSettings } from "../alter-engine";
 import type { EditActions } from "../toolbar";
 
-describe("Change a dart's toolbar", () => {
+/** A step from when changing and moving a dart were one tool: the side dart made deeper, then half of it moved to the waist. */
+const DID_BOTH: ChangeDartSettings = {
+  kind: "change", marked: { tip: { x: 330, y: 470 }, legs: [{ x: 450, y: 450 }, { x: 450, y: 530 }], found: true },
+  depth: 0.25, direction: "add", apex: { x: 330, y: 470 }, target: { x: 300, y: 800 }, part: 0.5, setBack: 1, press: 0, unit: "in",
+};
+
+describe("The toolbars of Change a dart and Move a dart", () => {
   let scope: paper.PaperScope;
   let bar: HTMLElement;
   const alter = AlterEngine.alterState;
-  const wide = window.innerWidth;
-  const setWidth = (px: number) => Object.defineProperty(window, "innerWidth", { value: px, configurable: true, writable: true });
   const draw = () => bar.replaceChildren(...alterationUi("dart").controls(actions));
   const actions = { refresh: () => draw(), refreshCanvas: () => {} } as unknown as EditActions;
   const field = (named: string) => bar.querySelector<HTMLInputElement>(`input[aria-label^="${named}"]`)!;
@@ -43,45 +48,47 @@ describe("Change a dart's toolbar", () => {
     AlterEngine.cancelAlteration();
     scope.project.clear();
     document.body.replaceChildren();
-    setWidth(wide);
   });
-  const start = (px: number) => {
-    setWidth(px);
-    AlterEngine.startAlteration("dart", "change");
+  const start = (tool = "change") => {
+    AlterEngine.startAlteration("dart", tool);
     draw();
   };
 
-  it("has the depth where there's room, and on a phone once it's asked for from More, which puts it back to none when it's put away", () => {
-    start(1100);
+  it("has the depth and length in Change a dart, and nothing that moves it", () => {
+    start();
     expect(hasDepth()).toBe(true);
-    AlterEngine.cancelAlteration();
-    start(390);
-    expect(hasDepth()).toBe(false);
-    choose("edit-dart-depth");
-    expect(hasDepth()).toBe(true);
+    expect(field("How far")).toBeTruthy();
+    expect(field("How much of")).toBeNull();
     type(field("How much"), "1/4");
     expect(alter.spreadAmount).toBe(0.25);
     expect(AlterEngine.isAlterationReady()).toBe(true);
-    choose("edit-dart-depth");
+  });
+
+  it("has how much moves in Move a dart, and nothing that changes the dart, and follows the mark that moves it", () => {
+    start("move");
     expect(hasDepth()).toBe(false);
-    expect(AlterEngine.isAlterationReady()).toBe(false);
-  });
-
-  it("shows how far the point is from the apex as some of the dart moves, without drawing the toolbar again", () => {
-    start(1100);
-    const [apart, part] = [field("How far"), field("How much of")];
-    expect(apart.value).toBe("0");
-    type(part, "50");
-    expect(field("How far")).toBe(apart);
-    expect(apart.value).toBe("1");
-  });
-
-  it("has how much moves first, where it's in view on a phone, and follows the mark that moves it", () => {
-    start(390);
+    expect(bar.querySelector(".edit-alter-more")).toBeNull();
     expect(bar.querySelector("input")).toBe(field("How much of"));
+    expect(field("How much of").value).toBe("0");
+    expect(field("How far").value).toBe("1");
     AlterEngine.openDefinition()!.moveHandle!("target", new paper.Point(300, 800));
     draw();
     expect(field("How much of").value).toBe("100");
+    bar.querySelector<HTMLElement>(".edit-dart-press")!.click();
+    expect(AlterEngine.dartIsPressedOver()).toBe(true);
+  });
+
+  it("has both for a step that did both, and shows how far the point is from the apex as it moves without drawing the toolbar again", () => {
+    AlterEngine.startAlteration("dart");
+    AlterEngine.openDefinition()!.start(DID_BOTH);
+    draw();
+    expect(hasDepth()).toBe(true);
+    const [apart, part] = [field("How far"), field("How much of")];
+    expect(part.value).toBe("50");
+    expect(apart.value).toBe("1");
+    type(part, "0");
+    expect(field("How far")).toBe(apart);
+    expect(apart.value).toBe("0");
   });
 
   it("puts the piece a fish-eye's carried onto first once it crosses the seam", () => {
@@ -104,7 +111,7 @@ describe("Change a dart's toolbar", () => {
   });
 
   it("lights More while the dart's pressed the other way", () => {
-    start(1100);
+    start();
     const isLit = () => bar.querySelector(".edit-alter-more")!.className.includes("active") || bar.querySelector(".edit-alter-more")!.getAttribute("aria-pressed") === "true";
     expect(isLit()).toBe(false);
     choose("edit-dart-press");
@@ -114,7 +121,7 @@ describe("Change a dart's toolbar", () => {
   });
 
   it("has the contour once it's asked for from More, and puts the legs back when it's put away", () => {
-    start(390);
+    start();
     const shape = (name: string) => [...bar.querySelectorAll<HTMLElement>(".edit-dart-contour button")].find((b) => b.textContent === name)!;
     expect(bar.querySelector(".edit-dart-contour")).toBeNull();
     choose("edit-dart-contour-item");
@@ -138,17 +145,20 @@ describe("Change a dart's toolbar", () => {
   });
 
   it("names the step for what was done to the dart", () => {
-    start(1100);
+    start();
     expect(name()).toBe("Change a dart");
     AlterEngine.setMoveSetBack(0.5);
     expect(name()).toBe("Dart length");
     alter.spreadAmount = 0.25;
     AlterEngine.refreshAlteration();
     expect(name()).toBe("Dart changed");
+    AlterEngine.cancelAlteration();
+    start("move");
+    expect(name()).toBe("Move a dart");
     AlterEngine.setMovePart(0.5);
     expect(name()).toBe("Dart moved");
     AlterEngine.cancelAlteration();
-    start(1100);
+    start();
     alter.spreadAmount = 0.25;
     AlterEngine.refreshAlteration();
     expect(name()).toBe("Dart depth");
