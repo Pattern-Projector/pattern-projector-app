@@ -1,7 +1,8 @@
 import * as Engine from "@/views/edit/engine";
 import { PATH_COLOR } from "@/views/edit/engine/ink";
 import { ownStyleKeyOf } from "@/views/edit/engine/size-outlines";
-import { heldGhosts } from "./held-piece";
+import { heldCopies, heldGhosts } from "./held-piece";
+import { copiesAmong } from "./line-copies";
 import { alterState, getHelperGroup } from "./state";
 
 export function parseLengthToPx(str: string, defaultUnit: "in" | "cm" = "in"): number {
@@ -326,10 +327,31 @@ export function alteredName(original: string): string {
   return name;
 }
 
+/** A piece's lines drawn on top of others just like them (line-copies.ts). Not the parts of a compound shape, or marks with parts of their own. */
+function copiedLines(piece: paper.Layer): Set<paper.Path> {
+  const isMark = (i: paper.Item | null) => !!(i?.data?.isHelper || i?.data?.isNotch);
+  return copiesAmong(
+    piece.getItems({
+      match: (i: paper.Item) => i.className === "Path" && i.parent?.className !== "CompoundPath" && !isMark(i) && !isMark(i.parent) && !isGrainPart(i) && !Engine.isSetAside(i),
+    }) as paper.Path[],
+  );
+}
+
+/** A copy of something on a piece, without the lines in `left`; null when it's one of them. */
+function cloneWithout(item: paper.Item, left: ReadonlySet<paper.Item>): paper.Item | null {
+  if (left.has(item)) return null;
+  const copy = item.clone({ insert: false, deep: true });
+  if (left.size === 0 || !item.children) return copy;
+  const all = (of: paper.Item) => of.getItems({ match: () => true });
+  const copied = all(copy);
+  all(item).forEach((inside, i) => left.has(inside) && copied[i].remove());
+  return copy;
+}
+
 /**
  * Rebuilds the altered layer as a fresh copy of the original piece (without helpers or the
- * fabric outline), so an alteration always starts from the unaltered piece. A princess seam's
- * centre front passes its own pair.
+ * fabric outline), so an alteration always starts from the unaltered piece. A line drawn
+ * several times over is copied once. A princess seam's centre front passes its own pair.
  */
 export function resetAlteredLayer(
   originalName = alterState.originalLayerName,
@@ -340,10 +362,11 @@ export function resetAlteredLayer(
   const alteredLayer = (alteredName && layers.find((l) => l.name === alteredName)) || null;
   if (origLayer && alteredLayer) {
     alteredLayer.removeChildren();
+    const copies = heldCopies(origLayer, () => copiedLines(origLayer));
     for (const item of origLayer.children) {
-      if (!item.data?.isHelper && item.name !== "fabricBoundary" && !Engine.isSetAside(item)) {
-        alteredLayer.addChild(item.clone({ insert: false, deep: true }));
-      }
+      if (item.data?.isHelper || item.name === "fabricBoundary" || Engine.isSetAside(item)) continue;
+      const copy = cloneWithout(item, copies);
+      if (copy) alteredLayer.addChild(copy);
     }
   }
   return { origLayer, alteredLayer };
@@ -406,14 +429,24 @@ export const CORNER_REACH = 40;
 /** The narrowest a piece is, in pattern units: lines closer together than this don't have one between them. */
 const MIN_WIDTH = 12;
 
+/** Lines that join up end to end, as one closed line. */
+const roundOf = (lines: paper.Path[]) =>
+  new Engine.paperScope!.Path({ segments: lines.flatMap((line) => line.segments.map((s) => s.clone())), closed: true, insert: false });
+
 /**
  * Whether lines that join up end to end go round a piece, however many there are: something with
  * real width, big next to the gaps allowed at its corners. Not a line drawn twice, or a letter.
  */
 function goRoundPiece(lines: paper.Path[]): boolean {
   const length = lines.reduce((sum, line) => sum + line.length, 0);
-  const round = new Engine.paperScope!.Path({ segments: lines.flatMap((line) => line.segments.map((s) => s.clone())), closed: true, insert: false });
-  return length > CORNER_REACH * 8 && Math.abs(round.area) > MIN_WIDTH * (length / 2);
+  return length > CORNER_REACH * 8 && Math.abs(roundOf(lines).area) > MIN_WIDTH * (length / 2);
+}
+
+/** A line, with where its ends are and what it's drawn like: read once, as going round a piece asks for them many times. */
+interface RingLine {
+  source: paper.Path;
+  ends: [paper.Point, paper.Point];
+  style: string | null;
 }
 
 /**
@@ -422,11 +455,8 @@ function goRoundPiece(lines: paper.Path[]): boolean {
  * patterns have a layer for each size. What a line is drawn like is only a hint, as one size's
  * lines can be drawn two ways.
  */
-function otherSize(of: paper.Path): (line: paper.Path) => number {
-  const layer = of.data?.layer;
-  const style = ownStyleKeyOf(of);
-  return (line) => (line.data?.layer === layer ? 0 : CORNER_REACH) + (ownStyleKeyOf(line) === style ? 0 : MIN_WIDTH);
-}
+const otherSize = (of: RingLine, line: RingLine) =>
+  (line.source.data?.layer === of.source.data?.layer ? 0 : CORNER_REACH) + (line.style === of.style ? 0 : MIN_WIDTH);
 
 /** How close a line comes back to where the one before it started, when it's that line drawn again, in pattern units. */
 const SAME_PLACE = 2;
@@ -435,42 +465,63 @@ const SAME_PLACE = 2;
  * Whether `next`, starting where `last` ends, only goes back to where `last` started: the same line drawn again, as
  * some patterns have each line several times, or one beside it. Not when the two go round the piece between them.
  */
-function goesBack(last: paper.Path, next: paper.Path, flip: boolean): boolean {
-  if ((flip ? next.firstSegment : next.lastSegment).point.getDistance(last.firstSegment.point) > SAME_PLACE) return false;
-  const line = next.clone({ insert: false }) as paper.Path;
+function goesBack(last: paper.Path, next: RingLine, flip: boolean): boolean {
+  if (next.ends[flip ? 0 : 1].getDistance(last.firstSegment.point) > SAME_PLACE) return false;
+  const line = next.source.clone({ insert: false }) as paper.Path;
   if (flip) line.reverse();
   return !goRoundPiece([last, line]);
 }
 
-/** The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they don't close up. */
+/** How many of a piece's longest lines to go round from, and the least share of the longest's length they are. */
+const MOST_STARTS = 6;
+const LONG_ENOUGH = 0.5;
+/** A piece found from a line that isn't the longest fills at least this share of its box: a sliver between two sizes doesn't. */
+const FILLS_BOX = 0.25;
+
+/**
+ * The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they
+ * don't close up. The longest can be one that stops short, such as a size with a piece missing, so then it's the next.
+ */
 function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Path }[] | null {
-  const first = [...lines].sort((a, b) => b.length - a.length)[0];
-  if (!first) return null;
-  const ring = [{ source: first, line: first.clone({ insert: false }) as paper.Path }];
+  const longest = [...lines].sort((a, b) => b.length - a.length).slice(0, MOST_STARTS);
+  const all = lines.map((source): RingLine => ({ source, ends: [source.firstSegment.point.clone(), source.lastSegment.point.clone()], style: ownStyleKeyOf(source) }));
+  for (const first of longest) {
+    const ring = first.length >= longest[0].length * LONG_ENOUGH ? ringFrom(all[lines.indexOf(first)], all) : null;
+    if (!ring) continue;
+    const round = roundOf(ring.map((r) => r.line));
+    if (first === longest[0] || Math.abs(round.area) >= round.bounds.area * FILLS_BOX) return ring;
+  }
+  return null;
+}
+
+/** The lines that go round a piece from one of them. */
+function ringFrom(first: RingLine, lines: RingLine[]): { source: paper.Path; line: paper.Path }[] | null {
+  const ring = [{ source: first.source, line: first.source.clone({ insert: false }) as paper.Path }];
   const used = new Set([first]);
-  const away = otherSize(first);
   for (;;) {
-    const tail = ring[ring.length - 1].line.lastSegment.point;
-    if (tail.getDistance(ring[0].line.firstSegment.point) <= CORNER_REACH) return goRoundPiece(ring.map((r) => r.line)) ? ring : null;
+    const last = ring[ring.length - 1].line;
+    const tail = last.lastSegment.point;
+    if (tail.getDistance(first.ends[0]) <= CORNER_REACH) return goRoundPiece(ring.map((r) => r.line)) ? ring : null;
     // The nearest end. A line of the first line's own size wins over another that's about as near: at a corner, the sizes' ends are close together.
-    let best: { source: paper.Path; flip: boolean } | null = null;
+    let best: { next: RingLine; flip: boolean } | null = null;
     let bestDist = Infinity;
-    for (const source of lines) {
-      if (used.has(source)) continue;
-      const further = away(source);
+    for (const next of lines) {
+      if (used.has(next)) continue;
       for (const flip of [false, true]) {
-        const d = (flip ? source.lastSegment : source.firstSegment).point.getDistance(tail);
-        if (d <= CORNER_REACH && d + further <= bestDist && !goesBack(ring[ring.length - 1].line, source, flip)) {
-          best = { source, flip };
-          bestDist = d + further;
+        const d = next.ends[flip ? 1 : 0].getDistance(tail);
+        if (d > CORNER_REACH) continue;
+        const further = d + otherSize(first, next);
+        if (further <= bestDist && !goesBack(last, next, flip)) {
+          best = { next, flip };
+          bestDist = further;
         }
       }
     }
     if (!best) return null;
-    used.add(best.source);
-    const line = best.source.clone({ insert: false }) as paper.Path;
+    used.add(best.next);
+    const line = best.next.source.clone({ insert: false }) as paper.Path;
     if (best.flip) line.reverse();
-    ring.push({ source: best.source, line });
+    ring.push({ source: best.next.source, line });
   }
 }
 
@@ -498,7 +549,8 @@ function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
 export function joinedOutline(paths: paper.Path[]): { outline: paper.Path; ring: { source: paper.Path; line: paper.Path }[] } | null {
   const scope = Engine.paperScope!;
   const lines = paths.filter((p) => !p.closed && p.length > 20 && !p.data?.isNotch && !p.data?.isGrainline && !isGrainPart(p));
-  const ring = ringOfLines(lines);
+  const copies = copiesAmong(lines);
+  const ring = ringOfLines(lines.filter((l) => !copies.has(l)));
   if (!ring) return null;
   // Carry each corner's two lines on to where they cross.
   ring.forEach(({ line }, i) => {

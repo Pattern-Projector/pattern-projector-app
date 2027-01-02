@@ -5,6 +5,7 @@
  * passes a third.
  */
 import paper from "paper";
+import { ownStyleKeyOf } from "@/views/edit/engine/size-outlines";
 
 interface Stretch {
   /** Where it starts and how long it is, along the line; backwards when it runs against it. */
@@ -57,12 +58,16 @@ const CHAIN_TURN = Math.SQRT1_2;
  * the page edges), and it's smoothed and measured as one. A piece carries on when its end is
  * near, it's in the same colour and shows, and it heads the same way: a notch or a line across
  * the seam doesn't, nor does a line on another pattern layer, which could be another size's.
+ * Of two that do, it's the one drawn in the same dashes. A line that goes round the piece by itself
+ * is whole already: what carries on from its ends is another size's.
  */
 function chainOf(line: paper.Path, lines: paper.Path[]): { path: paper.Path; used: paper.Path[] } {
   const path = line.clone({ insert: false }) as paper.Path;
   const used = [line];
   const colour = (p: paper.Path) => p.strokeColor?.toCSS(true) ?? "";
   const rest = lines.filter((l) => l !== line && !l.closed && l.length >= 10 && l.parent === line.parent && l.data?.layer === line.data?.layer && colour(l) === colour(line) && shownOnPiece(l));
+  if (line.length > CHAIN_REACH * 8 && line.firstSegment.point.getDistance(line.lastSegment.point) < CHAIN_REACH) return { path, used };
+  const look = ownStyleKeyOf(line);
   const next = (): { other: paper.Path; atEnd: boolean } | null => {
     let best: { other: paper.Path; atEnd: boolean; d: number } | null = null;
     for (const atEnd of [false, true]) {
@@ -71,10 +76,13 @@ function chainOf(line: paper.Path, lines: paper.Path[]): { path: paper.Path; use
       for (const other of rest) {
         if (used.includes(other)) continue;
         const theirs = headingOut(other, end);
-        const d = theirs.end.getDistance(end);
-        if (d > CHAIN_REACH || (best && d >= best.d)) continue;
+        const gap = theirs.end.getDistance(end);
+        if (gap > CHAIN_REACH) continue;
+        // Further than any line drawn like it.
+        const d = gap + (ownStyleKeyOf(other) === look ? 0 : CHAIN_REACH);
+        if (best && d >= best.d) continue;
         // Their end is ahead of ours, and they head on the same way.
-        const ahead = d < TOUCHING || theirs.end.subtract(end).normalize().dot(out.way) > CHAIN_TURN;
+        const ahead = gap < TOUCHING || theirs.end.subtract(end).normalize().dot(out.way) > CHAIN_TURN;
         if (ahead && theirs.way.multiply(-1).dot(out.way) > CHAIN_TURN) best = { other, atEnd, d };
       }
     }

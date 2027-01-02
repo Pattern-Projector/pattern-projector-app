@@ -9,6 +9,8 @@ interface Held {
   outline: { of: paper.Layer; line: paper.Path | null } | null;
   /** The lines drawn dashed for each piece as it was. */
   ghosts: Map<paper.Layer, paper.PathItem[]>;
+  /** The lines drawn on top of others just like them, on each piece as it was. */
+  copies: Map<paper.Layer, ReadonlySet<paper.Path>>;
   /** The copy, while it's still just as the piece was. */
   untouched: { copy: paper.Layer; of: paper.Layer } | null;
   /** The kinds of helpers the whole pattern's been looked through for, so none are left over. */
@@ -18,7 +20,7 @@ let held: Held | null = null;
 
 /** A mark's being dragged, from its first move. */
 export function holdPiece() {
-  held ??= { outline: null, ghosts: new Map(), untouched: null, cleared: new Set() };
+  held ??= { outline: null, ghosts: new Map(), copies: new Map(), untouched: null, cleared: new Set() };
 }
 
 /** Let go: everything's worked out afresh from here on. */
@@ -51,6 +53,13 @@ export function heldGhosts(of: paper.Layer, find: () => paper.PathItem[]): paper
   const lines = held?.ghosts.get(of) ?? find();
   held?.ghosts.set(of, lines);
   return lines;
+}
+
+/** A piece's lines that are copies of others, as it was (`find` looks for them), found once a drag. */
+export function heldCopies(of: paper.Layer, find: () => ReadonlySet<paper.Path>): ReadonlySet<paper.Path> {
+  const copies = held?.copies.get(of) ?? find();
+  held?.copies.set(of, copies);
+  return copies;
 }
 
 /** Says the copy freshCopy gave wasn't changed, so the next move of this drag can use it as it is. */

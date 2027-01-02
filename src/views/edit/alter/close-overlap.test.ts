@@ -115,6 +115,21 @@ describe("Taking out an overlap", () => {
     expect(runsDown()).toBe(true);
   });
 
+  it.each<[string, [number, number][]]>([
+    ["below", [[0, 0], [1200, 0], [1200, 1000], [500, 1000], [500, 500.3], [0, 500.3]]],
+    ["above", [[500, 0], [1200, 0], [1200, 1000], [0, 1000], [0, 499.7], [500, 499.7]]],
+  ])("leaves nothing sticking out where a long edge runs beside the cut, just %s it", (_name, segments) => {
+    piece(segments);
+    AlterEngine.startAlteration("slash_spread", "lengthen");
+    AlterEngine.performSlash(P(-300, 500), P(1500, 500), []);
+    shorten(1);
+    // It never turns straight back on itself.
+    const pts = points().filter((p, i, all) => p.getDistance(all[(i + 1) % all.length]) > 0.01);
+    const turns = pts.map((p, i) => Math.abs(p.subtract(pts.at(i - 1)!).getDirectedAngle(pts[(i + 1) % pts.length].subtract(p))));
+    expect(Math.max(...turns)).toBeLessThan(170);
+    expect(crossesItself()).toBe(false);
+  });
+
   it("does the same to a line inside the piece", () => {
     const layer = piece(RECTANGLE);
     new scope.Path({ segments: [[300, 200], [300, 480], [300, 520], [300, 800]], strokeColor: "#00ff00", parent: layer });
@@ -208,6 +223,15 @@ describe("An outline drawn as separate lines", () => {
     }
   });
 
+  it("is found when the longest line on the piece doesn't go round it", () => {
+    const stray = new paper.Path({ segments: [P(-100, -100), P(900, -100), P(900, 1100)], insert: false });
+    const sides = [[P(0, 0), P(600, 0), P(600, 1000)], [P(600, 1000), P(0, 1000), P(0, 0)]].map((segments) => new paper.Path({ segments, insert: false }));
+    expect(Math.abs(joinedOutline([stray, ...sides])!.outline.area)).toBeCloseTo(600 * 1000, -3);
+    // A sliver between two sizes that don't close isn't the piece.
+    const sizes = [0, 30].map((by) => new paper.Path({ segments: [P(0, by), P(600 - by, by), P(600 - by, 1000)], insert: false }));
+    expect(joinedOutline([stray, ...sizes])).toBeNull();
+  });
+
   // Two sizes, one inside the other, each with a small gap at its top right corner, where the other size's line is nearer.
   const sizes = (looks: ((line: paper.Path) => void)[]) =>
     looks.flatMap((look, i) => {
@@ -231,6 +255,19 @@ describe("An outline drawn as separate lines", () => {
     top.data = { layer: "shared" };
     rest.data = { layer: "a" };
     expect(areaOf([top, rest])).toBeCloseTo(600 * 1000, -4);
+  });
+
+  it("doesn't join another size to a line that goes round the piece by itself", () => {
+    // Two sizes in one colour that share a corner: one in a single line, the other in dashes, its top running on from there.
+    const line = (segments: paper.Point[], dashArray: number[]) => new paper.Path({ segments, strokeColor: "#000000", dashArray, insert: false });
+    const round = line([P(100, 0), P(600, 0), P(600, 1000), P(100, 1000), P(100, 0)], []);
+    expect(seamNear([round, line([P(100, 0), P(0, 0)], [6, 2]), line([P(0, 0), P(0, 1100)], [6, 2])], P(300, 0))!.bounds.left).toBeCloseTo(100);
+  });
+
+  it("carries a seam on along the line drawn like it, where two sizes' lines start", () => {
+    const line = (from: paper.Point, to: paper.Point, dashArray: number[]) => new paper.Path({ segments: [from, to], strokeColor: "#000000", dashArray, insert: false });
+    const lines = [line(P(0, 0), P(300, 0), [6, 2]), line(P(300, 0), P(600, 40), []), line(P(301, 0), P(500, 0), [6, 2])];
+    expect(seamNear(lines, P(100, 0))!.bounds.bottom).toBeCloseTo(0);
   });
 
   it("doesn't carry a seam on into another size's line", () => {

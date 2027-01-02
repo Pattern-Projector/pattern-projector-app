@@ -53,6 +53,7 @@ when that matters.
 - When a fish-eye dart crosses a seam, a note shows where to choose the piece the rest of it goes on.
 - Keep cap height, in the bicep adjustment, now works on every size and on more sleeves, and the notches stay on the cap.
 - Alterations find a piece's cutting line on patterns that have each line drawn more than once.
+- On those patterns, a dart or other alteration no longer leaves the old seam showing.
 - Editing, undoing and saving are much faster when your pieces are laid out on fabric.
 - Undo keeps going back past a split, instead of getting stuck.
 - After Save a copy, you carry on in the copy, and the warning that the file was changed elsewhere goes away.
@@ -131,6 +132,8 @@ when that matters.
 - New size works on more patterns that draw the smallest and largest sizes with the same line, and you can pick both yourself.
 - Hold a size in the Layers tab in Edit to show only that size, as in Project.
 - Pressing Undo after hiding a size in Edit no longer makes the sizes disappear from the Layers tab.
+- A new dart on a pattern with several sizes in one colour no longer joins two sizes' cutting lines together.
+- Shortening a narrow piece no longer leaves a bit of line sticking out at its corner.
 - On a phone, the calibration width and height boxes no longer cover each other's buttons.
 
 ## 2026-12-28

@@ -5,7 +5,7 @@
  */
 import paper from "paper";
 import { extendedCut } from "./cut-path";
-import { bendBetween, TOUCHING, trueSeam } from "./true-up";
+import { bendBetween, overlapsAt, TOUCHING, trueSeam } from "./true-up";
 import { isGrainPart } from "./utils";
 
 /** The middle of an overlap: the cut halfway between where the parts either side of it went. */
@@ -106,8 +106,12 @@ export function closeOverlap(a: paper.Segment, b: paper.Segment, middle: paper.P
       // A curve in what goes is part of how the two parts turn where they meet. A corner in it isn't.
       meet = joinAcross(last, first, turned === null ? null : turned + bendBetween(last, end) + bendBetween(start, first));
     } else {
-      // Parts of a closed line moved away from each other.
-      if (line.closed) return;
+      if (line.closed) {
+        // One part's seam stops at a corner before the middle, and the other's goes on past it: they meet at the corner.
+        if (back.length !== on.length && overlapsAt(end, start)) meetAtShortEnd(end, start, back.length === 0);
+        // Otherwise the parts moved away from each other.
+        return;
+      }
       // The overlap can run past the end of this line, onto the next one.
       const atEnd = !(back.length === 0 && from < reach);
       const other = !atEnd || (on.length === 0 && len - to < reach) ? joinNext(line, atEnd) : null;
@@ -124,6 +128,31 @@ export function closeOverlap(a: paper.Segment, b: paper.Segment, middle: paper.P
     if (joined) partAgain(line, meet, joined.other, joined.atEnd);
     return;
   }
+}
+
+/** Has two parts that overlap meet where the shorter one's seam ends (`end`'s, or `start`'s), by taking out as much of the other's as goes past it. */
+function meetAtShortEnd(end: paper.Segment, start: paper.Segment, endIsShort: boolean) {
+  const [short, long] = endIsShort ? [end, start] : [start, end];
+  const line = long.path;
+  const over = long.point.getDistance(short.point);
+  let nearest: { offset: number; d: number } | null = null;
+  // Along the longer one, from where it was cut, as far as the overlap goes and a little more.
+  for (let seg = long, gone = 0; gone < over * 1.5; ) {
+    const curve = endIsShort ? seg.curve : seg.previous.curve;
+    const at = curve.getNearestLocation(short.point);
+    if (!nearest || at.distance < nearest.d) nearest = { offset: at.offset, d: at.distance };
+    gone += curve.length;
+    seg = endIsShort ? seg.next : seg.previous;
+    if (seg === short) break;
+  }
+  // Only where it does go past it.
+  if (!nearest || nearest.d > over / 4) return;
+  const meet = segmentAt(line, nearest.offset);
+  if (!meet || meet === short || meet === long) return;
+  if (endIsShort) while (short.next !== meet) short.next.remove();
+  else while (meet.next !== short) meet.next.remove();
+  short[endIsShort ? "handleOut" : "handleIn"] = meet[endIsShort ? "handleOut" : "handleIn"];
+  meet.remove();
 }
 
 /** Takes out what's between `last` and `first` on a line, and has them meet. Returns where. */
