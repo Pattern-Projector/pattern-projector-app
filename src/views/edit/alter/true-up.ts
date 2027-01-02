@@ -146,6 +146,14 @@ export function lengthAlong(path: paper.Path, from: paper.Point, through: paper.
   return stretchOf(path, from, through, to)?.length ?? null;
 }
 
+/** Places about `step` apart along a line from `from` to `to`, passing `through`, both ends with them; null if it can't be told. */
+export function placesAlong(path: paper.Path, from: paper.Point, through: paper.Point, to: paper.Point, step: number): paper.Point[] | null {
+  const s = stretchOf(path, from, through, to);
+  if (!s) return null;
+  const n = Math.max(4, Math.ceil(s.length / step));
+  return Array.from({ length: n + 1 }, (_, i) => pointOn(path, s, (s.length * i) / n));
+}
+
 /** The point of `path` at `pt`, made one if there isn't one there. */
 export function pointAt(path: paper.Path, pt: paper.Point): paper.Segment | null {
   const near = path.segments.find((s) => s.point.getDistance(pt) < 0.01);

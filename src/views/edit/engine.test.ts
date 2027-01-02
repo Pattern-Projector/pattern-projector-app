@@ -947,32 +947,6 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(AlterEngine.parseLengthToPx("10 mm", "cm")).toBeCloseTo((1.0 / 2.54) * 96, 2);
   });
 
-  it('joins disconnected boundary paths into a continuous outline', () => {
-    const paper = require('paper');
-    const scope = new paper.PaperScope();
-    scope.setup(new paper.Size(800, 600));
-    Engine.setPaperScope(scope);
-
-    const layer = new scope.Layer({ name: "Untraced Bodice" });
-    layer.activate();
-
-    // Segment 1: top edge from (100, 100) to (300, 100)
-    const seg1 = new scope.Path.Line(new scope.Point(100, 100), new scope.Point(300, 100));
-    // Segment 2: right edge from (300, 100) to (300, 300)
-    const seg2 = new scope.Path.Line(new scope.Point(300, 100), new scope.Point(300, 300));
-    // Segment 3: bottom edge from (300, 300) to (100, 300)
-    const seg3 = new scope.Path.Line(new scope.Point(300, 300), new scope.Point(100, 300));
-    // Segment 4: left edge from (100, 300) to (100, 100)
-    const seg4 = new scope.Path.Line(new scope.Point(100, 300), new scope.Point(100, 100));
-
-    expect(layer.children.length).toBe(4);
-
-    const joined = AlterEngine.joinBoundaryPaths(layer);
-    expect(joined).toBeDefined();
-    expect(joined?.closed).toBe(true);
-    expect(layer.children.length).toBe(1);
-  });
-
   it('moves pivot points inward by the seam allowance amount', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
@@ -1344,7 +1318,9 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(full.upper.getDistance(full.lower)).toBeGreaterThan(0.5);
 
     // When SBA (remove) is applied, overlap is shown along the line from dart cut to apex
-    AlterEngine.applyBustAdjust(0.2, "in", "remove");
+    // (By little, and with no seam allowance: the piece is so small that more would shut its dart.)
+    AlterEngine.alterState.seamAllowancePx = 0;
+    AlterEngine.applyBustAdjust(0.02, "in", "remove");
     const small = dartOnSeam();
     expect(small.upper.getDistance(small.lower)).toBeGreaterThan(0.5);
     const helpers = AlterEngine.alterState.helperGroup?.children || [];

@@ -7,6 +7,7 @@
  *   the seam allowance. Everything below the bust point moves straight down.
  * - Below the dart it moves out by the amount too. Nothing takes up extra width at the waist, so it
  *   stretches back in to where it was by there, and it does the same toward the centre front.
+ * - Taken in by more than the dart was, the dart's shut: the part above it eases over to meet the part below.
  * - The dart that opens is drawn on the side seam of every size, with its cap.
  */
 import paper from "paper";
@@ -16,7 +17,7 @@ import { joinOutline, layerNamed } from "../dart-geometry";
 import { type Cut, moveParts, moverOf, type PartsPlan } from "../parts";
 import { pointAt, replaceStretch } from "../true-up";
 import { isGrainPart } from "../utils";
-import { across, cornersOf, curveByOn, curveSeam, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, sideSeamOn, SIZE_REACH } from "./in-parts";
+import { across, clearBetween, cornersOf, curveByOn, curveSeam, easeInOut, frontCuts, LEG_REACH, legOn, linesLikeIt, nearest, removeOwnDart, SHUT, sideSeamOn, SIZE_REACH } from "./in-parts";
 import { bustFrame, trueDart } from "./variants";
 
 /** How a side dart's drawn once the piece has moved. */
@@ -43,6 +44,24 @@ interface SideDartMove extends SideDartLook {
 
 /** The part each move is for: the top, the part by the armhole, from the bust to the waist, and below the waist. */
 const [TOP, ARM, MIDRIFF, BELOW] = [0, 1, 2, 3];
+
+/**
+ * Where the part above the dart goes, if it turns (`above`) so far that the dart shuts: its leg comes to meet the
+ * one below it, and the rest eases over, less toward the bust point and the cut to the armhole. Null if it stays open.
+ */
+export function closesSideDart(
+  base: BustTemplate, { upper, lower }: Pick<SideDartOn, "upper" | "lower">, above: paper.Matrix, below: (pt: paper.Point) => paper.Point,
+): ((pt: paper.Point) => paper.Point) | null {
+  const { apex, armholePoint5 } = base;
+  const way = Math.sign(across(apex, upper, lower));
+  const [leg, meets] = [above.transform(upper), below(lower)];
+  if (way * across(below(apex), leg, meets) > SHUT) return null;
+  const by = meets.subtract(leg);
+  const { round } = frontCuts(base, 1);
+  const [atLeg, atArmhole] = [round(upper), round(armholePoint5)];
+  const share = (f: number) => Math.min(1, Math.max(0, f));
+  return (pt) => above.transform(pt).add(by.multiply(easeInOut(share((atArmhole - round(pt)) / (atArmhole - atLeg))) * share(pt.getDistance(apex) / upper.getDistance(apex))));
+}
 
 /** The cuts, and how the parts between them move. */
 function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: number): { plan: PartsPlan; dart: Cut } {
@@ -75,12 +94,14 @@ function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: num
   };
   const dart: Cut = [apex, past(dartMiddle)];
   const moveDown = new paper.Matrix().translate(drop);
+  const withArmhole = new paper.Matrix().rotate(turn, hinge);
+  const closes = closesSideDart(base, { upper: sideDartUpper, lower: sideDartLower }, withArmhole, (pt) => pt.add(out).add(drop));
   const plan: PartsPlan = {
     cuts: [armhole, dart, centre],
     bends: [waistLine],
     partAt,
-    moves: [new paper.Matrix(), new paper.Matrix().rotate(turn, hinge), moveDown, moveDown],
-    stretches: { [MIDRIFF]: stretch },
+    moves: [new paper.Matrix(), withArmhole, moveDown, moveDown],
+    stretches: { [MIDRIFF]: stretch, ...(closes ? { [ARM]: closes } : {}) },
     stays: isGrainPart,
     // The dart stays open.
     trues: (cut) => cut !== dart,
@@ -89,7 +110,7 @@ function sideDartPlan({ base, hinge, turn, out, drop }: SideDartMove, reach: num
 }
 
 /** Where the dart is on a line's side seam: its two legs, and the ends of the seam. */
-interface DartOn {
+export interface SideDartOn {
   line: paper.Path;
   upper: paper.Point;
   lower: paper.Point;
@@ -98,7 +119,7 @@ interface DartOn {
 }
 
 /** Where the dart is on `line`, the cutting line (without `main`) or another size, given where it is on the cutting line. Null if it isn't there. */
-function findDartOn(line: paper.Path, base: BustTemplate, main?: DartOn): DartOn | null {
+function findDartOn(line: paper.Path, base: BustTemplate, main?: SideDartOn): SideDartOn | null {
   const corners = cornersOf(line);
   const { underarm, waist } = sideSeamOn(line, base);
   // On another size it's as far along the side seam, so moved over by as much as the seam's ends are.
@@ -119,7 +140,7 @@ function findDartOn(line: paper.Path, base: BustTemplate, main?: DartOn): DartOn
  * The dart moved along its line to where the cut through the dart crosses it, for a size so much smaller
  * that a slanting cut comes out somewhere else on its seam. `way` is which way along the line its lower leg is.
  */
-function centredOn(dart: DartOn, dartCut: paper.Path, way: number): DartOn | null {
+function centredOn(dart: SideDartOn, dartCut: paper.Path, way: number): SideDartOn | null {
   const { line, upper, lower } = dart;
   const crossing = nearest(line.getIntersections(dartCut).map((hit) => hit.point), upper.add(lower).multiply(0.5));
   if (!crossing) return null;
@@ -166,16 +187,17 @@ function easeToLeg(leg: paper.Segment, cap: paper.Segment, far: paper.Point, to:
 }
 
 /** Takes the piece's own side dart off, and says where it was on the cutting line. Null if its marks aren't on the side seam. */
-export function takeOffSideDart(layer: paper.Layer, outline: paper.Path, base: BustTemplate): DartOn | null {
+export function takeOffSideDart(layer: paper.Layer, outline: paper.Path, base: BustTemplate): SideDartOn | null {
   const { sideDartPoint, sideDartUpper, sideDartLower } = base.extraPoints!;
   removeOwnDart(layer, outline, sideDartPoint, [sideDartUpper, sideDartLower]);
   return findDartOn(outline, base);
 }
 
-/** Where a side dart's legs end on the cutting line. */
+/** Where a side dart's legs end on the cutting line and, if it's shut, where that takes the marks above it. */
 export interface SideDartLegs {
   upperLeg: paper.Point;
   lowerLeg: paper.Point;
+  shut?: { underarm: paper.Point; seamMiddle: paper.Point };
 }
 
 /**
@@ -183,9 +205,9 @@ export interface SideDartLegs {
  * the parts `above` and `below` it. Returns what draws the dart there once it's moved, and says where its legs end.
  */
 export function readySideDart(
-  layer: paper.Layer, main: DartOn, base: BustTemplate, plan: PartsPlan, { cut, above, below }: { cut: Cut; above: number; below: number },
+  layer: paper.Layer, main: SideDartOn, base: BustTemplate, plan: PartsPlan, { cut, above, below }: { cut: Cut; above: number; below: number },
 ): (look: SideDartLook) => SideDartLegs | null {
-  const isBetween = ({ upper, lower }: DartOn) => plan.partAt(upper) === above && plan.partAt(lower) === below;
+  const isBetween = ({ upper, lower }: SideDartOn) => plan.partAt(upper) === above && plan.partAt(lower) === below;
   const dartCut = new paper.Path({ segments: cut, insert: false });
   const darts = [main, ...linesLikeIt(layer, main.line).flatMap((line) => {
     const found = findDartOn(line, base, main);
@@ -197,10 +219,14 @@ export function readySideDart(
   }
   /** Where the dart's cut crosses the straight line between its legs. */
   const opensAt = darts.map(({ upper, lower }) => new paper.Path.Line({ from: upper, to: lower, insert: false }).getNearestLocation(dartCut.getNearestPoint(upper.add(lower).multiply(0.5))).point);
+  const [toAbove, toBelow] = [above, below].map((part) => moverOf(plan, part)!);
+  const isShut = toAbove(main.upper).getDistance(toBelow(main.lower)) < SHUT;
+  // The legs' own points, held on to: where the dart shuts they come to the same place, and truing the armhole stops at them.
+  const held = darts.map(({ line, upper, lower }) => [upper, lower].map((pt) => pointAt(line, pt)));
+  plan.keep = held.flat().filter((seg) => seg !== null);
 
   return (look) => {
     let legs: SideDartLegs | null = null;
-    const [toAbove, toBelow] = [above, below].map((part) => moverOf(plan, part)!);
     for (const [i, dart] of darts.entries()) {
       const { line } = dart;
       const [upper, lower] = [toAbove(dart.upper), toBelow(dart.lower)];
@@ -209,6 +235,19 @@ export function readySideDart(
       const upperBy = look.upperCurve && curveByOn(look.upperCurve, [underarm, upper], [toAbove(first.underarm), toAbove(first.upper)]);
       const lowerBy = look.lowerCurve && curveByOn(look.lowerCurve, [waist, lower], [toBelow(first.waist), toBelow(first.lower)]);
       const middle = upper.add(lower).multiply(0.5);
+      if (isShut) {
+        // The two legs meet, and the seam's joined there.
+        const [one, other] = held[i];
+        if (!one || !other || !clearBetween(one, other)) continue;
+        const away = one.next === other ? "handleOut" : "handleIn";
+        one.point = middle;
+        one[away] = other[away];
+        other.remove();
+        if (upperBy) curveSeam(line, underarm, middle, upperBy);
+        if (lowerBy) curveSeam(line, waist, middle, lowerBy);
+        legs ??= line === main.line ? { upperLeg: middle.clone(), lowerLeg: middle.clone(), shut: { underarm: toAbove(base.armholePoint1), seamMiddle: line.getNearestPoint(toAbove(dart.underarm.add(dart.upper).multiply(0.5))) } } : null;
+        continue;
+      }
       if (!replaceStretch(line, upper, toAbove(opensAt[i]), lower, new paper.Path({ segments: [upper, middle, lower], insert: false }))) continue;
       // The seam's eased from the waist to the dart, so there's a point at the waist.
       if (line.getNearestPoint(waist).getDistance(waist) < 0.5) pointAt(line, waist);

@@ -7,7 +7,7 @@ import * as Engine from "@/views/edit/engine";
 import type { BustTemplate } from "../types";
 import { freshCopy, isCorner, joinOutline, linesOf } from "../dart-geometry";
 import type { Cut } from "../parts";
-import { replaceStretch } from "../true-up";
+import { placesAlong, replaceStretch } from "../true-up";
 import { bustFrame } from "./variants";
 
 /** How near a corner of the outline a dart mark goes to that corner: the piece's own dart has one at each leg. */
@@ -48,6 +48,39 @@ export function frontCuts({ apex, armholePoint5, ...base }: BustTemplate, reach:
       return (Math.atan2(from.dot(cfDown), -from.dot(uSide)) + 2 * Math.PI) % (2 * Math.PI);
     },
   };
+}
+
+/** How far the parts turn in all, at most, in degrees: past this the piece would fold over itself. */
+const MOST_TURN = 60;
+
+/** Where a point goes once it's turned about each hinge in turn, by `turn` degrees at each. */
+export function turnedBy(hinges: paper.Point[], turn: number): paper.Matrix {
+  const turned = new paper.Matrix();
+  for (const hinge of hinges) turned.prepend(new paper.Matrix().rotate(turn, turned.transform(hinge)));
+  return turned;
+}
+
+/** How far the part by the armhole has turned about its hinge, in degrees. */
+export const armholeTurn = (base: BustTemplate, now: BustTemplate, hinge: paper.Point): number => {
+  const [from, to] = [base, now].map((t) => (t.armscyeSide || t.armholePoint1).subtract(hinge));
+  return from.getDirectedAngle(to);
+};
+
+/** How far to turn at each hinge, in degrees, so what's at `at` moves by `out`, or as near as turning gets it. */
+export function turnToMove(at: paper.Point, hinges: paper.Point[], out: paper.Point): number {
+  const [way, amount] = [out.normalize(), out.length];
+  const movesBy = (turn: number) => turnedBy(hinges, turn).transform(at).subtract(at).dot(way);
+  const sign = movesBy(0.01) >= 0 ? 1 : -1;
+  // Once it's level with its hinge, turning more would only bring it back.
+  let most = 1;
+  while (most < MOST_TURN / hinges.length && movesBy(sign * (most + 1)) > movesBy(sign * most)) most++;
+  let [less, more] = [0, most];
+  for (let i = 0; i < 40; i++) {
+    const turn = (less + more) / 2;
+    if (movesBy(sign * turn) < amount) less = turn;
+    else more = turn;
+  }
+  return sign * less;
 }
 
 export const nearest = (points: paper.Point[], to: paper.Point): paper.Point | undefined =>
@@ -96,6 +129,57 @@ export function curveSeam(line: paper.Path, from: paper.Point, to: paper.Point, 
     insert: false,
   });
   replaceStretch(line, from, line.getNearestPoint(from.add(to).multiply(0.5)), to, curve);
+}
+
+/** Takes out the points between two on the same line, where the cut between them opened it. Returns whether they're next to each other now. */
+export function clearBetween(one: paper.Segment, other: paper.Segment): boolean {
+  for (const way of ["next", "previous"] as const) {
+    const between: paper.Segment[] = [];
+    // The cut leaves two at most, and what's on a leg already can add one.
+    for (let seg = one[way]; seg && between.length <= 3; seg = seg[way]) {
+      if (seg === other) {
+        for (const extra of between) extra.remove();
+        return true;
+      }
+      between.push(seg);
+    }
+  }
+  return false;
+}
+
+/** A dart whose legs are no further apart than this is shut. */
+export const SHUT = 1;
+
+/** From 0 to 1, starting and ending level. */
+export const easeInOut = (f: number) => f * f * (3 - 2 * f);
+
+/** How far apart a seam is sampled to be drawn again, and how near the curve through the samples is. */
+export const SEAM_STEP = 8;
+const SEAM_FIT = 0.25;
+
+/** The places along the side seam, from the underarm to the waist. Null if it has corners of its own, which drawing it as one curve would lose. */
+function sidePlaces(line: paper.Path, { underarm, waist }: { underarm: paper.Point; waist: paper.Point }): paper.Point[] | null {
+  const places = placesAlong(line, underarm, line.getNearestPoint(underarm.add(waist).multiply(0.5)), waist, SEAM_STEP);
+  if (!places) return null;
+  const seam = new paper.Path({ segments: places, insert: false });
+  const inside = (pt: paper.Point) => Math.min(pt.getDistance(underarm), pt.getDistance(waist)) > SEAM_STEP && seam.getNearestPoint(pt).getDistance(pt) < SEAM_STEP;
+  return cornersOf(line).some(inside) ? null : places;
+}
+
+/**
+ * Gets every size's side seam ready to be drawn again as one smooth curve, where `to` takes it. Called before
+ * the piece is moved; what it returns draws them, once it has been.
+ */
+export function readySides(sizes: paper.Path[], seams: { underarm: paper.Point; waist: paper.Point }[], to: (pt: paper.Point) => paper.Point): () => void {
+  const curves = sizes.map((line, i) => sidePlaces(line, seams[i])?.map(to));
+  return () => {
+    for (const [i, points] of curves.entries()) {
+      if (!points) continue;
+      const curve = new paper.Path({ segments: points, insert: false });
+      curve.simplify(SEAM_FIT);
+      replaceStretch(sizes[i], points[0], points[Math.floor(points.length / 2)], points[points.length - 1], curve);
+    }
+  };
 }
 
 /** How near the outline (on screen) a template point has to be to snap onto it. */

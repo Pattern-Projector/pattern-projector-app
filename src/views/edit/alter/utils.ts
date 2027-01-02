@@ -83,66 +83,6 @@ export function piecesOf(item: paper.Item, out: paper.Item[]) {
   }
 }
 
-export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
-  const scope = Engine.paperScope;
-  if (!scope || !layer) return null;
-
-  const rawPaths = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !isGrainPart(i) && !Engine.isSetAside(i),
-  }) as paper.Path[];
-
-  if (rawPaths.length === 0) return null;
-
-  const openCandidates = rawPaths.filter((p) => !p.closed && p.length > 20);
-
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (let i = 0; i < openCandidates.length; i++) {
-      const p1 = openCandidates[i];
-      if (!p1.parent) continue;
-
-      if (p1.segments.length > 2 && p1.firstSegment.point.getDistance(p1.lastSegment.point) < 20) {
-        p1.closed = true;
-        openCandidates.splice(i, 1);
-        changed = true;
-        break;
-      }
-
-      for (let j = i + 1; j < openCandidates.length; j++) {
-        const p2 = openCandidates[j];
-        // Each size has its own lines: one size's are never joined to another's.
-        if (!p2.parent || p1.data?.layer !== p2.data?.layer) continue;
-
-        const d1 = p1.firstSegment.point.getDistance(p2.firstSegment.point);
-        const d2 = p1.firstSegment.point.getDistance(p2.lastSegment.point);
-        const d3 = p1.lastSegment.point.getDistance(p2.firstSegment.point);
-        const d4 = p1.lastSegment.point.getDistance(p2.lastSegment.point);
-
-        const minDist = Math.min(d1, d2, d3, d4);
-        if (minDist < 20) {
-          p1.join(p2, 20);
-          openCandidates.splice(j, 1);
-          if (p1.segments.length > 2 && p1.firstSegment.point.getDistance(p1.lastSegment.point) < 20) {
-            p1.closed = true;
-            openCandidates.splice(i, 1);
-          }
-          changed = true;
-          break;
-        }
-      }
-      if (changed) break;
-    }
-  }
-
-  const allPaths = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !isGrainPart(i) && !Engine.isSetAside(i),
-  }) as paper.Path[];
-
-  allPaths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
-  return chosenLine(layer) ?? (allPaths[0] || null);
-}
-
 /** Which side of a piece its centre front (or fold) is on. */
 type CentreFrontSide = "left" | "right" | "top" | "bottom";
 

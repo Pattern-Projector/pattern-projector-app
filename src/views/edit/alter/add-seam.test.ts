@@ -607,16 +607,19 @@ describe("Where a bodice's centre front is", () => {
         const cfBefore = outlineOf(layerNamed(alter.cfAlteredLayerName)).bounds.clone();
         const sideBefore = outlineOf(layerNamed(alter.alteredLayerName)).bounds.clone();
         AlterEngine.applyBustAdjust(0.25, "in", "remove");
-        // The templates' shapes gone; their marks still there to move.
+        // The templates' shapes gone; their marks still there to move. The centre front's overlapped a little, to match the side front.
         const helpers = alter.helperGroup!.children;
-        expect(helpers.filter((c) => c.className === "Path" && (c as paper.Path).closed && (c as paper.Path).dashArray.length && (c as paper.Path).fillColor)).toHaveLength(0);
+        const shapes = helpers.filter((c) => c.className === "Path" && (c as paper.Path).closed && (c as paper.Path).dashArray.length && (c as paper.Path).fillColor);
+        expect(shapes).toHaveLength(1);
+        const overlap = shapes[0].bounds;
+        expect(overlap.height).toBeLessThan(40);
         expect(helpers.map((c) => c.data?.isBustHandle).filter(Boolean)).toHaveLength(6);
         // Both panel seams in at the bust (they curve out most near it), not at their ends.
         const cf = outlineOf(layerNamed(alter.cfAlteredLayerName)) as paper.Path;
         const side = outlineOf(layerNamed(alter.alteredLayerName)) as paper.Path;
         expect(cf.bounds.left).toBeGreaterThan(cfBefore.left + 10);
         expect(side.bounds.left).toBeGreaterThan(sideBefore.left + 15);
-        for (const [piece, ends] of [[cf, [[1510, 1350], [1520, 330]]], [side, [[570, 1350], [690, 300]]]] as const) {
+        for (const [piece, ends] of [[cf, [[1510, 1350], [1520, 330 + overlap.height]]], [side, [[570, 1350], [690, 300]]]] as const) {
           for (const [x, y] of ends) expect(piece.getNearestPoint(new scope.Point(x, y)).getDistance(new scope.Point(x, y))).toBeLessThan(1);
         }
         // The notch went with the seam: still on it.
@@ -626,7 +629,8 @@ describe("Where a bodice's centre front is", () => {
         const original = layerNamed("Centre front");
         const wasNotch = original.children.find((c) => c.name === "notch")!;
         const wasFromSeam = (original.children[0] as paper.Path).getNearestPoint(wasNotch.bounds.center).getDistance(wasNotch.bounds.center);
-        expect(Math.abs(fromSeam(cf) - wasFromSeam)).toBeLessThan(1);
+        // Within 1/32 in: it's right by the overlap, where the seam's joined smoothly across.
+        expect(Math.abs(fromSeam(cf) - wasFromSeam)).toBeLessThan(3);
         // The stitched seams no longer than they were.
         const lengths = AlterEngine.princessSeamLengths()!;
         AlterEngine.applyBustAdjust(0, "in", "remove");

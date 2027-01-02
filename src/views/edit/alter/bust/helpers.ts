@@ -4,7 +4,7 @@ import { alterState, clearHelpers, getHelperGroup } from "../state";
 import { renderOriginalGhost } from "../utils";
 import { layerNamed, outlineOf } from "../dart-geometry";
 import { heldOutline } from "../held-piece";
-import { isOnOutline } from "./in-parts";
+import { armholeTurn, isOnOutline, SHUT } from "./in-parts";
 import { bustFrame, getBustVariant, hasBustCut, isPrincess, trueDart, trueWaistDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
@@ -357,15 +357,16 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       lowerLine.data = { isHelper: true };
       hGroup.addChild(lowerLine);
     } else {
-      const sideSeamLine = new scope.Path();
-      sideSeamLine.add(armscyePt);
-      if (alterState.customSideSeamControl) {
-        sideSeamLine.quadraticCurveTo(sideSeamCtrl, wSide);
+      // With no dart the seam curves out over the bust: the piece's own edge shows it, until it's shaped toward the mark.
+      const shaped = alterState.customSideSeamControl;
+      const curves = variant.id === "dartless" && alterState.spreadAmount > 0;
+      if (shaped || curves) {
         addLine(armscyePt, sideSeamCtrl, guideTint(0.4), [2, 2]);
         addLine(wSide, sideSeamCtrl, guideTint(0.4), [2, 2]);
-      } else {
-        sideSeamLine.lineTo(wSide);
       }
+      const sideSeamLine = new scope.Path({ segments: [armscyePt], visible: !!shaped || !curves });
+      if (shaped) sideSeamLine.quadraticCurveTo(sideSeamCtrl, wSide);
+      else sideSeamLine.lineTo(wSide);
       sideSeamLine.strokeColor = new scope.Color(blue);
       sideSeamLine.strokeWidth = 1.2;
       sideSeamLine.dashArray = [4, 4];
@@ -553,29 +554,28 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
 
     const amountPx = alterState.spreadUnit === "cm" ? (alterState.spreadAmount / 2.54) * 96 : alterState.spreadAmount * 96;
-    const sideWaistPtHelper = baseT.waistSide || baseT.waistSlashEnd;
-    const { uSide: waistDirHelper } = bustFrame(baseT);
-    const waistDeltaHelper = isRemove ? waistDirHelper.multiply(-amountPx) : waistDirHelper.multiply(amountPx);
-    const vHingeToWaistHelper = sideWaistPtHelper.subtract(baseT[variant.lengthRef]);
-    const crossHelper = vHingeToWaistHelper.x * waistDeltaHelper.y - vHingeToWaistHelper.y * waistDeltaHelper.x;
-    const rotSignHelper = crossHelper >= 0 ? 1 : -1;
-    const armLengthHelper = Math.max(vHingeToWaistHelper.length, 50);
-    const totalAngleDegHelper = (amountPx / armLengthHelper) * (180 / Math.PI) * rotSignHelper;
+    const { uSide: waistDir } = bustFrame(baseT);
+    const out = waistDir.multiply(isRemove ? -amountPx : amountPx);
+    const armHinge = insetHinge(baseT.armholePoint5, baseT.apex, saPx);
+    const turned = armholeTurn(baseT, t, armHinge);
+    const [upperLeg, lowerLeg] = [t.extraPoints?.sideDartUpper, t.extraPoints?.sideDartLower];
+    const baseLegs = [baseT.extraPoints?.sideDartUpper, baseT.extraPoints?.sideDartLower].map((pt) => pt?.subtract(baseT.apex));
+    /** A shut dart's width as an angle at the bust point: its two sides overlap by that and no more. */
+    const shutBy = upperLeg && lowerLeg && baseLegs[0] && baseLegs[1] && upperLeg.getDistance(lowerLeg) < SHUT ? baseLegs[0].getDirectedAngle(baseLegs[1]) : null;
+    const cfShift = wCenter.subtract(baseT.waistCenter || baseT.waistSlashStart);
 
     for (const def of variant.extras) {
       if (def.key !== "sideDartCentre" && def.key !== "sideSeamCut") continue;
       const basePt = baseT.extraPoints?.[def.key];
       if (!basePt || def.rides !== "side") continue;
-      const upperDartPt = basePt.rotate(totalAngleDegHelper, arm5Hinge);
-      const sideShiftHelper = (t.waistSide || sideWaistPtHelper).subtract(baseT.waistSide || baseT.waistSlashEnd);
-      const lowerDartPt = basePt.add(sideShiftHelper);
+      const lowerDartPt = basePt.add(out).add(cfShift);
+      const upperDartPt = shutBy === null ? basePt.rotate(turned, armHinge) : lowerDartPt.rotate(shutBy, t.apex);
 
       if (upperDartPt.getDistance(lowerDartPt) > 0.5) {
         addSpreadWedge(hGroup, [t.apex, upperDartPt, lowerDartPt], isRemove, false).data = { isHelper: true, isDartWedge: true };
       }
     }
 
-    const cfShift = wCenter.subtract(baseT.waistCenter || baseT.waistSlashStart);
     const cfApex = baseT.apex.add(cfShift);
     if (!variant.rigidSide && (baseT.waistPoint.getDistance(t.waistPoint) > 1 || baseT.apex.getDistance(t.apex) > 1)) {
       const cfWaist = baseT.waistPoint.add(cfShift);
@@ -583,11 +583,14 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
 
     if (cfShift.length > 0.5) {
+      // Level with the bust point as it was.
+      const moved = t.apex.subtract(baseT.apex);
+      const cfBust = cfApexPt.subtract(moved.subtract(waistDir.multiply(moved.dot(waistDir))));
       addSpreadWedge(hGroup, [
-        cfApexPt,
+        cfBust,
         baseT.apex,
         cfApex,
-        cfApexPt.add(cfShift),
+        cfBust.add(cfShift),
       ], isRemove, false);
     }
   }
@@ -697,7 +700,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   }
 
   // Draw side dart legs & auto-trued cap if present
-  if (extras.sideDartPoint && extras.sideDartUpper && extras.sideDartLower) {
+  if (extras.sideDartPoint && extras.sideDartUpper && extras.sideDartLower && extras.sideDartUpper.getDistance(extras.sideDartLower) > SHUT) {
     const dPt = extras.sideDartPoint;
     let uLeg = extras.sideDartUpper;
     let lLeg = extras.sideDartLower;

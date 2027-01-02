@@ -82,7 +82,7 @@ function partAgain(line: paper.Path, at: paper.Point, other: paper.Path, atEnd: 
  * from each other, in degrees, or null not to true it. Where the parts moved away from each other, the
  * line is left as it is.
  */
-export function closeOverlap(a: paper.Segment, b: paper.Segment, middle: paper.Path, turned: number | null) {
+export function closeOverlap(a: paper.Segment, b: paper.Segment, middle: paper.Path, turned: number | null, keep?: paper.Segment[]) {
   let joined: { other: paper.Path; atEnd: boolean } | null = null;
   for (;;) {
     // Its line can be joined to another, or turned round, since it was cut.
@@ -104,7 +104,7 @@ export function closeOverlap(a: paper.Segment, b: paper.Segment, middle: paper.P
       const first = segmentAt(line, wrap(to + Math.min(...on)));
       if (!last || !first || last === first) return;
       // A curve in what goes is part of how the two parts turn where they meet. A corner in it isn't.
-      meet = joinAcross(last, first, turned === null ? null : turned + bendBetween(last, end) + bendBetween(start, first));
+      meet = joinAcross(last, first, turned === null ? null : turned + bendBetween(last, end) + bendBetween(start, first), keep);
     } else {
       if (line.closed) {
         // One part's seam stops at a corner before the middle, and the other's goes on past it: they meet at the corner.
@@ -156,12 +156,12 @@ function meetAtShortEnd(end: paper.Segment, start: paper.Segment, endIsShort: bo
 }
 
 /** Takes out what's between `last` and `first` on a line, and has them meet. Returns where. */
-function joinAcross(last: paper.Segment, first: paper.Segment, turned: number | null): paper.Point {
+function joinAcross(last: paper.Segment, first: paper.Segment, turned: number | null, keep?: paper.Segment[]): paper.Point {
   while (last.next && last.next !== first) last.next.remove();
   last.handleOut = new paper.Point(0, 0);
   first.handleIn = new paper.Point(0, 0);
   const meet = last.point.add(first.point).divide(2);
-  if (turned !== null && trueSeam(last, first, turned)) return meet;
+  if (turned !== null && trueSeam(last, first, turned, keep)) return meet;
   last.point = meet;
   last.handleOut = first.handleOut;
   first.remove();

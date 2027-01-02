@@ -20,8 +20,6 @@ interface BustVariantDef {
   id: BustPatternType;
   /** The marks its cuts from the bust point go to, from the centre front round. Each is hinged inside the seam allowance. */
   cuts: BustCutKey[];
-  /** Landmark the hinge-to-waist lever arm is measured from. */
-  lengthRef: BustCutKey;
   extras: BustExtraDef[];
   /**
    * The side seam turns with the armhole as one piece, so it keeps its length and has no dart: the
@@ -45,33 +43,28 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
   dartless: {
     id: "dartless",
     cuts: ["neckPoint", "shoulderPoint", "armholePoint5"],
-    lengthRef: "shoulderPoint",
     extras: [],
   },
   darted: {
     id: "darted",
     cuts: ["armholePoint5"],
-    lengthRef: "armholePoint5",
     extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER],
   },
   // The side front turns out from the armhole, side seam and all, and the waist dart gets wider.
   waist_dart: {
     id: "waist_dart",
     cuts: ["armholePoint5"],
-    lengthRef: "armholePoint5",
     extras: WAIST_DART,
     rigidSide: true,
   },
   waist_darted: {
     id: "waist_darted",
     cuts: ["armholePoint5"],
-    lengthRef: "armholePoint5",
     extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER, ...WAIST_DART],
   },
   princess: {
     id: "princess",
     cuts: ["armholePoint5"],
-    lengthRef: "armholePoint5",
     // Cut at the armhole corner, down to the waist and across to the panel seam (princess.ts).
     extras: [],
   },
@@ -79,7 +72,6 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
   princess_shoulder: {
     id: "princess_shoulder",
     cuts: ["armholePoint5"],
-    lengthRef: "armholePoint5",
     extras: [],
   },
 };

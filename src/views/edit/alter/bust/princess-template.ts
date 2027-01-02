@@ -12,8 +12,11 @@
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
-import { clearViewArea, joinBoundaryPaths, renderOriginalGhost, resetAlteredLayer } from "../utils";
+import { clearViewArea, renderOriginalGhost } from "../utils";
 import { resetCentreFront } from "../centre-front";
+import { layerNamed } from "../dart-geometry";
+import { heldOutline } from "../held-piece";
+import { freshPiece } from "./princess-sizes";
 import { addMark, guideTint, PIECE_TINTS } from "../draw";
 
 /** A point of a template's outline, in inches, and whether the outline curves through it. */
@@ -123,13 +126,12 @@ export function placePrincessTemplates(box?: paper.Rectangle, scale?: number) {
   alterState.cfSeamTop = at(...cf.top, side.multiply(-1));
 }
 
-/** The piece a mark goes on: the side front, or the centre front once it's chosen. */
+/** The cutting line a mark goes on, as the piece was: the side front's, or the centre front's once it's chosen. Found once a drag. */
 function outlineFor(name: PrincessMark): paper.Path | null {
-  // The outline the alteration works on: its copy, as the piece was, joined up.
-  if ((CENTRE_FRONT_MARKS as readonly string[]).includes(name)) return resetCentreFront()?.outline ?? null;
-  const { alteredLayer } = resetAlteredLayer();
-  const outline = alteredLayer ? joinBoundaryPaths(alteredLayer) : null;
-  return outline?.closed ? outline : null;
+  const onCentre = (CENTRE_FRONT_MARKS as readonly string[]).includes(name);
+  const original = layerNamed(onCentre ? alterState.cfOriginalLayerName : alterState.originalLayerName);
+  if (!original) return null;
+  return heldOutline(original, () => ((onCentre ? resetCentreFront() : freshPiece())?.outline.clone({ insert: false }) as paper.Path | undefined) ?? null);
 }
 
 /** How near (on screen) a mark snaps onto the piece's edge, and onto a corner of it. */
@@ -197,6 +199,9 @@ function outlinePath(outline: OutlinePoint[]): paper.Path {
   return path;
 }
 
+/** How near the piece's edge a panel seam's marks are to count as put on it (an inch). */
+const ON_EDGE = 96;
+
 /** Maps a shape's points to where three of its points (`from`) are on the screen (`to`). */
 function fitThrough(from: [paper.Point, paper.Point, paper.Point], to: [paper.Point, paper.Point, paper.Point]): paper.Matrix | null {
   const scope = Engine.paperScope!;
@@ -214,16 +219,21 @@ function fitThrough(from: [paper.Point, paper.Point, paper.Point], to: [paper.Po
 }
 
 /**
- * The centre front's template between its marks: turned and sized to them, its centre front away
- * from the side front's side seam.
+ * The centre front's template between its marks: turned and sized to them. Once they're on the piece it's over
+ * the piece; until then its centre front is away from the side front's side seam, as on the body.
  */
 function centreFrontFit(shape: Shape, waist: paper.Point, top: paper.Point): paper.Matrix | null {
   const tpl = alterState.bustTemplate!;
   const along = top.subtract(waist);
   if (along.length < 1e-6) return null;
-  const awayFromSide = tpl.waistCenter.subtract(tpl.waistSide);
+  const piece = Engine.paperScope!.project.layers.find((l) => l.name === alterState.cfOriginalLayerName)?.bounds;
+  const onPiece = piece && [waist, top].every((mark) => piece.expand(2 * ON_EDGE).contains(mark));
+  // Which side of the seam the centre front's on.
+  const inward = onPiece
+    ? along.cross(piece.center.subtract(waist))
+    : -tpl.armholePoint5.subtract(tpl.waistCenter).cross(tpl.waistSide.subtract(tpl.waistCenter));
   const across = new Engine.paperScope!.Point(-along.y, along.x);
-  const third = waist.add(across.dot(awayFromSide) >= 0 ? across : across.multiply(-1));
+  const third = waist.add(inward >= 0 ? across : across.multiply(-1));
   const w = point(shape.waist);
   const t0 = point(shape.top);
   const lAlong = t0.subtract(w);
@@ -271,9 +281,6 @@ export function drawPrincessTemplates(adjusted: boolean) {
   if (alterState.cfSeamWaist) addMark(group, alterState.cfSeamWaist, "cfSeamWaist", label("Bust.marks.waistPanel"), PIECE_TINTS[1]);
   if (alterState.cfSeamTop) addMark(group, alterState.cfSeamTop, "cfSeamTop", label("Bust.marks.panelTop"), PIECE_TINTS[1]);
 }
-
-/** How near the piece's edge a panel seam's marks are to count as put on it (an inch). */
-const ON_EDGE = 96;
 
 /** Whether a panel seam's marks are both on the piece's edge, or near it (to measure it). */
 export function onEdge(outline: paper.Path, ...marks: paper.Point[]): boolean {

@@ -51,7 +51,20 @@ when that matters.
 - In Move a dart, there's a mark to drag from the start that moves the dart.
 - A dart that's too deep or too long for a piece is made as big as fits, with a note, instead of changing the piece's shape.
 - When a fish-eye dart crosses a seam, a note shows where to choose the piece the rest of it goes on.
+- A bust adjustment with no darts adds the whole amount at the bust, then curves back in to the waist.
+- A bust adjustment with a side dart adds the whole amount above the dart as well as below it, and makes the dart the right size to match.
 - Keep cap height, in the bicep adjustment, now works on every size and on more sleeves, and the notches stay on the cap.
+- A bust adjustment with a waist dart adds the whole amount at the bust, and a small bust adjustment no longer makes the waist smaller.
+- Setting a bust adjustment back to 0 puts every mark back where it was.
+- A princess seam bust adjustment changes the centre front in the right place when its pieces aren't the same way up on the pattern.
+- A princess seam bust adjustment changes every size on the pattern, not just the largest.
+- A princess seam full bust adjustment on a dress curves the side seam at the waist instead of leaving a sharp corner.
+- A princess seam full bust adjustment on a dress keeps the side seam the same length, so it still matches the back.
+- Notches and marks along the side seam move in with it in a princess seam full bust adjustment.
+- A princess seam small bust adjustment makes both panel seams shorter by the same amount, so they still match.
+- A princess seam bust adjustment changes sizes that are drawn in several lines or share an edge.
+- A princess seam bust adjustment leaves hidden sizes where they are.
+- Notches along the panel seam stay with their own size in a princess seam small bust adjustment.
 - Alterations find a piece's cutting line on patterns that have each line drawn more than once.
 - On those patterns, a dart or other alteration no longer leaves the old seam showing.
 - Editing, undoing and saving are much faster when your pieces are laid out on fabric.
@@ -102,7 +115,7 @@ when that matters.
 - Seams are smoothed the same way after shortening, bicep, tummy or seat, and dart changes, and corners stay sharp.
 - L-shaped cuts can be applied on more patterns, and relief cuts and several cuts start in the right place on them.
 - Labels and notches move with their part of the piece when you slash and spread it.
-- A bust adjustment changes every size, and moves labels and notches with their part of the piece (except for princess seams).
+- A bust adjustment changes every size, and moves labels and notches with their part of the piece.
 - A bust adjustment with no darts is cut at the neckline, shoulder and middle of the armscye, and no longer at the upper armscye.
 - Clean up is much faster on patterns with a lot of dashed lines.
 - The dart tools find darts with slightly curved legs, both ends of a fish-eye dart, and darts whose legs stop just short of the point. They no longer take a zigzag or part of a number for a dart.

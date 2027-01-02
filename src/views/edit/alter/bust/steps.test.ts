@@ -78,7 +78,9 @@ describe("a bust adjustment among a piece's steps", () => {
     expect(types(piece)).toEqual(["bust_adjustment", "slash_spread"]);
     // A bigger FBA: wider still, and still lengthened.
     expect(outline(piece).width).toBeGreaterThan(before.width);
-    expect(outline(piece).height).toBeGreaterThan(before.height);
+    const { height } = outline(piece);
+    AlterEngine.deleteAlterationStep(piece, 1);
+    expect(height - outline(layerNamed("Bodice (Altered)")!).height).toBeGreaterThan(0.8 * IN);
   });
 
   it("taking off the lengthen leaves the bust adjustment", () => {

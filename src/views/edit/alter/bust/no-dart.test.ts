@@ -59,6 +59,46 @@ describe("bust adjustment with no dart", () => {
     }
   });
 
+  /** How far across a line is, level with `y`. */
+  const widthAt = (name: string, y: number) => {
+    const level = new scope.Path.Line({ from: at(-5, y), to: at(20, y), insert: false });
+    const xs = line(name).getIntersections(level).map((hit) => hit.point.x);
+    return Math.max(...xs) - Math.min(...xs);
+  };
+
+  it.each([["add", 0.5], ["add", 1], ["add", 2.5], ["remove", 0.5], ["remove", 1]] as const)("changes every size by the whole amount at the bust, and not at the waist (%s %s)", (direction, amount) => {
+    front(() => draw("smaller", SMALLER, true));
+    adjust(direction, 0, true);
+    const before = ["cut", "smaller"].map((name) => [widthAt(name, 10.5), widthAt(name, 17.4)]);
+    AlterEngine.applyBustAdjust(amount, "in", direction);
+    const by = direction === "add" ? amount : -amount;
+    ["cut", "smaller"].forEach((name, i) => {
+      expect(Math.abs((widthAt(name, 10.5) - before[i][0]) / IN - by), name).toBeLessThan(0.1);
+      expect(Math.abs(widthAt(name, 17.4) - before[i][1]) / IN, name).toBeLessThan(0.05);
+    });
+  });
+
+  it("curves the side seam in from the bust to the waist with no corner", () => {
+    front();
+    adjust("add", 1, true);
+    const path = line("cut");
+    const [top, waist] = [AlterEngine.alterState.bustTemplate!.armholePoint1, at(10, 17.5)];
+    const inside = path.segments.filter(({ point }) => point.x > at(8, 0).x && point.y > top.y + 5 && point.y < waist.y + 5);
+    expect(inside.length).toBeGreaterThan(1);
+    for (const seg of inside) {
+      const [into, out] = [seg.previous.curve.getTangentAtTime(1), seg.curve.getTangentAtTime(0)];
+      expect(Math.abs(into.getDirectedAngle(out))).toBeLessThan(3);
+    }
+    const widths = Array.from({ length: 12 }, (_, i) => widthAt("cut", 10.5 + i * 0.6));
+    widths.slice(1).forEach((width, i) => expect(width).toBeLessThanOrEqual(widths[i] + 0.5));
+  });
+
+  it("joins the centre front halfway across what's taken out", () => {
+    front();
+    adjust("remove", 1);
+    expect(crossings("cut")).toHaveLength(0);
+  });
+
   it.each(["add", "remove"] as const)("alters the cutting line drawn twice the same both times (%s)", (direction) => {
     front(() => draw("again", FRONT, true));
     adjust(direction);
@@ -136,7 +176,7 @@ describe("bust adjustment with no dart", () => {
     AlterEngine.reopenAlteration(saved);
     expect(AlterEngine.alterState.bustPatternType).toBe("dartless");
     AlterEngine.applyBustAdjust(1, "in", "add");
-    AlterEngine.commitAlteration();
+    AlterEngine.commitAlteration({ again: true });
     expect(shape()).toBe(before);
   });
 });

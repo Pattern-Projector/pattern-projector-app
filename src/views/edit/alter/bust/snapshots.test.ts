@@ -60,11 +60,11 @@ function applyTwice(altered: () => paper.Layer) {
   AlterEngine.commitAlteration();
   const first = drawn();
   AlterEngine.reopenAlteration(altered());
-  AlterEngine.commitAlteration();
+  AlterEngine.commitAlteration({ again: true });
   expect(drawn()).toEqual(first);
   asSavedBefore();
   AlterEngine.reopenAlteration(altered());
-  AlterEngine.commitAlteration();
+  AlterEngine.commitAlteration({ again: true });
   expect(drawn()).toEqual(first);
   return first;
 }

@@ -39,6 +39,8 @@ export interface PartsPlan {
    * where they opened. Not when an opening is kept, as for a dart: it can say so cut by cut.
    */
   trues?: boolean | ((cut: Cut) => boolean);
+  /** Points that truing stops at, as it does at a corner: a dart's legs. */
+  keep?: paper.Segment[];
 }
 
 /** The two points a line opened into at a cut. */
@@ -99,8 +101,8 @@ const PRINTED_LENGTH = 48;
 function onBothEdges(line: paper.Path, plan: PartsPlan, parts: Map<paper.Segment, number>): paper.Path | null {
   if (line.closed || line.segments.length < 2 || line.length < PRINTED_LENGTH) return null;
   for (const cut of plan.cuts) {
-    if (cut.length !== 2) continue;
-    const along = new paper.Path.Line({ from: cut[0], to: cut[1], insert: false });
+    const along = new paper.Path.Line({ from: cut[0], to: cut[cut.length - 1], insert: false });
+    if (cut.some((pt) => along.getNearestPoint(pt).getDistance(pt) > 0.01)) continue;
     const feet = line.segments.map((seg) => along.getNearestPoint(seg.point));
     if (feet.some((foot, i) => foot.getDistance(line.segments[i].point) > ON_CUT)) continue;
     const across = along.getNormalAt(0);
@@ -161,7 +163,7 @@ function moved(to: (pt: paper.Point) => paper.Point, pt: paper.Point, handle: pa
 }
 
 /** Cuts what's in `layer` along the plan's cuts and moves each part. */
-export function moveParts(layer: paper.Layer, plan: PartsPlan) {
+export function moveParts(layer: paper.Group, plan: PartsPlan) {
   const lines: paper.Path[] = [];
   const marks: paper.Item[] = [];
   for (const child of [...layer.children]) collect(child, lines, marks);
@@ -216,10 +218,10 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
     // Truing the one before can have replaced this one.
     if (!seg.path || seg.path !== twin.path) continue;
     const [last, first] = seg.next === twin ? [seg, twin] : [twin, seg];
-    if (trues && !overlapsAt(last, first)) trueSeam(last, first, turned);
+    if (trues && !overlapsAt(last, first)) trueSeam(last, first, turned, plan.keep);
     else {
       const [toOne, toOther] = [seg, twin].map((s) => moverOf(plan, parts.get(s)!) ?? ((pt: paper.Point) => pt));
-      closeOverlap(seg, twin, middleOfOverlap(cut, toOne, toOther), trues ? turned : null);
+      closeOverlap(seg, twin, middleOfOverlap(cut, toOne, toOther), trues ? turned : null, plan.keep);
     }
   }
   // Drawn as they were: open, and starting at the same place.

@@ -12,7 +12,7 @@ import { choosePrincessCentreFront } from "../centre-front";
 import { outlineOf } from "../dart-geometry";
 import { finishOtherPiece } from "../other-piece";
 import { bustFrame, cloneBustTemplate, ensureBustExtras, getBustVariant, isPrincess, trueDart, trueWaistDart } from "./variants";
-import { outlineHasWaistDart } from "./in-parts";
+import { outlineHasWaistDart, SHUT } from "./in-parts";
 import { flipBustTemplate, initBustTemplate, rememberBustTemplateSize, rotateBustTemplate, translateBustTemplate } from "./init";
 import { applyBustAdjust, refreshBustWorkflow, resetPlacedBustHandles } from "./adjust";
 import { bustTemplateArea, drawBustTemplateHelpers } from "./helpers";
@@ -224,20 +224,23 @@ function finishBust(): paper.Layer[] | null {
           for (const rem of toRemove) rem.remove();
         }
 
-        const strokeColor = new scope.Color("#000000");
-        const leg1 = new scope.Path.Line(trued.dartPoint, trued.upperLeg);
-        leg1.strokeColor = strokeColor;
-        leg1.strokeWidth = 1;
-        leg1.strokeScaling = false;
-        leg1.data = { isDartLeg: true, dartType: "side", leg: "upper" };
-        alteredLayer.addChild(leg1);
+        // Taken in by all the dart was, or more, there's none left to draw.
+        if (ep.sideDartUpper.getDistance(ep.sideDartLower) > SHUT) {
+          const strokeColor = new scope.Color("#000000");
+          const leg1 = new scope.Path.Line(trued.dartPoint, trued.upperLeg);
+          leg1.strokeColor = strokeColor;
+          leg1.strokeWidth = 1;
+          leg1.strokeScaling = false;
+          leg1.data = { isDartLeg: true, dartType: "side", leg: "upper" };
+          alteredLayer.addChild(leg1);
 
-        const leg2 = new scope.Path.Line(trued.dartPoint, trued.lowerLeg);
-        leg2.strokeColor = strokeColor;
-        leg2.strokeWidth = 1;
-        leg2.strokeScaling = false;
-        leg2.data = { isDartLeg: true, dartType: "side", leg: "lower" };
-        alteredLayer.addChild(leg2);
+          const leg2 = new scope.Path.Line(trued.dartPoint, trued.lowerLeg);
+          leg2.strokeColor = strokeColor;
+          leg2.strokeWidth = 1;
+          leg2.strokeScaling = false;
+          leg2.data = { isDartLeg: true, dartType: "side", leg: "lower" };
+          alteredLayer.addChild(leg2);
+        }
       }
     }
 

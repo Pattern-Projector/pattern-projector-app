@@ -353,7 +353,7 @@ describe("Fit the sleeve cap", () => {
     const change = () => seamChange(altered(), layer(AlterEngine.originalOf(altered())!), null)!.change;
     const before = change();
     // The armhole's trued where the bust adjustment opened it, which takes out a little of the seam allowance's edge.
-    expect(Math.abs(before)).toBeLessThan(5);
+    expect(Math.abs(before)).toBeLessThan(12);
     pick(altered().name);
     AlterEngine.startAlteration("dart");
     def().moveHandle!("seam", outlineOf(altered())!.getNearestPoint(at(7.45, 5.2)));

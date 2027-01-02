@@ -6,22 +6,15 @@
 import * as Engine from "@/views/edit/engine";
 import { alterState } from "./state";
 import { chooseOtherPiece, clearOtherPiece } from "./other-piece";
-import { joinBoundaryPaths, resetAlteredLayer } from "./utils";
-import { halfPlane, isOrHolds, polygon, smoothAt, unite } from "./bust/princess";
-
-/** How far down a point is. */
-const depth = (p: paper.Point, down: paper.Point) => p.dot(down);
+import { freshPiece } from "./bust/princess-sizes";
 
 /** The centre front's copy being altered, as it was, and its outline. */
 export function resetCentreFront(): { layer: paper.Layer; outline: paper.Path } | null {
   if (!alterState.cfOriginalLayerName || !alterState.cfAlteredLayerName) return null;
-  const { alteredLayer } = resetAlteredLayer(alterState.cfOriginalLayerName, alterState.cfAlteredLayerName);
-  const outline = alteredLayer ? joinBoundaryPaths(alteredLayer) : null;
-  if (!alteredLayer || !outline || !outline.closed) return null;
-  return { layer: alteredLayer, outline };
+  return freshPiece(alterState.cfOriginalLayerName, alterState.cfAlteredLayerName);
 }
 
-/** Which way is down on the pieces: as on the side front's template (towards its waist). */
+/** Which way is down on the side front: as on its template (towards its waist). */
 export function princessDown(): paper.Point {
   const scope = Engine.paperScope!;
   const t = alterState.bustTemplate;
@@ -29,6 +22,52 @@ export function princessDown(): paper.Point {
   const side = t.waistSide.subtract(t.waistCenter).normalize();
   const down = new scope.Point(-side.y, side.x);
   return down.dot(t.waistCenter.subtract(t.apex)) < 0 ? down.multiply(-1) : down;
+}
+
+/** How far off the way the panel seam runs the centre front's own down can be, in degrees. */
+const MOST_SLANT = 30;
+/** Edges within this many degrees of each other run the same way. */
+const SAME_WAY = 0.5;
+/** How much of the panel seam's length the centre edge has to be, to go by it. */
+const EDGE_SHARE = 0.4;
+
+/**
+ * Which way is down on the centre front, which can lie another way than the side front does on the pattern. Its panel
+ * seam's marks say about which way, and its straight centre edge (or its grainline) says exactly. With neither, it's
+ * as on the side front, or the other way up, if that's about right.
+ */
+export function centreFrontDown({ layer, outline }: { layer: paper.Layer; outline: paper.Path }): paper.Point {
+  const sideDown = princessDown();
+  const { cfSeamWaist: waist, cfSeamTop: top } = alterState;
+  if (!waist || !top || waist.getDistance(top) < 1) return sideDown;
+  const seam = waist.subtract(top);
+  /** This way or the opposite, whichever runs down the seam. Null if neither's near enough to it. */
+  const downSeam = (way: paper.Point) => {
+    const down = (way.dot(seam) < 0 ? way.multiply(-1) : way).normalize();
+    return Math.abs(down.getDirectedAngle(seam)) < MOST_SLANT ? down : null;
+  };
+
+  // The straight edges that could be the centre, leaving out the panel seam itself.
+  const total = outline.length;
+  const [from, to] = [waist, top].map((p) => outline.getNearestLocation(p).offset);
+  const forward = (to - from + total) % total;
+  const [start, span] = forward <= total / 2 ? [from, forward] : [to, total - forward];
+  const edges = outline.curves.flatMap((curve) => {
+    // A point drawn twice has an edge with no length, which runs no way at all.
+    const middle = curve.length > 1 ? curve.getLocationAt(curve.length / 2)?.offset : undefined;
+    if (middle === undefined || !curve.isStraight() || (middle - start + total) % total < span) return [];
+    const way = downSeam(curve.point2.subtract(curve.point1));
+    return way ? [{ way, length: curve.length }] : [];
+  });
+  let centre = { way: sideDown, length: 0 };
+  for (const { way } of edges) {
+    const length = edges.reduce((sum, edge) => sum + (Math.abs(edge.way.getDirectedAngle(way)) < SAME_WAY ? edge.length : 0), 0);
+    if (length > centre.length) centre = { way, length };
+  }
+  if (centre.length > seam.length * EDGE_SHARE) return centre.way;
+
+  const grain = Engine.getGrainline(layer);
+  return (grain && downSeam(grain.b.subtract(grain.a))) ?? downSeam(sideDown) ?? seam.normalize();
 }
 
 /**
@@ -53,70 +92,4 @@ export function clearPrincessCentreFront() {
   const layer = Engine.paperScope?.project.layers.find((l) => l.name === name);
   if (layer) layer.visible = true;
   alterState.hiddenPieceNames = alterState.hiddenPieceNames.filter((n) => n !== name);
-}
-
-/**
- * The piece cut level at `level` (how far down) and everything above moved up by `amount`: opened
- * for more than nought, overlapped for less. The edges are joined smoothly across. What else is
- * above the cut on `layer` moves with it. Returns the new outline, and the cut's ends.
- */
-export function shiftAbove(layer: paper.Layer | null, outline: paper.PathItem, level: number, amount: number, down: paper.Point, skip?: paper.Item) {
-  const scope = Engine.paperScope!;
-  const across = new scope.Point(-down.y, down.x);
-  const reach = (outline.bounds.width + outline.bounds.height) * 4;
-  const centre = outline.bounds.center;
-  const at = centre.add(down.multiply(level - depth(centre, down)));
-  const line = new scope.Path.Line({ from: at.subtract(across.multiply(reach)), to: at.add(across.multiply(reach)), insert: false });
-  const crossings = outline.getIntersections(line).map((h) => h.point).sort((a, b) => a.dot(across) - b.dot(across));
-  if (crossings.length < 2) return { outline, ends: null };
-  const [left, right] = [crossings[0], crossings[crossings.length - 1]];
-  const above = halfPlane(at, across, at.subtract(down), reach);
-  const up = down.multiply(-amount);
-  const top = outline.intersect(above, { insert: false });
-  const bottom = outline.subtract(above, { insert: false });
-  top.translate(up);
-  const parts = [bottom, top];
-  if (amount > 0) parts.push(polygon([left, right, right.add(up), left.add(up)]));
-  const result = unite(parts);
-  if (amount < 0) {
-    // Overlapped, the edges cross a little way from the cut: straight across from the edge below
-    // to the edge above, leaving out the bits the cut made.
-    const own = pathsOf(outline).flatMap((path) => path.segments.map((seg) => seg.point));
-    const kept = [...own, ...own.map((p) => p.add(up))];
-    dropNear(result, [left, right, left.add(up), right.add(up)], -amount + 1, kept);
-  } else {
-    smoothAt(result, [left, right, left.add(up), right.add(up)]);
-  }
-  if (layer) {
-    for (const item of [...layer.children]) {
-      if ((skip && isOrHolds(item, skip)) || item.data?.isHelper || item.name === "fabricBoundary") continue;
-      if (above.contains(item.bounds.center)) item.translate(up);
-    }
-  }
-  return { outline: result, ends: [left.add(up.multiply(0.5)), right.add(up.multiply(0.5))] as const };
-}
-
-/** A shape's paths: itself, or its children. */
-function pathsOf(shape: paper.PathItem): paper.Path[] {
-  return shape.className === "CompoundPath" ? (shape.children as paper.Path[]) : [shape as paper.Path];
-}
-
-/** Takes out the points within `within` of these (but not the outline's own `kept`), so the edge runs straight past. */
-export function dropNear(shape: paper.PathItem, points: paper.Point[], within: number, kept: paper.Point[]) {
-  for (const path of pathsOf(shape)) {
-    for (const seg of [...path.segments]) {
-      if (path.segments.length <= 3) break;
-      const near = points.some((p) => seg.point.getDistance(p) < within);
-      const own = kept.some((p) => seg.point.getDistance(p) < 0.5);
-      if (near && !own) seg.remove();
-    }
-  }
-}
-
-/** How far down the centre front's waist is: its mark, or its lowest point. */
-export function centreFrontWaistDepth(outline: paper.Path, down: paper.Point): number {
-  if (alterState.cfSeamWaist) return depth(alterState.cfSeamWaist, down);
-  let waist = -Infinity;
-  for (let i = 0; i <= 200; i++) waist = Math.max(waist, depth(outline.getPointAt((outline.length * i) / 200), down));
-  return waist;
 }
