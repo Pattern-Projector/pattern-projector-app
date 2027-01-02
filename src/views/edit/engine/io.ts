@@ -106,6 +106,17 @@ function exportWithLayout(): string {
   }
 }
 
+/**
+ * Whether a line has no colour but is to be drawn, in black. Not the guide Split puts in a grainline,
+ * which isn't to be seen, nor a line of a compound shape, which is drawn in the shape's colour:
+ * given one of its own when saving, it'd be a change to the pattern that Undo never gets past.
+ */
+function needsColour(item: paper.Item): boolean {
+  if (item.className !== "Path" && item.className !== "CompoundPath" && item.className !== "Shape") return false;
+  if (item.strokeColor || item.fillColor) return false;
+  return !item.data?.splitGuide && item.parent?.className !== "CompoundPath" && !isSetAside(item);
+}
+
 function exportPatternSvg(): string {
   if (!paperScope || !paperScope.project) return "";
 
@@ -118,11 +129,9 @@ function exportPatternSvg(): string {
   // Nor the copies shown on the fabrics: the layout to save has its own (see addLayoutForSaving).
   const isExcluded = (item: paper.Item) => item.name === 'fabricBoundary' || !!item.data?.isHelper || !!item.data?.isLayoutCopies;
   // A line with no colour is black, as it's drawn (for good, not just in the file).
-  project.getItems({ match: (item: paper.Item) => !isExcluded(item) && !isSetAside(item) && (item.className === 'Path' || item.className === 'CompoundPath' || item.className === 'Shape') }).forEach((item: paper.Item) => {
-    if (!item.strokeColor && !item.fillColor) {
-      item.strokeColor = new paperScope!.Color('black');
-      item.strokeWidth = 1;
-    }
+  project.getItems({ match: (item: paper.Item) => !isExcluded(item) && needsColour(item) }).forEach((item: paper.Item) => {
+    item.strokeColor = new paperScope!.Color('black');
+    item.strokeWidth = 1;
   });
 
   // What's taken out or changed just to write the file is put back just as it was: neither the
@@ -1786,7 +1795,7 @@ export function normalizeImportedStrokes(item: paper.Item, scope: paper.PaperSco
   item.getItems({ match: () => true }).forEach((p: paper.Item) => {
     if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
       if (!p.strokeColor && !p.fillColor) {
-        if (isSetAside(p)) return;
+        if (isSetAside(p) || p.data?.splitGuide) return;
         p.strokeColor = new scope.Color("black");
         p.strokeWidth = 1;
       }

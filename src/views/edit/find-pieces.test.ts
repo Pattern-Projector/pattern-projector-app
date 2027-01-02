@@ -261,6 +261,76 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(Engine.getPatternLayers().map((l) => l.name)).toContain("Sleeve");
   });
 
+  it("is undone and redone step by step with the saves between, though it adds guides with no colour", () => {
+    // An empty pattern, then one brought in, as Add SVG does
+    Engine.snapshotProject();
+    Engine.resetHistory();
+    buildSamplePattern();
+    // A grainline drawn with a bend in it: Split adds a straight guide to go by
+    const base = scope.project.layers.find((l) => l.name === "Base Pattern")!;
+    const shaft = base.getItems({ match: (i: paper.Item) => i.className === "Path" && i.bounds.width === 0 && i.bounds.height === 280 })[0] as paper.Path;
+    shaft.insert(1, new scope.Point(250, 300));
+    // What the app does once a change is finished: saves (writing the pattern out), and records it
+    const save = () => {
+      Engine.saveSettings();
+      const svg = Engine.exportSVG();
+      Engine.snapshotProject();
+      Engine.commitHistory();
+      return svg;
+    };
+    const names = () => scope.project.layers.filter((l) => l.name !== "Background" && l.children.some((c) => c.name !== "fabricBoundary" && !c.data?.isHelper)).map((l) => l.name);
+    const at = () => Engine.getHistoryList().find((s) => s.isCurrent)!.index;
+    save();
+    const added = names();
+    Engine.applyPieceDetectionPlan(Engine.runPieceDetection());
+    const guides = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.splitGuide });
+    expect(guides().length).toBeGreaterThan(0);
+    const svg = save();
+    const split = names();
+    scope.project.layers.find((l) => l.name === "Sleeve")!.remove();
+    save();
+    const deleted = names();
+    expect(Engine.getHistoryList()).toHaveLength(4);
+
+    for (const [i, want] of [[2, split], [1, added], [0, []]] as const) {
+      Engine.undo();
+      save();
+      expect(at()).toBe(i);
+      expect(names()).toEqual(want);
+    }
+    for (const [i, want] of [[1, added], [2, split], [3, deleted]] as const) {
+      Engine.redo();
+      save();
+      expect(at()).toBe(i);
+      expect(names()).toEqual(want);
+    }
+    // The guide isn't seen, here or when the file's opened again
+    expect(guides().every((g) => !g.strokeColor)).toBe(true);
+    const reopened = new paper.PaperScope();
+    reopened.setup(new paper.Size(2000, 1500));
+    Engine.setPaperScope(reopened);
+    const root = reopened.project.importSVG(Engine.prepareSvgForPaperImport(svg).svg) as paper.Item;
+    Engine.normalizeImportedStrokes(root, reopened);
+    const again = root.getItems({ match: (i: paper.Item) => !!i.data?.splitGuide });
+    expect(again.length).toBeGreaterThan(0);
+    expect(again.every((g) => !g.strokeColor)).toBe(true);
+  });
+
+  it("isn't changed by saving a compound shape whose lines have no colour of their own", () => {
+    const layer = new scope.Layer({ name: "Base Pattern" });
+    const shape = new scope.CompoundPath({
+      children: [new scope.Path.Rectangle({ from: [0, 0], to: [300, 300] }), new scope.Path.Rectangle({ from: [100, 100], to: [200, 200] })],
+      parent: layer,
+    });
+    shape.strokeColor = new scope.Color("#111111");
+    shape.children.forEach((c) => (c.strokeColor = null));
+    Engine.snapshotProject();
+    Engine.resetHistory();
+    Engine.exportSVG();
+    Engine.snapshotProject();
+    expect(Engine.commitHistory()).toBe(false);
+  });
+
   it("puts every line back in the layer it came from when the split is undone", () => {
     buildSamplePattern();
     // A second layer of the pattern (a PDF's second page, say), with its cutting kept
