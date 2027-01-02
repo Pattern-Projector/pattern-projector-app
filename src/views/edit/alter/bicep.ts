@@ -17,11 +17,11 @@ import { freshCopy, layerNamed, originalOutline } from "./dart-geometry";
 import { leftUntouched } from "./held-piece";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, sayNoCuttingLine } from "./draw";
 import { moveParts } from "./parts";
-import { halvesAlong, lengthAlong, replaceStretch, seamNear } from "./true-up";
+import { closeUp, lengthAlong, seamNear } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
 import { CAP_NAME, MARK_ORDER, placedSleeve, sleeveShape } from "./sleeve-template";
 import { allOnLine, drawTemplateShape, flippedAbout, snappedToLine } from "./template-marks";
-import { bicepPlan, CAP_TOP, LOWER_LEFT, LOWER_RIGHT, UPPER_LEFT, UPPER_RIGHT, type BicepMark, type BicepMarks, type BicepPlan } from "./bicep-plan";
+import { addCapPoints, bicepPlan, CAP_TOP, keepingCap, LOWER_LEFT, LOWER_RIGHT, smoothPoints, UPPER_LEFT, UPPER_RIGHT, type BicepMark, type BicepMarks, type BicepPlan } from "./bicep-plan";
 
 type XY = { x: number; y: number };
 
@@ -61,9 +61,11 @@ function capSeamLonger(original: paper.Layer, altered: paper.Layer): number | nu
   if (!plan || !marks) return null;
   const m = marks;
   const at = (part: number, pt: paper.Point) => plan!.moves[part].transform(pt);
-  const top = keepCapHeight ? m.cap : plan.moves[CAP_TOP].transform(m.cap);
+  const top = at(CAP_TOP, m.cap);
   const before = seamNear(linesOf(original), m.cap);
   const after = seamNear(linesOf(altered), top);
+  // An outline that starts at the top of the cap is measured past its start.
+  for (const line of [before, after]) if (line) closeUp(line);
   const was = before ? lengthAlong(before, m.left, m.cap, m.right) : null;
   const now = after ? lengthAlong(after, at(LOWER_LEFT, m.left), top, at(LOWER_RIGHT, m.right)) : null;
   // Measured on different lines, or the wrong way round: not shown.
@@ -94,6 +96,8 @@ function drawGaps(group: paper.Group, p: BicepPlan) {
   const wedge = (corners: paper.Point[], overlap: boolean, labelled = false) => addSpreadWedge(group, corners, overlap, labelled);
   const lowerGap = at(LOWER_LEFT, centre).subtract(at(LOWER_RIGHT, centre)).dot(out);
   wedge([at(LOWER_LEFT, centre), at(LOWER_LEFT, hem), at(LOWER_RIGHT, hem), at(LOWER_RIGHT, centre)], lowerGap < 0, true);
+  // The cap isn't cut when its height's kept.
+  if (p.stretches) return;
   const capGap = at(UPPER_LEFT, centre).subtract(at(UPPER_RIGHT, centre)).dot(out);
   wedge([p.movedHinges.cap, at(UPPER_LEFT, centre), at(UPPER_RIGHT, centre)], capGap < 0);
   for (const [upper, lower, hinge] of [[UPPER_LEFT, LOWER_LEFT, p.hinges.left], [UPPER_RIGHT, LOWER_RIGHT, p.hinges.right]] as const) {
@@ -139,7 +143,7 @@ function drawHelpers(original: paper.Layer | null, altered: paper.Layer | null) 
   const notes: string[] = [];
   if (spread && plan) {
     const note = (key: string, px: number) => notes.push(t(key).replace("{amount}", lengthText(Math.abs(px))));
-    if (!keepCapHeight && Math.abs(plan.capDrop) > 0.5) note(plan.capDrop > 0 ? "Bicep.capLower" : "Bicep.capHigher", plan.capDrop);
+    if (Math.abs(plan.capDrop) > 0.5) note(plan.capDrop > 0 ? "Bicep.capLower" : "Bicep.capHigher", plan.capDrop);
     const longer = original && altered ? capSeamLonger(original, altered) : null;
     if (longer !== null && Math.abs(longer) > 0.5) note(longer > 0 ? "Bicep.capSeamLonger" : "Bicep.capSeamShorter", longer);
   } else if (onPiece && !plan) {
@@ -175,13 +179,14 @@ function refresh() {
   const { origLayer, alteredLayer } = freshCopy();
   onPiece = asSaved || marksOnPiece();
   // The piece isn't changed until the template's marks are all on it.
-  plan = marks && onPiece ? bicepPlan(marks, amountPx(), alterState.seamAllowancePx) : null;
+  plan = marks && onPiece ? (keepCapHeight ? keepingCap : bicepPlan)(marks, amountPx(), alterState.seamAllowancePx) : null;
   marksFit = !!plan || (!!marks && onPiece && !!bicepPlan(marks, 0, alterState.seamAllowancePx));
   if (plan && alteredLayer && amountPx() !== 0) {
     // The cap and hem as one line each before they're cut, so each is smoothed as one.
     for (const at of [marks!.cap, marks!.hem]) seamNear(linesOf(alteredLayer), at, true);
+    const smooth = keepCapHeight ? linesOf(alteredLayer).flatMap((line) => addCapPoints(line, marks!, plan!)) : [];
     moveParts(alteredLayer, { ...plan, stays: (item) => isGrainPart(item), trues: true });
-    if (keepCapHeight && origLayer) keepCap(alteredLayer, origLayer, plan);
+    smoothPoints(smooth);
   } else leftUntouched(alteredLayer, origLayer);
   drawHelpers(origLayer, alteredLayer);
 }
@@ -192,42 +197,6 @@ function linesOf(layer: paper.Layer): paper.Path[] {
     class: Engine.paperScope!.Path,
     match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !isGrainPart(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && !Engine.isSetAside(i) && (i as paper.Path).length > 1,
   }) as paper.Path[];
-}
-
-/** Eases from nought to one, flat at both ends. */
-const ease = (t: number) => t * t * (3 - 2 * t);
-
-/**
- * Lays the cap as it was over the spread sleeve's, as the tutorial does (keeping the cap's
- * height): the same at the top, easing out to the spread sleeve's at each underarm.
- */
-function overlayCap(capLine: paper.Path, original: paper.Path, cap: paper.Point, left: paper.Point, right: paper.Point) {
-  const N = 48;
-  const m = marks!;
-  const was = halvesAlong(original, m.left, m.cap, m.right, N);
-  const now = halvesAlong(capLine, left, cap, right, N);
-  if (!was || !now) return;
-  const blend = (a: paper.Point, b: paper.Point, w: number) => a.multiply(1 - w).add(b.multiply(w));
-  // The cap as it was over the top half of each side; easing out to the spread sleeve below that.
-  const weight = (t: number) => ease(Math.min(1, t * 2));
-  const points = [
-    ...now[0].map((pt, i) => blend(pt, was[0][i], weight(i / N))),
-    ...now[1].slice(1).map((pt, i) => blend(pt, was[1][i + 1], weight(1 - (i + 1) / N))),
-  ];
-  points[0] = left.clone();
-  points[points.length - 1] = right.clone();
-  const line = new Engine.paperScope!.Path({ segments: points, insert: false });
-  line.simplify(0.75);
-  replaceStretch(capLine, left, cap, right, line);
-}
-
-/** Keeps the cap's height: the cap as it was is laid over the spread sleeve's. */
-function keepCap(layer: paper.Layer, original: paper.Layer, p: BicepPlan) {
-  const m = marks!;
-  const cap = p.moves[CAP_TOP].transform(m.cap);
-  const capLine = seamNear(linesOf(layer), cap, true);
-  const was = seamNear(linesOf(original), m.cap);
-  if (capLine && was) overlayCap(capLine, was, cap, p.moves[LOWER_LEFT].transform(m.left), p.moves[LOWER_RIGHT].transform(m.right));
 }
 
 /** Moves every mark (the template moved, turned or flipped), off the piece until it's let go. */

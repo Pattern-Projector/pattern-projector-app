@@ -138,21 +138,6 @@ export function lengthAlong(path: paper.Path, from: paper.Point, through: paper.
   return stretchOf(path, from, through, to)?.length ?? null;
 }
 
-/**
- * Points along the line from `from` to `to` (passing `middle`) in two halves, `count` + 1 each:
- * from `from` to `middle`, and from `middle` to `to`.
- */
-export function halvesAlong(path: paper.Path, from: paper.Point, middle: paper.Point, to: paper.Point, count: number): [paper.Point[], paper.Point[]] | null {
-  const s = stretchOf(path, from, middle, to);
-  const m = path.getNearestLocation(middle)?.offset;
-  if (!s || m === undefined) return null;
-  const len = path.length;
-  const raw = s.backwards ? s.from - m : m - s.from;
-  const dm = path.closed ? ((raw % len) + len) % len : Math.abs(raw);
-  const steps = (a: number, b: number) => Array.from({ length: count + 1 }, (_, i) => pointOn(path, s, a + ((b - a) * i) / count));
-  return [steps(0, dm), steps(dm, s.length)];
-}
-
 /** The point of `path` at `pt`, made one if there isn't one there. */
 export function pointAt(path: paper.Path, pt: paper.Point): paper.Segment | null {
   const near = path.segments.find((s) => s.point.getDistance(pt) < 0.01);

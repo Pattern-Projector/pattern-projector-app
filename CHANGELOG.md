@@ -48,6 +48,7 @@ when that matters.
 - In Change a dart, there's a mark to drag from the start that moves the dart, and Move comes first in the toolbar.
 - A dart that's too deep or too long for a piece is made as big as fits, with a note, instead of changing the piece's shape.
 - When a fish-eye dart crosses a seam, a note shows where to choose the piece the rest of it goes on.
+- Keep cap height, in the bicep adjustment, now works on every size and on more sleeves, and the notches stay on the cap.
 - Editing, undoing and saving are much faster when your pieces are laid out on fabric.
 - After Save a copy, you carry on in the copy, and the warning that the file was changed elsewhere goes away.
 - Projecting a fabric no longer shows parts of other pieces beside it.

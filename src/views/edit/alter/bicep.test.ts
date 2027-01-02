@@ -229,6 +229,53 @@ describe("Bicep adjustment", () => {
     expect(widthAt(working(), 440)).toBeCloseTo(widthAt(layerNamed("Sleeve")!, 440) + 96, 1);
   });
 
+  it.each(["add", "remove"] as const)("keeps the cap's height on every size (%s), with an outline that starts at the top of the cap and a cap broken at its notch", (direction) => {
+    const piece = new scope.Layer({ name: "Sleeve in sizes" });
+    piece.activate();
+    const P = (x: number, y: number) => new scope.Point(x, y);
+    // The biggest size: one line, from the top of the cap round to it again, not closed.
+    const big = new scope.Path({ strokeColor: "black", parent: piece, data: { layer: "big" } });
+    big.add(new scope.Segment(P(350, 100), P(0, 0), P(120, 0)), new scope.Segment(P(600, 400), P(-60, -10)), P(520, 1600), P(180, 1600));
+    big.add(new scope.Segment(P(100, 400), P(0, 0), P(60, -10)), new scope.Segment(P(350, 100), P(-120, 0)));
+    // A smaller one: its cap in two halves, a wide gap between them, and the rest.
+    const small = (...segments: (paper.Point | paper.Segment)[]) => new scope.Path({ segments, strokeColor: "red", parent: piece, data: { layer: "small" } });
+    const halves = [small(P(130, 400), new scope.Segment(P(335, 130), P(-110, 0))), small(new scope.Segment(P(365, 130), P(0, 0), P(110, 0)), P(570, 400))];
+    small(P(570, 400), P(500, 1600), P(200, 1600), P(130, 400));
+    // A notch on the biggest size's cap.
+    const onCap = big.getNearestPoint(P(170, 300));
+    new scope.Path({ segments: [onCap.subtract(P(8, 0)), onCap.add(P(8, 0))], strokeColor: "black", parent: piece, data: { isNotch: true } });
+    Engine.settings.activeLayerName = piece.name;
+    AlterEngine.startAlteration("bicep_adjustment");
+    placeOnSleeve();
+    AlterEngine.setBicepKeepCapHeight(true);
+    alter.spreadDirection = direction;
+    for (const inches of [0.5, 1, 2]) {
+      spread(inches);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const sizeOf = (layer: paper.Layer, size: string) => layer.getItems({ class: scope.Path, match: (i: paper.Item) => i.data?.layer === size }) as paper.Path[];
+      const boxOf = (lines: paper.Path[]) => lines.reduce((box, l) => box.unite(l.bounds), lines[0].bounds);
+      for (const size of ["big", "small"]) {
+        const [was, now] = [sizeOf(piece, size), sizeOf(working(), size)];
+        expect(boxOf(now).top).toBeCloseTo(boxOf(was).top, 0);
+        expect(boxOf(now).width).toBeCloseTo(boxOf(was).width + inches * 96 * (direction === "add" ? 1 : -1), 0);
+        // The cap bends smoothly through each of its points.
+        for (const line of now) {
+          for (const seg of line.segments.filter((sg) => sg.point.y < 390 && sg.previous && sg.next)) {
+            expect(Math.abs(seg.handleIn.multiply(-1).getDirectedAngle(seg.handleOut))).toBeLessThan(3);
+          }
+        }
+      }
+      expect(sizeOf(working(), "small")).toHaveLength(halves.length + 1);
+      // The notch is still on the seam.
+      const notch = working().getItems({ class: scope.Path, match: (i: paper.Item) => !!i.data?.isNotch })[0].bounds.center;
+      expect(sizeOf(working(), "big")[0].getNearestPoint(notch).getDistance(notch)).toBeLessThan(1);
+    }
+    // How much longer or shorter the cap's seam is shows, though its line starts at the top.
+    const notes = (alter.helperGroup!.getItems({ class: scope.PointText }) as paper.PointText[]).map((text) => text.content);
+    expect(notes.some((note) => note.startsWith("Cap seam"))).toBe(true);
+    expect(notes.some((note) => /^Cap .* (lower|higher)$/.test(note))).toBe(false);
+  });
+
   it("is saved with its marks and settings, changed as it was, and undone", () => {
     AlterEngine.startAlteration("bicep_adjustment");
     placeOnSleeve();
